@@ -2,9 +2,10 @@
 // shown, the point the view is about and the last assignment, and puts its lights where this says.
 import { levelBase, levelIndex, levelRelation } from '../../core/levels'
 import { isHidden } from '../../core/lockFlags'
-import type { FurnitureKind, HouseDoc, Id } from '../../core/types'
+import type { HouseDoc, Id } from '../../core/types'
 import { litCentre } from '../../features/furniture/geometry/kinds'
 import { isLightKind } from '../../features/furniture/furnitureKinds'
+import { fixtureIntensity } from '../../features/furniture/lights'
 import { drawnHeight, furnitureLift, furniturePoint } from '../../features/furniture/furniturePose'
 
 /** a fixture that has no light keeps losing to one that has, unless this much nearer the focus, metres */
@@ -20,8 +21,14 @@ export interface Fixture {
   id: Id
   /** where its light sits, in the world: inside its lit part */
   position: Point3
-  kind: FurnitureKind
+  levelId: Id
+  /** how bright its light is, and how far it reaches (metres) */
+  candela: number
+  reach: number
 }
+
+/** how far a lamp's light reaches, metres */
+export const LAMP_REACH = 6
 
 /** One fixture id per pool slot, or null where the slot lights nothing. */
 export type Assignment = (Id | null)[]
@@ -77,7 +84,7 @@ export function shownFixtures(view: HouseDoc, activeLevelId: Id): Fixture[] {
     // The light's place in the piece's frame as drawn: a mirrored piece's x is flipped.
     const plan = furniturePoint(piece, { x: piece.mirrored ? -centre.x : centre.x, z: centre.z })
     const y = levelBase(view, piece.levelId) + furnitureLift(view, piece) + centre.y
-    out.push({ id: piece.id, kind: piece.kind, position: { x: plan.x, y, z: plan.z } })
+    out.push({ id: piece.id, levelId: piece.levelId, position: { x: plan.x, y, z: plan.z }, candela: fixtureIntensity(piece.kind), reach: LAMP_REACH })
   }
   return out
 }

@@ -35,10 +35,14 @@ export type Paint = keyof typeof PAINTS
 export type Kind = 'massing' | 'detail' | 'glass'
 export type Point = readonly [number, number, number]
 
-export type Part =
+export type Part = (
   | { type: 'box'; min: Point; max: Point; paint: Paint; kind: Kind }
   | { type: 'poly'; points: readonly Point[]; paint: Paint; kind: Kind }
   | { type: 'slab'; points: readonly Point[]; thickness: number; paint: Paint; kind: Kind }
+) & {
+  /** v51: glass with no room behind it (a railing), which is never lit at night */
+  open?: true
+}
 
 const EPS = 1e-9
 
@@ -49,9 +53,9 @@ export class Parts {
   carport: { x0: number; x1: number; back: number } | null = null
 
   /** A box from (x0, y0, z0) to (x1, y1, z1). A corner past the other on any axis is a bug (rule H2): it throws. */
-  box(x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, paint: Paint, kind: Kind): void {
+  box(x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, paint: Paint, kind: Kind, open = false): void {
     if (x1 < x0 - EPS || y1 < y0 - EPS || z1 < z0 - EPS) throw new Error(`inverted box ${[x0, y0, z0, x1, y1, z1].map((v) => v.toFixed(3)).join(' ')}`)
-    this.list.push({ type: 'box', min: [x0, y0, z0], max: [x1, y1, z1], paint, kind })
+    this.list.push({ type: 'box', min: [x0, y0, z0], max: [x1, y1, z1], paint, kind, ...(open ? { open } : {}) })
   }
 
   /** A flat convex polygon, drawn from both sides (a gable end, a glazed gable). */

@@ -13,10 +13,16 @@ describe('startingLook', () => {
     expect(startingLook('', 'new')).toBe('new')
   })
 
-  it('is Classic by default, and a value that is neither look is ignored', () => {
-    expect(startingLook('', null)).toBe('classic')
-    expect(startingLook('?look=pink', 'bogus')).toBe('classic')
-    expect(startingLook('?fps', undefined)).toBe('classic')
+  it('is New by default (v51), and a value that is neither look is ignored', () => {
+    expect(startingLook('', null)).toBe('new')
+    expect(startingLook('?look=pink', 'bogus')).toBe('new')
+    expect(startingLook('?fps', undefined)).toBe('new')
+  })
+
+  it('is Classic by default on a device used by touch alone, whose own choice still counts', () => {
+    expect(startingLook('', null, true)).toBe('classic')
+    expect(startingLook('', 'new', true)).toBe('new')
+    expect(startingLook('?look=new', null, true)).toBe('new')
   })
 })
 
@@ -99,7 +105,7 @@ describe('the stored look', () => {
     expect(useLookStore.getState().look).toBe('classic')
   })
 
-  it('a storage that throws leaves Classic, and the switch still changes the look for the page', async () => {
+  it('a storage that throws leaves New, and the switch still changes the look for the page', async () => {
     const blocked = () => {
       throw new Error('blocked')
     }
@@ -107,9 +113,29 @@ describe('the stored look', () => {
     vi.stubGlobal('location', { search: '' })
     vi.resetModules()
     const { useLookStore } = await import('./look')
-    expect(useLookStore.getState().look).toBe('classic')
-    expect(() => useLookStore.getState().setLook('new')).not.toThrow()
     expect(useLookStore.getState().look).toBe('new')
+    expect(() => useLookStore.getState().setLook('classic')).not.toThrow()
+    expect(useLookStore.getState().look).toBe('classic')
+  })
+})
+
+describe('a browser that has chosen no look', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    vi.resetModules()
+  })
+
+  it.each([
+    ['a phone', ['(any-pointer: coarse)'], 'classic'],
+    ['a laptop with a touch screen', ['(any-pointer: coarse)', '(any-pointer: fine)'], 'new'],
+    ['a computer', ['(any-pointer: fine)'], 'new'],
+  ])('%s', async (_, has, look) => {
+    vi.stubGlobal('localStorage', fakeStorage({}))
+    vi.stubGlobal('location', { search: '' })
+    vi.stubGlobal('matchMedia', (query: string) => ({ matches: has.includes(query) }))
+    vi.resetModules()
+    const { useLookStore } = await import('./look')
+    expect(useLookStore.getState().look).toBe(look)
   })
 })
 

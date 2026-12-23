@@ -1,6 +1,6 @@
 // The street in a real R3F scene (SPEC v23 S1, S2, v45 H7): drawn only with a context, as a few meshes, scenery, never
 // picked.
-import { Raycaster, Vector3, type Mesh, type MeshBasicMaterial, type MeshStandardMaterial, type Object3D } from 'three'
+import { CustomBlending, Mesh, OneFactor, Raycaster, Vector3, ZeroFactor, type MeshBasicMaterial, type MeshStandardMaterial, type Object3D } from 'three'
 import { act } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { emptyDoc } from '../../core/doc'
@@ -10,8 +10,10 @@ import { useClayStore } from '../../core/clay'
 import { useLookStore } from '../../core/look'
 import { useSunSettings } from '../../core/sunSettings'
 import { useUI } from '../../core/ui'
+import { NO_MARK } from '../../scene/atmosphere/glow'
 import { UNTRACED } from '../../scene/gi/giSource'
 import { houseBounds } from '../../scene/sky/sunLight'
+import { referenceHouses } from '../../dev/referenceHouses'
 import { stubCanvas } from '../finishes/canvasStub'
 import { isMesh, mountScene, type Rig } from '../walls/testRig'
 import { CLAY, StreetLayer } from './StreetLayer'
@@ -129,11 +131,65 @@ describe('StreetLayer', () => {
     expect(meshes[8].geometry).toBe(geometry)
   })
 
-  it('in the New look at night, draws no ground shadows', async () => {
+  const flat = (meshes: Mesh[]) => meshes.filter((m) => (m.material as MeshBasicMaterial).type === 'MeshBasicMaterial')
+  /** the ground's own shadows: the only see-through ones that only darken */
+  const shadows = (meshes: Mesh[]) => flat(meshes).filter((m) => (m.material as MeshBasicMaterial).opacity < 1)
+
+  it("in the New look at night, draws the moon's ground shadows, the lit windows, the lamps and their light (SPEC v51 rule 7)", async () => {
     useLookStore.setState({ look: 'new' })
     useSunSettings.setState({ day: 172, hour: 0 })
     const meshes = await open(true)
-    expect(meshes).toHaveLength(12)
-    expect(meshes.some((m) => (m.material as MeshBasicMaterial).type === 'MeshBasicMaterial')).toBe(false)
+    expect(meshes).toHaveLength(18)
+    expect(shadows(meshes)).toHaveLength(1)
+    const lit = flat(meshes).filter((m) => !shadows(meshes).includes(m))
+    // the windows, the lamps, and their light on the street's ground, on our lawn and on the driveways
+    expect(lit).toHaveLength(5)
+    for (const mesh of lit) {
+      expect([mesh.castShadow, mesh.receiveShadow, mesh.userData[UNTRACED]]).toEqual([false, false, true])
+    }
+    // v51: the windows and the lamps are marked to glow (scene/atmosphere/glow.ts), their light on the ground is not.
+    const marks = lit.map((m) => m.material as MeshBasicMaterial).map(({ blending, blendSrcAlpha, blendDstAlpha, opacity }) => ({ blending, blendSrcAlpha, blendDstAlpha, opacity }))
+    const mark = { blending: CustomBlending, blendSrcAlpha: OneFactor }
+    expect(marks).toHaveLength(5)
+    expect(marks).toContainEqual({ ...mark, blendDstAlpha: OneFactor, opacity: 1 })
+    expect(marks).toContainEqual({ ...mark, blendDstAlpha: ZeroFactor, opacity: 2 })
+    expect(marks.filter((one) => one.blendSrcAlpha === ZeroFactor)).toEqual([1, 2, 3].map(() => ({ blending: CustomBlending, ...NO_MARK, opacity: 1 })))
+    // The moon stands still: the next quarter hour leaves its shadows, and everything lit, as they are.
+    const built = flat(meshes).map((m) => m.geometry)
+    await act(async () => useSunSettings.getState().setHour(0.25))
+    expect(flat(rig!.find((o): o is Mesh => isMesh(o) && inScenery(o))).map((m) => m.geometry)).toEqual(built)
+  })
+
+  it("lights our own lawn at its very height, and round the holes its sunken floors make, with the street's light left as it is", async () => {
+    useLookStore.setState({ look: 'new' })
+    useSunSettings.setState({ day: 172, hour: 0 })
+    const grounds = (meshes: Mesh[]) => flat(meshes).filter((m) => (m.material as MeshBasicMaterial).map)
+    const whole = grounds(await open(true))
+    const heights = (mesh: Mesh) => new Set(Array.from({ length: mesh.geometry.getAttribute('position').count }, (_, i) => mesh.geometry.getAttribute('position').getY(i)))
+    expect(heights(whole[1])).toEqual(new Set([0]))
+    const [x, z] = [-9, -9]
+    const over = (mesh: Mesh) => new Raycaster(new Vector3(x + 0.7, 5, z + 0.3), new Vector3(0, -1, 0)).intersectObject(new Mesh(mesh.geometry), false).filter((hit) => Math.abs(hit.point.y) < 1e-6).length
+    expect(over(whole[1])).toBe(1)
+    await act(async () => {
+      useHouse.getState().commit('Floor', (draft) => {
+        const nodes = [{ x: x - 1, z: z - 1 }, { x: x + 1, z: z - 1 }, { x: x + 1, z: z + 1 }, { x: x - 1, z: z + 1 }]
+        const { finish, sideFinish } = Object.values(referenceHouses()['split-house'].floors)[0]
+        draft.floors.f = { id: 'f', levelId: 'ground', nodes, height: -0.5, finish, sideFinish }
+      })
+    })
+    const holed = grounds(rig!.find((o): o is Mesh => isMesh(o) && inScenery(o)))
+    expect(over(holed[1])).toBe(0)
+    expect([holed[0].geometry, holed[2].geometry]).toEqual([whole[0].geometry, whole[2].geometry])
+  })
+
+  it('under cloud, draws no ground shadows, by day or at night, and lights the street all the same', async () => {
+    useLookStore.setState({ look: 'new' })
+    useSunSettings.setState({ day: 172, hour: 0, weather: 'overcast' })
+    const night = await open(true)
+    expect(shadows(night)).toHaveLength(0)
+    expect(flat(night)).toHaveLength(5)
+    await act(async () => useSunSettings.setState({ hour: 13 }))
+    expect(flat(rig!.find((o): o is Mesh => isMesh(o) && inScenery(o)))).toHaveLength(0)
+    useSunSettings.setState({ weather: 'clear' })
   })
 })

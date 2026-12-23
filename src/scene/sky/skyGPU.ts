@@ -4,7 +4,8 @@
 import { Scene, type WebGLRenderer } from 'three'
 import { SkyMesh } from 'three/examples/jsm/objects/SkyMesh.js'
 import { PMREMGenerator, type WebGPURenderer } from 'three/webgpu'
-import { createGround, type EnvironmentBuilder } from './environment'
+import { createDomes } from './domes'
+import { createGround, MAP_DOMES, type EnvironmentBuilder } from './environment'
 import type { SkyKit } from './SunSky'
 
 /**
@@ -26,9 +27,11 @@ function createGpuEnvironmentBuilder(renderer: WebGPURenderer): EnvironmentBuild
   sky.scale.setScalar(10)
   sky.showSunDisc.value = 0
   const ground = createGround()
-  scene.add(sky, ...ground.meshes)
+  const domes = createDomes(MAP_DOMES)
+  scene.add(sky, domes.object, ...ground.meshes)
   return {
-    build: (toSun, daylight, light) => {
+    build: (toSun, daylight, light, state) => {
+      sky.visible = !domes.set(state)
       sky.sunPosition.value.copy(toSun)
       ground.set(daylight, light)
       return pmrem.fromScene(scene, 0, 0.1, 100)
@@ -38,6 +41,7 @@ function createGpuEnvironmentBuilder(renderer: WebGPURenderer): EnvironmentBuild
       sky.geometry.dispose()
       sky.material.dispose()
       ground.dispose()
+      domes.dispose()
     },
   }
 }

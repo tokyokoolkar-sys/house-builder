@@ -161,6 +161,8 @@ const SUN_WINDOW_MS = 3000
  * and closing it took 3.2 s)
  */
 const FAST_REGION_MARGIN = 6
+/** v51: this long after the last change (s) the light has settled: past the longest window, and the slow blend after it */
+const SETTLED_S = 6
 /** a frame longer than this (a stall, a hidden tab) blends as if it were this long, so one frame does not wipe the maps */
 const MAX_DT_S = 0.25
 /**
@@ -1180,6 +1182,8 @@ export class DDGISystem implements GlassHost {
   private fresh = true
   /** the blend's own clock (s): the sum of the frame times it blended with, so an override (setDtOverride) runs it too */
   private clock = 0
+  /** v51: seconds since the probes were last traced, frame by frame: no environment, no BVH or no kernels yet */
+  private waited = 0
   /** the clock time of the last edit's reset, and the probes it covers (EVERYWHERE for the whole volume) */
   private fastStart = -Infinity
   private readonly fastRegion = new Box3()
@@ -1831,6 +1835,23 @@ export class DDGISystem implements GlassHost {
     return { rest, edited, fast: true }
   }
 
+  /** v51: whether the probes have nothing left to catch up with, so that not tracing for a while changes no picture. */
+  get settled(): boolean {
+    if (!this.enabled || this.phase === 'off') return true
+    if (this.phase !== 'on' || this.sunDragAt !== null || this.rebuildPending) return false
+    return this.clock - Math.max(this.fastStart, this.sunStart) > SETTLED_S
+  }
+
+  /** v51: whether it has waited so long for what it traces that the page need not stay awake for it. */
+  get stalled(): boolean {
+    return this.waited > SETTLED_S
+  }
+
+  /** v51: a frame drawn without tracing. The time until the next traced one does not count, or that one would flicker. */
+  pause(): void {
+    this.lastFrameAt = null
+  }
+
   /** One frame: check the scene now and then, follow the sun, the lamps and the environment, trace and blend. */
   frame() {
     if (!this.enabled) return
@@ -1842,6 +1863,7 @@ export class DDGISystem implements GlassHost {
     if (this.phase === 'on' && this.refreshing.length > 0) this.refreshBatch()
     const now = performance.now()
     const dt = this.frameTime(now)
+    this.waited += dt
     if (now - this.lastCheck >= CHECK_MS) {
       this.lastCheck = now
       this.checkScene(now)
@@ -1874,6 +1896,7 @@ export class DDGISystem implements GlassHost {
       this.fresh = false
     }
     this.clock += dt
+    this.waited = 0
     const u = this.uniforms
     u.hysteresis.value = hysteresis
     u.fastHysteresis.value = fastHysteresis

@@ -10,6 +10,7 @@ import { useLookStore } from '../../core/look'
 import { startingTracedGlass, useTracedGlassStore } from '../../core/tracedGlass'
 import { useUI } from '../../core/ui'
 import { mountRig, type RigRoot } from '../camera/rigHarness'
+import { still, STILL_MS, stir, useRest } from '../rest'
 import { GIMount } from './GIMount'
 
 const made = vi.hoisted(() => {
@@ -25,6 +26,11 @@ const made = vi.hoisted(() => {
     attached: { client: { dispose(): void } | null; layers: unknown }[] = []
     glassWanted = false
     engaged = false
+    /** v51: what the page's rest asks of it */
+    settled = false
+    stalled = false
+    traced = 0
+    paused = 0
     constructor() {
       made.systems.push(this)
     }
@@ -46,7 +52,12 @@ const made = vi.hoisted(() => {
     hook() {
       return { system: this }
     }
-    frame() {}
+    frame() {
+      this.traced++
+    }
+    pause() {
+      this.paused++
+    }
     dispose() {
       this.disposed = true
       this.disposals++
@@ -106,6 +117,62 @@ afterEach(async () => {
   await rig?.unmount()
   rig = null
   vi.unstubAllGlobals()
+})
+
+describe('Bounced light and the resting page (SPEC v51 rule 2)', () => {
+  const frame = (at: number) => act(async () => rig!.state().advance(at))
+
+  it('keeps the page awake until its light has settled', async () => {
+    const system = await engaged()
+    stir(-STILL_MS)
+    expect(still()).toBe(true)
+    await frame(1)
+    expect(still()).toBe(false)
+    system.settled = true
+    stir(-STILL_MS)
+    await frame(2)
+    expect(still()).toBe(true)
+  })
+
+  it('lets the page rest when the light cannot be traced, and looks on meanwhile', async () => {
+    const system = await engaged()
+    system.stalled = true
+    stir(-STILL_MS)
+    await frame(1)
+    expect(still()).toBe(true)
+    useRest.setState({ resting: true })
+    const before = system.traced
+    await frame(2)
+    expect([system.traced - before, system.paused, useRest.getState().resting]).toEqual([1, 0, true])
+    // it can again: awake until it has settled
+    system.stalled = false
+    await frame(3)
+    expect(useRest.getState().resting).toBe(false)
+  })
+
+  it('keeps the page awake, and tracing, while the traced glass is on its way on', async () => {
+    const system = await engaged()
+    system.settled = true
+    await act(async () => useTracedGlassStore.setState({ tracedGlass: 'on' }))
+    expect(page().__ddgi!.glass!.phase).toBe('preparing')
+    stir(-STILL_MS)
+    const before = system.traced
+    await frame(1)
+    expect([still(), system.traced - before, system.paused]).toEqual([false, 1, 0])
+    await act(async () => useTracedGlassStore.setState({ tracedGlass: 'off' }))
+  })
+
+  it('traces nothing while the page rests, and goes on after', async () => {
+    const system = await engaged()
+    system.settled = true
+    useRest.setState({ resting: true })
+    const before = system.traced
+    await frame(1)
+    expect([system.traced - before, system.paused]).toEqual([0, 1])
+    stir()
+    await frame(2)
+    expect([system.traced - before, system.paused]).toEqual([1, 1])
+  })
 })
 
 describe('DDGI follows the setting and the look', () => {

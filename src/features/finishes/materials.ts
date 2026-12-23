@@ -6,6 +6,7 @@ import { currentLook, onLookChange } from '../../core/look'
 import { currentPhoto, usePhotoStore } from '../../core/photo'
 import type { CatalogTexture, Finish } from '../../core/types'
 import { rendererChoice } from '../../scene/renderer'
+import { stir } from '../../scene/rest'
 import { catalogEntry, type CatalogEntry } from '../catalog/catalogList'
 import { catalogDrawn, catalogFailed, catalogMaps, catalogReady, catalogStandIns, onCatalogChange, onCatalogRelease, watchCatalog, type CatalogMaps } from '../catalog/catalogMaps'
 import { textureRepeat } from '../catalog/catalogRules'
@@ -204,6 +205,12 @@ function paintLookNow(variant: Variant, isNew: boolean): void {
   paintPhoto(variant)
   paintCatalog(variant)
   material.needsUpdate = true
+}
+
+/** Maps that came in late: painted, and a resting page wakes to show them (SPEC v51 rule 2). */
+function arrive(paint: () => void): void {
+  paint()
+  stir()
 }
 
 /** a material's node slots, written as plain properties (nodeSlots.ts) */
@@ -420,10 +427,10 @@ export function surfaceMaterial(family: FinishFamily, finish: Finish<string>, lo
       classic: { roughness, metalness, normalScale: material.normalScale.clone() },
     }
     if (catalog) {
-      variant.catalog = { texture: { ...texture }, drawnMap: material.map, drawnColor: material.color.clone(), shown: 'kind', maps: null, own: [], arrived: () => repaintCatalog(variant) }
+      variant.catalog = { texture: { ...texture }, drawnMap: material.map, drawnColor: material.color.clone(), shown: 'kind', maps: null, own: [], arrived: () => arrive(() => repaintCatalog(variant)) }
     } else if (material.map && tint === undefined && photoKind(family, finish.kind)) {
       // finishColor: the colour as the user chose it (linear), before the pattern's headroom raised it.
-      variant.photo = { drawnMap: material.map, drawnColor: material.color.clone(), finishColor: new Color(color), shown: false, arrived: () => paintPhoto(variant) }
+      variant.photo = { drawnMap: material.map, drawnColor: material.color.clone(), finishColor: new Color(color), shown: false, arrived: () => arrive(() => paintPhoto(variant)) }
     }
     variants.set(material, variant)
     // Made while New is drawn, it starts with New's values.

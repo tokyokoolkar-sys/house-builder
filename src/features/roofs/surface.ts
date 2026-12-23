@@ -5,14 +5,17 @@
 import { hasLevelAbove, levelTop } from '../../core/levels'
 import { pointInPolygon } from '../../core/geometry'
 import type { HouseDoc, RoofShape, Vec2 } from '../../core/types'
+import { coneLeft, inLoops } from './coneCells'
 import { gableFrame, gableOverhangs } from './geometry'
-import { asBuilt, edgeSupports, flatCornerWalls, pitchedEdgeFaces, type EdgeFace } from './edgeSupports'
+import { edgeSupports, flatCornerWalls, type EdgeFace } from './edgeSupports'
+import { pitchedEdgeFaces } from './pitchedFaces'
 import { circleOf, faceOutline, flatOutline, type FlatReach } from './outline'
 import { drawnRoof } from './smoothPoints'
 import { roofCover, roundSlab, roundSlabDetail, roundsSlab } from '../floors/roundness'
 import type { RoundedArc } from '../floors/roundCorners'
 import { faceTop } from './pitched'
-import { builtFaces, coneSupport, drawnStyle, gableProfile, HUNG_ROOF_PROUD, pitchedPiecesOf, reachFromOutline, SLOPE_THICKNESS } from './roofGeometry'
+import { asBuilt, builtFaces, coneSupport, drawnCone, drawnStyle, gableProfile, HUNG_ROOF_PROUD, pitchedPiecesOf, plumbEaves, reachFromOutline, SLOPE_THICKNESS } from './roofGeometry'
+import { partsOnly, stopBands, type StopBand } from './stopBands'
 import { faceUnder, roofFaces, type RoofFace } from './dormers'
 
 /** Metres above the ground: the roof's upper surface and its underside, straight above a point. */
@@ -49,10 +52,16 @@ export function roofSurfaces(doc: HouseDoc, roof: RoofShape): (p: Vec2) => RoofS
   if (style === 'flat') return (p) => flatSurface(doc, roof, base, p)
   const faces = pitchedEdgeFaces(doc, roof)
   const built = asBuilt(roof, faces)
-  if (style === 'cone') return (p) => coneSurface(built, base, p, faces)
+  if (style === 'cone') {
+    // v51 (SPEC v51 rule 15): what taller walls leave of it, the very outlines its mesh is built on.
+    const form = faces[0]?.cuts ? drawnCone(roof, levelTop(doc, roof.levelId), faces) : null
+    const left = form && coneLeft(form.ring, form.cuts)
+    return (p) => (left && !inLoops(p, left) ? null : coneSurface(built, base, p, faces))
+  }
   if (style === 'gable') {
     const onFaces = onFaceOutline(built, faces)
-    return (p) => gableSurface(onFaces, base, p)
+    const [on, gone] = [builtFaces(built, faces), partBands(built, faces)]
+    return (p) => (gone.some((band) => pointInPolygon(p, band)) ? null : gableSurface(onFaces, base, p, on))
   }
   const pieces = pitchedPiecesOf(roof, levelTop(doc, roof.levelId), faces)
   return (p) => pitchedSurface(pieces, p)
@@ -66,6 +75,9 @@ function onFaceOutline(roof: RoofShape, faces?: readonly EdgeFace[]): RoofShape 
   const nodes = faceOutline(roof.nodes, builtFaces(roof, faces))
   return nodes === roof.nodes ? roof : { ...roof, nodes }
 }
+
+/** v51 (SPEC v51 rule 14): what taller walls along part of a gable's edges take out of it. */
+const partBands = (built: RoofShape, faces?: readonly EdgeFace[]): StopBand[] => stopBands(built.nodes, built.overhangs, partsOnly(faces))
 
 /** A shed, butterfly or hip: the slope face over the point, its top on the face's plane and its underside `drop` below. */
 function pitchedSurface(pieces: ReturnType<typeof pitchedPiecesOf>, p: Vec2): RoofSurface | null {
@@ -112,10 +124,12 @@ export function roofCreases(doc: HouseDoc, drawnRoof: RoofShape, a: Vec2, b: Vec
     const { centre, axis, across, halfAlong, halfAcross } = frame
     const sides = gableOverhangs(nodes, frame, roof.overhangs)
     const { ridgeAcross, ridgeHeight } = gableProfile(halfAcross, roof.pitchDeg, roof.pitchDegB)
+    const plumb = plumbEaves(nodes, frame, builtFaces(roof, faces))
     const sections = [
-      slopeSection(-1, roof.pitchDeg, halfAcross + reachFromOutline(sides.eaves[0]), ridgeAcross, base + ridgeHeight),
-      slopeSection(1, roof.pitchDegB, halfAcross + reachFromOutline(sides.eaves[1]), ridgeAcross, base + ridgeHeight),
+      slopeSection(-1, roof.pitchDeg, halfAcross + reachFromOutline(sides.eaves[0]), ridgeAcross, base + ridgeHeight, plumb[0]),
+      slopeSection(1, roof.pitchDegB, halfAcross + reachFromOutline(sides.eaves[1]), ridgeAcross, base + ridgeHeight, plumb[1]),
     ]
+    for (const band of partBands(roof, faces)) band.forEach((p, i) => side(p, band[(i + 1) % band.length]))
     // Across the roof the slabs' sections bend at their corners and where their outlines cross.
     const acrossAt = new Set<number>(sections.flat().map(([u]) => u))
     const edges = sections.flatMap((section) => section.map((p, i) => [p, section[(i + 1) % section.length]] as const))
@@ -142,7 +156,8 @@ export function roofCreases(doc: HouseDoc, drawnRoof: RoofShape, a: Vec2, b: Vec
       const [qa, qb, qc] = [d.x * d.x + d.z * d.z, 2 * (f.x * d.x + f.z * d.z), f.x * f.x + f.z * f.z - radius * radius]
       const disc = qb * qb - 4 * qa * qc
       if (qa > 0 && disc > 0) found.push((-qb - Math.sqrt(disc)) / (2 * qa), (-qb + Math.sqrt(disc)) / (2 * qa))
-      // The cone's underside is its flat base disc: nothing bends inside it.
+      // The cone's underside is its flat base disc: nothing bends inside it. v51: it ends where taller walls take it.
+      for (const cut of faces?.[0]?.cuts ?? []) cut.forEach((p, i) => side(p, cut[(i + 1) % cut.length]))
     }
   } else if (style !== 'flat') {
     for (const face of pitchedPiecesOf(roof, levelTop(doc, roof.levelId), faces)?.faces ?? []) {
@@ -205,7 +220,7 @@ function flatSurface(doc: HouseDoc, roof: RoofShape, base: number, p: Vec2): Roo
  * thickness at the ridge and the slab's edges reach past its own eave and ridge. Straight down, the roof's top is the
  * highest of the slabs over the point and its underside the lowest: what a ray from above meets first and last.
  */
-function gableSurface(roof: RoofShape, base: number, p: Vec2): RoofSurface | null {
+function gableSurface(roof: RoofShape, base: number, p: Vec2, faces?: readonly EdgeFace[]): RoofSurface | null {
   const frame = gableFrame(roof.nodes, roof.pitchDeg, roof.ridgeAlongFirstEdge, base)
   const { centre, axis, across, halfAlong, halfAcross } = frame
   const sides = gableOverhangs(roof.nodes, frame, roof.overhangs)
@@ -217,12 +232,13 @@ function gableSurface(roof: RoofShape, base: number, p: Vec2): RoofSurface | nul
   const u = dx * across.x + dz * across.z
   const reachAlong = sides.ends.map((overhang) => halfAlong + reachFromOutline(overhang))
   if (along < -reachAlong[0] || along > reachAlong[1]) return null
-  const slopes: [-1 | 1, number, number][] = [
-    [-1, roof.pitchDeg, halfAcross + reachFromOutline(sides.eaves[0])],
-    [1, roof.pitchDegB, halfAcross + reachFromOutline(sides.eaves[1])],
+  const plumb = plumbEaves(roof.nodes, frame, faces)
+  const slopes: [-1 | 1, number, number, boolean][] = [
+    [-1, roof.pitchDeg, halfAcross + reachFromOutline(sides.eaves[0]), plumb[0]],
+    [1, roof.pitchDegB, halfAcross + reachFromOutline(sides.eaves[1]), plumb[1]],
   ]
   const spans = slopes
-    .map(([sign, pitchDeg, reach]) => sectionSpan(slopeSection(sign, pitchDeg, reach, ridgeAcross, ridgeHeight), u))
+    .map(([sign, pitchDeg, reach, cutPlumb]) => sectionSpan(slopeSection(sign, pitchDeg, reach, ridgeAcross, ridgeHeight, cutPlumb), u))
     .filter((span): span is [number, number] => span !== null)
   if (spans.length === 0) return null
   return { top: Math.max(...spans.map(([, high]) => high)), under: Math.min(...spans.map(([low]) => low)) }
@@ -231,9 +247,10 @@ function gableSurface(roof: RoofShape, base: number, p: Vec2): RoofSurface | nul
 /**
  * One slope's slab across the roof, as [across, height] corners in order round: the eave top, the ridge top, the ridge
  * bottom and the eave bottom. `sign` is -1 for slope A (the -across side). The bottom corners sit SLOPE_THICKNESS
- * across and SLOPE_THICKNESS cos(pitch) down from the top ones, as gablePieces builds them.
+ * across and SLOPE_THICKNESS cos(pitch) down from the top ones, as gablePieces builds them; v51: straight under the eave
+ * top on an eave cut plumb (plumbEaves).
  */
-function slopeSection(sign: -1 | 1, pitchDeg: number, reach: number, ridgeAcross: number, ridgeHeight: number): [number, number][] {
+function slopeSection(sign: -1 | 1, pitchDeg: number, reach: number, ridgeAcross: number, ridgeHeight: number, plumb = false): [number, number][] {
   const pitch = (pitchDeg * Math.PI) / 180
   const across = SLOPE_THICKNESS * Math.sin(pitch)
   const down = SLOPE_THICKNESS * Math.cos(pitch)
@@ -243,7 +260,7 @@ function slopeSection(sign: -1 | 1, pitchDeg: number, reach: number, ridgeAcross
     [eaveAcross, eaveHeight],
     [ridgeAcross, ridgeHeight],
     [ridgeAcross - sign * across, ridgeHeight - down],
-    [eaveAcross - sign * across, eaveHeight - down],
+    plumb ? [eaveAcross, eaveHeight - SLOPE_THICKNESS / Math.cos(pitch)] : [eaveAcross - sign * across, eaveHeight - down],
   ]
 }
 

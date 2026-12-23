@@ -159,5 +159,8 @@ export function flatShadowGeometry(shadows: FlatShadows): BufferGeometry | null 
   return geometry
 }
 
+/** v51: the moon's shadows, matched by eye to our house's real one on the lawn at night */
+export const MOON_DARKNESS = 0.28
+
 /** How dark the shadows are drawn at a sun elevation (degrees, rule E5): none at night, full from FULL_AT up. */
 export const shadowOpacity = (elevation: number): number => SHADOW_DARKNESS * Math.min(1, Math.max(0, elevation) / FULL_AT) * sunFade(elevation)

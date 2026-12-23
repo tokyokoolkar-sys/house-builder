@@ -3,14 +3,15 @@
 // finish like any piece.
 import { MeshStandardMaterial } from 'three'
 import type { FurnitureKind } from '../../core/types'
+import { MARKED } from '../../scene/atmosphere/glow'
 
 /** the warm white of a lit fixture: its glow and its light */
 export const LIGHT_COLOR = '#ffd2a0'
 /** how strongly a lit part glows */
 export const LIGHT_GLOW = 1.6
 
-/** One material for every lit part in New (a lens, a diffuser, a shade), shared by all fixtures. */
-export const LIGHT_MATERIAL = new MeshStandardMaterial({ color: '#fff6ea', emissive: LIGHT_COLOR, emissiveIntensity: LIGHT_GLOW, roughness: 0.6 })
+/** One material for every lit part in New (a lens, a diffuser, a shade), shared by all fixtures; v51: marked to glow. */
+export const LIGHT_MATERIAL = new MeshStandardMaterial({ color: '#fff6ea', emissive: LIGHT_COLOR, emissiveIntensity: LIGHT_GLOW, roughness: 0.6, ...MARKED, opacity: 2 })
 
 /**
  * Each fixture kind's light, candela (SPEC v21 L6). Starting values: one ceiling light should visibly light its room at

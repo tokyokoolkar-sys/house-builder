@@ -2390,3 +2390,61 @@ Built in five phases on branch v50, each with its tests and a reviewer's pass (D
 - **Rule 14:** a hand that moves or turns a roof's cut to where the roof has no room is refused, with a message, and the cut stays; so a skylight is not dragged off its roof (Delete, or Detach first). An edit of the roof itself removes it, as the rule says. A roof made a cone wraps its cuts and keeps them.
 - **Rule 16:** an outline is measured on the wall's face, not its line. A face curved tighter than 0.1 m takes none, and neither push comes nearer the arc's centre than that.
 - **Rule 17:** the outline wraps as paper does, so lengths, areas and circles stay true; it stays 0.1 m clear of the tip and goes less than once round. Curved panes are not traced with traced glass on; they draw as a curved wall's windows do.
+
+## v51: Light moods, atmosphere and speed (the user's answers, 2026-12-23; DECISIONS "v51 round 1" and "v51 round 2")
+
+The one speed limit is 33.3 ms a frame on the 40-room house at 2560 x 1440. A part that goes over it is made faster; nothing is dropped or cut back for it.
+
+### First: the sun rays, tried (before phase 1)
+
+0. A throwaway try of rays that light only the air inside the house, timed on a graphics card nothing else is using, with glow and haze timed beside it. It settles how rule 12 is built; its cost is brought down there, not found out in phase 4.
+
+### Speed, and New to start with (phase 1)
+
+1. The sun's shadow is drawn again only when what casts it or its light has changed. Every change shows its shadow in the same frame: a drag, a ghost, undo, the cutaway, a level, a hidden thing, a repeat, a loaded house, a part or texture that arrives late. What has changed is read from the casting meshes themselves, not from a list of the app's events, and a test compares the kept shadow with one drawn fresh after each kind of change. Both looks, both renderers.
+2. With nothing moving for 2 seconds the page draws about 10 times a second; the next input, edit, camera move or arriving texture brings the full rate back in the next frame. What moves by itself (a gliding camera, Bounced light settling, the walker) counts as moving. `?fps` never rests. Resting must not be seen: how the film grain, which changes with every frame, behaves meanwhile is settled by looking at it in both looks.
+3. New is the starting look for a browser that has chosen none, on a computer; a phone or tablet (touch only) starts in Classic, as New has not been tried there. A stored choice and `?look=` are kept.
+
+### Night and the moods (phase 2), New only
+
+4. The Sun card starts with four buttons: Noon, Golden hour, Overcast, Night. Each keeps the day and the place. Noon is 12:00. Golden hour is the evening quarter-hour nearest the sun at 8 degrees, or noon on a day it never climbs that high. Night is the first quarter-hour after dusk with the sun 12 degrees down, or midnight where it never sinks that far; picked, Night is drawn as night in either case. Overcast keeps the hour; picked in the dark, it goes to noon.
+5. Overcast is weather: grey sky without blue, almost no shadow, flat light; after dusk a dark grey sky with no stars and no moon shadow, the lamps and windows lit as on any night. It stays while the time or the day is moved; Noon, Golden hour and Night clear it. A time moved by hand lets go of the mood; a day or a place changed while one is picked works its hour out again.
+6. The browser remembers the last mood and the weather, and opens with them. Nothing of it is in the house or its save (still v32), and it reaches neither Classic nor the reference renders.
+7. Night comes with the sun's height, eased over dusk, whether by the button or the slider: a full moon at a set angle with soft shadows (the sun's own light, so there is never a second one casting; the neighbours' flat ground shadows are laid out for the moon too), a deep blue sky with stars, the street lamps lit with a flat pool of light on the ground under each (drawn like the flat shadows: no light of its own, so it lights no wall), and most of the neighbours' windows lit, the same ones each time.
+8. At night a room with a roof, ceiling or floor over it and no lamp of its own has a soft warm light. It shares the pool of 8 lights with the lamps, nearest the viewer first, and reaches no farther than its room's far corner. Like the lamps' light it is not stopped by walls within that reach. Nothing is added to the house, and a lamp placed there takes its place.
+
+### Glow and haze (phase 3), New only
+
+9. Only what gives light glows: lamps, street lamps, lit windows, the moon, and the sun's disc when it is low. It is told by what it is, not by how bright it is drawn, as a white wall in full sun is about as bright as a lampshade; so no wall ever glows. Both renderers.
+10. Haze is by distance beyond the lot, never by distance from the camera, so the house and its lot are clear from everywhere: faint at Noon, warm at Golden hour, grey in Overcast, blue at Night. Without a street there is nothing out there to haze.
+11. An Atmosphere row in the Sun card, Off or On, On to start, remembered by the browser: Off takes the glow, the haze and the rays away and nothing else.
+
+### Sun rays (phase 4), New, WebGPU, Walk
+
+12. Sunlit air shows inside the house only, through whatever lets the sun in: skylights, windows, glazed doors, openings with no leaf. The air outdoors never lights up, so what is seen through a window keeps its colours. Light at Noon, strongest at Golden hour, none in Overcast or once the sun is down.
+13. Built as the try before phase 1 settled it.
+
+### Lower roofs and the 2D cutter (phase 5)
+
+14. A roof's edge that taller walls cover only in part stops at their face as far as they run; past them it keeps its eave (END-LIST 27a).
+15. A cone roof is cut flat at the face of a taller wall (27b).
+16. A wall of the roof's own level that rises past the roof stops it as a wall of the level above does (27c).
+17. A gable's eave stopped at a wall is cut plumb, so no wedge is left under it.
+18. The dormers' cut and the two floor outlines still cut on plain metres go on the safe grid; polygon-clipping stays (END-LIST 30 closed).
+
+### Not in v51
+
+Rays in WebGL; the moon's real phase and place; rain, snow and fog; moods saved in the house; doors that open; another 2D cutter; the knife on ceilings and placed shapes; railings round knife holes.
+
+Right when: each mood looks right on a street house and on a plain lot, from outside and in Walk, in WebGPU and (but for the rays) WebGL, with Bounced light on and off; dragging the slider past sunset lights the street and the rooms; no shadow is ever stale after any edit, drag, undo, cutaway or level change; a resting page answers the next input at once; with everything on, every mood draws the 40-room house under 33.3 ms a frame in Orbit and in Walk, also while the shadow is drawn anew every frame (a drag, the time slider); Classic's picture and every house file are unchanged; the four roof cases hold on straight and turned houses, and no other roof changes; the usual checks pass.
+
+### As built (2026-12-23)
+
+Built in five phases on branch v51, each with its tests and a reviewer's pass (DECISIONS "v51 phase 1 as built" to "v51 phase 5 as built"). Where it is narrower or wider than the rules:
+
+- **Rule 8:** a room's light passes through its walls a little, as the lamps' light always has; a room under a hidden roof stays lit.
+- **Rule 9:** in WebGL, too, nothing glows but what gives light; with the focus blur on, the haze is a pass of its own there.
+- **Rule 12:** indoors is where walls close a room and something of the house is over it. Under an eave, a porch or an open car port the air stays dark.
+- **Rule 14:** a taller wall's end no longer than the wall is thick cuts nothing.
+- **Rule 15:** the rooms the taller walls close are cut out with them; past a wall standing alone only the eave goes. A round wall cuts nothing, nor does one under 1 cm into the eave. Where those rooms would leave nothing of the cone, the one holding most of it (a terrace it stands on) takes nothing.
+- **Rule 16:** such a wall counts only when it was made taller than its level, and where it clears the roof along its whole stretch; a roof lowered onto ordinary walls is drawn as before. A room closed by such walls alone cuts a cone only where those the cone reaches stand higher than it does over that room.

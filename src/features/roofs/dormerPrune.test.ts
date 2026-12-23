@@ -8,7 +8,8 @@ import { useUI } from '../../core/ui'
 import { setWallThickness } from '../walls/thickness'
 import { newDormer } from './dormerEdit'
 import { fittedDormers } from './dormers'
-import { pitchedEdgeFaces, type EdgeFace } from './edgeSupports'
+import type { EdgeFace } from './edgeSupports'
+import { pitchedEdgeFaces } from './pitchedFaces'
 import { commitRoof } from './edit'
 
 const at = (x: number, z: number): Vec2 => ({ x, z })

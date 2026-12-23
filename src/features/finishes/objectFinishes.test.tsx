@@ -4,6 +4,7 @@ import { Color, Mesh, MeshStandardMaterial } from 'three'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { COLOR_INVALID } from '../../core/constants'
 import { DEFAULT_FINISH } from '../../core/finishes'
+import { useLookStore } from '../../core/look'
 import { useHouse } from '../../core/store'
 import type { Finish, HouseDoc, RoofShape, TrimFinish } from '../../core/types'
 import { useUI } from '../../core/ui'
@@ -23,6 +24,8 @@ import { stubCanvas } from './canvasStub'
 vi.mock('@react-three/drei', () => ({ Html: () => null, Edges: () => null, Line: () => null }))
 
 let rig: Rig
+// These describe Classic's materials, and a page starts with New since v51.
+beforeEach(() => useLookStore.setState({ look: 'classic' }))
 beforeEach(() => vi.stubGlobal('window', new EventTarget()))
 afterEach(async () => {
   await rig?.unmount()

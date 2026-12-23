@@ -15,7 +15,7 @@ import { roomFloorHeights } from '../../floors/platformGeometry'
 import { roomWalls, slabHoles, stairHoles } from '../../floors/slab'
 import { faceRing } from '../../rooms/roomArea'
 import { fittedDormers, roofFaces } from '../../roofs/dormers'
-import { pitchedEdgeFaces } from '../../roofs/edgeSupports'
+import { pitchedEdgeFaces } from '../../roofs/pitchedFaces'
 import { roofCuts } from '../../roofs/roofCuts'
 import { drawnCone, drawnStyle } from '../../roofs/roofGeometry'
 import { flatRoofOutline } from '../../roofs/surface'
@@ -109,13 +109,13 @@ const LEVEL = 1e-6
 /** points round the clearing about a cone's tip */
 const TIP_POINTS = 24
 
-/** A cone roof's one top, clear of its tip; null for any other roof. */
+/** A cone roof's one top, clear of its tip, and of the taller walls it is cut at (v51); null for any other roof. */
 function coneSurface(doc: HouseDoc, roof: RoofShape): FlatSurface | null {
   const form = drawnCone(roof, levelTop(doc, roof.levelId), pitchedEdgeFaces(doc, roof))
   if (!form) return null
-  const { center, radius, base, height, ring } = form
+  const { center, radius, base, height, ring, cuts } = form
   const about = Array.from({ length: TIP_POINTS }, (_, i) => (i / TIP_POINTS) * 2 * Math.PI).map((turn) => ({ x: center.x + TIGHTEST * Math.cos(turn), z: center.z + TIGHTEST * Math.sin(turn) }))
-  return { on: 'roof', id: roof.id, levelId: roof.levelId, y: base + height, cone: { centre: center, tip: base + height, base, radius }, rings: [wound(ring)], taken: [about], into: height }
+  return { on: 'roof', id: roof.id, levelId: roof.levelId, y: base + height, cone: { centre: center, tip: base + height, base, radius }, rings: [wound(ring)], taken: [about, ...cuts.map((cut) => wound([...cut]))], into: height }
 }
 
 /** A pitched roof's plane faces, clear of its dormers; none for a cone. */

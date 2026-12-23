@@ -1,13 +1,16 @@
 import { CanvasTexture, Color, FrontSide, DoubleSide } from 'three'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { COLOR_INVALID, COLOR_POP, FLOOR_FINISH_KINDS, PALETTE_COLORS, WALL_FINISH_KINDS } from '../../core/constants'
 import { NATURAL } from '../../core/finishes'
+import { useLookStore } from '../../core/look'
 import { stubCanvas } from './canvasStub'
 import { surfaceMaterial } from './materials'
 import { FLOOR_HEADROOM, isPlain, patternFor } from './patterns'
 import { finishTexture } from './textures'
 import { finishThumbnail } from './thumbnails'
 
+// These describe Classic's materials, and a page starts with New since v51.
+beforeEach(() => useLookStore.setState({ look: 'classic' }))
 afterEach(() => vi.unstubAllGlobals())
 
 describe('which kinds have a pattern', () => {

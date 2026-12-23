@@ -1,14 +1,17 @@
 // The beams under a pitched roof's underside (SPEC v17 rule 6): rafters down each slope and a ridge beam on a gable.
-// Each beam is a centre line; its top is just under the roof's underside, read off roofSurfaceAt, so it follows the
+// Each beam is a centre line; its top is just under the roof's underside, read off roofSurfaces, so it follows the
 // roof's own numbers. Pure.
+import { WALL_THICKNESS } from '../../core/constants'
 import { levelTop } from '../../core/levels'
-import { pointInPolygon } from '../../core/geometry'
+import { pointInPolygon, signedArea } from '../../core/geometry'
 import type { HouseDoc, RoofShape, Step3, Vec2 } from '../../core/types'
-import { asBuilt, pitchedEdgeFaces, type EdgeFace } from './edgeSupports'
-import { faceOutline } from './outline'
+import type { EdgeFace } from './edgeSupports'
+import { pitchedEdgeFaces } from './pitchedFaces'
+import { effectiveOuters, faceOutline } from './outline'
+import { bandCover, stopBands, type StopBand } from './stopBands'
 import { gableFrame, gableOverhangs } from './geometry'
-import { builtFaces, drawnStyle, gableProfile } from './roofGeometry'
-import { roofSurfaceAt } from './surface'
+import { asBuilt, builtFaces, drawnStyle, gableProfile } from './roofGeometry'
+import { roofSurfaces, type RoofSurface } from './surface'
 import { dormerFootprints } from './dormers'
 import { BEAM_STYLES } from './roofCeiling'
 
@@ -20,6 +23,8 @@ export interface Beam {
 }
 
 const EPS = 1e-4
+/** half a plain wall: an edge's outer face with no wall under it */
+const HALF_WALL = WALL_THICKNESS / 2
 
 /** Beam centres for the roof's beams, or none: no beams without them, under a flat ceiling, or on another style. */
 export function beamsOf(doc: HouseDoc, drawnRoof: RoofShape): Beam[] {
@@ -35,15 +40,18 @@ export function beamsOf(doc: HouseDoc, drawnRoof: RoofShape): Beam[] {
   const footprints = dormerFootprints(roof, faces)
   // v49: a rafter runs to the face of a taller wall an edge stops at (EdgeFace.stop): no eave there to step in from.
   const held = { ...roof, overhangs: roof.overhangs.map((overhang, i) => (edges[i]?.stop === undefined ? overhang : 0)) }
-  const rafters = rafterBeams(doc, held, set.spacing, set.size, footprints, faces)
+  // v51 (SPEC v51 rule 14): the bands past the faces of the taller walls the edges stop at.
+  const taken = stopBands(roof.nodes, drawnRoof.overhangs, edges)
+  const outers = effectiveOuters(roof.nodes, faces) ?? roof.nodes.map(() => HALF_WALL)
+  const rafters = rafterBeams(roofSurfaces(doc, roof), held, set.spacing, set.size, footprints, taken, outers, faces)
   if (roof.style !== 'gable') return rafters
-  // The ridge beam ends its end's overhang in from the end, as drawn, and never past a taller wall's face (v49): on an
-  // edge stopped there the face outline is the drawn line, and the face `stop` out from it.
-  const ridge = { ...roof, overhangs: drawnRoof.overhangs.map((overhang, i) => (edges[i]?.stop === undefined ? overhang : Math.max(overhang, -edges[i].stop!))) }
-  return [...rafters, ...ridgeBeams(doc, ridge, set.size, footprints, faces)]
+  // The ridge beam ends its end's overhang in from the end, as drawn, and never past a taller wall's face (v49), which
+  // lies `stop` out from the drawn edge; the frame's end, as far out as the wall under the edge is thicker than a plain one.
+  const ridge = { ...roof, overhangs: drawnRoof.overhangs.map((overhang, i) => (edges[i]?.stop === undefined ? overhang : Math.max(overhang, outers[i] - HALF_WALL - edges[i].stop!))) }
+  return [...rafters, ...ridgeBeams(doc, ridge, set.size, [...footprints, ...taken], faces)]
 }
 
-/** The shortest piece of a beam left after a dormer takes its middle out (metres): shorter is dropped (SPEC v17 rule 12). */
+/** The shortest piece of a beam left after a dormer or a taller wall takes some of it (metres): shorter is dropped (SPEC v17 rule 12). */
 export const MIN_BEAM_PIECE = 0.2
 
 /**
@@ -128,27 +136,67 @@ function rafterLines(roof: RoofShape, spacing: number, faces?: readonly EdgeFace
 }
 
 /** Each rafter: the stretch of every line over one slope, from the ridge (or valley) down to the outer wall face. */
-function rafterBeams(doc: HouseDoc, roof: RoofShape, spacing: number, size: number, footprints: readonly (readonly Vec2[])[], faces?: readonly EdgeFace[]): Beam[] {
+function rafterBeams(drawn: (p: Vec2) => RoofSurface | null, roof: RoofShape, spacing: number, size: number, footprints: readonly (readonly Vec2[])[], taken: readonly StopBand[], outers: readonly number[], faces?: readonly EdgeFace[]): Beam[] {
   const beams: Beam[] = []
-  const inside = (p: Vec2) => roofSurfaceAt(doc, roof, p) !== null
   for (const line of rafterLines(roof, spacing, faces)) {
     const at = (u: number): Vec2 => add(line.origin, scale(line.dir, u))
-    if (!inside(at(0))) continue
-    // The roof is one run along the line: find its two outline ends by halving between inside and outside.
-    const lo = edgeOf((u) => inside(at(u)), 0, -line.reach)
-    const hi = edgeOf((u) => inside(at(u)), 0, line.reach)
-    const cuts = [lo, ...(line.split !== undefined && line.split > lo && line.split < hi ? [line.split] : []), hi]
-    for (let i = 0; i + 1 < cuts.length; i++) {
-      const u0 = cuts[i]
-      const u1 = cuts[i + 1]
-      // An outline end moves in to the wall's outer face: the eave's overhang, the edge's own line being the wall's.
-      const a = i === 0 ? add(at(u0), scale(line.dir, insetOf(roof, at(u0)))) : at(u0)
-      const b = i + 2 === cuts.length ? add(at(u1), scale(line.dir, -insetOf(roof, at(u1)))) : at(u1)
-      if (Math.hypot(b.x - a.x, b.z - a.z) < EPS) continue
-      for (const [p, q] of piecesOutside(a, b, footprints)) beams.push(beamBetween(doc, roof, p, q, size))
+    const beside = { x: -line.dir.z * HAIR, z: line.dir.x * HAIR }
+    const surface = (p: Vec2) => drawn(p) ?? (taken.length ? (drawn(add(p, beside)) ?? drawn(sub(p, beside))) : null)
+    const inside = (p: Vec2) => surface(p) !== null
+    const cover = coverOf(line, beside, taken)
+    // The roof is one run along the line, but for what taller walls take of it: a run each side of them.
+    for (const [from, to] of clearOf(cover, line.reach)) {
+      // From its middle, or its end nearest that; a hair off it where it falls between two slopes (a turned butterfly's valley).
+      const middle = from > 0 ? from : to < 0 ? to : 0
+      const start = [middle, middle + INSIDE, middle - INSIDE].find((u) => u >= from && u <= to && inside(at(u)))
+      if (start === undefined) continue
+      // Its two ends, by halving between inside and outside.
+      const lo = edgeOf((u) => inside(at(u)), start, from)
+      const hi = edgeOf((u) => inside(at(u)), start, to)
+      // An outline end moves in to the wall's outer face: the eave's overhang, the edge's own line being the wall's. One
+      // at a taller wall's face (v51) only from as far as it lies past the wall under the edge.
+      const inset = (u: number, atFace: boolean) => (atFace ? pastWalls(roof, at(u), line.dir, outers) : insetOf(roof, at(u)))
+      const cuts = [lo, ...(line.split !== undefined && line.split > lo && line.split < hi ? [line.split] : []), hi]
+      for (let i = 0; i + 1 < cuts.length; i++) {
+        const u0 = cuts[i]
+        const u1 = cuts[i + 1]
+        const [startsAtWall, endsAtWall] = [i === 0 && u0 - from < INSIDE, i + 2 === cuts.length && to - u1 < INSIDE]
+        const a = i === 0 ? add(at(u0), scale(line.dir, inset(u0, startsAtWall))) : at(u0)
+        const b = i + 2 === cuts.length ? add(at(u1), scale(line.dir, -inset(u1, endsAtWall))) : at(u1)
+        // As beside a dormer, a wall leaves no stub of one.
+        if ((b.x - a.x) * line.dir.x + (b.z - a.z) * line.dir.z < (startsAtWall || endsAtWall ? MIN_BEAM_PIECE : EPS)) continue
+        for (const [p, q] of piecesOutside(a, b, footprints)) beams.push(...beamBetween(surface, p, q, size))
+      }
     }
   }
   return beams
+}
+
+/** m: how far to either side of its line a rafter is read beside taller walls; a cut roof's edges lie on a 0.1 mm grid */
+const HAIR = 1e-4
+
+/**
+ * v51: the stretches of a rafter's line that the taller walls take. Read a hair to either side of it: along a wall's very
+ * face, or where two pieces of the walls meet, rounding would say which side it is on. The walls take it only where they
+ * take both sides, and each stretch ends where the line itself meets the wall.
+ */
+function coverOf({ origin, dir }: Line, beside: Vec2, taken: readonly StopBand[]): [number, number][] {
+  const [on, left, right] = [origin, add(origin, beside), sub(origin, beside)].map((from) => bandCover({ origin: from, along: dir }, taken))
+  const off = (u: number) => (end: number) => Math.abs(end - u)
+  const exact = (u: number) => on.flat().filter((end) => off(u)(end) < INSIDE).sort((p, q) => off(u)(p) - off(u)(q))[0] ?? u
+  return left.flatMap(([a, b]) => right.map(([c, d]): [number, number] => [exact(Math.max(a, c)), exact(Math.min(b, d))])).filter(([a, b]) => b > a)
+}
+
+/** What of a line, from -reach to reach along it, no stretch covers. */
+function clearOf(cover: readonly (readonly [number, number])[], reach: number): [number, number][] {
+  const clear: [number, number][] = []
+  let from = -reach
+  for (const [low, high] of [...cover].sort((a, b) => a[0] - b[0])) {
+    if (low > from) clear.push([from, Math.min(low, reach)])
+    from = Math.max(from, high)
+  }
+  if (from < reach) clear.push([from, reach])
+  return clear
 }
 
 /** Where along a line the inside run ends: `from` is inside, `to` outside; halved down to the edge. */
@@ -174,17 +222,38 @@ function ridgeBeams(doc: HouseDoc, roof: RoofShape, size: number, footprints: re
   const onRidge = (s: number) => add(add(frame.centre, scale(frame.across, ridgeAcross)), scale(frame.axis, s))
   const a = onRidge(-frame.halfAlong + ends[0])
   const b = onRidge(frame.halfAlong - ends[1])
-  return piecesOutside(a, b, footprints).map(([p, q]) => beamBetween(doc, roof, p, q, size))
+  const surface = roofSurfaces(doc, roof)
+  return piecesOutside(a, b, footprints).flatMap(([p, q]) => beamBetween(surface, p, q, size))
 }
 
-/** A beam whose top is just under the roof's underside at both its plan ends. */
-function beamBetween(doc: HouseDoc, roof: RoofShape, a: Vec2, b: Vec2, size: number): Beam {
-  const under = (p: Vec2) => roofSurfaceAt(doc, roof, p)?.under ?? 0
-  return {
-    a: { x: a.x, y: under(a) - size, z: a.z },
-    b: { x: b.x, y: under(b) - size, z: b.z },
-    size,
-  }
+/** m: an end on the very line the roof ends on is read this far in from it */
+const INSIDE = 1e-3
+
+/** A beam whose top is just under the roof's underside at both its plan ends; none where no roof is over one. */
+function beamBetween(surface: (p: Vec2) => RoofSurface | null, a: Vec2, b: Vec2, size: number): Beam[] {
+  const inward = scale(unit(sub(b, a)), INSIDE)
+  const [atA, atB] = [surface(a) ?? surface(add(a, inward)), surface(b) ?? surface(sub(b, inward))]
+  if (!atA || !atB) return []
+  return [{ a: { x: a.x, y: atA.under - size, z: a.z }, b: { x: b.x, y: atB.under - size, z: b.z }, size }]
+}
+
+/**
+ * v51: how far along its line (`dir`) a rafter's end at a taller wall's face lies past the wall under the edge it runs out
+ * over (`outers`: how far out those walls' faces lie), at most the overhang there; none where it is not past it. An edge it
+ * runs along, as beside a corner that is not square, does not end it.
+ */
+function pastWalls(roof: RoofShape, p: Vec2, dir: Vec2, outers: readonly number[]): number {
+  const turn = Math.sign(signedArea(roof.nodes))
+  let past = 0
+  roof.nodes.forEach((a, i) => {
+    const along = unit(sub(roof.nodes[(i + 1) % roof.nodes.length], a))
+    const out = { x: turn * along.z, z: -turn * along.x }
+    const across = Math.abs(dir.x * out.x + dir.z * out.z)
+    if (across < Math.SQRT1_2) return
+    const beyond = (p.x - a.x) * out.x + (p.z - a.z) * out.z - outers[i]
+    past = Math.max(past, Math.min(beyond, roof.overhangs[i] ?? 0) / across)
+  })
+  return past
 }
 
 /** How far an outline point lies out from the wall's outer face: the overhang of the nearest edge. */

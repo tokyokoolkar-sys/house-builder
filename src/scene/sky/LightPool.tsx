@@ -1,22 +1,25 @@
-// v21: the house's fixtures light the New look through one fixed pool of point lights (SPEC v21 L5, L6). Changing how
+// v21: the house's fixtures light the New look through one fixed pool of point lights (SPEC v21 L5, L6); v51: at night
+// the rooms without one too (roomLights.ts). Changing how
 // many lights a scene has recompiles every material, so the pool is made once with New's lighting and never grows or
 // shrinks: a light with no fixture is left at intensity 0, and the nearest shown fixtures take the lights.
 import { useFrame } from '@react-three/fiber'
 import { useEffect, useMemo, useRef } from 'react'
 import type { PointLight, Vector3 } from 'three'
 import { useHouse } from '../../core/store'
+import { useSkyNow } from '../../core/sunSettings'
 import type { Id } from '../../core/types'
 import { useUI } from '../../core/ui'
 import { houseView } from '../../core/view'
-import { fixtureIntensity, LIGHT_COLOR } from '../../features/furniture/lights'
-import { assignLights, shownFixtures, type Assignment, type Fixture } from './lightAssign'
+import { LIGHT_COLOR } from '../../features/furniture/lights'
+import { assignLights, LAMP_REACH, shownFixtures, type Assignment, type Fixture } from './lightAssign'
+import { lampShare } from './nightLight'
+import { roomLights } from './roomLights'
 
 /** how many point lights New has for the fixtures, always */
 export const LIGHT_POOL = 8
 /** the lights are re-ranked at most this often while nothing changes, seconds */
 const ASSIGN_INTERVAL = 0.25
-/** how far a fixture's light reaches, metres, and how it falls off (physical) */
-const LIGHT_DISTANCE = 6
+/** a light falls off as a real one does */
 const LIGHT_DECAY = 2
 /**
  * v29: the userData key LightPool sets on each pool light at every ranking: true when the ranking moved it from one
@@ -35,7 +38,12 @@ export function LightPool() {
   const activeLevelId = useUI((s) => s.activeLevelId)
   const cutaway = useUI((s) => s.cutaway)
   // Hidden flags are in the doc, so the doc, the active level and the cutaway are all that change what is shown.
-  const fixtures = useMemo(() => shownFixtures(houseView(doc), activeLevelId), [doc, activeLevelId])
+  const lamps = useMemo(() => shownFixtures(houseView(doc), activeLevelId), [doc, activeLevelId])
+  const dusk = lampShare(useSkyNow(doc.site).elevation)
+  const dark = dusk > 0
+  const rooms = useMemo(() => (dark ? roomLights(houseView(doc), activeLevelId, lamps) : []), [doc, activeLevelId, lamps, dark])
+  // They come up with the dusk; the lamps are always lit.
+  const fixtures = useMemo(() => (rooms.length === 0 ? lamps : [...lamps, ...rooms.map((room) => ({ ...room, candela: room.candela * dusk }))]), [lamps, rooms, dusk])
   const slots = useRef<Assignment>(EMPTY)
   // Seconds since the last ranking; Infinity re-ranks on the next frame.
   const since = useRef(Infinity)
@@ -68,7 +76,8 @@ export function LightPool() {
         continue
       }
       light.position.set(fixture.position.x, fixture.position.y, fixture.position.z)
-      light.intensity = fixtureIntensity(fixture.kind)
+      light.intensity = fixture.candela
+      light.distance = fixture.reach
     }
   })
 
@@ -80,7 +89,7 @@ export function LightPool() {
       }}
       color={LIGHT_COLOR}
       intensity={0}
-      distance={LIGHT_DISTANCE}
+      distance={LAMP_REACH}
       decay={LIGHT_DECAY}
       castShadow={false}
     />

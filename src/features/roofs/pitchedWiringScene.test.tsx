@@ -13,7 +13,7 @@ import { setWallThickness } from '../walls/thickness'
 import { isMesh, mountScene, type Rig } from '../walls/testRig'
 import { newDormer } from './dormerEdit'
 import { fittedDormers } from './dormers'
-import { pitchedEdgeFaces } from './edgeSupports'
+import { pitchedEdgeFaces } from './pitchedFaces'
 import { RoofsLayer } from './RoofsLayer'
 import { roofSurfaceAt } from './surface'
 

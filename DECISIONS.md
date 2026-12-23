@@ -1322,3 +1322,141 @@ A separate reviewer's four findings, all fixed, each with a test (knife/drawnCut
 - 3,000 outlines drawn at random on cones and curved walls, each cut by the real cutter as a hole and as a solid, are now a test, which also holds every solid to the outline it was drawn from: at worst 0.18 mm off on a cone (the pieces it is drawn in) and 0.003 mm on a curved wall, the same with the points made one as without.
 - A loose slab exactly as high as a cone's tip counted as lying on the cone.
 - Near the eave a cone is thinner than a frame: the frame now goes no deeper than the cone, but for the last centimetre that holds its panes.
+
+## v51 round 1 (2026-12-23; the user: "Almost yes to all, if something broke the 33.3 ms rules then it doesnt mean we have to drop something it means for an optimization")
+- Tried in the page first, by a patch taken out again: three's own bloom and god rays, and a haze by distance, on `v23-street`, `v21-lights` and a room with three skylights. Found: outdoors at night there is nothing to glow (black sky, dead street lamps, dark neighbour windows) and seven of the nine house copies have no lamp; rays fill all sunlit air, so strong ones turn the lawn and sky outside a window yellow, and they show little against white walls; at a quarter of the size they look the same; three's god rays read the sun's shadow map when their shader is built, and a look just switched on has none yet.
+- Q1 Night gets moonlight, a deep blue sky with stars, lit street lamps and lit neighbour windows, with the glow on top.
+- Q2 At night a room with no lamp gets a soft warm light, nothing added to the house; it shares the pool of 8 lights, the rooms nearest the viewer first.
+- Q3 Four mood buttons at the top of the Sun card: Noon, Golden hour, Overcast, Night. Each sets the hour, the sky, the haze and the glow and keeps the day and the place; Golden hour's time is worked out for the site. The time slider still works afterwards.
+- Q4 The browser remembers the last mood, as it does the Look; it is not saved in the house.
+- Q5 Sun rays in Walk only, inside the house, through skylights, windows and open doors: light at Noon, strongest at Golden hour, none in Overcast and at Night.
+- Q6 Haze starts beyond the lot, so the house stays clear: faint at Noon, warm at Golden hour, grey in Overcast, blue at Night.
+- Q7 One switch, Atmosphere, on to start, turns glow, haze and rays off together.
+- Q8 Rays in WebGPU only; everything else in both renderers.
+- Q9 33.3 ms a frame is the only limit; v21's "at most twice Classic" is gone. A part that goes over it is made faster, not dropped or cut back.
+- Q10 New is the starting look for a browser that has chosen none. This is the yes v50's rule 5 waited for.
+- Measured for round 2 (40-room house, 2560 x 1440, WebGPU, dev build; the processor's share of a frame only, as another program held the graphics card): the sun's shadow map is drawn anew every frame though it follows the house and the sun, never the camera. Kept until something changes, a frame's processor work falls from 12.8 to 6.2 ms in Orbit (4,857 draws to 2,463) and from 10 to 4 ms in Walk; Classic in Orbit from 14.5 to 5.9. In Orbit bloom and haze added nothing outside the noise (17.1 and 17.7 ms a whole frame against 17.5 to 18.3). Not measured: god rays (the first runs drew none, the last ran on a busy card) and any whole frame in Walk.
+- The page draws at the screen's full rate all the time (R3F's frameloop is never set but while the cell editor is open), so the graphics card works as hard on a still picture as on a moving one.
+- The 2D clipper is called straight, before the first draw, in about a dozen files of the app (floors, roofs, followers, skylights, the street's shadows, the walker's cuts), so END-LIST 30's swap to manifold's would reach all of them. On plain metres still: the dormers' cut (roofGeometry holedSolids) and two floor outlines (slab simpleRing, clearOfBeside).
+
+## v51 round 2 (the user: "Yes to all", 2026-12-23)
+- Q1 The page rests: with nothing moving for 2 seconds it draws about 10 times a second, and at the screen's full rate again the moment anything moves.
+- Q2 The moon, the street lamps, the lit windows and the room lights follow the sun's height, not only the Night button: the time slider brings them on too.
+- Q3 The moon is always full, at one flattering angle, with soft shadows; not the real phase or place.
+- Q4 A lamp placed in a room takes the place of that room's automatic light; no switch.
+- Q5 Atmosphere off takes away the glow, the haze and the rays only; the moon, the lamps and the lit windows stay.
+- Q6 Overcast is weather and stays when the time slider moves; the other three moods mean a clear sky at a set time.
+- Q7 The 2D cutter stays polygon-clipping, and its last three spots on plain metres go on the safe grid. This replaces round 1 of v50's "the 2D cutter (END-LIST 30)" for v51.
+- Found while writing the spec: doors never open in the app, so round 1's "open doors" means openings with no leaf, and glazed doors; at latitude 60 and up the sun never sinks 12 degrees under the horizon in midsummer, so Night takes midnight there and is drawn as night all the same; a white wall in full sun is brighter than 1 in linear light (1.32), so a glow on "everything over 1" would make every sunny wall glow, and no other level would do, a lampshade being 1.6; in Orbit the camera can stand 60 m off, so haze by distance from the camera would cover the house: it goes by distance beyond the lot.
+- After a second opinion on the spec: the shadow's "changed" is read from the meshes (the cutter's late load, late furniture and the bounds' 250 ms delay are on no list of events); street lamps get flat pools of light, as New's number of lights is built into every material; the neighbours' flat shadows follow the moon, or only the house would have one; the room lights pass through walls as the lamps' do today, said so rather than promised away; New starts on computers only, phones being untried; the rays are tried and timed before anything else, as they are the one unknown. The bloom and haze figures of round 2 want a second reading on a free card.
+
+## v51 phase 1 as built: speed, New to start (2026-12-23)
+- The sun's shadow is drawn again only when a mesh that casts it came, went, moved, was shown or hidden, or got another shape or material, read from the meshes just before each draw (sky/shadowKeeper). No part of the app has to say that it changed something. Both looks, both renderers.
+- Checked in the browser, not by a test (the tests have no graphics card): after each of a move, a turn, hide, undo, redo, a wall deleted and brought back, the cutaway, a level change, the sun, the camera and another house, the kept shadow against a fresh one: no pixel off by more than 6 of 255. With the keeper switched off the same check finds the fault.
+- A page where nothing moved for 2 seconds draws ten times a second (scene/rest, PageRest). Every input, every change to the house or the interface, a moving camera, a changed shadow, light still settling, traced glass on its way on, and pictures that arrive late wake it.
+- The grain: one that changes with every picture is averaged by the eye; at ten a second it would crawl, and frozen at full strength it would show. It eases to about a third in the last 0.6 s and holds still while the page rests.
+- New starts where a mouse or a pen is, Classic where there is touch only. A stored choice and `?look=` win as before.
+
+### Phase 1 review (2026-12-23)
+A separate reviewer's seven findings, all fixed, each but the late pictures' with a test.
+- The cell editor, opened while the page rested and with no input before it, gave the page back at the resting loop with nothing left to wake it. The page now looks for that itself.
+- After a turn of the camera its glide went on in ever smaller steps for ten seconds and more, so the page rested late or, from a few views, never. A step under 0.1 mm no longer counts.
+- Bounced light that cannot be traced kept the page awake for ever; traced glass could be left halfway through switching on; a WebGL context lost and given back left the shadow empty; late textures did not wake the page; in WebGL a see-through two-sided material (a roof held where it cannot go) had the shadow drawn every frame.
+
+## v51 phase 2 as built: night and the moods (2026-12-23)
+- Everything follows the sun's height, so the slider brings the same night as the button: the blue, the stars and the moon from sunset to 8 degrees under, the lamps and windows from sunset to 6, the moon's light from 5 to 11. The sun and the moon are one light, which turns from one to the other while it gives none.
+- Three's sky turns a dull brown after sunset; the blue is added over it from sunset on, not later, to end that.
+- Night, stars, moon and the overcast sky are plain meshes hung over three's sky (sky/domes), the same in both renderers and in the environment map, so rooms and reflections turn blue or grey with the sky.
+- The moon stands at (-15, 14, 7), moved from the mock-up's place: from there its light falls across the starting view. About twice as wide as the real one.
+- Overcast pressed again clears it (added while building: a time set by hand could not have been cleared of cloud any other way without moving the time). The clouds' light in Walk is twice the drawn sky's, as rooms are lit by little else.
+- The street's light on the ground multiplies what is drawn there, so grass stays grass and road road. No light of the scene's own: New's number of lights is built into every material.
+- At least half of each neighbour's windows are lit, a room's together; 70% by chance left one house wholly dark. Glass railings are never lit.
+- A room's light is 2.4 m up or 0.4 m under its walls' tops, 3.7 to 9 candela by its floor, in the place where its name stands. Working them out takes up to 7 ms for 22 rooms, only after dusk and only when the house changes.
+
+## v51 phase 3 as built: glow, haze and Atmosphere (2026-12-23)
+- What glows is marked in the alpha of the scene's picture (scene/atmosphere/glow.ts): 1 for everything, up to 2 for a lamp, a lit window, the moon and the low sun's disc. No second drawing of the scene, and no wall can glow however bright it is. Glass keeps the mark of what stands behind it.
+- The sun's disc is drawn by three's sky, so a small disc over it adds the mark and no colour; most of the sky round a low sun is white already, so there the glow is only a soft veil.
+- The street lamps' heads are drawn brighter than in phase 2 (14, not 6): so small, they hardly glowed.
+- The haze is worked out from the picture's depth, by the distance beyond the lot's edge, in every place alike; so the street through a window is hazed and the house never is. The sky is left as it is.
+- WebGL: every pass of the composer cuts the alpha to 1, so the glow is gathered in the haze's turn. With the focus blur on the haze is a pass of its own, as the blur reads the picture the pass before it left.
+- Atmosphere Off builds the effects without either, so it costs nothing. The setting starts Off and the page turns it on: the reference renders have none.
+
+## v51 phase 2 review (2026-12-23)
+Eight findings, all fixed; the first five were on the street, which had been looked at from one side of one house only.
+- The street lamps' light was discs laid over the ground and cut to it. They took half a second to cut on a corner street, hung past the ground's edge, lay on our own floors near the street, and multiplied each other where two met. Now one small map holds all the lamps' light added up, and the ground's own triangles are drawn once more with it: nothing to cut, and it is only where the ground is. A corner street's evening costs 78 ms once, then nothing worth a mention.
+- The night sky and the clouds were 230 m away; a street reaches farther when seen from far out. They now stand just within the camera's far plane.
+- A room's light: clear of the walls of rooms inside it; under a roof set lower than the walls; one for a room two levels tall, which its lamp replaces; a split level that starts lower is no cover.
+- Overcast picked at Night goes to noon in the far north too. A mood and Overcast kept together (never by our own buttons) reads as Overcast.
+- Left as they are: a room under a hidden roof stays lit; between sunset and the moon there is a quarter hour darker than the night after it.
+
+## v51 phase 3, after a second look (2026-12-23)
+- Golden hour's haze is peach and thinner, as in the approved picture; the first was brown.
+- Checked by counting: no pixel is marked to glow at Noon, Golden hour or in Overcast on four houses, nor at Night without a street or a lamp.
+
+## v51 phase 4 as built: sun rays in Walk (2026-12-23)
+- As the try settled it: a march of 32 steps along each line of sight at a quarter of the picture's width and height, inside the house's box, adding up the air that the sun's own shadow map calls sunlit and that is indoors (scene/rays).
+- Indoors is where a room stands and something of the house is over it, both from maps drawn from above; a tree's crown and the street's houses do not count. At first anything overhead was enough, which lit the air under eaves and porches: rule 12 says the air outdoors never lights up. An open space no walls close is no room and has no rays.
+- Weaker than the try's numbers, by eye: at Golden hour more than 0.022 washes a room orange and tints the view out of its windows. Noon has 0.012. They fade out with the sun and are gone at the horizon, before the light becomes the moon's.
+- They are made with Atmosphere, in Orbit too, but nothing of them is worked out outside Walk; so Walk begins with nothing to build. A still picture is still: the rays keep no resting page awake.
+- The map from above is drawn when Walk begins and when a mesh that casts a shadow changes, not when the sun alone moves: 7 to 14 ms of the processor's time in the 40-room house, 42 the first time.
+- Counted as pictures with Atmosphere on against off, in a room without lamps at Golden hour: 13 levels of 255 in Walk against 1 of film grain; no more than the grain in Orbit, with the roof taken off, after sunset, and in the garden along a wall under a 1 m eave; 13 again with the roof back, and with Bounced light and Traced glass on.
+- After a switch of look, mood or time the first picture has none yet and every later one is right.
+- Their cost on the graphics card is still to be timed.
+
+## v51 phase 5 as built: lower roofs against part of an edge, own tall walls, cones, one safe grid (2026-12-23)
+- Taller walls along an edge are read as stretches ("runs"): walls that touch or leave under 1 cm between them are one. A run from end to end is what stopped an edge in v49; a shorter one now cuts the roof at the wall's face as far as it runs, and past it the eave stays as drawn (features/roofs/pitchedFaces.ts, stopBands.ts). A run no longer than its wall is thick is a wall's end meeting the edge, not a wall along it, and cuts nothing.
+- A wall of the roof's own level counts when its top clears the roof along its whole stretch by 1 cm; one the roof runs over somewhere is left as before, and one that goes "up to roof" never counts. Curved walls stop no roof, and a flat roof is untouched.
+- A gable is cut in part as every other style is. Where its whole eave is stopped the slab ends plumb at the face, with no wedge.
+- An edge stopped only in part keeps its overhang arrow, as it still has an eave to pull.
+- A cone loses the straight taller walls that meet it and the rooms those walls close, so a tower's roof ends at the block it stands against, wherever its tip lies. Past a wall that closes no room only the eave goes: the roof over the low room stays. Round walls cut nothing, and a cone that would have nothing left stands inside a room above and is drawn whole.
+- The cut cone is one closed solid, its slope and shingles where they were; an uncut one is built as before.
+- The dormers' cut and the floor's two outlines share the roofs' 0.1 mm grid (src/core/safeClip.ts). Tried at 3,600 angles, on plain metres one floor outline was wrong at 149 (by up to 0.15 m²) and a slope with three holes threw or was wrong at 312; on the grid none was.
+- Beams read their roof once instead of once per sampled point: a hip with rafters took seconds to test, now a moment.
+- Compared before and after: no roof or floor of the reference houses or the 40-room house changed. In v49's sweep 285 cases have another mesh, with fewer corners on turned cuts and the gable's eave plumb, and the same surface and beams.
+
+## v51 phase 3 and 4 review (2026-12-23)
+- Fixed: a tall room's own light at night gives way to a lamp hung from the ceiling of the level above it, not only to one on its floor; a lamp over a stair's hole is still the upper floor's. A traced pane (Traced glass) wiped the glow of what stood behind it; it now leaves the mark alone. On an empty lot nothing is indoors.
+- Left as they are: the map of what is indoors follows a change one picture later, and there is always a next picture; the haze reads one depth, so it takes the distance behind a clear pane; the first picture in Walk has no rays.
+- Found while checking a drag, and older than v51 (v12, live since): beside a wall made much thicker, the wall round the corner was cut to a stub or its corner came out wrong. Which side of the mitre's line a wall keeps was read off a point one wall's thickness along it, still inside the corner of a thick neighbour. The point now lies past both corners of the mitre; every mix of 5, 15, 30 and 60 cm walls round a room comes out whole (202 of 256 did not). Right angles only: for shallow bends see "v51 phase 5, second review".
+
+## v51 phase 5 review (2026-12-23)
+Eight findings, all fixed; two of them had been live since v49.
+- A cut cone was refused by the cutter wherever the wall closed no room (301 of 385), so no skylight could go in. The clipper gives a corner back a few last bits off, and the test for a closed solid did not read it as the cutter does. Now a new corner within 0.02 mm of another is that corner, the cone's cut is built from its own tiles (roofs/coneCells.ts), and the test follows the cutter's rule.
+- Why roofs came out open at all: each triangle was turned outward by its own normal, which on a sliver is only rounding. They now keep the order the triangulation gives them. That also closes hips and mansards that could never take a skylight: of 1,010 random roofs 196 were refused, 164 of them with no taller wall near; now none.
+- A gable cut in part is built in strips, the slab and the wedges of its square ridge and eave, so its ridge stays where it was (it had moved by up to 7 cm) and so do its shingles.
+- A thin wall and a thick one end to end stop the roof each at its own face, along part of an edge or all of it (all of it: live since v49, a slot beside the thinner). A wall ending at a point on a straight side no longer takes the eave past it (v49 too, for a wall as long as that stretch). A wall wholly inside one slope leaves its hole. A ridge beam ending at a taller wall no longer drops to the ground.
+- When the clipper gives up it is tried again on the grid moved, then on coarser ones; when all fail the roof is drawn whole, with a warning, never a blank app.
+- A terrace: a round room on an upper terrace beside a block stood in one of the rooms the block's wall closes, so nothing would have been left and the cone ran into the block. The room holding most of it now takes nothing, and the block beside it still cuts it. A cone half on a terrace and half off loses the half under it, as before.
+- A wall under 1 cm into a cone's eave does not cut it (it was 1 mm): a cut so shallow has no width.
+- What the taller walls make together (their joins, their rooms) is kept while they stay as they are (core/byList.ts): a cone against the 40-room house reads in 0.8 ms, not 6.8, and its cut mesh is built five to eight times faster.
+- A roof stopped along whole edges only keeps its shingles where v49 laid them, so no saved house changes; one cut in part has them as the uncut roof has. So they may shift when a wall along part of an edge is drawn out to all of it.
+- Compared again: no roof or floor of any saved house has changed since before phase 5. Of 900 random roofs with no taller wall near, 378 have slivers under 1 mm² turned the right way round, and nothing else is different. In the sweeps 67 turned cases have fewer triangles, over the same shape to half a square centimetre.
+
+## v51 phase 5, second review (2026-12-23)
+A fresh reviewer against the fixes above: nothing threw, 4,000 cones and 700 pitched roofs closed but one. Five findings fixed, the rest in END-LIST.
+- Rule 16 read ordinary walls as taller ones under a roof lowered onto them ("Above walls" under zero): a hip lost its eaves (28.9 m² of 40.7). A wall of the roof's own level now counts only when it was made taller than its level. No house at hand showed it, so the comparisons had missed it.
+- An own wall that stops a whole edge still holds that edge up: the roof is built on that wall's faces, not a plain wall's. With a 30 cm wall the slope had sunk 5 cm, with 60 cm and 60 degrees 39 cm.
+- A cone lost its roof over a room of its own level that it covers. Such a room now cuts it only where the walls round it stand higher than the cone does anywhere over the room; else only the walls that rise past the roof go through it.
+- On a slope with a dormer the shingles moved half a tile when a taller wall came to part of an edge: they started at the uncut outline, not at what the dormer leaves of it.
+- Rafters beside a thick wall on part of a gable end were left out whole; each now runs in as many pieces as the wall leaves.
+- The corner fix of this version made shallow bends worse: two walls of unlike thickness going all but straight on have their mitre's corners metres along the walls, and one was cut to a stub (live already lost up to nine tenths of it at some bends). Where those corners lie further off than twice the thicker wall, each wall now ends square at the bend, as two in one line do. Every other corner is the same to the last bit, and so is every wall of the reference houses.
+- Found by testing all of these on turned houses, both older than v51: a room off the axes could go missing, about 1 in 770 turned rectangles (a corner read as two walls' ends and as their crossing rounded to the nanometre, the two rounded to different cells), and with it its floor, a cone's cut and what follows it; and a turned butterfly roof lost some of its rafters, whose search began exactly on the valley. None of 180,000 turned rooms is lost now.
+- My reading, for the user to settle: a roof lowered beside an ordinary wall (a porch against a one-storey house) is not stopped by it either; its eave goes on through the wall, as it always has. Rule 16's words would stop it there, but the same words took the eaves off every roof lowered onto its own walls.
+- Compared again: no roof or floor of any saved house differs.
+
+## v51 phase 5, third review (2026-12-23)
+A third reviewer against the fixes of the second: 100,000 wall junctions, 80,000 rooms, 13,500 cones, 3,600 roofs with rafters. Rooms held up, no saved house differs. Four findings and three more found while judging them, all fixed, each with a test that fails on the code before.
+- On a turned house a rafter that ends at the corner of a taller block stopped short of it by the whole overhang (1.2 m, at 18 of 80 angles): the clipper gives a corner back twice, a last bit apart, and the stretch was read as if there were a side between the two.
+- A rafter beside a corner stopped short of a wall along the whole of a side, by the overhang of the edge next to it (older in part: live since v49 with one wall). A rafter's end at a taller wall is now read off that wall's face, whether it takes the edge or part of it.
+- Found while judging the rest: on a house that is not square, a rafter that crosses a leaning side and runs on over its eave stopped up to 0.6 m short of the wall at its end. Only an edge the rafter runs out over can hold it back, not one it runs along.
+- Seen while looking at the first of these in the app: a rafter whose line runs right on a face of the taller walls, or along the middle of the one at a block's corner (easy to draw on the grid), ended by chance on a turned house, 0.9 m short at 25 of 360 angles and at more than 100 on a face. Such a line is read a hair to either side: it is the walls' where both sides are, the roof's where either is. So a rafter along a long wall's face stays, as live. And a wall leaves no stub of a rafter under 20 cm, as a dormer leaves none.
+- Found by the last sweep: on a house that is not square, the rafter that runs into a taller wall along a leaning side was missing altogether (1.7 m). Whether there is roof on a line was read off a copy of the roof with that side's overhang taken off, not off the roof as drawn.
+- Two walls whose corner lies exactly as far off as a mitre may (30 degrees, one body left of its line and the other right) could be square on one side and mitred on the other, as each worked the distance out for itself. Both now work it out the same way round.
+- A cone went back into a tall block of its own level when only the block's far wall, which the cone never reaches, was low. Whether it covers a room is now read off the walls it reaches.
+- Judged and left: a dormer beside a wall made thicker than its slope leaves room for is not drawn (P8: a wall edit never deletes one); a wall of the roof's own level that passes under a cone near its tip and stands out of it further down is not a wall that rises past it; the end of a 60 cm wall meeting one under half a metre long at 25 to 30 degrees is slanted (0.04 m² at most).
+
+## v51 timed, on a card other programs were using (2026-12-23)
+- The 40-room house at 2560 x 1440, New with Atmosphere, the shadow drawn anew every frame, whole frames one after another (longer than on screen, where the processor and the card overlap), so these are upper bounds. Orbit: every mood 22 to 23 ms in the middle, 95 of 100 frames within 30. Walk, with the rays: 25 to 27 ms, 95 of 100 within 31; the slowest single frame 34.7.
+- With Bounced light on too: 28 to 34 ms in the middle, some frames 40 to 50. Too near the limit to say on a busy card; to be timed again on a free one.
+- The roof rules of phase 5 take under 1 ms for each step of a drag in the same house with twelve low hip roofs added.
+- The glow behind a traced pane, seen with the traced look on: the lamp's halo is there, and gone when the old blending is put back.

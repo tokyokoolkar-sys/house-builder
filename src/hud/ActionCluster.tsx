@@ -3,12 +3,14 @@ import { isLotEmpty } from '../core/bulldoze'
 import { BLUR_MAX, BLUR_MIN, BLUR_STEP, SHAPE_GRID_SIZES, WALL_GRID_SIZES } from '../core/constants'
 import { useProjects } from '../core/projects'
 import { exportDoc, importFile } from '../core/save'
+import { useAtmosphere, useAtmosphereStore } from '../core/atmosphere'
 import { useBounce, useBounceStore } from '../core/bounce'
 import { useTracedGlass, useTracedGlassStore } from '../core/tracedGlass'
 import { otherLook, useLook, useLookStore } from '../core/look'
 import { usePhoto, usePhotoStore } from '../core/photo'
 import { useHouse } from '../core/store'
 import { commitSite, DAYS_IN_YEAR, dayLabel, HOUR_STEP, hourLabel, useSunSettings, type SiteField } from '../core/sunSettings'
+import type { Mood } from '../core/moods'
 import { LATITUDE_MAX } from '../core/constants'
 import type { CameraMode, CutawayMode } from '../core/types'
 import { useUI } from '../core/ui'
@@ -182,12 +184,40 @@ function SiteInput({ field, label, min, max }: { field: SiteField; label: string
   )
 }
 
+const MOODS: readonly { mood: Mood; label: string }[] = [
+  { mood: 'noon', label: 'Noon' },
+  { mood: 'golden', label: 'Golden hour' },
+]
+
+/** v51 (SPEC v51 rules 4 and 5): the light moods, one press each. Overcast is weather: pressed again, it clears. */
+function MoodRow() {
+  const picked = useSunSettings((s) => s.mood)
+  const overcast = useSunSettings((s) => s.weather === 'overcast')
+  const { pickMood, setWeather } = useSunSettings.getState()
+  return (
+    <div className="option-row mood-row" role="group" aria-label="Light mood">
+      {MOODS.map(({ mood, label }) => (
+        <OptionButton key={mood} selected={picked === mood} onClick={() => pickMood(mood)}>
+          {label}
+        </OptionButton>
+      ))}
+      <OptionButton selected={overcast} onClick={() => setWeather(overcast ? 'clear' : 'overcast')}>
+        Overcast
+      </OptionButton>
+      <OptionButton selected={picked === 'night'} onClick={() => pickMood('night')}>
+        Night
+      </OptionButton>
+    </div>
+  )
+}
+
 /** The Sun button opens this, in New only (SPEC v21 21c, C4): the time of day and the site, which turn the sun. */
 export function SunPopover({ onClose }: { onClose: () => void }) {
   const hour = useSunSettings((s) => s.hour)
   const day = useSunSettings((s) => s.day)
   return (
     <section className="blur-popover sun-popover level-card" aria-label="Sun" onKeyDown={(event) => event.key === 'Escape' && onClose()}>
+      <MoodRow />
       <label className="popover-row">
         <span>Time</span>
         <input
@@ -218,6 +248,7 @@ export function SunPopover({ onClose }: { onClose: () => void }) {
       </label>
             <SiteInput field="latitude" label="Latitude" min={-LATITUDE_MAX} max={LATITUDE_MAX} />
       <SiteInput field="north" label="North" />
+      <AtmosphereRow />
       {rendererChoice() === 'webgpu' && (
         <>
           <BounceRow />
@@ -226,6 +257,25 @@ export function SunPopover({ onClose }: { onClose: () => void }) {
       )}
       <PhotoRow />
     </section>
+  )
+}
+
+/** v51 (SPEC v51 rule 11): the glow, the haze and the sun rays, together. */
+function AtmosphereRow() {
+  const atmosphere = useAtmosphere()
+  const { setAtmosphere } = useAtmosphereStore.getState()
+  return (
+    <div className="popover-row setting-row">
+      <span>Atmosphere</span>
+      <div className="option-row" role="group" aria-label="Atmosphere">
+        <OptionButton selected={atmosphere === 'off'} onClick={() => setAtmosphere('off')}>
+          Off
+        </OptionButton>
+        <OptionButton selected={atmosphere === 'on'} onClick={() => setAtmosphere('on')}>
+          On
+        </OptionButton>
+      </div>
+    </div>
   )
 }
 

@@ -46,6 +46,18 @@ describe('computeRooms', () => {
     expect(room.id).toBe(room.wallIds.join('|'))
   })
 
+  it('finds the room of a rectangle turned to any angle', () => {
+    // At these a corner's two readings, the walls' ends and their crossing, round to different keys.
+    for (const angle of [6.2372726689465345, 5.036490987623111, 3.718600351940841, 5.850967521592975, 4.529591873167083, 4.035998037951067, 6.120342303356156, 1.9994701370596886, 3.8503100841026754, 0.37]) {
+      const [c, s] = [Math.cos(angle), Math.sin(angle)]
+      for (const [x0, x1, z0, z1] of [[0.3, 5, -3, 3], ...Array.from({ length: 144 }, (_, k) => [0, 2 + (k % 12) / 2, 0, 2 + Math.floor(k / 12) / 2])]) {
+        const [p, q, r, u] = [[x0, z0], [x1, z0], [x1, z1], [x0, z1]].map(([x, z]) => [x * c - z * s, x * s + z * c] as const)
+        const doc = docWith({ a: [...p, ...q], b: [...q, ...r], c: [...r, ...u], d: [...u, ...p] })
+        expect(areas(doc), `${angle} ${x1} ${z1}`).toEqual([expect.closeTo((x1 - x0) * (z1 - z0), 5)])
+      }
+    }
+  })
+
   it('finds two rooms that share a wall', () => {
     const doc = draw(['room', 0, 0, 4, 3], ['room', 4, 0, 8, 3])
     expect(Object.keys(doc.walls)).toHaveLength(7)

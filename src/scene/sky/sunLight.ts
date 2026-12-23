@@ -2,7 +2,8 @@
 import { Box3, Color, InstancedMesh, Matrix4, Vector3, type Mesh, type Object3D, type Texture } from 'three'
 
 const RAD = Math.PI / 180
-const smooth = (edge0: number, edge1: number, x: number) => {
+/** 0 up to `edge0`, 1 from `edge1`, eased between */
+export const smooth = (edge0: number, edge1: number, x: number) => {
   const t = Math.min(1, Math.max(0, (x - edge0) / (edge1 - edge0)))
   return t * t * (3 - 2 * t)
 }
@@ -16,6 +17,8 @@ const STRENGTH_AT = 40
 /** the sun fades out between these elevations (degrees): just above the horizon to just below it */
 const FADE_TOP = 2
 const FADE_BOTTOM = -4
+/** v51: at this height and under it the sun gives no light at all */
+export const SUN_GONE = FADE_BOTTOM
 
 /** 1 with the sun up, 0 once it is set, eased between 2 and -4 degrees. */
 export const sunFade = (elevation: number): number => smooth(FADE_BOTTOM, FADE_TOP, elevation)

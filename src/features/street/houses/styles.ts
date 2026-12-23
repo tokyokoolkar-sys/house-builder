@@ -65,9 +65,9 @@ function modern(r: Random, W: number, D: number, _roof: RoofFamily, variant: str
     roofFlat(P, A, 0, 0.2, 0.2, am)
     roofFlat(P, B, 0, 0.2, 0, wm)
     const y = H + 0.2
-    P.box(B.x0, y, B.z1 - 0.05, B.x1, y + 1, B.z1, 'glass', 'glass')
-    if (left) P.box(B.x1 - 0.05, y, B.z0, B.x1, y + 1, B.z1 - 0.05, 'glass', 'glass')
-    else P.box(B.x0, y, B.z0, B.x0 + 0.05, y + 1, B.z1 - 0.05, 'glass', 'glass')
+    P.box(B.x0, y, B.z1 - 0.05, B.x1, y + 1, B.z1, 'glass', 'glass', true)
+    if (left) P.box(B.x1 - 0.05, y, B.z0, B.x1, y + 1, B.z1 - 0.05, 'glass', 'glass', true)
+    else P.box(B.x0, y, B.z0, B.x0 + 0.05, y + 1, B.z1 - 0.05, 'glass', 'glass', true)
     glazing(P, B, 'front', 0.4, faceLength(B, 'front') - 0.4, 0.05, H - 0.3, 1.5)
     door(P, A, 'front', aw / 2, 0)
     glazing(P, A, 'front', aw / 2 + 0.8, aw - 0.4, 0.05, 2.2, 9)

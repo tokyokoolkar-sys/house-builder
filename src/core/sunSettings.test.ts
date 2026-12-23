@@ -1,10 +1,11 @@
 // The time of day and the site (SPEC v21 21c, C2, C4).
-import { beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { DEFAULT_SITE } from './constants'
 import { emptyDoc } from './doc'
 import { useHouse } from './store'
+import { moodHour } from './moods'
 import { solarMoment, sunDirection, sunPosition } from './sun'
-import { commitSite, dayLabel, DEFAULT_DAY, DEFAULT_HOUR, hourLabel, useSunSettings } from './sunSettings'
+import { commitSite, dayLabel, DEFAULT_DAY, DEFAULT_HOUR, hourLabel, MOOD_KEY, readMood, startMoods, useSunSettings } from './sunSettings'
 import { useUI } from './ui'
 
 /** Classic's fixed sun (scene/Lights SUN_AT), as a unit vector */
@@ -97,5 +98,116 @@ describe('the site fields', () => {
     commitSite('north', Number.NaN)
     commitSite('latitude', 35)
     expect(useHouse.getState().past).toHaveLength(0)
+  })
+})
+
+describe('the light moods (SPEC v51 rules 4 to 6)', () => {
+  const now = () => useSunSettings.getState()
+  let kept: Record<string, string>
+  let stop: (() => void) | undefined
+
+  beforeEach(() => {
+    kept = {}
+    vi.stubGlobal('localStorage', { getItem: (key: string) => kept[key] ?? null, setItem: (key: string, value: string) => void (kept[key] = value) })
+    useSunSettings.setState({ day: DEFAULT_DAY, hour: DEFAULT_HOUR, mood: null, weather: 'clear' })
+  })
+  afterEach(() => {
+    stop?.()
+    stop = undefined
+    vi.unstubAllGlobals()
+    useSunSettings.setState({ day: DEFAULT_DAY, hour: DEFAULT_HOUR, mood: null, weather: 'clear' })
+  })
+
+  it('go to their hour and keep the day; moving the time by hand lets go', () => {
+    now().pickMood('night')
+    expect(now()).toMatchObject({ day: DEFAULT_DAY, hour: moodHour('night', DEFAULT_DAY, 35), mood: 'night' })
+    now().setHour(20)
+    expect(now()).toMatchObject({ hour: 20, mood: null })
+  })
+
+  it('work the hour out again for another day, and only while one is picked', () => {
+    now().pickMood('golden')
+    now().setDay(172)
+    expect(now()).toMatchObject({ day: 172, mood: 'golden', hour: moodHour('golden', 172, 35) })
+    expect(now().hour).not.toBe(moodHour('golden', DEFAULT_DAY, 35))
+    now().setHour(9)
+    now().setDay(10)
+    expect(now().hour).toBe(9)
+  })
+
+  it('work it out again for another place: a site edited, undone, or another house', () => {
+    stop = startMoods()
+    now().pickMood('golden')
+    const home = now().hour
+    commitSite('latitude', 60)
+    expect(now().hour).toBe(moodHour('golden', DEFAULT_DAY, 60))
+    expect(now().hour).not.toBe(home)
+    useHouse.getState().undo()
+    expect(now().hour).toBe(home)
+    const other = emptyDoc()
+    other.site.latitude = 60
+    useHouse.getState().load(other)
+    expect(now().hour).toBe(moodHour('golden', DEFAULT_DAY, 60))
+    expect(now().mood).toBe('golden')
+  })
+
+  it('leave a time set by hand alone when the place changes', () => {
+    stop = startMoods()
+    now().setHour(9)
+    commitSite('latitude', 60)
+    expect(now().hour).toBe(9)
+  })
+
+  it('Overcast is weather: it keeps the hour, stays as the time and day move, and the other three clear it', () => {
+    now().setHour(9)
+    now().setWeather('overcast')
+    expect(now()).toMatchObject({ hour: 9, weather: 'overcast', mood: null })
+    now().setHour(21)
+    now().setDay(200)
+    expect(now()).toMatchObject({ hour: 21, weather: 'overcast' })
+    for (const mood of ['noon', 'golden', 'night'] as const) {
+      now().setWeather('overcast')
+      now().pickMood(mood)
+      expect(now()).toMatchObject({ mood, weather: 'clear' })
+    }
+  })
+
+  it('Overcast picked at Night goes to noon in the far north too, where the sun hardly sinks', () => {
+    useHouse.setState((s) => ({ doc: { ...s.doc, site: { ...s.doc.site, latitude: 66 } } }))
+    now().setDay(172)
+    now().pickMood('night')
+    now().setWeather('overcast')
+    expect(now()).toMatchObject({ hour: 12, weather: 'overcast', mood: null })
+  })
+
+  it('Overcast picked in the dark goes to noon; pressed again it clears and leaves the hour', () => {
+    now().pickMood('night')
+    now().setWeather('overcast')
+    expect(now()).toMatchObject({ hour: 12, weather: 'overcast', mood: null })
+    now().setHour(15)
+    now().setWeather('clear')
+    expect(now()).toMatchObject({ hour: 15, weather: 'clear' })
+  })
+
+  it('are there again in this browser next time, and nothing of them is in the house', () => {
+    const before = JSON.stringify(useHouse.getState().doc)
+    now().pickMood('night')
+    expect(JSON.stringify(useHouse.getState().doc)).toBe(before)
+    expect(useHouse.getState().past).toHaveLength(0)
+    useSunSettings.setState({ hour: DEFAULT_HOUR, mood: null })
+    stop = startMoods()
+    expect(now()).toMatchObject({ mood: 'night', hour: moodHour('night', DEFAULT_DAY, 35) })
+    stop()
+    now().setWeather('overcast')
+    useSunSettings.setState({ hour: DEFAULT_HOUR, weather: 'clear' })
+    stop = startMoods()
+    expect(now()).toMatchObject({ mood: null, weather: 'overcast', hour: DEFAULT_HOUR })
+  })
+
+  it('starts plain with nothing kept, or something that is not ours', () => {
+    for (const text of [null, '', '{', '[]', '3', 'null', '{"mood":"dawn","weather":7}']) expect(readMood(text), String(text)).toEqual({ mood: null, weather: 'clear' })
+    kept[MOOD_KEY] = '{'
+    stop = startMoods()
+    expect(now()).toMatchObject({ hour: DEFAULT_HOUR, mood: null, weather: 'clear' })
   })
 })

@@ -1,11 +1,12 @@
 // The New sun's shadow fit follows what is shown, not only the doc (SPEC v21 21c, C4): the bounds are taken again
 // after the active level or the cutaway changes.
 import { act, createRef } from 'react'
-import { DirectionalLight, Group, Mesh, MeshBasicMaterial, BoxGeometry, Texture, WebGLRenderTarget } from 'three'
+import { DirectionalLight, Group, Mesh, MeshBasicMaterial, BoxGeometry, Texture, WebGLRenderTarget, type Scene } from 'three'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { GROUND_LEVEL_ID } from '../../core/constants'
 import { useUI } from '../../core/ui'
 import { mountRig, type RigRoot } from '../camera/rigHarness'
+import { SUNLIT } from '../rays/sunlit'
 import { SunSky } from './SunSky'
 import { skyOf } from './sunLight'
 
@@ -50,6 +51,7 @@ beforeEach(async () => {
 })
 afterEach(async () => {
   await rig.unmount()
+  expect([SUNLIT.sun, SUNLIT.house]).toEqual([null, null])
   vi.useRealTimers()
   useUI.setState({ cameraMode: 'orbit', activeLevelId: GROUND_LEVEL_ID, cutaway: 'up' })
 })
@@ -75,6 +77,27 @@ describe("the environment map (SPEC v50 rule 1)", () => {
     const inside = skyOf(rig.state().scene.environment)!
     expect(inside.walking).toBe(true)
     expect(inside.light.toArray()).not.toEqual(outside.light.toArray())
+  })
+})
+
+describe('what the sun rays are told (SPEC v51 rule 12)', () => {
+  it('is the sun, the house and each picture in which something of the house moved, not the sun alone', () => {
+    const { scene } = rig.state()
+    const picture = () => {
+      scene.updateMatrixWorld()
+      const before = SUNLIT.changes
+      ;(scene as Scene & { onBeforeRender: () => void }).onBeforeRender()
+      return SUNLIT.changes - before
+    }
+    expect(SUNLIT.sun).toBeInstanceOf(DirectionalLight)
+    expect(SUNLIT.house?.current?.children).toEqual([low, high])
+    low.castShadow = true
+    picture()
+    expect(picture()).toBe(0)
+    low.position.x += 1
+    expect([picture(), picture()]).toEqual([1, 0])
+    SUNLIT.sun!.position.x += 1
+    expect(picture()).toBe(0)
   })
 })
 

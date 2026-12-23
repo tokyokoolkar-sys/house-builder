@@ -1,13 +1,17 @@
-import { useFrame } from '@react-three/fiber'
+import { useFrame, useThree } from '@react-three/fiber'
 import { DepthOfField, EffectComposer, N8AO, Noise, Outline, ToneMapping } from '@react-three/postprocessing'
-import { BlendFunction, KernelSize, ToneMappingMode, type DepthOfFieldEffect, type OutlineEffect } from 'postprocessing'
-import { useRef, useState } from 'react'
+import { BlendFunction, EffectPass, KernelSize, ToneMappingMode, type DepthOfFieldEffect, type EffectComposer as Composer, type NoiseEffect, type OutlineEffect } from 'postprocessing'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { MathUtils, Vector3 } from 'three'
+import { useAtmosphere } from '../core/atmosphere'
 import { useLook } from '../core/look'
 import { useUI } from '../core/ui'
+import { GlowEffect, HazeEffect } from './atmosphere/atmosphereGL'
+import { useHaze } from './atmosphere/haze'
 import { HoverTracker } from './highlight/HoverTracker'
 import { OutlineSelection } from './highlight/OutlineSelection'
 import { GRAIN, occlusionAt } from './occlusion'
+import { grainNow } from './rest'
 
 const LOT_CENTRE = new Vector3()
 /** Passing a target switches autofocus on; the live point is copied in each frame. */
@@ -44,12 +48,37 @@ function plainOcclusion(pass: OcclusionPass | null): (() => void) | undefined {
   return () => pass.depthMipAtlas?.target?.dispose()
 }
 
+/** v51: the haze and the glow (EffectsGPU.tsx has WebGPU's), null while Atmosphere is off. */
+function useAtmosphereEffects(on: boolean, blurred: boolean) {
+  const camera = useThree((s) => s.camera)
+  const haze = useHaze()
+  const effects = useMemo(() => {
+    if (!on) return null
+    const glow = new GlowEffect()
+    const fog = new HazeEffect(glow, camera)
+    // The blur reads the picture as the pass before left it, so the haze is a pass of its own before it.
+    return { fog, first: blurred ? new EffectPass(camera, fog) : fog, glow }
+  }, [on, blurred, camera])
+  useEffect(
+    () => () => {
+      effects?.first.dispose()
+      effects?.glow.dispose()
+    },
+    [effects],
+  )
+  useLayoutEffect(() => effects?.fog.set(haze), [effects, haze])
+  return effects
+}
+
 export function Effects() {
   const look = useLook()
   const occlusion = occlusionAt(useUI((s) => s.cameraMode === 'walk'))
   const focusBlur = useUI((s) => s.focusBlur)
   const blurStrength = useUI((s) => s.blurStrength)
+  const air = useAtmosphereEffects(useAtmosphere() === 'on' && look === 'new', focusBlur)
   const depthOfField = useRef<DepthOfFieldEffect>(null)
+  const composer = useRef<Composer>(null)
+  const grain = useRef<NoiseEffect>(null)
   const focus = useRef(new Vector3())
   // State, not refs: a rebuilt composer brings new effects, which need their meshes again.
   const [strong, setStrong] = useState<OutlineEffect | null>(null)
@@ -58,6 +87,10 @@ export function Effects() {
   useFrame(({ camera }, delta) => {
     const goal = useUI.getState().pointerWorld ?? LOT_CENTRE
     focus.current.lerp(goal, 1 - Math.exp(-FOCUS_RATE * delta))
+    // The film grain, held while the page rests (rest.ts): the passes' time is what changes it.
+    const film = grainNow(delta)
+    if (grain.current) grain.current.blendMode.opacity.value = GRAIN[look] * film.share
+    for (const pass of composer.current?.passes ?? []) if ('timeScale' in pass) pass.timeScale = film.delta === 0 ? 0 : 1
     const effect = depthOfField.current
     if (!effect?.target) return
     effect.target.copy(focus.current)
@@ -73,7 +106,7 @@ export function Effects() {
       {/* Keyed so the toggle, and the look (v50), build a fresh composer. Removing DepthOfField from a live one
           also deletes the depth texture the render pass still draws into, and the view freezes. */}
       {/* autoClear off is what the outline effect asks for; the render pass clears for itself. */}
-      <EffectComposer key={`${look} ${focusBlur ? 'blur' : 'sharp'}`} multisampling={4} autoClear={false}>
+      <EffectComposer ref={composer} key={`${look} ${focusBlur ? 'blur' : 'sharp'} ${air ? 'air' : ''}`} multisampling={4} autoClear={false}>
         {/* v50: soft darkening where surfaces meet, in New only; occlusionGPU.ts is the same for WebGPU. */}
         {look === 'new' ? (
           <N8AO
@@ -87,11 +120,13 @@ export function Effects() {
         ) : (
           <></>
         )}
+        {air ? <primitive object={air.first} /> : <></>}
         {focusBlur ? (
           <DepthOfField ref={depthOfField} target={INITIAL_TARGET} bokehScale={blurStrength} resolutionScale={0.5} />
         ) : (
           <></>
         )}
+        {air ? <primitive object={air.glow} /> : <></>}
         {/* The composer switches renderer tone mapping off, so apply it here. */}
         <ToneMapping mode={ToneMappingMode.NEUTRAL} />
         {/* After tone mapping, so the glow keeps its hue. Both stay mounted, empty or not.
@@ -118,7 +153,7 @@ export function Effects() {
           kernelSize={KernelSize.SMALL}
           blur
         />
-        <Noise blendFunction={BlendFunction.SOFT_LIGHT} opacity={GRAIN[look]} />
+        <Noise ref={grain} blendFunction={BlendFunction.SOFT_LIGHT} opacity={GRAIN[look]} />
       </EffectComposer>
     </>
   )

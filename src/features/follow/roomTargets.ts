@@ -78,11 +78,14 @@ export function levelAboveOver(doc: HouseDoc, levelId: Id): Vec2[][] {
 export function openAbove(doc: HouseDoc, levelId: Id): Vec2[][] {
   // A split level starting lower is not over this one, as for levelAboveOver.
   const above = hasLevelAbove(doc, levelId) ? levelAbove(doc, levelId) : null
-  if (!above) return []
-  return Object.values(doc.voids)
-    .filter((hole) => hole.levelId === above.id)
-    .map((hole) => sampleOutline(hole.nodes, hole.nodes.map((_, i) => hole.bulges?.[i] ?? 0)))
+  return above ? openAt(doc, above.id) : []
 }
+
+/** The voids cut in a level's own slab. */
+export const openAt = (doc: HouseDoc, levelId: Id): Vec2[][] =>
+  Object.values(doc.voids)
+    .filter((hole) => hole.levelId === levelId)
+    .map((hole) => sampleOutline(hole.nodes, hole.nodes.map((_, i) => hole.bulges?.[i] ?? 0)))
 
 /** One roof's or floor's worth of rooms for Whole level: the walls its link keeps, the face they close, its rooms. */
 export interface RoomGroup {

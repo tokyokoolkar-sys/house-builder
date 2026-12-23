@@ -2,10 +2,12 @@ import { describe, expect, it } from 'vitest'
 import { WALL_CUT_HEIGHT, WALL_HEIGHT, WALL_THICKNESS } from '../../core/constants'
 import { signedArea } from '../../core/geometry'
 import type { Vec2, Wall } from '../../core/types'
+import { wallSides } from '../../core/wallFaces'
 import { arcLength, closestAlong, pointAt } from './arc'
 import { prismTriangles, wallPrisms, type Prism } from './footprint'
 import { MITRE_LIMIT, wallJoins, type WallEnd } from './joins'
 import { addOpening, at, docWith, type Ends } from './testDocs'
+import { withThickness } from './thickness'
 import { junctionsOf } from './wallShape'
 
 const HALF = WALL_THICKNESS / 2
@@ -58,6 +60,59 @@ describe('wallJoins', () => {
     expect(ends.z[1]).toBe(0)
     expect(reach(ends.x[1])).toBeCloseTo(HALF)
     expect(reach(ends.z[0])).toBeCloseTo(HALF)
+  })
+
+  it('keeps every wall of a room whole, however thick each of them is made', () => {
+    const sizes = [0.05, 0.15, 0.3, 0.6]
+    const wrong: unknown[] = []
+    for (const n of sizes)
+      for (const e of sizes)
+        for (const s of sizes)
+          for (const w of sizes) {
+            // Drawn so that each wall's left is outside, where its face stays as it grows.
+            const doc = docWith({ n: [-2, -2, 2, -2], e: [2, -2, 2, 2], s: [2, 2, -2, 2], w: [-2, 2, -2, -2] })
+            const walls = Object.entries({ n, e, s, w }).map(([id, size]) => ({ ...doc.walls[id], ...withThickness(doc, doc.walls[id], size) }))
+            const area = [...prismsOf(walls).values()].flat().reduce((sum, prism) => sum + Math.abs(signedArea(prism.corners)), 0)
+            // Between the ring of their outer faces and that of their inner ones.
+            const [north, east, south, west] = walls.map(wallSides)
+            const outside = (4 + east.left + west.left) * (4 + north.left + south.left)
+            const inside = (4 - east.right - west.right) * (4 - north.right - south.right)
+            if (Math.abs(area - (outside - inside)) > 1e-6) wrong.push([n, e, s, w, area])
+          }
+    expect(wrong).toEqual([])
+  })
+
+  it('keeps two walls of unlike thickness whole where they go all but straight on', () => {
+    for (const size of [0.05, 0.3, 0.4, 0.6])
+      for (const thicker of ['a', 'b'])
+        for (const turn of [0, 0.01, 0.5, 1.4, 2.9, 5.7])
+          for (const way of [1, -1]) {
+            const out = 4 * Math.tan((turn * Math.PI) / 360) * way
+            const doc = docWith({ a: [-4, 0, 0, out], b: [0, out, 4, 0] })
+            doc.walls[thicker] = { ...doc.walls[thicker], ...withThickness(doc, doc.walls[thicker], size) }
+            const drawn = prismsOf(Object.values(doc.walls))
+            for (const id of ['a', 'b']) {
+              const area = drawn.get(id)!.reduce((sum, prism) => sum + Math.abs(signedArea(prism.corners)), 0)
+              // As long as its line, but for the sliver a square end turns by.
+              expect(Math.abs(area / (Math.hypot(4, out) * (id === thicker ? size : WALL_THICKNESS)) - 1), `${size} ${thicker} ${turn} ${way} ${id}`).toBeLessThan(0.01)
+            }
+          }
+  })
+
+  it('ends both walls of a bend the same way, however near its corner is to the limit', () => {
+    // One wall's body left of its line and the other's right: at 30 degrees their corner lies just as far off as a mitre may.
+    const next = ((seed: number) => () => (seed = (seed * 1664525 + 1013904223) >>> 0) / 2 ** 32)(5)
+    for (let i = 0; i < 3000; i++) {
+      const [heading, size] = [next() * 2 * Math.PI, [0.15, 0.3, 0.6][i % 3]]
+      const at = { x: Math.round(next() * 40) / 4 - 5, z: Math.round(next() * 40) / 4 - 5 }
+      const away = (angle: number, by: number) => [at.x + Math.cos(angle) * by, at.z + Math.sin(angle) * by] as const
+      const doc = docWith({ a: [...away(heading + Math.PI, 4), at.x, at.z], b: [at.x, at.z, ...away(heading + Math.PI / 6, 4)] })
+      const walls = Object.values(doc.walls).map((one, k) => ({ ...one, thickness: size, offset: (k === i % 2 ? -1 : 1) * (size / 2) }))
+      const ends = wallJoins(walls)
+      const [p, q] = [ends.get('a')![1], ends.get('b')![0]].map((end) => (end as Exclude<WallEnd, number>).planes[0])
+      // The two walls meet along one line: their cuts lie on it, each on its own side.
+      expect(Math.max(Math.abs(p.nx + q.nx), Math.abs(p.nz + q.nz), Math.abs(p.min + q.min)), `${i} ${heading}`).toBeLessThan(1e-6)
+    }
   })
 
   it("keeps v1's square ends where three or more axis walls meet", () => {

@@ -1,8 +1,12 @@
 // What the look changes in the WebGL effects (SPEC v50 rules 2 and 3): Classic draws as it did.
 import { act, type ReactNode } from 'react'
+import { PerspectiveCamera } from 'three'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { EffectPass } from 'postprocessing'
+import { useAtmosphereStore } from '../core/atmosphere'
 import { useLookStore } from '../core/look'
 import { useUI } from '../core/ui'
+import { GlowEffect, HazeEffect } from './atmosphere/atmosphereGL'
 import { mountRig, type RigRoot } from './camera/rigHarness'
 
 // The test renderer has no WebGL for a composer: stand-ins that note what they were given, and each composer made.
@@ -44,8 +48,12 @@ beforeEach(async () => {
 afterEach(async () => {
   await rig.unmount()
   useLookStore.setState({ look: 'classic' })
-  useUI.setState({ cameraMode: 'orbit' })
+  useUI.setState({ cameraMode: 'orbit', focusBlur: false })
+  useAtmosphereStore.setState({ atmosphere: 'off' })
 })
+
+/** the haze and the glow the composer was given, as the canvas holds them */
+const air = () => (rig.state().scene as unknown as { __r3f: { children: { object: unknown }[] } }).__r3f.children.map(({ object }) => object).filter((object) => object instanceof HazeEffect || object instanceof GlowEffect || object instanceof EffectPass)
 
 describe('the WebGL effects', () => {
   it("keep Classic's grain and draw no occlusion in Classic", () => {
@@ -92,6 +100,38 @@ describe('the WebGL effects', () => {
     expect(dispose).not.toHaveBeenCalled()
     free()
     expect(dispose).toHaveBeenCalledOnce()
+  })
+
+  it('draw the haze, then the glow, in New with Atmosphere on, and nothing of either in Classic (SPEC v51 rule 11)', async () => {
+    await act(async () => useAtmosphereStore.setState({ atmosphere: 'on' }))
+    expect(air()).toEqual([])
+    await act(async () => useLookStore.setState({ look: 'new' }))
+    expect(air().map((one) => (one as object).constructor)).toEqual([HazeEffect, GlowEffect])
+    const before = composers
+    await act(async () => useAtmosphereStore.setState({ atmosphere: 'off' }))
+    expect(air()).toEqual([])
+    expect(composers).toBe(before + 1)
+  })
+
+  it('draw the haze as a pass of its own under the focus blur, which reads the picture the pass before it left', async () => {
+    useAtmosphereStore.setState({ atmosphere: 'on' })
+    await act(async () => useLookStore.setState({ look: 'new' }))
+    await act(async () => useUI.setState({ focusBlur: true }))
+    expect(air().map((one) => (one as object).constructor)).toEqual([EffectPass, GlowEffect])
+  })
+
+  it('gather the glow in the turn of the haze, before a pass cuts its marks, and see from the camera as it was drawn', () => {
+    const glow = new GlowEffect()
+    const gather = vi.spyOn(glow, 'gather').mockImplementation(() => {})
+    const camera = new PerspectiveCamera(50, 1.5, 0.1, 100)
+    const haze = new HazeEffect(glow, camera)
+    camera.position.set(4, 5, 6)
+    camera.updateMatrixWorld()
+    haze.update('renderer' as never, 'picture' as never)
+    expect(gather).toHaveBeenCalledExactlyOnceWith('renderer', 'picture')
+    expect(haze.uniforms.get('place')!.value).toEqual(camera.matrixWorld)
+    glow.update()
+    expect(gather).toHaveBeenCalledOnce()
   })
 
   it('draw no occlusion in Plan and Elevation, which are Classic', async () => {
