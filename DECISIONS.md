@@ -1418,3 +1418,9 @@ Eight findings, all fixed; the first five were on the street, which had been loo
 - Fixed: a tall room's own light at night gives way to a lamp hung from the ceiling of the level above it, not only to one on its floor; a lamp over a stair's hole is still the upper floor's. A traced pane (Traced glass) wiped the glow of what stood behind it; it now leaves the mark alone. On an empty lot nothing is indoors.
 - Left as they are: the map of what is indoors follows a change one picture later, and there is always a next picture; the haze reads one depth, so it takes the distance behind a clear pane; the first picture in Walk has no rays.
 - Found while checking a drag, and older than v51 (v12, live since): beside a wall made much thicker, the wall round the corner was cut to a stub or its corner came out wrong. Which side of the mitre's line a wall keeps was read off a point one wall's thickness along it, still inside the corner of a thick neighbour. The point now lies past both corners of the mitre; every mix of 5, 15, 30 and 60 cm walls round a room comes out whole (202 of 256 did not).
+
+## v51 timed, on a card other programs were using (2026-12-23)
+- The 40-room house at 2560 x 1440, New with Atmosphere, the shadow drawn anew every frame, whole frames one after another (longer than on screen, where the processor and the card overlap), so these are upper bounds. Orbit: every mood 22 to 23 ms in the middle, 95 of 100 frames within 30. Walk, with the rays: 25 to 27 ms, 95 of 100 within 31; the slowest single frame 34.7.
+- With Bounced light on too: 28 to 34 ms in the middle, some frames 40 to 50. Too near the limit to say on a busy card; to be timed again on a free one.
+- The roof rules of phase 5 take under 1 ms for each step of a drag in the same house with twelve low hip roofs added.
+- The glow behind a traced pane, seen with the traced look on: the lamp's halo is there, and gone when the old blending is put back.
