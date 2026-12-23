@@ -13,11 +13,13 @@ import { smooth } from '../sky/sunLight'
 
 export const SUNLIT: {
   sun: DirectionalLight | null
+  /** v53: the light whose shadow is the street's (sky/streetShadow.ts) */
+  street: DirectionalLight | null
   /** the group the house is drawn in */
   house: RefObject<Object3D | null> | null
   /** goes up each time something of the house moved, came or went */
   changes: number
-} = { sun: null, house: null, changes: 0 }
+} = { sun: null, street: null, house: null, changes: 0 }
 
 /** by eye: more than this at Golden hour washes a room orange and tints what is seen out of its windows */
 const AT_NOON = 0.012

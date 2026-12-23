@@ -1,7 +1,8 @@
 // The sun's shadow is drawn again when something in it changed, and only then (SPEC v51 rule 1).
-import { BoxGeometry, DirectionalLight, DoubleSide, FrontSide, Group, InstancedMesh, Matrix4, Mesh, MeshStandardMaterial, PointLight, Scene, Texture, type Camera, type WebGLRenderer } from 'three'
+import { BoxGeometry, DirectionalLight, DoubleSide, FrontSide, Group, InstancedMesh, Matrix4, Mesh, MeshStandardMaterial, PointLight, Scene, Texture, Vector3, type Camera, type WebGLRenderer } from 'three'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { keepShadow } from './shadowKeeper'
+import { createStreetLight, STREET_LAYER } from './streetShadow'
 
 let scene: Scene
 let sun: DirectionalLight
@@ -161,4 +162,81 @@ it('a second sun in the place of the first keeps its own shadow', () => {
   scene.add(sun)
   stop = keepShadow(sun, scene)
   expect([frame(), frame(), frame()]).toEqual([true, true, false])
+})
+
+describe("the street's own shadow (SPEC v53 rules 2, 3, 6)", () => {
+  let street: DirectionalLight
+  let neighbour: Mesh<BoxGeometry, MeshStandardMaterial>
+
+  /** One frame: whether the house's shadow was drawn, and whether the street's. */
+  function both(): [boolean, boolean] {
+    const house = frame()
+    const its = street.shadow.needsUpdate
+    street.shadow.needsUpdate = false
+    street.shadow.map ??= {} as never
+    return [house, its]
+  }
+
+  beforeEach(() => {
+    stop()
+    street = createStreetLight()
+    neighbour = new Mesh(new BoxGeometry(6, 12, 10), new MeshStandardMaterial())
+    neighbour.position.set(20, 6, 0)
+    neighbour.castShadow = true
+    neighbour.layers.set(STREET_LAYER)
+    scene.add(neighbour)
+    stop = keepShadow(sun, scene, onChange, undefined, street)
+    both()
+    both()
+    onChange.mockClear()
+  })
+
+  it('is drawn once, then not again while nothing changes', () => {
+    expect([both(), both()]).toEqual([[false, false], [false, false]])
+    expect(onChange).not.toHaveBeenCalled()
+  })
+
+  it.each<[string, () => void]>([
+    ['a wall moves', () => wall.position.set(1, 0, 0)],
+    ['a part comes', () => (house.add(new Mesh(new BoxGeometry(), new MeshStandardMaterial())).children.at(-1)!.castShadow = true)],
+    ["the sun's light steps back for a larger house, shining the same way", () => {
+      sun.target.position.set(0.1, 0.7, 0.3)
+      sun.position.copy(sun.target.position).add({ x: 5 * 3.3, y: 10 * 3.3, z: 5 * 3.3 })
+      sun.target.updateMatrixWorld()
+    }],
+  ])('nor when %s, which draws the house\'s alone', (_, change) => {
+    change()
+    expect([both(), both()]).toEqual([[true, false], [false, false]])
+  })
+
+  it.each<[string, () => void]>([
+    ['a neighbour comes, goes or moves', () => neighbour.position.set(22, 6, 0)],
+    ['the street is taken away', () => scene.remove(neighbour)],
+  ])("is drawn alone when %s, and the rays are not told the house changed", (_, change) => {
+    change()
+    expect([both(), both()]).toEqual([[false, true], [false, false]])
+    expect(onChange.mock.calls).toEqual([[false]])
+  })
+
+  it('is drawn with the house\'s when the sun moves', () => {
+    sun.position.set(-5, 10, 5)
+    expect([both(), both()]).toEqual([[true, true], [false, false]])
+  })
+
+  it('covers every corner of what casts, from the side the sun stands on', () => {
+    const covered = () => {
+      street.shadow.updateMatrices(street)
+      const { matrix } = street.shadow
+      return [-1, 1].flatMap((x) => [-1, 1].flatMap((y) => [-1, 1].map((z) => {
+        const at = new Vector3(neighbour.position.x + 3 * x, 6 + 6 * y, neighbour.position.z + 5 * z).applyMatrix4(matrix)
+        return [at.x, at.y, at.z].every((v) => v >= 0 && v <= 1)
+      })))
+    }
+    expect(covered()).toEqual(Array(8).fill(true))
+    const [to, its] = [sun, street].map((light) => light.position.clone().sub(light.target.position).normalize())
+    expect(its.distanceTo(to)).toBeLessThan(1e-9)
+    neighbour.position.set(-40, 6, 8)
+    both()
+    expect(covered()).toEqual(Array(8).fill(true))
+  })
 })

@@ -140,8 +140,10 @@ export function sunRays(depth: TextureNode, camera: PerspectiveCamera): SunRays 
   let anyRoom = false
   const dummy = noShadow()
   const shadow = texture(dummy as Texture)
+  const streetShadow = texture(dummy as Texture)
   // Read as the rays are drawn, once this picture's shadow is: earlier in the frame it may still be the last one's.
   const toShadow = uniform(new Matrix4()).onRenderUpdate(() => SUNLIT.sun?.shadow.matrix)
+  const toStreetShadow = uniform(new Matrix4()).onRenderUpdate(() => SUNLIT.street?.shadow.matrix)
   const toWorld = uniform(camera.matrixWorld)
   const unproject = uniform(camera.projectionMatrixInverse)
   const low = uniform(new Vector3())
@@ -172,7 +174,8 @@ export function sunRays(depth: TextureNode, camera: PerspectiveCamera): SunRays 
     Loop(STEPS, ({ i }) => {
       const at = eye.add(dir.mul(from.add(float(i as unknown as Float).add(start).mul(stride)))).toConst()
       const spot = toShadow.mul(vec4(at, 1)).toConst()
-      const sunny = shadow.sample(vec2(spot.x, spot.y.oneMinus())).compare(spot.z).r
+      const streetSpot = toStreetShadow.mul(vec4(at, 1)).toConst()
+      const sunny = min(shadow.sample(vec2(spot.x, spot.y.oneMinus())).compare(spot.z).r, streetShadow.sample(vec2(streetSpot.x, streetSpot.y.oneMinus())).compare(streetSpot.z).r)
       const inside = at.sub(low).toConst()
       const share = inside.div(high.sub(low)).toConst()
       const over = roof.sample(vec2(share.x, share.z)).rg.toConst()
@@ -220,11 +223,12 @@ export function sunRays(depth: TextureNode, camera: PerspectiveCamera): SunRays 
   return {
     node,
     update(gl, strength) {
-      const { sun, changes } = SUNLIT
+      const { sun, street, changes } = SUNLIT
       const house = SUNLIT.house?.current
-      // The sun's first shadow map comes with its first picture; until then there is nothing to read.
+      // The first shadow maps come with the first picture; until then there is nothing to read.
       const map = sun?.shadow.map?.depthTexture
-      const wanted = strength > 0 && !!sun && !!house && !!map
+      const streetMap = street?.shadow.map?.depthTexture
+      const wanted = strength > 0 && !!sun && !!house && !!map && !!streetMap
       if (!wanted) drawnFor = -1
       else if (drawnFor !== changes) {
         anyRoom = cover.draw(gl, house, houseView(useHouse.getState().doc))
@@ -234,6 +238,7 @@ export function sunRays(depth: TextureNode, camera: PerspectiveCamera): SunRays 
       on.value = shown ? 1 : 0
       small.autoUpdate = shown
       shadow.value = (map ?? dummy) as Texture
+      streetShadow.value = (streetMap ?? dummy) as Texture
       if (!shown) return
       low.value.copy(cover.low)
       high.value.copy(cover.high)

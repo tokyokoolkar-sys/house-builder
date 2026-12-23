@@ -1,8 +1,9 @@
 // The WebGPU trial's sky (ROADMAP B4): the node sky is made and pointed without a GPU, as WebGL's Sky is.
-import { Color, Vector3, type WebGLRenderer } from 'three'
-import { CubeRenderTarget, PMREMGenerator } from 'three/webgpu'
+import { Color, DirectionalLight, Vector3, type WebGLRenderer } from 'three'
+import { CubeRenderTarget, PMREMGenerator, type Node } from 'three/webgpu'
 import { describe, expect, it, vi } from 'vitest'
 import { WEBGPU_SKY } from './skyGPU'
+import { createStreetLight } from './streetShadow'
 
 describe('WEBGPU_SKY', () => {
   it("points the node sky's sun", () => {
@@ -32,4 +33,15 @@ describe('the environment map on WebGPU', () => {
     expect(drawn).toHaveBeenCalledTimes(2)
     drawn.mockRestore()
   })
+})
+
+it("gives the sun a shadow of two maps, its own and the street's (SPEC v53 rule 2)", () => {
+  const [sun, street] = [new DirectionalLight(), createStreetLight()]
+  WEBGPU_SKY.joinStreet!(sun, street)
+  const maps: unknown[] = []
+  ;(sun.shadow as unknown as { shadowNode: Node }).shadowNode.traverse((node) => {
+    const { light } = node as unknown as { light?: unknown }
+    if (light) maps.push(light)
+  })
+  expect(maps).toEqual([sun, street])
 })

@@ -14,18 +14,17 @@ import { useUI } from '../../core/ui'
 import { useView } from '../../core/view'
 import { ADDED, MARKED, NO_MARK } from '../../scene/atmosphere/glow'
 import { UNTRACED } from '../../scene/gi/giSource'
-import { lampShare, moonShare, TO_MOON } from '../../scene/sky/nightLight'
-import { SUN_GONE } from '../../scene/sky/sunLight'
+import { lampShare } from '../../scene/sky/nightLight'
 import { BANDS } from '../../scene/groundBands'
 import { speckleTexture } from '../../scene/textures'
 import { groundPieces, holedGeometry, type Pit, pitsOf } from '../floors/groundPits'
 import { PLANT_MATERIAL } from '../plants/plantGeometry'
 import { type Street as StreetModel, streetContext } from '../site/street'
 import { houseGeometry, type PlacedHouse } from './houses/houseGeometry'
-import { flatShadowGeometry, flatShadows, MOON_DARKNESS, shadowOpacity } from './groundShadows'
 import { bandGeometry, groundAround, KERB_HEIGHT, streetSurfaces, type Surfaces } from './streetGeometry'
 import { lampHeads, lampLight, litGround, litWindows } from './streetNight'
 import { gardenPlants } from './gardenPlants'
+import { StreetMesh } from './StreetMesh'
 import { streetParts } from './streetParts'
 import { requestStreetTextures, STREET_MAPS, streetMapColour, useStreetTextures, type StreetMapKind } from './streetTextures'
 import { catalogNodes, HEX_MARK, initNodeSlots } from '../catalog/nodeSlots'
@@ -148,10 +147,9 @@ const housesOf = (street: StreetModel): PlacedHouse[] => street.lots.flatMap((lo
 /**
  * v45 (SPEC v45 H6, H7, C7, C8, D2): the neighbour houses, the boundaries and the light poles in three meshes: the
  * massing (traced by Bounced light), the detail (boundaries and poles included) and the glass (neither traced); the
- * garden trees one by one, not traced (v52: each is grown, and one behind the camera is not drawn). With Clay on, the massing and the detail wear one clay colour. In the New look
- * the massing and the detail cast no real shadow (`cast` off): their flat ground shadows stand for it (SPEC v45 E1).
+ * garden trees one by one, not traced (v52: each is grown, and one behind the camera is not drawn). With Clay on, the massing and the detail wear one clay colour.
  */
-function Neighbours({ street, cast }: { street: StreetModel; cast: boolean }) {
+function Neighbours({ street, isNew }: { street: StreetModel; isNew: boolean }) {
   const clay = useClay() === 'on'
   const geometry = useMemo(
     () =>
@@ -165,45 +163,19 @@ function Neighbours({ street, cast }: { street: StreetModel; cast: boolean }) {
   const trees = useMemo(() => gardenPlants(street), [street])
   return (
     <>
-      <mesh geometry={geometry.massing} castShadow={cast} receiveShadow raycast={noRaycast}>
+      <StreetMesh geometry={geometry.massing} isNew={isNew} traced>
         {clay ? <meshStandardMaterial key="clay" color={CLAY} roughness={0.9} /> : <meshStandardMaterial key="colour" vertexColors roughness={0.88} />}
-      </mesh>
-      <mesh geometry={geometry.detail} castShadow={cast} receiveShadow raycast={noRaycast} userData={{ [UNTRACED]: true }}>
+      </StreetMesh>
+      <StreetMesh geometry={geometry.detail} isNew={isNew}>
         {clay ? <meshStandardMaterial key="clay" color={CLAY} roughness={0.9} /> : <meshStandardMaterial key="colour" vertexColors roughness={0.8} />}
-      </mesh>
+      </StreetMesh>
       <mesh geometry={geometry.glass} receiveShadow raycast={noRaycast} userData={{ [UNTRACED]: true }}>
         <meshStandardMaterial vertexColors roughness={0.2} metalness={0.1} />
       </mesh>
       {trees.map(({ geometry, x, z, turn }) => (
-        <mesh key={`${x} ${z}`} geometry={geometry} position={[x, 0, z]} rotation={[0, turn, 0]} material={PLANT_MATERIAL} castShadow receiveShadow raycast={noRaycast} userData={{ [UNTRACED]: true }} />
+        <StreetMesh key={`${x} ${z}`} geometry={geometry} position={[x, 0, z]} rotation={[0, turn, 0]} material={PLANT_MATERIAL} isNew={isNew} />
       ))}
     </>
-  )
-}
-
-/**
- * v45 (SPEC v45 E1..E6): the neighbours' shadows on the ground, New look only: one see-through black mesh, built again
- * only when the street or the sun changes (never on an edit of the house). v51: at night they are the moon's, which
- * stands still; under cloud there are none.
- */
-function NeighbourShadows({ street, lot }: { street: StreetModel; lot: Lot }) {
-  const latitude = useView((v) => v.site.latitude)
-  const north = useView((v) => v.site.north)
-  const { elevation, toSun, overcast } = useSkyNow({ latitude, north })
-  const moon = elevation <= SUN_GONE
-  const opacity = overcast ? 0 : moon ? MOON_DARKNESS * moonShare(elevation) : shadowOpacity(elevation)
-  const up = opacity > 0
-  // By its values: the moon's stay the same from dusk to dawn, and are not built again.
-  const [x, y, z] = moon ? TO_MOON.toArray() : toSun
-  const geometry = useMemo(() => (up ? flatShadowGeometry(flatShadows(street, lot, [x, y, z])) : null), [street, lot, x, y, z, up])
-  useEffect(() => () => geometry?.dispose(), [geometry])
-  if (!geometry) return null
-  return (
-    // drawn first of the see-through things (it lies on the ground under them all): not by distance, which three takes
-    // from its bounds' centre and would put it before or after the house's glass as the camera moves
-    <mesh geometry={geometry} renderOrder={-1} raycast={noRaycast} userData={{ [UNTRACED]: true }}>
-      <meshBasicMaterial color="#000000" transparent opacity={opacity} depthWrite={false} polygonOffset polygonOffsetFactor={-2} polygonOffsetUnits={-2} />
-    </mesh>
   )
 }
 
@@ -312,8 +284,7 @@ function Street({ lot, context }: { lot: Lot; context: StreetContext }) {
       <mesh geometry={surfaces.sidewalk} material={materials.sidewalk} receiveShadow raycast={noRaycast} />
       <mesh geometry={surfaces.kerb} material={materials.kerb} receiveShadow raycast={noRaycast} />
       <mesh geometry={surfaces.driveways} material={materials.driveway} receiveShadow raycast={noRaycast} />
-      {isNew ? <NeighbourShadows street={street} lot={lot} /> : null}
-      {elevation ? null : <Neighbours street={street} cast={!isNew} />}
+      {elevation ? null : <Neighbours street={street} isNew={isNew} />}
       {isNew ? <StreetNight street={street} lot={lot} surfaces={surfaces} /> : null}
     </>
   )

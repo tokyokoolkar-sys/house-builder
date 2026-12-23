@@ -1,9 +1,10 @@
 // The WebGPU sky (ROADMAP B4): three's GLSL `Sky` cannot draw on WebGPURenderer, so the node version
 // (SkyMesh, the same uniforms and defaults) draws the background, and WebGPU's own PMREMGenerator makes the
 // environment from it, as environment.ts does for WebGL. Loaded only when WebGPU is the renderer.
-import { Scene, type WebGLRenderer } from 'three'
+import { Scene, type DirectionalLight, type DirectionalLightShadow, type WebGLRenderer } from 'three'
+import { min, shadow } from 'three/tsl'
 import { SkyMesh } from 'three/examples/jsm/objects/SkyMesh.js'
-import { PMREMGenerator, type CubeRenderTarget, type WebGPURenderer } from 'three/webgpu'
+import { PMREMGenerator, type CubeRenderTarget, type Node, type WebGPURenderer } from 'three/webgpu'
 import { createDomes } from './domes'
 import { createGround, MAP_DOMES, type EnvironmentBuilder } from './environment'
 import type { SkyKit } from './SunSky'
@@ -65,4 +66,10 @@ export const WEBGPU_SKY: SkyKit = {
   },
   // R3F types its renderer as WebGL's; in the trial it is a WebGPURenderer.
   createEnvironmentBuilder: (gl: WebGLRenderer) => createGpuEnvironmentBuilder(gl as unknown as WebGPURenderer),
+  // The street's light stays out of the scene: one more would be one more in every shader.
+  joinStreet: (sun, street) => {
+    // A shadow's node is a number, or a colour under a coloured pane, which nothing here has; the types know neither.
+    const of = (light: DirectionalLight) => shadow(light, light.shadow) as unknown as Node<'float'>
+    ;(sun.shadow as DirectionalLightShadow & { shadowNode?: Node }).shadowNode = min(of(sun), of(street))
+  },
 }

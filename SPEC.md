@@ -2449,6 +2449,51 @@ Built in five phases on branch v51, each with its tests and a reviewer's pass (D
 - **Rule 15:** the rooms the taller walls close are cut out with them; past a wall standing alone only the eave goes. A round wall cuts nothing, nor does one under 1 cm into the eave. Where those rooms would leave nothing of the cone, the one holding most of it (a terrace it stands on) takes nothing.
 - **Rule 16:** such a wall counts only when it was made taller than its level, and where it clears the roof along its whole stretch; a roof lowered onto ordinary walls is drawn as before. A room closed by such walls alone cuts a cone only where those the cone reaches stand higher than it does over that room.
 
+## v53: Four country streets (the user's answers, 2026-12-23 and 2026-12-24; DECISIONS "v53 round 1")
+
+Four kinds of street take the place of v45's five styles: the packed Dutch row, the tight Japanese street, the American suburb and the village lane. The whole neighbourhood is of one kind.
+
+### Real sun shadows (phase 1), New only
+
+1. The neighbours' houses, garden walls, lamps and trees cast the sun's own shadow: on the ground, on each other, and on our lot and house. At night it is the moon's; under cloud it is as faint as our own house's. The painted shadows of v45 phase E are gone.
+2. Our own house's shadow stays what it is: its own map, its own size and fit, drawn when it was. A spot lies in the darker of the two shadows, so nothing is darkened twice.
+3. The street's shadow is drawn again only when the street or the sun changes, whatever is done to the house; and ours is not drawn again for the street.
+4. In Walk the sunbeams indoors stop where a neighbour shades the room.
+5. Classic keeps its one shadow for everything, and Plan and Elevation draw Classic.
+6. The street's shadow map is 4096 a side, 2048 on a device used by touch alone, and the same without a street.
+
+### The houses (phase 2)
+
+7. A house stands in its lot's own frame: x across the frontage from its middle, z 0 on the lot's front edge and falling towards the back, y 0 on the ground. It is made from its kind, its lot's width and depth, its seed, what is beside it, and the house before it in the row. The same five give the same house.
+8. Two houses side by side never have the same front or the same wall colour.
+9. Windows and doors are set back in real openings, with a frame, bars and a sill; behind some a blind hangs part of the way down.
+10. Each part of a house has a paint's name. Clay gives the paints near tones of clay, five for the walls; Colour lets two quiet tones in. The switch changes the colours and no shape.
+11. Bounced light meets a plain hull, the walls and roofs without their openings and trims, which is never drawn. A house is at most 4000 triangles as drawn and 60 as hull; a test reports the largest.
+12. At night windows are lit a room at a time.
+13. Nothing of a house or its garden reaches outside its lot.
+
+### The packed row (phase 2)
+
+14. The houses stand shoulder to shoulder, 4.4 to 6.6 m wide and up to 11 m deep, and fill their run from end to end, so no gap is left and the last one ends at our lot (1 cm inside its own, so its wall never lies in one plane with ours). A run shorter than one house stays grass.
+15. Five fronts: step, neck, bell and spout gables, and a cornice under a steep roof with dormers; two or three storeys over a plinth, the door at one end of the front, up to six steps.
+16. An end wall beside a road has windows. One against our lot, another house or the end of the map is plain.
+17. The back has a door and windows on every floor, and some houses a low room behind them. The gardens are walled, with a small tree or shrubs.
+18. No driveways: a paved strip 1.25 m deep runs along the fronts, with the steps and here and there a planted tub on it.
+19. Trees stand on the sidewalk about every 17 m on both sides, clear of the lamps, of crossing roads and of our own lot's front.
+
+The other three are written here as each is built.
+
+### The Site card and the save (last phase)
+
+20. "Street style" shows the four streets. The neighbours start in Clay for everyone, and Colour gives the two quiet tones.
+21. A saved Japanese street stays one, Nordic becomes the village lane, and every other style, Mixed and none among them, the suburb. A new street starts as the suburb.
+
+### Not in v53
+
+More countries; any change to the road or the sidewalk; rooms inside the neighbours' houses.
+
+Right when: the user says the streets look like the pictures they approved; our own house's shadow is as it was; the 40-room house with its garden and two full streets stays within 33.3 ms a frame at 2560 x 1440 with Bounced light on, in Walk and while the time is dragged too; no edit of the house draws the street's shadow again or builds the street again; every older house opens; Classic, New and both renderers; the usual checks pass.
+
 ## v52: Grown plants (the user's answers, 2026-12-23; DECISIONS "v52 round 1")
 
 Every plant is grown: a trunk, limbs and twigs from a seed, then the leaves on them. It takes the place of v19's blobs for the garden's plants and for the street's.

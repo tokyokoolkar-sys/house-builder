@@ -3,7 +3,10 @@
 // cutaway, a part that arrives late are all a mesh that moved, came, went or got another shape.
 import { useThree } from '@react-three/fiber'
 import { useEffect, type RefObject } from 'react'
-import { DoubleSide, type BufferGeometry, type DirectionalLight, type InstancedMesh, type Material, type Mesh, type Object3D, type Scene } from 'three'
+import { DoubleSide, Vector3, type BufferGeometry, type DirectionalLight, type InstancedMesh, type Material, type Mesh, type Object3D, type Scene } from 'three'
+import { fitStreet, STREET_LAYER, towardsSun } from './streetShadow'
+
+const toSun = new Vector3()
 
 /** One long list of numbers, compared with the last one as it is written. */
 class Trace {
@@ -68,10 +71,10 @@ function addCaster(trace: Trace, mesh: Mesh): void {
   }
 }
 
-function addCasters(trace: Trace, object: Object3D): void {
+function eachCaster(object: Object3D, take: (mesh: Mesh) => void): void {
   if (!object.visible) return
-  if (object.castShadow && (object as Mesh).isMesh) addCaster(trace, object as Mesh)
-  for (const child of object.children) addCasters(trace, child)
+  if (object.castShadow && (object as Mesh).isMesh) take(object as Mesh)
+  for (const child of object.children) eachCaster(child, take)
 }
 
 function addSun(trace: Trace, sun: DirectionalLight): void {
@@ -84,31 +87,53 @@ function addSun(trace: Trace, sun: DirectionalLight): void {
 
 /**
  * Keeps `sun`'s shadow from being drawn when nothing in it changed since it last was. `onChange` hears of each change,
- * and whether it was the house's, not the sun's alone.
+ * and whether it was the house's, not the sun's alone. v53: the same for `street`, the light whose shadow is the
+ * street's (streetShadow.ts), which it fits as well: it has casters of its own, and follows only where the sun stands,
+ * so neither shadow is drawn for the other's sake.
  * `canvas` tells of a WebGL context lost and given back, its pictures empty. Returns what gives the shadow back to
  * three, drawn every frame.
  */
-export function keepShadow(sun: DirectionalLight, scene: Scene, onChange?: (house: boolean) => void, canvas?: EventTarget): () => void {
+export function keepShadow(sun: DirectionalLight, scene: Scene, onChange?: (house: boolean) => void, canvas?: EventTarget, street?: DirectionalLight): () => void {
   const light = new Trace()
   const casters = new Trace()
+  const daylight = new Trace()
+  const neighbours = new Trace()
   let drawnTo: unknown = null
+  let streetDrawnTo: unknown = null
   sun.shadow.autoUpdate = false
   sun.shadow.needsUpdate = true
   // three calls this once every matrix is up to date and before any shadow is drawn, in both renderers.
   const look = () => {
     addSun(light, sun)
-    addCasters(casters, scene)
+    const ofStreet: Mesh[] = []
+    eachCaster(scene, (mesh) => {
+      if (mesh.layers.isEnabled(STREET_LAYER)) ofStreet.push(mesh)
+      else addCaster(casters, mesh)
+    })
     const house = casters.finish()
     const changed = light.finish() || house
     // A shadow map not made yet, or made anew, has nothing in it.
     const map = sun.shadow.map
     if (changed || map === null || map !== drawnTo) sun.shadow.needsUpdate = true
     drawnTo = map
-    if (changed) onChange?.(house)
+    const streetChanged = street !== undefined && lookAtStreet(street, ofStreet)
+    if (changed || streetChanged) onChange?.(house)
+  }
+  const lookAtStreet = (its: DirectionalLight, meshes: readonly Mesh[]): boolean => {
+    // Rounded: the sun's light stands elsewhere for another house, and its direction, worked out again, is a hair off.
+    for (const value of towardsSun(sun, toSun)) daylight.add(Math.round(value * 1e6))
+    for (const mesh of meshes) addCaster(neighbours, mesh)
+    const moved = neighbours.finish()
+    const changed = daylight.finish() || moved
+    if (changed) fitStreet(its, sun, meshes)
+    const { map } = its.shadow
+    if (changed || map === null || map !== streetDrawnTo) its.shadow.needsUpdate = true
+    streetDrawnTo = map
+    return changed
   }
   scene.onBeforeRender = look
   const restored = () => {
-    drawnTo = null
+    drawnTo = streetDrawnTo = null
     onChange?.(true)
   }
   canvas?.addEventListener('webglcontextrestored', restored)
@@ -119,9 +144,9 @@ export function keepShadow(sun: DirectionalLight, scene: Scene, onChange?: (hous
   }
 }
 
-/** Keeps the shadow of the sun this component draws. */
-export function useKeptShadow(sun: RefObject<DirectionalLight | null>, onChange?: (house: boolean) => void): void {
+/** Keeps the shadow of the sun this component draws, and the street's. */
+export function useKeptShadow(sun: RefObject<DirectionalLight | null>, onChange?: (house: boolean) => void, street?: DirectionalLight): void {
   const scene = useThree((s) => s.scene)
   const canvas = useThree((s) => s.gl.domElement)
-  useEffect(() => (sun.current ? keepShadow(sun.current, scene, onChange, canvas) : undefined), [sun, scene, onChange, canvas])
+  useEffect(() => (sun.current ? keepShadow(sun.current, scene, onChange, canvas, street) : undefined), [sun, scene, onChange, canvas, street])
 }

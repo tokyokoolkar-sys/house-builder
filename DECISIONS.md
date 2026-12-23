@@ -1485,6 +1485,30 @@ Asked by the user, in their words: "can we fix the procedural houses?", "Its not
 - Q7 The trees and shrubs of the user's own garden get the new leafy look too, and all vegetation is grown.
 - The road and the sidewalk stay as they are for now.
 
+## v53 round 1: the four streets (the user: "Yes to all", 2026-12-24)
+The plan, put to the user after the shadow trial and accepted whole with its three questions:
+- Real sun shadows from the neighbours take the place of the painted ones; at night they are the moon's; in Walk the sunbeams stop where a neighbour shades the room.
+- The packed Dutch row, the tight Japanese street, the American suburb and the village lane take the place of v45's five styles. No two houses side by side are alike, and the gardens get the grown plants.
+- The packed row comes right up to our lot, a plain side wall facing it.
+- The Site card shows the four streets, without Mixed. Everyone starts in clay; Colour gives the two quiet tones.
+- Saved houses: Japanese stays, Nordic becomes the village lane, the rest the suburb. A new street starts as the suburb.
+- Classic, Plan and phones get the same houses. Not tried on a phone.
+- Not building: more countries, changes to the road or the sidewalk, rooms inside the neighbours' houses.
+- Q1 Golden hour in the packed row is kept true: the whole lot may lie in shade. North in the Site card, or another hour, brings the sun back.
+- Q2 The Japanese street hangs its lamps on the wire poles; the other three keep today's lamps.
+- Q3 Each street is shown to the user in pictures when it is done, before the next is started, the packed row first.
+
+Taken from the approved pictures without asking again:
+- The packed row has no driveways. v45 round 4 kept one for every house; the pictures show steps on a paved strip in front of each door.
+- Trees stand on the packed row's sidewalk. The sidewalk itself stays as it is. None stands before our own lot, where the user's gate or drive may be.
+
+## v53 phase 1 as built: the street's real shadows (2026-12-24)
+- As in the trial below: a second map for the street alone, and the sun takes the darker of the two. What casts into it is a copy of each drawn thing on a layer of its own (`StreetMesh.tsx`), sharing its geometry, so the house's map never holds a neighbour.
+- One keeper looks after both maps. The street's follows only where the sun stands, not where its light stands: the light steps back when the house grows, and would have had the street drawn again at such an edit. Counted in the page: a wall's height changed and undone draws the house's shadow and never the street's; a street changed draws the street's alone.
+- The map has one size, street or no street. It was to shrink without one, but WebGPURenderer (r187) renews what it bound to a resized map only for lights that stand in the scene, and this one does not: every change of the street lost a few pictures ("Destroyed texture used in a submit"). So a house without a street holds 128 MB of the card's memory it does not need (reckoned: colour and depth, 4096 a side); it costs no time.
+- The garden trees of the street cast into the street's map too, by day and by the moon.
+- The painted shadows (v45 phase E, `groundShadows.ts`) are gone.
+
 ## v53: the shadow trial (2026-12-23; nothing of it is in the app)
 The question of Q6 above, tried in the page on a throwaway branch: can the neighbours cast real sun shadows, onto our lot too, with our own house's shadow as sharp as now and a frame within 33.3 ms? Yes, in both renderers.
 - The way: a second shadow map for the street alone, 4096 a side, fitted to the whole street, beside the house's own, which is left as it is. The ground, the walls and the roofs take the darker of the two (a product would darken soft edges twice). It is drawn again only when the sun or the street changes, never on an edit of the house.

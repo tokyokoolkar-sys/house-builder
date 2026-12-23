@@ -1,5 +1,5 @@
 // The New look's sun and fill as numbers (SPEC v21 21c, C4, C5, C6): pure, so the tests can pin them.
-import { Box3, Color, InstancedMesh, Matrix4, Vector3, type Mesh, type Object3D, type Texture } from 'three'
+import { Box3, Color, InstancedMesh, Matrix4, Vector3, type DirectionalLight, type Mesh, type Object3D, type Texture } from 'three'
 
 const RAD = Math.PI / 180
 /** 0 up to `edge0`, 1 from `edge1`, eased between */
@@ -102,6 +102,9 @@ export interface ShadowFit {
   far: number
 }
 
+/** how soft the sun's shadows are, and how far a surface is held clear of its own */
+export const SHADOW_EDGE = { radius: 5, bias: -0.0004, normalBias: 0.03 } as const
+
 /** the house's bounds grow by this on every side, and are at least SHADOW_MIN across */
 export const SHADOW_MARGIN = 1
 export const SHADOW_MIN = 6
@@ -159,6 +162,17 @@ export function fitShadow(bounds: Bounds, toSun: Vector3): ShadowFit {
   ;[left, right] = widen(left, right)
   ;[bottom, top] = widen(bottom, top)
   return { position, target, left, right, top, bottom, near: Math.max(0.1, near), far }
+}
+
+/** Stands `light` where `fit` says and has its shadow cover that much. The target is in no scene, so its matrix is brought up to date here. */
+export function aimShadow(light: DirectionalLight, fit: ShadowFit): void {
+  light.position.copy(fit.position)
+  light.updateMatrixWorld()
+  light.target.position.copy(fit.target)
+  light.target.updateMatrixWorld()
+  const { camera } = light.shadow
+  Object.assign(camera, { left: fit.left, right: fit.right, top: fit.top, bottom: fit.bottom, near: fit.near, far: fit.far })
+  camera.updateProjectionMatrix()
 }
 
 /** Environment light is not blocked by walls (SPEC C5): held low, and lower indoors. */

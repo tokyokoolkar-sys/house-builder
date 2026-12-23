@@ -13,6 +13,7 @@ import { useUI } from '../../core/ui'
 import { NO_MARK } from '../../scene/atmosphere/glow'
 import { UNTRACED } from '../../scene/gi/giSource'
 import { houseBounds } from '../../scene/sky/sunLight'
+import { STREET_LAYER } from '../../scene/sky/streetShadow'
 import { referenceHouses } from '../../dev/referenceHouses'
 import { stubCanvas } from '../finishes/canvasStub'
 import { isMesh, mountScene, type Rig } from '../walls/testRig'
@@ -109,24 +110,24 @@ describe('StreetLayer', () => {
     expect(meshes.some((m) => m.castShadow)).toBe(false)
   })
 
-  it('in the New look by day, draws the neighbours\' flat ground shadows after the surfaces, and their massing and detail cast no real shadow (SPEC v45 E1, E6)', async () => {
+  it("in the New look casts through copies on the street's own layer, which an edit of the house leaves alone (SPEC v53 rules 1, 3)", async () => {
     useLookStore.setState({ look: 'new' })
     useSunSettings.setState({ day: 172, hour: 15 })
     const meshes = await open(true)
-    expect(built(meshes)).toHaveLength(12)
-    const shadow = meshes[8]
-    const material = shadow.material as MeshBasicMaterial
-    expect(material.type).toBe('MeshBasicMaterial')
-    expect(material.transparent).toBe(true)
-    expect(material.depthWrite).toBe(false)
-    expect(material.opacity).toBeGreaterThan(0)
-    expect([shadow.castShadow, shadow.receiveShadow]).toEqual([false, false])
-    expect(shadow.userData[UNTRACED]).toBe(true)
-    expect(shadow.renderOrder).toBe(-1)
-    const [massing, detail] = built(meshes).slice(-3)
-    expect([massing.castShadow, detail.castShadow, ...treesOf(meshes).map((m) => m.castShadow)]).toEqual([false, false, ...treesOf(meshes).map(() => true)])
-    // an edit of the house leaves the shadows as they are (built from the street and the sun only)
-    const geometry = shadow.geometry
+    const casting = meshes.filter((m) => m.castShadow)
+    const [massing, , detail] = built(meshes).slice(8)
+    expect(casting.map((m) => m.geometry)).toEqual([massing.geometry, detail.geometry, ...treesOf(meshes).filter((m) => !m.castShadow).map((m) => m.geometry)])
+    expect(casting.length).toBeGreaterThan(7)
+    for (const m of casting) {
+      // seen by the street's shadow camera alone, met by no probe
+      expect(m.layers.mask).toBe(1 << STREET_LAYER)
+      expect(m.userData[UNTRACED]).toBe(true)
+      // where the drawn one stands
+      const twin = meshes.find((o) => o !== m && o.geometry === m.geometry && o.position.equals(m.position))!
+      expect([twin.layers.mask, twin.castShadow, twin.rotation.y]).toEqual([1, false, m.rotation.y])
+    }
+    // nothing painted on the ground stands for a shadow
+    expect(flat(meshes)).toHaveLength(0)
     const drawn = meshes.map((m) => m.geometry)
     await act(async () => {
       useHouse.getState().commit('Wall', (draft) => {
@@ -134,22 +135,17 @@ describe('StreetLayer', () => {
       })
     })
     expect(useHouse.getState().doc.walls.w9).toBeDefined()
-    // nor the street: every mesh keeps its geometry (SPEC v23 S1, the doc cloned by the commit notwithstanding)
+    // every mesh keeps its geometry (SPEC v23 S1, the doc cloned by the commit notwithstanding)
     rig!.find((o): o is Mesh => isMesh(o) && inScenery(o)).forEach((m, i) => expect(m.geometry, `mesh ${i}`).toBe(drawn[i]))
-    expect(meshes[8].geometry).toBe(geometry)
   })
 
   const flat = (meshes: Mesh[]) => meshes.filter((m) => (m.material as MeshBasicMaterial).type === 'MeshBasicMaterial')
-  /** the ground's own shadows: the only see-through ones that only darken */
-  const shadows = (meshes: Mesh[]) => flat(meshes).filter((m) => (m.material as MeshBasicMaterial).opacity < 1)
 
-  it("in the New look at night, draws the moon's ground shadows, the lit windows, the lamps and their light (SPEC v51 rule 7)", async () => {
+  it('in the New look at night, draws the lit windows, the lamps and their light (SPEC v51 rule 7)', async () => {
     useLookStore.setState({ look: 'new' })
     useSunSettings.setState({ day: 172, hour: 0 })
     const meshes = await open(true)
-    expect(built(meshes)).toHaveLength(17)
-    expect(shadows(meshes)).toHaveLength(1)
-    const lit = flat(meshes).filter((m) => !shadows(meshes).includes(m))
+    const lit = flat(meshes)
     // the windows, the lamps, and their light on the street's ground, on our lawn and on the driveways
     expect(lit).toHaveLength(5)
     for (const mesh of lit) {
@@ -162,7 +158,7 @@ describe('StreetLayer', () => {
     expect(marks).toContainEqual({ ...mark, blendDstAlpha: OneFactor, opacity: 1 })
     expect(marks).toContainEqual({ ...mark, blendDstAlpha: ZeroFactor, opacity: 2 })
     expect(marks.filter((one) => one.blendSrcAlpha === ZeroFactor)).toEqual([1, 2, 3].map(() => ({ blending: CustomBlending, ...NO_MARK, opacity: 1 })))
-    // The moon stands still: the next quarter hour leaves its shadows, and everything lit, as they are.
+    // The next quarter hour leaves everything lit as it is.
     const drawn = flat(meshes).map((m) => m.geometry)
     await act(async () => useSunSettings.getState().setHour(0.25))
     expect(flat(rig!.find((o): o is Mesh => isMesh(o) && inScenery(o))).map((m) => m.geometry)).toEqual(drawn)
@@ -190,11 +186,10 @@ describe('StreetLayer', () => {
     expect([holed[0].geometry, holed[2].geometry]).toEqual([whole[0].geometry, whole[2].geometry])
   })
 
-  it('under cloud, draws no ground shadows, by day or at night, and lights the street all the same', async () => {
+  it('under cloud, lights the street at night all the same, and not by day', async () => {
     useLookStore.setState({ look: 'new' })
     useSunSettings.setState({ day: 172, hour: 0, weather: 'overcast' })
     const night = await open(true)
-    expect(shadows(night)).toHaveLength(0)
     expect(flat(night)).toHaveLength(5)
     await act(async () => useSunSettings.setState({ hour: 13 }))
     expect(flat(rig!.find((o): o is Mesh => isMesh(o) && inScenery(o)))).toHaveLength(0)

@@ -55,7 +55,7 @@ beforeEach(async () => {
 })
 afterEach(async () => {
   await rig.unmount()
-  expect([SUNLIT.sun, SUNLIT.house]).toEqual([null, null])
+  expect([SUNLIT.sun, SUNLIT.street, SUNLIT.house]).toEqual([null, null, null])
   vi.useRealTimers()
   useUI.setState({ cameraMode: 'orbit', activeLevelId: GROUND_LEVEL_ID, cutaway: 'up' })
 })
@@ -64,12 +64,21 @@ const settle = () => act(async () => { vi.advanceTimersByTime(BOUNDS_DELAY_MS + 
 
 /** the height the shadow camera covers, from the sun's own fitted box */
 function shadowHeight(): number {
-  let height = 0
-  rig.state().scene.traverse((o) => {
-    if (o instanceof DirectionalLight) height = o.shadow.camera.top - o.shadow.camera.bottom
-  })
-  return height
+  const { camera } = SUNLIT.sun!.shadow
+  return camera.top - camera.bottom
 }
+
+describe("the street's light (SPEC v53 rule 2)", () => {
+  it('stands after the sun, casts, and lights nothing', () => {
+    const lights: DirectionalLight[] = []
+    rig.state().scene.traverse((o) => {
+      if (o instanceof DirectionalLight) lights.push(o)
+    })
+    expect(lights).toEqual([SUNLIT.sun, SUNLIT.street])
+    expect(lights.map((light) => light.castShadow)).toEqual([true, true])
+    expect(SUNLIT.street!.intensity).toBe(0)
+  })
+})
 
 describe("the environment map (SPEC v50 rule 1)", () => {
   it('says what its sky was multiplied by, for those who look at the sky through it, and that Walk has its own', async () => {
