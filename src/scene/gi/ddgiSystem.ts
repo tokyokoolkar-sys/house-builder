@@ -175,9 +175,13 @@ const FAST_RAY_FACTOR = 4
 const EVERYWHERE_RAY_FACTOR = 2
 /**
  * v51: while the whole volume catches up with the light (a jump, a drag stopped, Walk's sky coming or going), the extra
- * rays are only for the probes this near the camera along each axis (m), about a large room's depth.
+ * rays are only for the probes this near the camera along each axis (m), about a large room's depth, and for no more
+ * than so many of them: the probes stand 0.5 m apart in an ordinary house, where 6 m would be most of it.
  */
 const EXTRA_RAYS_NEAR = 6
+const EXTRA_RAYS_PROBES = 2500
+/** v51: the quick tau (s) of that catch-up, for all probes alike: over TAU_FAST_S by what the rays they go without add in flicker */
+const TAU_CATCH_UP_S = 0.045
 /**
  * the scene is checked for changes this often (ms): an edit is first seen up to this late, which counts against the
  * one second an edit has to show (a check is about 1.3 ms on the 40-room house)
@@ -1192,9 +1196,7 @@ export class DDGISystem implements GlassHost {
   /** the clock time of the last edit's reset, and the probes it covers (EVERYWHERE for the whole volume) */
   private fastStart = -Infinity
   private readonly fastRegion = new Box3()
-  /** v51: from the first probe to the last */
-  private readonly volumeBox = new Box3()
-  /** v51: the part of fastRegion an edit or a lamp changed, without the light's catch-up (see extraRays) */
+  /** v51: the part of fastRegion an edit changed, without the lamps and the light's catch-up (see extraRays) */
   private readonly changed = new Box3()
   /** whose the open fast window is: an edit's (fastWindowMs, holdShare), a lamp's or a sun catch-up's (see reset) */
   private fastKind: FastKind = 'edit'
@@ -1479,7 +1481,7 @@ export class DDGISystem implements GlassHost {
     if (open && !this.fastRegion.isEmpty()) this.fastRegion.union(region)
     else this.fastRegion.copy(region)
     if (!open) this.changed.makeEmpty()
-    if (kind !== 'catchUp') this.changed.union(region)
+    if (kind === 'edit') this.changed.union(region)
     // A window still open keeps the stronger kind: a lamp's (all quick, longest), then an edit's, then a catch-up's.
     if (!open || FAST_RANK[kind] >= FAST_RANK[this.fastKind]) this.fastKind = kind
     this.fastStart = this.clock
@@ -1833,7 +1835,8 @@ export class DDGISystem implements GlassHost {
    * The time constants this frame (s): `rest` for the probes outside the edited region, `edited` inside it. After an
    * edit the quick tau holds for the first half of the fast window, then rises smoothly to the rest tau by its end, so
    * the probes keep more history (and flicker less) as they near their final light; the rest is the sun blend for a
-   * while after the sun or a lamp changed, else the slow tau.
+   * while after the sun or a lamp changed, else the slow tau. v51: with nothing but the light changed, all over the
+   * house and on screen, the quick tau is TAU_CATCH_UP_S.
    */
   private blendTimes(): { rest: number; edited: number; fast: boolean } {
     const rest = this.clock - this.sunStart < this.sunWindowMs / 1000 ? Math.max(this.sunTau, this.tauFast) : this.tauSlow
@@ -1842,20 +1845,38 @@ export class DDGISystem implements GlassHost {
     const since = this.clock - this.fastStart
     if (!(since < window)) return { rest, edited: rest, fast: false }
     const hold = window * (catchUp ? SUN_CATCH_UP_HOLD : this.holdShare)
-    const edited = since < hold ? this.tauFast : this.tauFast * Math.pow(rest / this.tauFast, (since - hold) / Math.max(window - hold, 1e-6))
+    const lightOnly = this.engaged && this.changed.isEmpty() && this.fastRegion.containsBox(EVERYWHERE)
+    const quick = lightOnly ? Math.max(this.tauFast, TAU_CATCH_UP_S) : this.tauFast
+    const edited = since < hold ? quick : quick * Math.pow(rest / quick, (since - hold) / Math.max(window - hold, 1e-6))
     return { rest, edited, fast: true }
   }
 
   /**
-   * Where the probes trace the extra rays while a fast window is open (see EXTRA_RAYS_NEAR): one box, as the shaders
-   * take it, so a camera with no probe near it (Orbit) must not stretch what an edit or a lamp changed. May be empty.
+   * Where the probes trace the extra rays while a fast window is open (see EXTRA_RAYS_NEAR). While all of them catch up,
+   * near the camera and where an edit was; not where lamps are, as night lights them all over the house. One box, as the
+   * shaders take it, so a camera with no probe near it (Orbit) must not stretch the edit's. May be empty.
    */
   private extraRays(everywhere: boolean): Box3 {
     const camera = everywhere && this.engaged ? this.sources.camera() : null
     if (!camera) return this.fastRegion
-    const near = _box.setFromCenterAndSize(camera.getWorldPosition(_a), _b.setScalar(2 * EXTRA_RAYS_NEAR))
-    if (!near.intersectsBox(this.volumeBox)) near.makeEmpty()
-    return near.union(this.changed)
+    camera.getWorldPosition(_a)
+    let reach = EXTRA_RAYS_NEAR
+    while (this.probesNear(_a, reach) > EXTRA_RAYS_PROBES) reach -= 0.25
+    if (this.probesNear(_a, reach) > 0) _box.setFromCenterAndSize(_a, _b.setScalar(2 * reach))
+    else _box.makeEmpty()
+    return _box.union(this.changed)
+  }
+
+  /** How many probes stand within `reach` of a point along each axis. */
+  private probesNear(at: Vector3, reach: number): number {
+    const { origin, spacing, counts } = this.layout
+    let n = 1
+    for (let axis = 0; axis < 3; axis++) {
+      const from = (at.getComponent(axis) - origin.getComponent(axis)) / spacing.getComponent(axis)
+      const cells = reach / spacing.getComponent(axis)
+      n *= Math.max(0, Math.min(counts[axis] - 1, Math.floor(from + cells)) - Math.max(0, Math.ceil(from - cells)) + 1)
+    }
+    return n
   }
 
   /** v51: whether the probes have nothing left to catch up with, so that not tracing for a while changes no picture. */
@@ -2579,8 +2600,6 @@ export class DDGISystem implements GlassHost {
   private applyLayout(layout: ProbeLayout) {
     this.layout = layout
     const { origin, spacing, counts } = layout
-    this.volumeBox.min.copy(origin)
-    this.volumeBox.max.set(...counts).subScalar(1).multiply(spacing).add(origin)
     const u = this.uniforms
     u.origin.value.copy(origin)
     u.spacing.value.copy(spacing)
