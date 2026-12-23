@@ -3,6 +3,7 @@ import { isLotEmpty } from '../core/bulldoze'
 import { BLUR_MAX, BLUR_MIN, BLUR_STEP, SHAPE_GRID_SIZES, WALL_GRID_SIZES } from '../core/constants'
 import { useProjects } from '../core/projects'
 import { exportDoc, importFile } from '../core/save'
+import { useAtmosphere, useAtmosphereStore } from '../core/atmosphere'
 import { useBounce, useBounceStore } from '../core/bounce'
 import { useTracedGlass, useTracedGlassStore } from '../core/tracedGlass'
 import { otherLook, useLook, useLookStore } from '../core/look'
@@ -247,6 +248,7 @@ export function SunPopover({ onClose }: { onClose: () => void }) {
       </label>
             <SiteInput field="latitude" label="Latitude" min={-LATITUDE_MAX} max={LATITUDE_MAX} />
       <SiteInput field="north" label="North" />
+      <AtmosphereRow />
       {rendererChoice() === 'webgpu' && (
         <>
           <BounceRow />
@@ -255,6 +257,25 @@ export function SunPopover({ onClose }: { onClose: () => void }) {
       )}
       <PhotoRow />
     </section>
+  )
+}
+
+/** v51 (SPEC v51 rule 11): the glow, the haze and the sun rays, together. */
+function AtmosphereRow() {
+  const atmosphere = useAtmosphere()
+  const { setAtmosphere } = useAtmosphereStore.getState()
+  return (
+    <div className="popover-row setting-row">
+      <span>Atmosphere</span>
+      <div className="option-row" role="group" aria-label="Atmosphere">
+        <OptionButton selected={atmosphere === 'off'} onClick={() => setAtmosphere('off')}>
+          Off
+        </OptionButton>
+        <OptionButton selected={atmosphere === 'on'} onClick={() => setAtmosphere('on')}>
+          On
+        </OptionButton>
+      </div>
+    </div>
   )
 }
 

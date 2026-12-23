@@ -3,7 +3,7 @@
 // context it draws nothing, so a house standing alone looks exactly as before.
 import type { ThreeElements } from '@react-three/fiber'
 import { useEffect, useMemo } from 'react'
-import { AdditiveBlending, Color, CustomBlending, DstColorFactor, DoubleSide, MeshStandardMaterial, OneFactor } from 'three'
+import { Color, CustomBlending, DstColorFactor, DoubleSide, MeshStandardMaterial, OneFactor } from 'three'
 import { useClay } from '../../core/clay'
 import { useSkyNow } from '../../core/sunSettings'
 import { LOT_DEFAULT } from '../../core/constants'
@@ -12,6 +12,7 @@ import { lotOf } from '../../core/lot'
 import type { Lot, StreetContext, StreetSide } from '../../core/types'
 import { useUI } from '../../core/ui'
 import { useView } from '../../core/view'
+import { ADDED, MARKED, NO_MARK } from '../../scene/atmosphere/glow'
 import { UNTRACED } from '../../scene/gi/giSource'
 import { lampShare, moonShare, TO_MOON } from '../../scene/sky/nightLight'
 import { SUN_GONE } from '../../scene/sky/sunLight'
@@ -205,7 +206,7 @@ function NeighbourShadows({ street, lot }: { street: StreetModel; lot: Lot }) {
 
 /** the warm white of the street's lamps, and how much brighter their light makes the ground it falls on */
 const LAMP = '#ffd9a0'
-const LAMP_GLOW = 6
+const LAMP_GLOW = 14
 const POOL = '#ffac52'
 const POOL_GAIN = 20
 /** how brightly a neighbour's lit window shows */
@@ -230,18 +231,18 @@ function StreetNight({ street }: { street: StreetModel }) {
       {/* After the panes they are added to, which the solid things' own order does not promise. */}
       {parts.windows ? (
         <mesh geometry={parts.windows} renderOrder={1} {...common}>
-          <meshBasicMaterial vertexColors color={[WINDOW_GLOW * lit, WINDOW_GLOW * lit, WINDOW_GLOW * lit]} blending={AdditiveBlending} {...over} />
+          <meshBasicMaterial vertexColors color={[WINDOW_GLOW * lit, WINDOW_GLOW * lit, WINDOW_GLOW * lit]} {...ADDED} opacity={lit} {...over} />
         </mesh>
       ) : null}
       {parts.heads ? (
         <mesh geometry={parts.heads} {...common}>
-          <Glowing color={LAMP} strength={LAMP_GLOW * lit} />
+          <Glowing color={LAMP} strength={LAMP_GLOW * lit} {...MARKED} opacity={1 + lit} />
         </mesh>
       ) : null}
       {/* The ground under a lamp shows more of its own colour: what is drawn there is multiplied, not painted over. */}
       {parts.pools ? (
         <mesh geometry={parts.pools} renderOrder={-1} {...common}>
-          <Glowing color={POOL} strength={POOL_GAIN * lit} vertexColors transparent blending={CustomBlending} blendSrc={DstColorFactor} blendDst={OneFactor} {...over} />
+          <Glowing color={POOL} strength={POOL_GAIN * lit} vertexColors transparent blending={CustomBlending} blendSrc={DstColorFactor} blendDst={OneFactor} {...NO_MARK} {...over} />
         </mesh>
       ) : null}
     </>

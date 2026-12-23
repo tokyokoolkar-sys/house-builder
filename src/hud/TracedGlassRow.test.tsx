@@ -46,7 +46,7 @@ beforeEach(() => {
 
 describe('the Traced glass row', () => {
   it('sits right under Bounced light in the Sun popover', () => {
-    expect(rows(html(<SunPopover onClose={() => {}} />))).toEqual(['Bounced light', 'Traced glass', 'Photo textures'])
+    expect(rows(html(<SunPopover onClose={() => {}} />))).toEqual(['Atmosphere', 'Bounced light', 'Traced glass', 'Photo textures'])
   })
 
   it('offers Off and On, Off by default, with Bounced light On', () => {

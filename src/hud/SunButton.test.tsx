@@ -2,6 +2,7 @@
 import { renderToStaticMarkup } from 'react-dom/server'
 import type { ReactElement } from 'react'
 import { beforeEach, describe, expect, it } from 'vitest'
+import { useAtmosphereStore } from '../core/atmosphere'
 import { useLookStore } from '../core/look'
 import { usePhotoStore } from '../core/photo'
 import { useHouse } from '../core/store'
@@ -11,7 +12,7 @@ import { SunButton, SunPopover } from './ActionCluster'
 
 /** A server render reads each store's first state, so the current one is poured into it for the render. */
 function html(element: ReactElement): string {
-  const stores = [useUI, useHouse, useLookStore, useSunSettings, usePhotoStore] as const
+  const stores = [useUI, useHouse, useLookStore, useSunSettings, usePhotoStore, useAtmosphereStore] as const
   const restore = stores.map((store) => {
     const first = store.getInitialState() as object
     const saved = { ...first }
@@ -72,6 +73,14 @@ describe('the Sun popover', () => {
     expect(markup).toMatch(/aria-label="Day of the year" min="1" max="365" step="1"/)
     expect(markup).toMatch(/aria-label="Latitude" min="-66" max="66" value="35"/)
     expect(markup).toMatch(/aria-label="North" value="0"/)
+  })
+
+  it('has the Atmosphere setting on either renderer (SPEC v51 rule 11)', () => {
+    const row = () => /<div class="popover-row setting-row"><span>Atmosphere<\/span>(.*?)<\/div><\/div>/.exec(html(<SunPopover onClose={() => {}} />))?.[1] ?? ''
+    useAtmosphereStore.setState({ atmosphere: 'on' })
+    expect(row()).toMatch(/aria-pressed="true"[^>]*>On</)
+    useAtmosphereStore.setState({ atmosphere: 'off' })
+    expect(row()).toMatch(/aria-pressed="true"[^>]*>Off</)
   })
 
   it('has the Photo textures setting, Off by default, on either renderer (the tests draw WebGL, with no Bounced light row)', () => {

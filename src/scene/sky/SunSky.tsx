@@ -9,7 +9,8 @@ import { useSkyNow } from '../../core/sunSettings'
 import { useUI } from '../../core/ui'
 import { createEnvironmentBuilder, type EnvironmentBuilder, type EnvironmentMap } from './environment'
 import { stir } from '../rest'
-import { createDomes, type DomeState } from './domes'
+import { goldenShare } from '../atmosphere/haze'
+import { createDomes, createSunMark, type DomeState } from './domes'
 import { LightPool } from './LightPool'
 import { cloudDay, cloudSky, fillLight, mainLight, nightShare } from './nightLight'
 import { useKeptShadow } from './shadowKeeper'
@@ -146,11 +147,19 @@ export function SunSky({ content, kit = WEBGL_SKY }: { content: RefObject<Group 
   }, [kit])
   useEffect(() => () => sky.dispose(), [sky])
   const domes = useMemo(() => createDomes(), [])
-  useEffect(() => () => domes.dispose(), [domes])
+  const mark = useMemo(() => createSunMark(), [])
+  useEffect(
+    () => () => {
+      domes.dispose()
+      mark.dispose()
+    },
+    [domes, mark],
+  )
   useLayoutEffect(() => {
     sky.setSun(toSun)
     domes.set(over)
-  }, [sky, domes, toSun, over])
+    mark.set(toSun, overcast ? 0 : goldenShare(elevation))
+  }, [sky, domes, mark, toSun, over, elevation, overcast])
   // The box is drawn at the far plane wherever it is; following the camera keeps the camera inside it.
   useFrame(({ camera }) => {
     sky.mesh.position.copy(camera.position)
@@ -180,7 +189,9 @@ export function SunSky({ content, kit = WEBGL_SKY }: { content: RefObject<Group 
     <>
       {/* v51: a grey sky (one of the domes) stands in for it under cloud. */}
       <primitive object={sky.mesh} visible={!overcast} />
-      <primitive object={domes.object} />
+      <primitive object={domes.object}>
+        <primitive object={mark.mesh} />
+      </primitive>
       <hemisphereLight color={fill.sky} groundColor={fill.ground} intensity={fill.intensity} />
       <directionalLight
         ref={light}

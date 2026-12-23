@@ -1,18 +1,24 @@
 // The WebGPU trial's effects (ROADMAP B4): postprocessing is WebGL only, so this is a small stand-in made of three's
-// node passes, in the same order as Effects.tsx: in New the occlusion (v50), depth of field, tone mapping, the outlines,
+// node passes, in the same order as Effects.tsx: in New the occlusion (v50) and the haze (v51), depth of field, in New
+// the glow of what gives light (v51), tone mapping, the outlines,
 // then film grain, then the encoding to sRGB. Loaded only when WebGPU is the renderer (renderer.ts).
 // Like Effects.tsx, the tone mapping leaves linear colour, and the glow and the grain are blended in linear colour;
 // sRGB is encoded once, at the very end.
 import { useFrame, useThree } from '@react-three/fiber'
 import { useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import { Color, LinearSRGBColorSpace, MathUtils, NeutralToneMapping, NoToneMapping, SRGBColorSpace, Vector3, type Object3D, type PerspectiveCamera } from 'three'
+import { bloom } from 'three/examples/jsm/tsl/display/BloomNode.js'
 import { dof } from 'three/examples/jsm/tsl/display/DepthOfFieldNode.js'
 import { outline } from 'three/examples/jsm/tsl/display/OutlineNode.js'
 import type OutlineNode from 'three/examples/jsm/tsl/display/OutlineNode.js'
 import { float, pass, renderOutput, uniform, vec3, vec4 } from 'three/tsl'
-import { RenderPipeline, type WebGPURenderer } from 'three/webgpu'
+import { RenderPipeline, type Node, type WebGPURenderer } from 'three/webgpu'
+import { useAtmosphere } from '../core/atmosphere'
 import { useLook } from '../core/look'
 import { useUI } from '../core/ui'
+import { GLOW, GLOW_MOST } from './atmosphere/glow'
+import { useHaze } from './atmosphere/haze'
+import { HAZE, hazed } from './atmosphere/hazeGPU'
 import { softLightGrain } from './grainGPU'
 import { HoverTracker } from './highlight/HoverTracker'
 import { OutlineSelection, type OutlineTarget } from './highlight/OutlineSelection'
@@ -51,6 +57,8 @@ export function EffectsGPU() {
   const scene = useThree((s) => s.scene)
   const camera = useThree((s) => s.camera)
   const look = useLook()
+  const atmosphere = useAtmosphere() === 'on' && look === 'new'
+  const haze = useHaze()
   const walking = useUI((s) => s.cameraMode === 'walk')
   const focusBlur = useUI((s) => s.focusBlur)
   const blurStrength = useUI((s) => s.blurStrength)
@@ -81,13 +89,17 @@ export function EffectsGPU() {
       look === 'new' && (camera as PerspectiveCamera).isPerspectiveCamera
         ? occlusionNode(scenePass.getTextureNode('depth'), camera as PerspectiveCamera)
         : null
-    const colour = occlusion ? drawn.mul(vec4(vec3(occlusion.node), 1)) : drawn
+    const shaded = occlusion ? drawn.mul(vec4(vec3(occlusion.node), 1)) : drawn
+    const colour = atmosphere ? hazed(shaded, scenePass.getTextureNode('depth'), camera as PerspectiveCamera) : shaded
     const sharp = focusBlur
       ? dof(colour, scenePass.getViewZNode(), FOCUS.distance, FOCUS.range, FOCUS.bokeh)
       : colour
     // Tone mapping here, staying linear, so the glow and the grain are blended in linear colour as in Effects.tsx
     // (blending in sRGB gives a different picture: the glow and the grain come out brighter or darker).
-    const toned = renderOutput(sharp, NeutralToneMapping, LinearSRGBColorSpace)
+    // v51: only what is marked as giving light glows (atmosphere/glow.ts).
+    const shine = atmosphere ? bloom(vec4(drawn.rgb.min(GLOW_MOST).mul(drawn.a.sub(1).clamp(0, 1)), 1), GLOW.strength, GLOW.radius) : null
+    const bright = shine ? vec4((sharp as Node<'vec4'>).rgb.add(shine.rgb), 1) : sharp
+    const toned = renderOutput(bright, NeutralToneMapping, LinearSRGBColorSpace)
     const edge = (node: OutlineNode, visible: string, hidden: string, strength: number) =>
       node.visibleEdge.mul(uniform(new Color(visible))).add(node.hiddenEdge.mul(uniform(new Color(hidden)))).mul(strength)
     const glow = edge(outlines.soft, HOVER_COLOR, HIDDEN_HOVER_COLOR, 5).add(edge(outlines.strong, SELECTED_COLOR, HIDDEN_COLOR, 3)).clamp(0, 1)
@@ -98,18 +110,24 @@ export function EffectsGPU() {
     const encoded = renderOutput(vec4(grained, float(1)), NoToneMapping, SRGBColorSpace)
     const result = new RenderPipeline(gl, encoded)
     result.outputColorTransform = false
-    return { result, scenePass, occlusion }
-  }, [gl, scene, camera, look, focusBlur, outlines])
+    return { result, scenePass, occlusion, shine }
+  }, [gl, scene, camera, look, atmosphere, focusBlur, outlines])
   useEffect(
     () => () => {
       pipeline.result.dispose()
       pipeline.scenePass.dispose()
       pipeline.occlusion?.dispose()
+      pipeline.shine?.dispose()
     },
     [pipeline],
   )
 
   useLayoutEffect(() => pipeline.occlusion?.setWalking(walking), [pipeline, walking])
+  useLayoutEffect(() => {
+    HAZE.color.value.copy(haze.color)
+    HAZE.density.value = haze.density
+    HAZE.half.value.copy(haze.half)
+  }, [haze])
 
   // The first draw compiles the scene's shaders: the notice shows until they are ready (Toasts). It is only ever cleared
   // here, so a camera change that runs this again does not show it again.

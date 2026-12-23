@@ -2,7 +2,6 @@
 // stars and a full moon, added as the sky goes dark; under cloud a grey sky in its place. Plain meshes and materials, so
 // both renderers draw the same.
 import {
-  AdditiveBlending,
   BackSide,
   BufferGeometry,
   CircleGeometry,
@@ -19,6 +18,7 @@ import {
   Vector3,
   type Material,
 } from 'three'
+import { ADDED, MARK_ONLY, NO_MARK } from '../atmosphere/glow'
 import { TO_MOON } from './nightLight'
 
 /** inside the camera's far plane (250) and past everything the scene holds */
@@ -133,6 +133,34 @@ function starField(): BufferGeometry {
   return geometry
 }
 
+/** half the sun's width as three's sky draws it (sunAngularDiameterCos) */
+const SUN_HALF = Math.acos(0.9999566769464484)
+/** which way a flat disc faces before it is turned */
+const FACING = new Vector3(0, 0, 1)
+
+/** v51 (SPEC v51 rule 9): marks the sun's disc in three's sky to glow while it is low, and draws nothing itself. */
+export function createSunMark(): { mesh: Mesh<CircleGeometry, MeshBasicMaterial>; set: (toSun: Vector3, share: number) => void; dispose: () => void } {
+  const material = new MeshBasicMaterial({ ...MARK_ONLY, depthWrite: false, fog: false })
+  const mesh = new Mesh(new CircleGeometry(RADIUS * Math.tan(SUN_HALF), 32), material)
+  mesh.renderOrder = 1
+  mesh.frustumCulled = false
+  mesh.raycast = noRaycast
+  return {
+    mesh,
+    set: (toSun, share) => {
+      mesh.visible = share > 0
+      material.opacity = share
+      // Facing the middle of the domes, where the camera is.
+      mesh.position.copy(toSun).multiplyScalar(RADIUS - 3)
+      mesh.quaternion.setFromUnitVectors(FACING, toSun.clone().negate())
+    },
+    dispose: () => {
+      mesh.geometry.dispose()
+      material.dispose()
+    },
+  }
+}
+
 export interface DomeState {
   /** 0 by day to 1 at night */
   night: number
@@ -151,13 +179,13 @@ export interface Domes {
 /** The night and the clouds, round the point the group stands at; `scale` for a smaller scene than the page's. */
 export function createDomes(scale = 1): Domes {
   // Added to what is behind it, yet drawn with the solid things: glass that shows what is solid behind it shows this too.
-  const added = { blending: AdditiveBlending, depthWrite: false, fog: false } as const
+  const added = { ...ADDED, ...NO_MARK, depthWrite: false, fog: false } as const
   const blue = new Mesh(shadedSphere((h, into) => into.copy(HORIZON).lerp(ZENITH, Math.sqrt(h))), new MeshBasicMaterial({ ...added, vertexColors: true, side: BackSide }))
   const stars = new Mesh(starField(), new MeshBasicMaterial({ ...added, vertexColors: true, side: BackSide }))
   // The moon: a disc with a few soft darker seas.
   const seas = softNoise(96, 96, 3, 3, 7)
   const moonMap = greyTexture(96, 96, (i) => 1 - 0.55 * Math.min(1, Math.max(0, (seas[i] - 0.47) * 5)))
-  const moon = new Mesh(new CircleGeometry(RADIUS * Math.tan((MOON_HALF * Math.PI) / 180), 48), new MeshBasicMaterial({ ...added, map: moonMap }))
+  const moon = new Mesh(new CircleGeometry(RADIUS * Math.tan((MOON_HALF * Math.PI) / 180), 48), new MeshBasicMaterial({ ...added, ...ADDED, map: moonMap }))
   moon.position.copy(TO_MOON).multiplyScalar(RADIUS - 3)
   moon.lookAt(0, 0, 0)
   // Cloud: brighter overhead than at the horizon, as an overcast sky is, with hardly a shape in it.
@@ -189,6 +217,7 @@ export function createDomes(scale = 1): Domes {
       // The stars come out last.
       stars.material.color.setScalar(night ** 3)
       moon.material.color.setRGB(1, 0.97, 0.9).multiplyScalar(MOON_GLOW * night)
+      moon.material.opacity = night
       return overcast
     },
     dispose: () => {

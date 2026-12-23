@@ -1,6 +1,7 @@
 // What the look changes in the WebGPU effects (SPEC v50 rules 2 to 4), as Effects.test.tsx has it for WebGL.
 import { act } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { useAtmosphereStore } from '../core/atmosphere'
 import { useLookStore } from '../core/look'
 import { useUI } from '../core/ui'
 import { mountRig, type RigRoot } from './camera/rigHarness'
@@ -33,6 +34,17 @@ vi.mock('./occlusionGPU', async () => {
     },
   }
 })
+const glows: { live: boolean }[] = []
+vi.mock('three/examples/jsm/tsl/display/BloomNode.js', async () => {
+  const { vec3 } = await import('three/tsl')
+  return {
+    bloom: () => {
+      const made = { live: true }
+      glows.push(made)
+      return Object.assign(vec3(0), { dispose: () => void (made.live = false) })
+    },
+  }
+})
 vi.mock('./highlight/HoverTracker', () => ({ HoverTracker: () => null }))
 vi.mock('./highlight/OutlineSelection', () => ({ OutlineSelection: () => null }))
 
@@ -49,6 +61,7 @@ let rig: RigRoot
 beforeEach(async () => {
   grains.length = 0
   occlusions.length = 0
+  glows.length = 0
   // The first draw's compile waits for frames, which Node has none of.
   vi.stubGlobal('requestAnimationFrame', () => 0)
   vi.stubGlobal('cancelAnimationFrame', () => {})
@@ -61,6 +74,7 @@ afterEach(async () => {
   await rig.unmount()
   useLookStore.setState({ look: 'classic' })
   useUI.setState({ cameraMode: 'orbit' })
+  useAtmosphereStore.setState({ atmosphere: 'off' })
   vi.unstubAllGlobals()
 })
 
@@ -77,6 +91,16 @@ describe('the WebGPU effects', () => {
     await act(async () => useLookStore.setState({ look: 'classic' }))
     expect(await grain()).toBeCloseTo(0.4)
     expect(live()).toHaveLength(0)
+  })
+
+  it('glow in New with Atmosphere on alone, and free the glow when it goes (SPEC v51 rule 11)', async () => {
+    const lit = () => glows.filter((one) => one.live).length
+    await act(async () => useAtmosphereStore.setState({ atmosphere: 'on' }))
+    expect(lit()).toBe(0)
+    await act(async () => useLookStore.setState({ look: 'new' }))
+    expect(lit()).toBe(1)
+    await act(async () => useAtmosphereStore.setState({ atmosphere: 'off' }))
+    expect(lit()).toBe(0)
   })
 
   it('soften the grain while the page rests', async () => {

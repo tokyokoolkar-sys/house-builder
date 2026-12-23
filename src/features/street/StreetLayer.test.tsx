@@ -1,6 +1,6 @@
 // The street in a real R3F scene (SPEC v23 S1, S2, v45 H7): drawn only with a context, as a few meshes, scenery, never
 // picked.
-import { Raycaster, Vector3, type Mesh, type MeshBasicMaterial, type MeshStandardMaterial, type Object3D } from 'three'
+import { CustomBlending, OneFactor, Raycaster, Vector3, ZeroFactor, type Mesh, type MeshBasicMaterial, type MeshStandardMaterial, type Object3D } from 'three'
 import { act } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { emptyDoc } from '../../core/doc'
@@ -10,6 +10,7 @@ import { useClayStore } from '../../core/clay'
 import { useLookStore } from '../../core/look'
 import { useSunSettings } from '../../core/sunSettings'
 import { useUI } from '../../core/ui'
+import { NO_MARK } from '../../scene/atmosphere/glow'
 import { UNTRACED } from '../../scene/gi/giSource'
 import { houseBounds } from '../../scene/sky/sunLight'
 import { stubCanvas } from '../finishes/canvasStub'
@@ -144,6 +145,13 @@ describe('StreetLayer', () => {
     for (const mesh of lit) {
       expect([mesh.castShadow, mesh.receiveShadow, mesh.userData[UNTRACED]]).toEqual([false, false, true])
     }
+    // v51: the windows and the lamps are marked to glow (scene/atmosphere/glow.ts), their light on the ground is not.
+    const marks = lit.map((m) => m.material as MeshBasicMaterial).map(({ blending, blendSrcAlpha, blendDstAlpha, opacity }) => ({ blending, blendSrcAlpha, blendDstAlpha, opacity }))
+    const mark = { blending: CustomBlending, blendSrcAlpha: OneFactor }
+    expect(marks).toHaveLength(3)
+    expect(marks).toContainEqual({ ...mark, blendDstAlpha: OneFactor, opacity: 1 })
+    expect(marks).toContainEqual({ ...mark, blendDstAlpha: ZeroFactor, opacity: 2 })
+    expect(marks).toContainEqual({ blending: CustomBlending, ...NO_MARK, opacity: 1 })
     // The moon stands still: the next quarter hour leaves its shadows, and everything lit, as they are.
     const built = flat(meshes).map((m) => m.geometry)
     await act(async () => useSunSettings.getState().setHour(0.25))

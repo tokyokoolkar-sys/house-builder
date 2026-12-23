@@ -10,6 +10,7 @@ import { mountRig, type RigRoot } from '../../scene/camera/rigHarness'
 import { surfaceMaterial } from '../finishes/materials'
 import { FurnitureMeshes } from './FurnitureMeshes'
 import { defaultFurnitureFinish, newFurniture } from './furnitureKinds'
+import { MARKED } from '../../scene/atmosphere/glow'
 import { LIGHT_COLOR, LIGHT_GLOW, LIGHT_MATERIAL } from './lights'
 
 let rig: RigRoot
@@ -56,6 +57,8 @@ describe('a fixture in each look', () => {
     expect(material[1]).toBe(LIGHT_MATERIAL)
     expect(LIGHT_MATERIAL.emissive.getHexString()).toBe(LIGHT_COLOR.slice(1))
     expect(LIGHT_MATERIAL.emissiveIntensity).toBe(LIGHT_GLOW)
+    // v51: marked to glow whole (scene/atmosphere/glow.ts), and still solid.
+    expect(LIGHT_MATERIAL).toMatchObject({ ...MARKED, opacity: 2, transparent: false, depthWrite: true })
     expect(Array.isArray(meshOf('bed').material)).toBe(false)
     // and back to Classic
     await act(async () => useLookStore.setState({ look: 'classic' }))

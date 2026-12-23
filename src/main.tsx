@@ -5,6 +5,7 @@ import { COLOR_POP } from './core/constants'
 import { initPersistence, parseDoc } from './core/save'
 import { initPointerKind } from './core/pointer'
 import { useHouse } from './core/store'
+import { startAtmosphere } from './core/atmosphere'
 import { startMoods } from './core/sunSettings'
 import { useUI } from './core/ui'
 import { readRefParams, setRefParams } from './scene/refMode'
@@ -37,6 +38,7 @@ if (ref) {
     },
   )
   startMoods()
+  startAtmosphere()
 }
 
 async function loadReference(name: string): Promise<void> {

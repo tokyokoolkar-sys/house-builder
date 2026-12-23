@@ -1372,3 +1372,11 @@ A separate reviewer's seven findings, all fixed, each but the late pictures' wit
 - The street's light on the ground multiplies what is drawn there, so grass stays grass and road road. No light of the scene's own: New's number of lights is built into every material.
 - At least half of each neighbour's windows are lit, a room's together; 70% by chance left one house wholly dark. Glass railings are never lit.
 - A room's light is 2.4 m up or 0.4 m under its walls' tops, 3.7 to 9 candela by its floor, in the place where its name stands. Working them out takes up to 7 ms for 22 rooms, only after dusk and only when the house changes.
+
+## v51 phase 3 as built: glow, haze and Atmosphere (2026-12-23)
+- What glows is marked in the alpha of the scene's picture (scene/atmosphere/glow.ts): 1 for everything, up to 2 for a lamp, a lit window, the moon and the low sun's disc. No second drawing of the scene, and no wall can glow however bright it is. Glass keeps the mark of what stands behind it.
+- The sun's disc is drawn by three's sky, so a small disc over it adds the mark and no colour; most of the sky round a low sun is white already, so there the glow is only a soft veil.
+- The street lamps' heads are drawn brighter than in phase 2 (14, not 6): so small, they hardly glowed.
+- The haze is worked out from the picture's depth, by the distance beyond the lot's edge, in every place alike; so the street through a window is hazed and the house never is. The sky is left as it is.
+- WebGL: every pass of the composer cuts the alpha to 1, so the glow is gathered in the haze's turn. With the focus blur on the haze is a pass of its own, as the blur reads the picture the pass before it left.
+- Atmosphere Off builds the effects without either, so it costs nothing. The setting starts Off and the page turns it on: the reference renders have none.
