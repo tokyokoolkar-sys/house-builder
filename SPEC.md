@@ -2390,3 +2390,46 @@ Built in five phases on branch v50, each with its tests and a reviewer's pass (D
 - **Rule 14:** a hand that moves or turns a roof's cut to where the roof has no room is refused, with a message, and the cut stays; so a skylight is not dragged off its roof (Delete, or Detach first). An edit of the roof itself removes it, as the rule says. A roof made a cone wraps its cuts and keeps them.
 - **Rule 16:** an outline is measured on the wall's face, not its line. A face curved tighter than 0.1 m takes none, and neither push comes nearer the arc's centre than that.
 - **Rule 17:** the outline wraps as paper does, so lengths, areas and circles stay true; it stays 0.1 m clear of the tip and goes less than once round. Curved panes are not traced with traced glass on; they draw as a curved wall's windows do.
+
+## v51: Light moods, atmosphere and speed (the user's answers, 2026-12-23; DECISIONS "v51 round 1" and "v51 round 2")
+
+The one speed limit is 33.3 ms a frame on the 40-room house at 2560 x 1440. A part that goes over it is made faster; nothing is dropped or cut back for it.
+
+### Speed, and New to start with (phase 1)
+
+1. The sun's shadow is drawn again only when what casts it or its light has changed. Every change shows its shadow in the same frame: a drag, a ghost, undo, the cutaway, a level, a hidden thing, a repeat, a loaded house. Both looks, both renderers.
+2. With nothing moving for 2 seconds the page draws about 10 times a second; the next input, edit, camera move or arriving texture brings the full rate back in the next frame. What moves by itself (a gliding camera, Bounced light settling, the walker) counts as moving. `?fps` never rests.
+3. New is the starting look for a browser that has chosen none. A stored choice and `?look=` are kept.
+
+### Night and the moods (phase 2), New only
+
+4. The Sun card starts with four buttons: Noon, Golden hour, Overcast, Night. Each keeps the day and the place. Noon is 12:00. Golden hour is the evening quarter-hour nearest the sun at 8 degrees, or noon on a day it never climbs that high. Night is the first quarter-hour after dusk with the sun 12 degrees down, or midnight where it never sinks that far; picked, Night is drawn as night in either case. Overcast keeps the hour, unless it is dark: then noon.
+5. Overcast is weather: grey sky without blue, almost no shadow, flat light. It stays while the time or the day is moved; Noon, Golden hour and Night clear it. A time moved by hand lets go of the mood; a day or a place changed while one is picked works its hour out again.
+6. The browser remembers the last mood and the weather, and opens with them. Nothing of it is in the house or its save (still v32).
+7. Night comes with the sun's height, eased over dusk, whether by the button or the slider: a full moon at a set angle with soft shadows (the sun's own light, so there is never a second one casting), a deep blue sky with stars, the street lamps lit with light on the ground under them, and most of the neighbours' windows lit, the same ones each time.
+8. At night a room with a roof, ceiling or floor over it and no lamp of its own has a soft warm light. It shares the pool of 8 lights with the lamps, nearest the viewer first, and brightens nothing outside its room's walls that the eye can see. Nothing is added to the house, and a lamp placed there takes its place.
+
+### Glow and haze (phase 3), New only
+
+9. Lamps, lit windows and the moon glow, and the low sun a little at Golden hour. A white wall in full sun does not.
+10. Haze is by distance beyond the lot, never by distance from the camera, so the house and its lot are clear from everywhere: faint at Noon, warm at Golden hour, grey in Overcast, blue at Night. Without a street there is nothing out there to haze.
+11. An Atmosphere row in the Sun card, Off or On, On to start, remembered by the browser: Off takes the glow, the haze and the rays away and nothing else.
+
+### Sun rays (phase 4), New, WebGPU, Walk
+
+12. Sunlit air shows inside the house only, through whatever lets the sun in: skylights, windows, glazed doors, openings with no leaf. The air outdoors never lights up, so what is seen through a window keeps its colours. Light at Noon, strongest at Golden hour, none in Overcast or once the sun is down.
+13. Their cost is measured before they are built on, on a graphics card nothing else is using.
+
+### Lower roofs and the 2D cutter (phase 5)
+
+14. A roof's edge that taller walls cover only in part stops at their face as far as they run; past them it keeps its eave (END-LIST 27a).
+15. A cone roof is cut flat at the face of a taller wall (27b).
+16. A wall of the roof's own level that rises past the roof stops it as a wall of the level above does (27c).
+17. A gable's eave stopped at a wall is cut plumb, so no wedge is left under it.
+18. The dormers' cut and the two floor outlines still cut on plain metres go on the safe grid; polygon-clipping stays (END-LIST 30 closed).
+
+### Not in v51
+
+Rays in WebGL; the moon's real phase and place; rain, snow and fog; moods saved in the house; doors that open; another 2D cutter; the knife on ceilings and placed shapes.
+
+Right when: each mood looks right on a street house and on a plain lot, from outside and in Walk, in WebGPU and (but for the rays) WebGL, with Bounced light on and off; dragging the slider past sunset lights the street and the rooms; no shadow is ever stale after any edit, drag, undo, cutaway or level change; a resting page answers the next input at once; with everything on, every mood draws the 40-room house under 33.3 ms a frame in Orbit and in Walk; Classic's picture and every house file are unchanged; the four roof cases hold on straight and turned houses, and no other roof changes; the usual checks pass.
