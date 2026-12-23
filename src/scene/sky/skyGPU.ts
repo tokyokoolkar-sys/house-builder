@@ -3,7 +3,7 @@
 // environment from it, as environment.ts does for WebGL. Loaded only when WebGPU is the renderer.
 import { Scene, type WebGLRenderer } from 'three'
 import { SkyMesh } from 'three/examples/jsm/objects/SkyMesh.js'
-import { PMREMGenerator, type WebGPURenderer } from 'three/webgpu'
+import { PMREMGenerator, type CubeRenderTarget, type WebGPURenderer } from 'three/webgpu'
 import { createDomes } from './domes'
 import { createGround, MAP_DOMES, type EnvironmentBuilder } from './environment'
 import type { SkyKit } from './SunSky'
@@ -19,7 +19,11 @@ function stillSky(): SkyMesh {
   return sky
 }
 
-/** environment.ts's builder, with SkyMesh and WebGPU's PMREM. */
+/**
+ * environment.ts's builder, with SkyMesh and WebGPU's PMREM. It draws over one map: WebGPURenderer keeps what it made
+ * for each object by the environment's texture, so a new one had every shader in view made again (a fifth of a second
+ * in the 40-room house, at each press of a mood and five times a second while the time is dragged).
+ */
 function createGpuEnvironmentBuilder(renderer: WebGPURenderer): EnvironmentBuilder {
   const pmrem = new PMREMGenerator(renderer)
   const scene = new Scene()
@@ -29,12 +33,13 @@ function createGpuEnvironmentBuilder(renderer: WebGPURenderer): EnvironmentBuild
   const ground = createGround()
   const domes = createDomes(MAP_DOMES)
   scene.add(sky, domes.object, ...ground.meshes)
+  let map: CubeRenderTarget | null = null
   return {
     build: (toSun, daylight, light, state) => {
       sky.visible = !domes.set(state)
       sky.sunPosition.value.copy(toSun)
       ground.set(daylight, light)
-      return pmrem.fromScene(scene, 0, 0.1, 100)
+      return (map = pmrem.fromScene(scene, 0, 0.1, 100, { renderTarget: map }))
     },
     dispose: () => {
       pmrem.dispose()

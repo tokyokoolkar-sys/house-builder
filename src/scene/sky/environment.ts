@@ -16,8 +16,9 @@ export interface EnvironmentMap {
 
 export interface EnvironmentBuilder {
   /**
-   * A fresh map for this sun; the caller disposes the one it replaces. `daylight` (0..1) dims the ground; `sky` (v50,
-   * sunLight's skyLight) is what the sky is multiplied by. `domes` (v51) says what hangs over three's sky.
+   * The map for this sun: a fresh one, or the last one drawn over (skyGPU). The caller disposes the one it replaces, and
+   * the last. `daylight` (0..1) dims the ground; `sky` (v50, sunLight's skyLight) is what the sky is multiplied by.
+   * `domes` (v51) says what hangs over three's sky.
    */
   build: (toSun: Vector3, daylight: number, sky: Color, domes: DomeState) => EnvironmentMap
   dispose: () => void

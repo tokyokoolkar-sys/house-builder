@@ -1,6 +1,7 @@
 // The WebGPU trial's sky (ROADMAP B4): the node sky is made and pointed without a GPU, as WebGL's Sky is.
-import { Vector3 } from 'three'
-import { describe, expect, it } from 'vitest'
+import { Color, Vector3, type WebGLRenderer } from 'three'
+import { CubeRenderTarget, PMREMGenerator } from 'three/webgpu'
+import { describe, expect, it, vi } from 'vitest'
 import { WEBGPU_SKY } from './skyGPU'
 
 describe('WEBGPU_SKY', () => {
@@ -15,5 +16,20 @@ describe('WEBGPU_SKY', () => {
     const sky = WEBGPU_SKY.createSky()
     expect((sky.mesh as unknown as { cloudSpeed: { value: number } }).cloudSpeed.value).toBe(0)
     sky.dispose()
+  })
+})
+
+describe('the environment map on WebGPU', () => {
+  it('is drawn over as the light changes, not made anew: a new texture has every shader in view made again', () => {
+    // Drawing needs a GPU: three's part is its promise to draw into the target it is given, else into a new one.
+    const drawn = vi.spyOn(PMREMGenerator.prototype, 'fromScene').mockImplementation((...args) => (args[4]?.renderTarget ?? new CubeRenderTarget(1)) as never)
+    const builder = WEBGPU_SKY.createEnvironmentBuilder({} as WebGLRenderer)
+    const domes = { night: 0, overcast: false, cloudDay: 1 }
+    const noon = builder.build(new Vector3(0, 1, 0), 1, new Color(1, 1, 1), domes)
+    const dusk = builder.build(new Vector3(1, 0.1, 0), 0.2, new Color(1, 0.8, 0.6), domes)
+    expect(dusk).toBe(noon)
+    expect(dusk.texture).toBe(noon.texture)
+    expect(drawn).toHaveBeenCalledTimes(2)
+    drawn.mockRestore()
   })
 })
