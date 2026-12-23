@@ -32,10 +32,12 @@ export const japanese: HouseBuilder = ({ w: lotW, d, seed, left, right, before }
   const plants: HousePlant[] = []
 
   // the house's share of the lot, and beside it on a wide one the parking place
-  const share = lotW <= WIDEST ? lotW : Math.min(WIDEST, lotW - PARKING)
+  // (a run is cut by adding up, so a lot of the widest can be a hair wider)
+  const roomy = lotW > WIDEST + 1e-6
+  const share = roomy ? Math.min(WIDEST, lotW - PARKING - BLOCKS.thick - 0.01) : lotW
   const parkRight = r.chance(0.5)
   const [s0, s1] = parkRight ? [-lotW / 2, -lotW / 2 + share] : [lotW / 2 - share, lotW / 2]
-  const kind: Kind = r.pick(KINDS.filter((k) => k !== before?.front && (k !== 'bay' || share >= BAY_LEAST)))
+  const kind: Kind = r.pick(KINDS.filter((k) => k !== before?.front && k !== before?.earlier && (k !== 'bay' || share >= BAY_LEAST)))
   const wall = r.pick(WALLS.filter((p) => p !== before?.wall))
   const [other, roof, leaf] = [r.pick(ACCENTS), r.pick(ROOFS), r.pick(DOORS)]
   const frame: Paint = r.pick(['dark', 'trim'])
@@ -118,9 +120,9 @@ export const japanese: HouseBuilder = ({ w: lotW, d, seed, left, right, before }
     kit.gableRoof(x0, x1, z0, z1, eaves, pitch, axis, { roof, trim, over: level ? 0.5 : SIDE_EAVES, verge: level ? [SIDE_EAVES, SIDE_EAVES] : [0.2, 0.35], course: 0.26 })
     const [a, b] = [x0 + bu, x0 + bu + bw]
     kit.balcony(a, b, z1, STOREY, 1.05, { deck: trim, bars: 'dark', solid: r.chance(0.5) ? other : undefined })
-    // a pole for the washing, on two arms
-    kit.box(a + 0.3, STOREY + 1.8, z1 + 0.5, b - 0.3, STOREY + 1.84, z1 + 0.54, 'dark')
-    for (const x of [a + 0.5, b - 0.54]) kit.box(x, STOREY + 1.76, z1, x + 0.04, STOREY + 1.8, z1 + 0.6, 'dark')
+    // a pole for the washing, on two arms from the wall beside the window
+    kit.box(a + 0.02, STOREY + 1.8, z1 + 0.5, b - 0.02, STOREY + 1.84, z1 + 0.54, 'dark')
+    for (const x of [a + 0.1, b - 0.14]) kit.box(x, STOREY + 1.76, z1, x + 0.04, STOREY + 1.8, z1 + 0.6, 'dark')
     kit.shell(plan, eaves, axis, level ? (z0 + z1) / 2 : (x0 + x1) / 2, eaves + ((level ? deep : w) / 2) * tan(pitch), wall, roof)
   } else if (kind === 'bay') {
     // the upper floors over an open bay for the car, the rooms beside it and behind it
@@ -215,7 +217,6 @@ export const japanese: HouseBuilder = ({ w: lotW, d, seed, left, right, before }
     const eaves = 3 * STOREY
     const body = new Body(kit, plan, [0, eaves], wall)
     entrance(body, from(0.45, 1), z1)
-    canopy(door.x, z1, 1.3)
     body.window('front', from(w - 1.95, 1.4), 0.9, 1.4, 1.2, room(0), look())
     const long = w * 0.45
     // the balconies are over the door
@@ -234,27 +235,31 @@ export const japanese: HouseBuilder = ({ w: lotW, d, seed, left, right, before }
     kit.shell(plan, eaves, 'z', (x0 + x1) / 2, eaves + (w / 2) * tan(pitch), wall, roof)
   }
 
-  cooler(x1, z0 + 1.2, 0.08, 1)
-  // none on the upper floor of the older kind, whose walls stand back over the tiles, or over an open bay
-  if (kind !== 'skirt') cooler(x0, z0 + 0.6, STOREY + 0.08, -1)
+  // the one on the ground stands against rooms, not in the car's way
+  if (kind === 'bay' && doorLeft) cooler(x0, z0 + 1.2, 0.08, -1)
+  else cooler(x1, z0 + 1.2, 0.08, 1)
+  // none on the upper floor of the older kind, whose walls stand back over the tiles
+  if (kind === 'bay' && doorLeft) cooler(x1, z0 + 0.6, STOREY + 0.08, 1)
+  else if (kind !== 'skirt') cooler(x0, z0 + 0.6, STOREY + 0.08, -1)
 
   // before the house: the low wall with its opening at the door, a shrub, and the way to the door
   if (!near) {
     const gate = [door.x - door.half - 0.45, door.x + door.half + 0.45] as const
-    const high = r.range(0.7, 1.25)
+    // with its cap lower than the walls at the sides, which it runs into
+    const high = r.range(0.7, 1.1)
     const [f0, f1] = [s0 + (left === 'ours' ? 0.01 : 0), s1 - (right === 'ours' ? 0.01 : 0)]
     for (const [a, b] of [[f0, gate[0]], [gate[1], f1]] as const) {
       if (b - a < 0.3) continue
       kit.box(a, 0, -0.2, b, high, -0.06, other)
-      kit.box(a, high, -0.22, b, high + 0.05, -0.04, trim)
+      kit.box(a + 0.01, high, -0.22, b - 0.01, high + 0.05, -0.04, trim)
     }
     if (r.chance(0.7)) plants.push({ kind: 'front-shrub', x: doorLeft ? s1 - 0.95 : s0 + 0.95, y: 0, z: -0.86 })
     paved.push({ x0: gate[0] + 0.3, x1: gate[1] - 0.3, z0: door.z, z1: -STRIP })
   }
-  // pots beside the door, on its outer side
+  // a pot beside the door's step, on its outer side
   const outer = doorLeft ? -1 : 1
   if (r.chance(0.6)) {
-    const [px, pz] = [door.x + outer * (door.half + 0.27), door.z + 0.3]
+    const [px, pz] = [door.x + outer * (door.half + 0.34), door.z + 0.3]
     kit.post(px, pz, 0, 0.3, 0.12, 'roof0', 0.15)
     plants.push({ kind: 'pot', x: px, y: 0.27, z: pz })
   }
@@ -275,21 +280,25 @@ export const japanese: HouseBuilder = ({ w: lotW, d, seed, left, right, before }
     kit.box(a - 0.06, 1.95, -d + 0.24, a + 1.86, 2.02, -d + 1.3, roof)
     kit.box(a + 0.86, 0.1, -d + 1.2, a + 0.9, 1.85, -d + 1.22, 'dark')
   }
-  const tree = garden > 4.4 && r.chance(0.65)
-  if (tree) {
+  let tree: HousePlant | null = null
+  if (garden > 4.4 && r.chance(0.65)) {
     const [a, b] = [g0 + 1.6 + (shed && shedLeft ? 1.9 : 0), g1 - 1.6 - (shed && !shedLeft ? 1.9 : 0)]
-    plants.push({ kind: 'garden-tree', x: r.range(a, b), y: 0, z: r.range(-d + 1.7, z0 - 1.7) })
+    tree = { kind: 'garden-tree', x: r.range(a, b), y: 0, z: r.range(-d + 1.7, z0 - 1.7) }
+    plants.push(tree)
   }
   const [far, close] = [-d + (shed ? 2.2 : 1), z0 - 0.9]
   // a garden without a tree has a shrub or two; the side they start on is as they come
   const beds = close < far ? 0 : r.pick(tree ? [0, 1, 1, 2] : [1, 2, 2])
   const [first, second] = r.chance(0.5) ? [g0 + 0.95, g1 - 0.95] : [g1 - 0.95, g0 + 0.95]
-  for (let i = 0; i < beds; i += 1) plants.push({ kind: 'shrub', x: i === 0 ? first : second, y: 0, z: r.range(far, close) })
-  if (lotW > WIDEST) {
+  for (let i = 0; i < beds; i += 1) {
+    const shrub: HousePlant = { kind: 'shrub', x: i === 0 ? first : second, y: 0, z: r.range(far, close) }
+    if (!tree || Math.hypot(tree.x - shrub.x, tree.z - shrub.z) > 1) plants.push(shrub)
+  }
+  if (roomy) {
     const park: Rect = { x0: parkRight ? s1 : g0 + thick, x1: parkRight ? g1 - thick : s0, z0: Math.max(-5.5, -d + 1), z1: paved[0].z0 }
     paved.push(park)
   }
-  return { worn: { front: kind, wall }, solid: kit.solid, glass: kit.glass, hull: kit.hull, plants, paved }
+  return { worn: { front: kind, wall, earlier: before?.front }, solid: kit.solid, glass: kit.glass, hull: kit.hull, plants, paved }
 }
 
 /** The widths of the lots that fill a run (rule 22). */

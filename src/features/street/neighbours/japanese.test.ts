@@ -3,8 +3,10 @@ import { describe, expect, it } from 'vitest'
 import { seededRandom } from '../../../core/random'
 import { japanese, tightWidths } from './japanese'
 import type { Beside, HouseSite } from './neighbour'
-import { trianglesOf } from './testFaces'
-import { boxesOf, describeHouse } from './testHouse'
+import { cross, sub } from './faces'
+import { PAINTS, type Paint } from './paints'
+import { firstMet, trianglesOf } from './testFaces'
+import { boxesOf, describeHouse, everything } from './testHouse'
 
 const ENDS: readonly (readonly [Beside, Beside])[] = [['house', 'house'], ['road', 'house'], ['house', 'road'], ['ours', 'house'], ['house', 'ours'], ['open', 'house']]
 const sites = Array.from({ length: 70 }, (_, i): HouseSite => ({ w: [7, 7.8, 8.6, 9.2, 6.1, 9.6, 12.3][i % 7], d: [20, 24, 30, 10, 8][i % 5], seed: 500 + i * 7919, left: ENDS[i % 6][0], right: ENDS[i % 6][1], before: null }))
@@ -46,18 +48,73 @@ describe('the tight street', () => {
     })
   })
 
+  it('takes the whole of a lot of the widest, a hair more or less', () => {
+    for (const site of sites) expect(japanese({ ...site, w: 9.2 + 4e-15 }).paved.length).toBe(japanese({ ...site, w: 9.2 }).paved.length)
+  })
+
+  it('hangs its air conditioners on walls', () => {
+    let some = 0
+    houses.forEach((house, i) => {
+      const all = everything(house)
+      // each one's fan: a dark plate a centimetre thick, turned to the side
+      trianglesOf(house.solid).forEach((t, k) => {
+        const [low, high] = [0, 1, 2].map((n) => [Math.min(t[0][n], t[1][n], t[2][n]), Math.max(t[0][n], t[1][n], t[2][n])]).reduce<[number[], number[]]>(([a, b], [x, y]) => [[...a, x], [...b, y]], [[], []])
+        if (PAINTS[house.solid.paints[k]] !== 'dark' || high[0] - low[0] > 1e-6 || Math.abs(high[1] - low[1] - 0.38) > 1e-6 || Math.abs(high[2] - low[2] - 0.42) > 1e-6) return
+        const way = Math.sign(cross(sub(t[1], t[0]), sub(t[2], t[0]))[0])
+        // its other face lies against the air conditioner
+        if (way !== Math.sign(low[0])) return
+        some += 1
+        const back = firstMet(all, [low[0] - way * 0.05, low[1] + 0.21, low[2] + 0.13], [-way, 0, 0])
+        expect(back, `${house.worn.front} ${sites[i].seed}`).toBeLessThan(0.3)
+      })
+    })
+    expect(some).toBeGreaterThan(100)
+  })
+
+  it('keeps its washing poles out of the windows, its pots out of the steps and its trees out of the shrubs', () => {
+    houses.forEach((house, i) => {
+      const label = `${house.worn.front}, seed ${sites[i].seed}`
+      const boxes = boxesOf(house)
+      const painted = (paint: Paint) => boxes.filter((_, k) => PAINTS[house.solid.paints[k]] === paint)
+      if (house.worn.front === 'balcony') {
+        const arms = painted('dark').filter(([x, y, z]) => y[0] > 4.4 && y[1] < 4.6 && z[1] - z[0] > 0.59 && x[1] - x[0] < 0.05)
+        const panes = trianglesOf(house.glass).filter((t) => t.every(([, y]) => y > 2.8) && t.every(([, , z]) => z > -3) && Math.abs(t[0][2] - t[1][2]) + Math.abs(t[0][2] - t[2][2]) < 1e-6)
+        expect(arms.length, label).toBeGreaterThan(0)
+        for (const [x] of arms) for (const t of panes) expect(x[1] < Math.min(...t.map(([u]) => u)) || x[0] > Math.max(...t.map(([u]) => u)), label).toBe(true)
+      }
+      for (const { kind, x, z } of house.plants) {
+        if (kind === 'pot') expect(painted('path').some(([u, , v]) => u[1] > x - 0.15 && u[0] < x + 0.15 && v[1] > z - 0.15 && v[0] < z + 0.15), label).toBe(false)
+        if (kind === 'garden-tree') for (const other of house.plants) if (other.kind === 'shrub') expect(Math.hypot(other.x - x, other.z - z), label).toBeGreaterThan(1)
+      }
+    })
+  })
+
+  it('closes the boards of a one-slope roof at its top', () => {
+    houses.forEach((house, i) => {
+      if (house.worn.front !== 'step') return
+      const all = everything(house)
+      const roof = boxesOf(house).filter(([, y]) => y[1] > 6)
+      const top = Math.max(...roof.map(([, y]) => y[1]))
+      const back = Math.min(...roof.map(([, , z]) => z[0]))
+      for (const x of [Math.min(...roof.map(([u]) => u[0])) + 0.02, Math.max(...roof.map(([u]) => u[1])) - 0.02]) {
+        expect(firstMet(all, [x, top - 0.015, back - 2], [0, 0, 1]), `seed ${sites[i].seed}`).toBeCloseTo(2, 6)
+      }
+    })
+  })
+
   it('has a tree or a shrub in every garden with room for one', () => {
     houses.forEach(({ plants, worn }, i) => {
       if (sites[i].d >= 20) expect(plants.some(({ kind }) => kind === 'garden-tree' || kind === 'shrub'), `${worn.front} ${sites[i].seed}`).toBe(true)
     })
   })
 
-  it('paves the street\'s edge, the bay and the parking place, at least 2.4 m of it free', () => {
+  it('paves the street\'s edge, the bay and the parking place, 2.6 m of that free', () => {
     houses.forEach(({ paved, worn }, i) => {
       const { w } = sites[i]
       expect([paved[0].x0, paved[0].x1, paved[0].z1]).toEqual([-w / 2, w / 2, 0])
       const wide = paved.slice(1).filter(({ x0, x1, z0, z1 }) => x1 - x0 > 2.4 && z1 - z0 > 3)
       expect(wide.length, `${worn.front} ${w}`).toBe((worn.front === 'bay' ? 1 : 0) + (w > 9.2 ? 1 : 0))
+      if (w > 9.2) expect(Math.max(...wide.map(({ x0, x1 }) => x1 - x0))).toBeGreaterThanOrEqual(2.6 - 1e-9)
     })
   })
 })

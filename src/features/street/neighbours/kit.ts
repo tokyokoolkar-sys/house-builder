@@ -283,7 +283,9 @@ export class Kit {
     this.solid.quad(p0, p1, up(p1), up(p0), trim, level)
     this.solid.quad(p0, p1, w1, w0, trim, DOWN)
     const far = add(p1, level, GUTTER)
-    this.box(Math.min(p0[0], far[0]), p0[1] + thick - 0.09, Math.min(p0[2], far[2]), Math.max(p0[0], far[0]), p0[1] + thick + 0.01, Math.max(p0[2], far[2]), trim)
+    // those in front and behind run on past the corners, where the ones at the sides end against them
+    const on = level[2] === 0 ? 0 : GUTTER
+    this.box(Math.min(p0[0], far[0]) - on, p0[1] + thick - 0.09, Math.min(p0[2], far[2]), Math.max(p0[0], far[0]) + on, p0[1] + thick + 0.01, Math.max(p0[2], far[2]), trim)
   }
 
   /** A hipped roof over walls that end at `y`, and its hull. Returns how high its ridge stands. */
@@ -335,6 +337,11 @@ export class Kit {
     const at = (x: number, z: number, h = 0): Vec => [x, y + (z1 - z) * t + h, z]
     const [a, b, f, k] = [x0 - side, x1 + side, z1 + front, z0 - back]
     this.slope(at(a, f, thick), at(b, f, thick), at(b, k, thick), at(a, k, thick), roof, trim, course)
+    // the boards along its sides end in the open at the top, where another roof has its ridge
+    for (const x of [a, b - 0.04]) {
+      const h = at(x, k, thick)[1]
+      this.solid.quad([x, h, k], [x + 0.04, h, k], [x + 0.04, h + LIFT, k], [x, h + LIFT, k], trim, [0, 0, -1])
+    }
     this.solid.quad(at(a, f), at(b, f), at(b, k), at(a, k), trim, DOWN)
     this.solid.quad(at(a, f), at(b, f), at(b, f, thick), at(a, f, thick), trim, [0, 0, 1])
     this.solid.quad(at(a, k), at(b, k), at(b, k, thick), at(a, k, thick), trim, [0, 0, -1])

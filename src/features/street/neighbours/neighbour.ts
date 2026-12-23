@@ -9,6 +9,8 @@ export type Beside = 'house' | 'ours' | 'road' | 'open'
 export interface Worn {
   front: string
   wall: Paint
+  /** the front of the house before that one, where a street minds that too */
+  earlier?: string
 }
 
 /** The lot's own frame: x across the frontage from its middle, z 0 on its front edge and falling to -d at its back. */

@@ -11,10 +11,10 @@ import { POLE } from './streetParts'
 const HIGH = 9.4
 /** the wires: how high they hang, how far towards the road from their poles, how thick, and how far they sag */
 const WIRES = [
-  ...[-0.2, 0.5, 1.2].map((out) => ({ high: 9, out, thick: 0.014, sag: 0.35 })),
-  ...[0.1, 1].map((out) => ({ high: 8.3, out, thick: 0.014, sag: 0.35 })),
-  { high: 6.75, out: 0.2, thick: 0.025, sag: 0.5 },
-  { high: 6.45, out: 0.22, thick: 0.025, sag: 0.5 },
+  ...[0.2, 0.7, 1.2].map((out) => ({ high: 9, out, thick: 0.014, sag: 0.35 })),
+  ...[0.25, 1].map((out) => ({ high: 8.3, out, thick: 0.014, sag: 0.35 })),
+  { high: 6.85, out: 0.2, thick: 0.025, sag: 0.5 },
+  { high: 6.55, out: 0.22, thick: 0.025, sag: 0.5 },
 ] as const
 /** the lines of the two roads that cross hang one under the other */
 const LOWER = 0.45
@@ -37,7 +37,7 @@ export function wirePoles(lines: readonly WireLine[]): Faces {
         kit.box(Math.min(ax, bx) - hx, y0, Math.min(az, bz) - hz, Math.max(ax, bx) + hx, y1, Math.max(az, bz) + hz, paint)
       }
       const low = drop(facing)
-      for (const [y, from, to] of [[8.86, -0.3, 1.3], [8.16, 0, 1.1]] as const) reach(from, to, 0.04, y - low, y + 0.08 - low, 'dark')
+      for (const [y, from, to] of [[8.86, -0.12, 1.3], [8.16, -0.12, 1.1]] as const) reach(from, to, 0.04, y - low, y + 0.08 - low, 'dark')
       for (const { high, out } of WIRES) if (high > 8) reach(out - 0.03, out + 0.03, 0.03, high - 0.06 - low, high - 0.005 - low, 'trim')
       const place = `${x.toFixed(2)} ${z.toFixed(2)}`
       if (stand.has(place)) return
@@ -47,7 +47,8 @@ export function wirePoles(lines: readonly WireLine[]): Faces {
       const top = POLE.height - 0.12
       reach(0.1, POLE.arm, 0.04, top, top + 0.08, 'dark')
       reach(POLE.arm - POLE.head, POLE.arm, POLE.headWidth / 2, top - POLE.headHeight, top - 0.001, 'dark')
-      if (i % 2 === 1) kit.post(x - dz * 0.32, z + dx * 0.32, 7.1, 7.85, 0.2, 'wall0', 0.2, true)
+      // under the lower of the arms of a line that crosses here, over the cables
+      if (i % 2 === 1) kit.post(x - dz * 0.32, z + dx * 0.32, 7, 7.6, 0.2, 'wall0', 0.2, true)
     })
   }
   return kit.solid

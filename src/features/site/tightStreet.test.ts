@@ -1,14 +1,26 @@
 // v53: the tight Japanese street round the lot (SPEC v53 rules 22 to 27): what is its own; countryStreets.test.ts has the rest.
 import { describe, expect, it } from 'vitest'
 import { seededRandom } from '../../core/random'
-import { flickers, seenInto, trianglesOf } from '../street/neighbours/testFaces'
+import { PAINTS, type Paint } from '../street/neighbours/paints'
+import { flickers, seenInto, trianglesOf, type Triangle } from '../street/neighbours/testFaces'
 import { placed } from '../street/neighbours/neighbourGeometry'
 import { wirePoles, wires } from '../street/wires'
 import { boxesNear, CARRIAGE_WIDTH, roadBox, type Box } from './street'
-import { streetsOf } from './testStreet'
+import { runsOf, streetsOf } from './testStreet'
 
 const streets = streetsOf('japanese')
 const point = (x: number, z: number): Box => ({ minX: x, maxX: x, minZ: z, maxZ: z })
+
+describe('the houses of a tight street', () => {
+  it('differ from the two before them', () => {
+    for (const { street, name } of streets) {
+      for (const run of runsOf(street)) {
+        const fronts = run.map(({ neighbour }) => neighbour!.house.worn.front)
+        fronts.forEach((front, i) => expect(fronts.slice(Math.max(0, i - 2), i), `${name} ${fronts}`).not.toContain(front))
+      }
+    }
+  })
+})
 
 describe('the wire poles of a tight street', () => {
   it('stand in one line on the far side of every road, 9 to 32 m apart, from one end of the map to the other', () => {
@@ -49,7 +61,7 @@ describe('the wire poles of a tight street', () => {
     }
   })
 
-  it('carry the only lamps, one each, over the road', () => {
+  it('carry the only lamps, one each, all hanging out towards the road', () => {
     for (const { street, name } of streets) {
       const places = new Set(street.wires.flatMap(({ poles }) => poles.map(({ x, z }) => `${x} ${z}`)))
       expect(street.lights.length, name).toBe(places.size)
@@ -78,7 +90,7 @@ describe('the wire poles of a tight street', () => {
 
 describe('the wires', () => {
   it('hang over no lot, and at least half a metre from every house', () => {
-    for (const { lot, street, name } of streets.filter((_, i) => i % 2 === 0)) {
+    for (const { lot, street, name } of streets) {
       const lines = trianglesOf(wires(street.wires)).flat()
       const ours: Box = { minX: -lot.w / 2, maxX: lot.w / 2, minZ: -lot.d / 2, maxZ: lot.d / 2 }
       expect(lines.filter(([x, , z]) => boxesNear(point(x, z), ours, 0)).length, name).toBe(0)
@@ -87,17 +99,51 @@ describe('the wires', () => {
         const level = side === 'top' || side === 'bottom'
         const sign = side === 'top' || side === 'left' ? -1 : 1
         const edge = (level ? lot.d : lot.w) / 2 + 10
-        // looked at along the road: how far past its edge, and how high; every edge along the street runs the way the wires do
+        // looked at along the road: how far past its edge, and how high
         const seen = (spots: readonly (readonly number[])[]) => [...new Map(spots.map(([x, y, z]) => [(level ? z : x) * sign - edge, y] as const).map((spot) => [spot.map((v) => v.toFixed(2)).join(' '), spot])).values()]
-        const houses = seen(street.lots.filter((l) => l.far && l.side === side).flatMap(({ neighbour, facing }) => trianglesOf(neighbour!.house.solid).flat().filter(([, y]) => y > 4).map(([u, y, v]) => {
-          const [x, z] = placed({ ...neighbour!, facing }, u, v)
-          return [x, y, z]
-        })))
+        // every house beyond the road's edge: those along it, and the end one of the other road's row
+        const edges = new Map<string, readonly [readonly [number, number], readonly [number, number]]>()
+        for (const { neighbour, facing } of street.lots) {
+          for (const triangle of trianglesOf(neighbour!.house.solid)) {
+            if (triangle.every(([, y]) => y < 4)) continue
+            const flat = triangle.map(([u, y, v]) => {
+              const [x, z] = placed({ ...neighbour!, facing }, u, v)
+              return [+((level ? z : x) * sign - edge).toFixed(3), +y.toFixed(3)] as const
+            })
+            if (flat.every(([past]) => past < 0 || past > 2)) continue
+            flat.forEach((a, k) => edges.set(`${a} ${flat[(k + 1) % 3]}`, [a, flat[(k + 1) % 3]]))
+          }
+        }
         const hung = seen(trianglesOf(wires([{ side, facing: street.wires.find((line) => line.side === side)!.facing, poles }])).flat())
         expect(Math.max(...hung.map(([past]) => past)), `${name} ${side}`).toBeLessThan(0)
-        const nearest = houses.reduce((least, [a, y]) => (a > 3 ? least : Math.min(least, ...hung.map(([b, h]) => Math.hypot(a - b, y - h)))), Infinity)
+        let nearest = Infinity
+        for (const [a, b] of edges.values()) {
+          const [ex, ey] = [b[0] - a[0], b[1] - a[1]]
+          for (const [x, y] of hung) {
+            const t = Math.min(1, Math.max(0, ((x - a[0]) * ex + (y - a[1]) * ey) / (ex * ex + ey * ey || 1)))
+            nearest = Math.min(nearest, Math.hypot(a[0] + t * ex - x, a[1] + t * ey - y))
+          }
+        }
         expect(nearest, `${name} ${side}`).toBeGreaterThan(0.5)
       }
+    }
+  })
+
+  it('and the arms pass clear of the transformers, and the wires of the poles', () => {
+    for (const { street, name } of streets) {
+      const drawn = wirePoles(street.wires)
+      const all = trianglesOf(drawn)
+      const boxOf = (t: Triangle) => [0, 1, 2].map((k): [number, number] => [Math.min(t[0][k], t[1][k], t[2][k]), Math.max(t[0][k], t[1][k], t[2][k])])
+      const of = (paint: Paint) => all.filter((_, i) => PAINTS[drawn.paints[i]] === paint).map(boxOf)
+      const through = (a: [number, number][], b: [number, number][]) => a.every(([low, high], k) => Math.min(high, b[k][1]) - Math.max(low, b[k][0]) > -1e-6)
+      const cans = of('wall0')
+      const posts = of('roof0')
+      expect(cans.length, name).toBeGreaterThan(0)
+      const hung = trianglesOf(wires(street.wires)).map(boxOf)
+      const others = [...of('dark'), ...hung]
+      expect(cans.filter((can) => others.some((other) => through(can, other))).length, `${name}, transformers`).toBe(0)
+      // a post is slender enough for its faces' boxes to stand for it
+      expect(posts.filter((post) => hung.some((wire) => through(post, wire))).length, `${name}, posts`).toBe(0)
     }
   })
 
