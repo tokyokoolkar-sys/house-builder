@@ -5,7 +5,8 @@ import { emptyDoc } from '../../core/doc'
 import { levelTop } from '../../core/levels'
 import type { HouseDoc, RoofShape, Vec2, Wall } from '../../core/types'
 import { sideArrow, wedgeArrow } from './arrows'
-import { edgeSupports, pitchedEdgeFaces } from './edgeSupports'
+import { edgeSupports } from './edgeSupports'
+import { pitchedEdgeFaces } from './pitchedFaces'
 import { roofSurfaceAt } from './surface'
 
 const at = (x: number, z: number): Vec2 => ({ x, z })

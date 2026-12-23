@@ -3,6 +3,7 @@
 import polygonClipping, { type MultiPolygon, type Polygon } from 'polygon-clipping'
 import { ShapeUtils, Vector2 } from 'three'
 import { SLAB_THICKNESS, WALL_THICKNESS } from '../../core/constants'
+import { cleaned, safeGrid } from '../../core/safeClip'
 import { wallSides, wallThickness } from '../../core/wallFaces'
 import { distance, isSimplePolygon, pointAlong, pointInPolygon, signedArea } from '../../core/geometry'
 import { levelBase, levelIndex, stairRise, wallsOnLevel, wallTop } from '../../core/levels'
@@ -354,10 +355,15 @@ function evenRuns(normals: readonly Vec2[], reach: readonly number[]): number[] 
  */
 function simpleRing(ring: Vec2[]): Vec2[] {
   if (isSimplePolygon(ring)) return ring
-  const pieces = polygonClipping.union([ring.map((p) => [p.x, p.z] as [number, number])])
-  if (!pieces.length) return ring
-  const largest = pieces.reduce((a, b) => (Math.abs(ringArea(b[0])) > Math.abs(ringArea(a[0])) ? b : a))
-  return largest.length > 1 ? ring : largest[0].slice(0, -1).map(([x, z]) => ({ x, z }))
+  const { onGrid, back } = safeGrid([ring])
+  try {
+    const pieces = polygonClipping.union([onGrid(ring)])
+    if (!pieces.length) return ring
+    const largest = pieces.reduce((a, b) => (Math.abs(ringArea(b[0])) > Math.abs(ringArea(a[0])) ? b : a))
+    return largest.length > 1 ? ring : cleaned(back(largest[0]))
+  } catch {
+    return ring
+  }
 }
 
 /**
@@ -369,14 +375,14 @@ export function clearOfBeside(own: readonly Vec2[], grown: Vec2[], beside: reado
   const box = boxOf(grown)
   const hits = beside.filter((ring) => ring.length >= 3 && boxesMeet(box, boxOf(ring)))
   if (!hits.length) return grown
-  const asPolygon = (ring: readonly Vec2[]): Polygon => [ring.map((p) => [p.x, p.z] as [number, number])]
+  const { onGrid, back } = safeGrid([own, grown, ...hits])
   try {
-    const cut = polygonClipping.difference(asPolygon(grown), ...hits.map(asPolygon))
-    const pieces = polygonClipping.union(asPolygon(own), ...cut)
+    const cut = polygonClipping.difference([onGrid(grown)], ...hits.map((ring): Polygon => [onGrid(ring)]))
+    const pieces = polygonClipping.union([onGrid(own)], ...cut)
     if (!pieces.length) return grown
     const largest = pieces.reduce((a, b) => (Math.abs(ringArea(b[0])) > Math.abs(ringArea(a[0])) ? b : a))
-    if (largest.length > 1 || Math.abs(ringArea(largest[0])) >= Math.abs(signedArea(grown)) - 1e-9) return grown
-    const ring = largest[0].slice(0, -1).map(([x, z]) => ({ x, z }))
+    const ring = cleaned(back(largest[0]))
+    if (largest.length > 1 || Math.abs(signedArea(ring)) >= Math.abs(signedArea(grown)) - 1e-9) return grown
     return Math.sign(signedArea(ring)) === Math.sign(signedArea(grown)) ? ring : ring.reverse()
   } catch {
     return grown

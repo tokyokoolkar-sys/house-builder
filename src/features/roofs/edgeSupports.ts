@@ -4,7 +4,7 @@
 // A terrace edge with a wall of the level above standing on it stops at the drawn line, inside that
 // wall, so it never shows in the room behind.
 import { signedArea } from '../../core/geometry'
-import { levelAbove, levelHeight, wallsAbove, wallsOnLevel, wallTop } from '../../core/levels'
+import { levelAbove, levelHeight, wallsOnLevel, wallTop } from '../../core/levels'
 import type { HouseDoc, RoofShape, Vec2, Wall } from '../../core/types'
 import { isRoofPost } from './ownPosts'
 import { WALL_THICKNESS } from '../../core/constants'
@@ -15,21 +15,21 @@ import { asOneLevel } from '../walls/wallShape'
 import { footprintRing } from '../walls/footprintRing'
 
 /** closer than this to an edge's line, in metres, is on it */
-const ON_LINE = 0.01
+export const ON_LINE = 0.01
 /** a terrace edge stops at the drawn line only when a wall of the level above covers at least this share of it */
 const COVERED = 0.5
 
-const near = (a: Vec2, b: Vec2) => Math.hypot(a.x - b.x, a.z - b.z) <= ON_LINE
+export const near = (a: Vec2, b: Vec2) => Math.hypot(a.x - b.x, a.z - b.z) <= ON_LINE
 
 /** A straight wall on an edge's line, and the stretch of the edge it stands along, in metres from the edge's start. */
-interface Stretch {
+export interface Stretch {
   from: number
   to: number
   wall: Wall
 }
 
 /** The straight walls on the line a→b, each with the stretch of the edge it stands along, and the edge's length. */
-function stretchesOn(walls: readonly Wall[], a: Vec2, b: Vec2): { length: number; stretches: Stretch[] } {
+export function stretchesOn(walls: readonly Wall[], a: Vec2, b: Vec2): { length: number; stretches: Stretch[] } {
   const length = Math.hypot(b.x - a.x, b.z - a.z)
   if (length === 0) return { length, stretches: [] }
   const along = { x: (b.x - a.x) / length, z: (b.z - a.z) / length }
@@ -52,7 +52,7 @@ function onArc(walls: readonly Wall[], a: Vec2, b: Vec2, bulge: number): Wall[] 
 }
 
 /** The walls that cover a straight edge by COVERED or more of its length (the terrace rule); a curved edge's walls on its arc; else none. */
-function covering(walls: readonly Wall[], a: Vec2, b: Vec2, bulge: number): Wall[] {
+export function covering(walls: readonly Wall[], a: Vec2, b: Vec2, bulge: number): Wall[] {
   if (bulge !== 0) return onArc(walls, a, b, bulge)
   const { length, stretches } = stretchesOn(walls, a, b)
   let covered = 0
@@ -65,7 +65,7 @@ function covering(walls: readonly Wall[], a: Vec2, b: Vec2, bulge: number): Wall
 }
 
 /** The walls that hold an edge up: a straight edge's walls on its line, each standing along more of it than its own thickness; a curved edge's walls on its arc. */
-function holding(walls: readonly Wall[], a: Vec2, b: Vec2, bulge: number): Wall[] {
+export function holding(walls: readonly Wall[], a: Vec2, b: Vec2, bulge: number): Wall[] {
   if (bulge !== 0) return onArc(walls, a, b, bulge)
   return stretchesOn(walls, a, b)
     .stretches.filter(({ from, to, wall }) => to - from > wallThickness(wall))
@@ -73,7 +73,7 @@ function holding(walls: readonly Wall[], a: Vec2, b: Vec2, bulge: number): Wall[
 }
 
 /** a wall whose top is this close under its level's height reaches the roof on it */
-const REACHES = 0.01
+export const REACHES = 0.01
 
 /**
  * Per edge (edge i runs from node i to the next): its wall's outer face (v12: that wall's own), a column's half width, or 0.
@@ -177,31 +177,21 @@ export function joinedFootprints(walls: readonly Wall[]): Vec2[][] {
   return walls.flatMap((wall) => builtFootprint(wall, joins))
 }
 
-type Joins = ReadonlyMap<string, readonly [WallEnd, WallEnd]>
+export type Joins = ReadonlyMap<string, readonly [WallEnd, WallEnd]>
 
 /** One wall as built among `joins`: its footprint, and at each end a join reaches past, the piece it adds there. */
-function builtFootprint(wall: Wall, joins: Joins): Vec2[][] {
+export function builtFootprint(wall: Wall, joins: Joins): Vec2[][] {
   return [footprintRing(wall), ...([0, 1] as const).flatMap((end) => pastEnd(wall, end, joins))]
 }
 
 /** The piece a join adds past a straight wall's end `end` (a corner's outer square, a mitre's point): one convex ring, or none. */
-function pastEnd(wall: Wall, end: 0 | 1, joins: Joins): Vec2[][] {
+export function pastEnd(wall: Wall, end: 0 | 1, joins: Joins): Vec2[][] {
   if (wall.bulge !== 0 || Math.hypot(wall.b.x - wall.a.x, wall.b.z - wall.a.z) === 0) return []
   const cut = joins.get(wall.id)?.[end]
   const reach = cut === undefined ? 0 : typeof cut === 'number' ? Math.max(0, cut) : cut.reach
   if (cut === undefined || reach <= 0) return []
   const piece = wallPiece(wall, end, -reach, 0, typeof cut === 'number' ? [] : cut.past)
   return piece.length >= 3 ? [piece] : []
-}
-
-/**
- * v49: a taller wall an edge stops at, as built among the walls of its level (`joins`): its footprint, what its joins
- * add past its ends, and what the walls meeting it end to end add past theirs there (the corner square a join gives
- * the other wall).
- */
-function tallerAsBuilt(wall: Wall, level: readonly Wall[], joins: Joins): Vec2[][] {
-  const meeting = level.filter((other) => other !== wall).flatMap((other) => ([0, 1] as const).filter((end) => [wall.a, wall.b].some((p) => near(end === 0 ? other.a : other.b, p))).flatMap((end) => pastEnd(other, end, joins)))
-  return [...builtFootprint(wall, joins), ...meeting]
 }
 
 /**
@@ -259,7 +249,7 @@ export function flatCornerWalls(doc: HouseDoc, roof: Pick<RoofShape, 'levelId' |
 }
 
 /** Half a plain wall: where a pitched roof's builders put every edge's wall faces until R2. */
-const HALF_WALL = WALL_THICKNESS / 2
+export const HALF_WALL = WALL_THICKNESS / 2
 
 /** A pitched roof edge's wall faces: how far out of the drawn line its outer face lies, and how far in its inner one. */
 export interface EdgeFace {
@@ -275,6 +265,23 @@ export interface EdgeFace {
    * its ends, convex rings on the plan. Nothing of the roof stands inside them, wherever they run (stopBands).
    */
   walls?: readonly (readonly Vec2[])[]
+  /** v51 (SPEC v51 rule 14): taller walls along part of the edge only, per run of them; none with `stop`. */
+  parts?: readonly StopRun[]
+  /** v51 (SPEC v51 rule 15), on a cone's first edge: what taller walls take out of the cone, rings on the plan (coneCuts). */
+  cuts?: readonly (readonly Vec2[])[]
+}
+
+/**
+ * v51 (SPEC v51 rule 14): a run of taller walls along part of a straight edge, from `from` to `to` metres along it: as
+ * far as it runs the roof stops `stop` out of the drawn line, at the walls' face (EdgeFace.stop); past it the eave stays.
+ */
+export interface StopRun {
+  from: number
+  to: number
+  stop: number
+  /** the walls as built (EdgeFace.walls), and those that meet them at the run's ends: past the face the roof ends at them */
+  walls: readonly (readonly Vec2[])[]
+  meets: readonly (readonly Vec2[])[]
 }
 
 /**
@@ -288,70 +295,4 @@ export function asBuilt<T extends Pick<RoofShape, 'overhangs' | 'style'>>(roof: 
   if (roof.style !== 'gable') return roof
   if (!faces?.some((face) => face.stop !== undefined)) return roof
   return { ...roof, overhangs: roof.overhangs.map((overhang, i) => (faces[i]?.stop === undefined ? overhang : faces[i].stop! - HALF_WALL)) }
-}
-
-/** an edge stops at a taller wall only when that wall leaves no more than this of it bare (m): the whole edge */
-const BARE = ON_LINE
-
-/**
- * v49 (round 2 Q5): per edge of a pitched roof, the taller walls (wallsAbove) standing along the whole of it, straight
- * edges only; none on an edge they leave any of bare, or a curved one. Where the roof stops (EdgeFace.stop), and the
- * walls that take an end piece standing along it (raisedRuns).
- */
-export function tallerAlong(doc: HouseDoc, roof: Pick<RoofShape, 'levelId' | 'nodes' | 'bulges'>): Wall[][] {
-  const taller = wallsAbove(doc, roof.levelId)
-  const count = roof.nodes.length
-  return roof.nodes.map((a, i) => {
-    if ((roof.bulges[i] ?? 0) !== 0 || taller.length === 0) return []
-    const { length, stretches } = stretchesOn(taller, a, roof.nodes[(i + 1) % count])
-    let [covered, reached] = [0, 0]
-    for (const { from, to } of stretches) {
-      covered += Math.max(0, to - Math.max(from, reached))
-      reached = Math.max(reached, to)
-    }
-    return length > 0 && covered >= length - BARE ? stretches.map(({ wall }) => wall) : []
-  })
-}
-
-/** Where an edge from a to b along `walls` stops (EdgeFace.stop): the face of them furthest in, toward the roof. */
-function stopAt(walls: readonly Wall[], a: Vec2, b: Vec2, way: number): number {
-  const length = Math.hypot(b.x - a.x, b.z - a.z)
-  const out = { x: (way * (b.z - a.z)) / length, z: (-way * (b.x - a.x)) / length }
-  const inward = { x: -out.x, z: -out.z }
-  const offset = (wall: Wall) => ((wall.a.x + wall.b.x) / 2 - a.x) * out.x + ((wall.a.z + wall.b.z) / 2 - a.z) * out.z
-  return Math.min(...walls.map((wall) => offset(wall) - faceToward(wall, inward)))
-}
-
-/**
- * Per edge of a pitched roof (SPEC R2 rule P2), the faces of the wall it is built on. An edge under a wall of the level
- * above keeps half a plain wall each way (checked first, as the flat rule does), so the roof never reaches further into
- * the room above than it did. Otherwise an edge held by walls (`holding`) takes the one whose outward face is furthest
- * out, and that wall's other face. Anything else (no wall, columns only, a wall no longer than its own thickness) keeps
- * half a plain wall: a pitched roof sits on walls, and the flat rule's `edgeSupports` never reaches its builders.
- */
-export function pitchedEdgeFaces(doc: HouseDoc, roof: Pick<RoofShape, 'levelId' | 'nodes' | 'bulges'>): EdgeFace[] {
-  const walls = wallsOnLevel(doc, roof.levelId)
-  const above = levelAbove(doc, roof.levelId)
-  const upstairs = above ? wallsOnLevel(doc, above.id).filter((w) => !walls.includes(w)) : []
-  const along = tallerAlong(doc, roof)
-  // Only with an edge to stop: the joins of the level above, for how far each of its walls reaches past its ends.
-  const level = along.some((taller) => taller.length) ? wallsAbove(doc, roof.levelId) : []
-  const joins = level.length ? wallJoins(asOneLevel(level)) : new Map<string, [WallEnd, WallEnd]>()
-  const count = roof.nodes.length
-  const way = Math.sign(signedArea(roof.nodes)) || 1
-  return roof.nodes.map((a, i) => {
-    const b = roof.nodes[(i + 1) % count]
-    const bulge = roof.bulges[i] ?? 0
-    const plain = { outer: HALF_WALL, inner: HALF_WALL }
-    // v49: an edge with taller walls along the whole of it stops at their face; one they cover half of or more keeps
-    // half a plain wall, as before.
-    if (along[i].length) return { ...plain, stop: stopAt(along[i], a, b, way), walls: along[i].flatMap((wall) => tallerAsBuilt(wall, level, joins)) }
-    if (covering(upstairs, a, b, bulge).length) return plain
-    const under = holding(walls, a, b, bulge)
-    if (!under.length) return plain
-    const outward = { x: way * (b.z - a.z), z: -way * (b.x - a.x) }
-    const inward = { x: -outward.x, z: -outward.z }
-    const widest = under.reduce((best, w) => (faceToward(w, outward) > faceToward(best, outward) ? w : best))
-    return { outer: faceToward(widest, outward), inner: faceToward(widest, inward) }
-  })
 }

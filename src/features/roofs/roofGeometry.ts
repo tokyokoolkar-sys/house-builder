@@ -4,15 +4,16 @@
 import polygonClipping, { type Pair, type Polygon } from 'polygon-clipping'
 import { BufferGeometry, ExtrudeGeometry, Float32BufferAttribute, Path, Shape, ShapeGeometry, ShapeUtils, Vector2, Vector3 } from 'three'
 import { ROOF_OVERHANG, ROOF_SLAB_DEFAULT, WALL_HEIGHT, WALL_THICKNESS } from '../../core/constants'
+import { cleaned, safeGrid } from '../../core/safeClip'
 import type { RoofShape, RoofStyle, Vec2 } from '../../core/types'
-import { gableFrame, gableOverhangs } from './geometry'
+import { gableEdgeSlot, gableFrame, gableOverhangs, type GableFrame } from './geometry'
 import { outlineRunUVs, uprightFaceUVs, type UprightPlace } from '../finishes/uv'
-import { isSimplePolygon } from '../../core/geometry'
+import { isSimplePolygon, signedArea } from '../../core/geometry'
 import { asBuilt, type EdgeFace } from './edgeSupports'
-import { bandCover, clipFaces, stopBands, type StopBand } from './stopBands'
+import { bandCover, clipFaces, partsOnly, stopBands, type StopBand } from './stopBands'
 import { circleOf, faceMoves, faceOutline, flatOutline, isStraightRectangle, sampleOutline } from './outline'
 import { roundSlab } from '../floors/roundness'
-import { butterflyPieces, edgesBySlot, faceTop, hipFits, hipPieces, mansardPieces, shedPieces, type EndPiece, type EndStrip, type PitchedBuild, type PitchedPieces, type SlopeFace } from './pitched'
+import { butterflyPieces, edgesBySlot, faceTop, hipFits, hipPieces, mansardPieces, shedPieces, type EndPiece, planeOf, type EndStrip, type PitchedBuild, type PitchedPieces, type SlopeFace } from './pitched'
 
 /** the flat slab's thickness unless a roof says otherwise */
 export const FLAT_THICKNESS = ROOF_SLAB_DEFAULT
@@ -272,6 +273,20 @@ export function gableRoofGeometry(
   return buildGeometry([...slopes.flat(), ...ends.flatMap((end) => end.faces)])
 }
 
+/**
+ * v51 (SPEC v51 rule 17): per side of a gable (the -across one first), whether its eave is stopped at a taller wall along
+ * the whole of it (EdgeFace.stop): cut plumb at the wall's face, not square to its slope, so no wedge is left under it.
+ */
+export function plumbEaves(nodes: readonly Vec2[], frame: Pick<GableFrame, 'centre' | 'axis' | 'across'>, faces?: readonly EdgeFace[]): [boolean, boolean] {
+  const plumb: [boolean, boolean] = [false, false]
+  nodes.forEach((node, i) => {
+    if (faces?.[i]?.stop === undefined) return
+    const slot = gableEdgeSlot(frame, node, nodes[(i + 1) % nodes.length])
+    if (slot.kind === 'eave') plumb[slot.side] = true
+  })
+  return plumb
+}
+
 /** One gable end: its two faces (outside, then inside), and its outline on each, in order round it. */
 interface GableEnd {
   faces: Triangle[]
@@ -316,6 +331,7 @@ function gablePieces(
     triangles.push({ corners: [a, b, c], outward, group, uv }, { corners: [a, c, d], outward, group, uv })
   }
   const pitches = [pitchDeg, pitchDegB].map((deg) => (deg * Math.PI) / 180)
+  const plumb = plumbEaves(nodes, frame, faces)
 
   for (const s of [-1, 1]) {
     const side = s < 0 ? 0 : 1
@@ -335,6 +351,7 @@ function gablePieces(
       return [rel.dot(axisV) / SHINGLE_TILE, rel.dot(downSlope) / SHINGLE_TILE] as [number, number]
     }
     const thick = normal.clone().multiplyScalar(-SLOPE_THICKNESS)
+    const thickAtEave = plumb[side] ? new Vector3(0, -SLOPE_THICKNESS / cos, 0) : thick
 
     const r0 = ridgeEnd(-reachAlong[0])
     const r1 = ridgeEnd(reachAlong[1])
@@ -342,11 +359,11 @@ function gablePieces(
     const e1 = eaveEnd(reachAlong[1])
     // Top and bottom faces, then the four edges: ridge, eave and both ends.
     quad(r0, r1, e1, e0, normal, GABLE_SLOPES, uv)
-    quad(r0.clone().add(thick), e0.clone().add(thick), e1.clone().add(thick), r1.clone().add(thick), normal.clone().negate(), GABLE_SLOPES, uv)
+    quad(r0.clone().add(thick), e0.clone().add(thickAtEave), e1.clone().add(thickAtEave), r1.clone().add(thick), normal.clone().negate(), GABLE_SLOPES, uv)
     quad(r0, r1, r1.clone().add(thick), r0.clone().add(thick), acrossV.clone().multiplyScalar(-s), GABLE_SLOPES, uv)
-    quad(e0, e1, e1.clone().add(thick), e0.clone().add(thick), acrossV.clone().multiplyScalar(s), GABLE_SLOPES, uv)
-    quad(r0, e0, e0.clone().add(thick), r0.clone().add(thick), axisV.clone().negate(), GABLE_SLOPES, uv)
-    quad(r1, e1, e1.clone().add(thick), r1.clone().add(thick), axisV.clone(), GABLE_SLOPES, uv)
+    quad(e0, e1, e1.clone().add(thickAtEave), e0.clone().add(thickAtEave), acrossV.clone().multiplyScalar(s), GABLE_SLOPES, uv)
+    quad(r0, e0, e0.clone().add(thickAtEave), r0.clone().add(thick), axisV.clone().negate(), GABLE_SLOPES, uv)
+    quad(r1, e1, e1.clone().add(thickAtEave), r1.clone().add(thick), axisV.clone(), GABLE_SLOPES, uv)
   }
 
   // The gable ends continue the end walls: as thick as a wall and flush with both its
@@ -513,11 +530,22 @@ function distinct(ring: readonly Vec2[]): Vec2[] {
   return kept
 }
 
+/** v51: a gable slope's eave cut square to the slope: the line p·out = at on the plan, its underside ending `back` short of it. */
+interface SquareEave {
+  out: Vec2
+  at: number
+  back: number
+}
+
+/** m: a corner of a cut slope this near its eave's line is on it */
+const ON_EAVE = 2e-4
+
 /**
  * One slope of a shed, butterfly or hip roof as a closed solid: its outline lifted to the slope's plane on top, the
  * same `drop` lower underneath, and upright sides round it. The shingle runs along the slope and down it, as a gable's.
+ * v51: and a gable's slope a taller wall cuts part of, its eave past the wall (`eave`) as the gable's always is.
  */
-function slopeSolid(face: SlopeFace, holes: readonly Vec2[][] = []): Triangle[] {
+function slopeSolid(face: SlopeFace, holes: readonly Vec2[][] = [], eave?: SquareEave): Triangle[] {
   let ring = distinct(face.polygon)
   if (ring.length < 3) return []
   const twiceArea = (r: readonly Vec2[]) => {
@@ -530,7 +558,10 @@ function slopeSolid(face: SlopeFace, holes: readonly Vec2[][] = []): Triangle[] 
   const inner = holes.map(distinct).filter((hole) => hole.length >= 3).map((hole) => (twiceArea(hole) > 0 ? [...hole].reverse() : hole))
   const corners = [...ring, ...inner.flat()]
   const topOf = (p: Vec2) => new Vector3(p.x, faceTop(face, p), p.z)
-  const bottomOf = (p: Vec2) => new Vector3(p.x, faceTop(face, p) - face.drop, p.z)
+  const bottomOf = (p: Vec2) => {
+    const under = eave && Math.abs(p.x * eave.out.x + p.z * eave.out.z - eave.at) <= ON_EAVE ? { x: p.x - eave.out.x * eave.back, z: p.z - eave.out.z * eave.back } : p
+    return new Vector3(under.x, faceTop(face, under) - face.drop, under.z)
+  }
   const tan = Math.hypot(face.g.x, face.g.z)
   const uphill = tan > 0 ? new Vector3(face.g.x / tan, 0, face.g.z / tan) : new Vector3(1, 0, 0)
   const cos = 1 / Math.sqrt(1 + tan * tan)
@@ -613,22 +644,20 @@ function pitchedSolids(pieces: PitchedPieces, raised: readonly RaisedRun[] = [],
   return { slopes: pieces.faces.flatMap((face) => holedSolids(face, holes)), ends: pieces.ends.flatMap((piece) => stripEnds(piece, raised)) }
 }
 
-const asRing = (points: readonly Vec2[]): Pair[] => [...points, points[0]].map((p): Pair => [p.x, p.z])
-const fromRing = (ring: readonly Pair[]): Vec2[] => ring.slice(0, -1).map(([x, z]) => ({ x, z }))
-
 /**
  * v17: a slope with the footprints of the dormers standing on it taken out (SPEC v17 rule 12): each piece left a solid
  * of its own, with upright sides round the holes. A slope no footprint reaches is the very slope it always was.
  */
 function holedSolids(face: SlopeFace, holes: readonly Vec2[][]): Triangle[][] {
   if (!holes.length) return [slopeSolid(face)]
-  const subject: Polygon = [asRing(face.polygon)]
+  const { onGrid, back } = safeGrid([face.polygon], holes)
+  const subject: Polygon = [onGrid(face.polygon)]
   try {
-    const touching = holes.filter((hole) => polygonClipping.intersection(subject, [asRing(hole)]).length > 0)
+    const touching = holes.filter((hole) => polygonClipping.intersection(subject, [onGrid(hole)]).length > 0)
     if (!touching.length) return [slopeSolid(face)]
     return polygonClipping
-      .difference(subject, ...touching.map((hole): Polygon => [asRing(hole)]))
-      .map(([outer, ...inner]) => slopeSolid({ ...face, polygon: fromRing(outer) }, inner.map(fromRing)))
+      .difference(subject, ...touching.map((hole): Polygon => [onGrid(hole)]))
+      .map(([outer, ...inner]) => slopeSolid({ ...face, polygon: cleaned(back(outer)) }, inner.map((hole) => cleaned(back(hole)))))
   } catch (error) {
     // The clipper gave up on this slope: it is drawn whole, without the dormers' cut, rather than not at all.
     warnOnce('A roof slope could not be cut where its dormers stand; it is drawn whole', error)
@@ -663,7 +692,7 @@ export function gableSlopeFaces(drawnRoof: RoofShape, top = WALL_HEIGHT, faces?:
   const [v0, v1] = sides.ends.map((overhang) => halfAlong + reachFromOutline(overhang))
   const at = (u: number, v: number): Vec2 => ({ x: centre.x + across.x * u + axis.x * v, z: centre.z + across.z * u + axis.z * v })
   const offset = centre.x * across.x + centre.z * across.z
-  return ([-1, 1] as const).map((s, i) => {
+  const slopes = ([-1, 1] as const).map((s, i): SlopeFace => {
     const pitch = ((i === 0 ? roof.pitchDeg : roof.pitchDegB) * Math.PI) / 180
     const tan = Math.tan(pitch)
     const reach = halfAcross + reachFromOutline(sides.eaves[i])
@@ -673,6 +702,9 @@ export function gableSlopeFaces(drawnRoof: RoofShape, top = WALL_HEIGHT, faces?:
     const polygon = s < 0 ? [at(-reach, -v0), at(ridgeAcross, -v0), at(ridgeAcross, v1), at(-reach, v1)] : [at(ridgeAcross, -v0), at(reach, -v0), at(reach, v1), at(ridgeAcross, v1)]
     return { polygon, h, g, drop: SLOPE_THICKNESS / Math.cos(pitch) }
   })
+  // v51 (SPEC v51 rule 14): less what taller walls along part of an edge take of them.
+  const bands = stopBands(roof.nodes, roof.overhangs, partsOnly(faces))
+  return bands.length ? clipFaces(slopes, bands) : slopes
 }
 
 /** v17: the plane faces a dormer can stand on: a gable's two slopes, a shed's, butterfly's, hip's or mansard's faces; null for a flat roof or a cone. */
@@ -681,10 +713,31 @@ export function roofPlaneFaces(roof: RoofShape, top = WALL_HEIGHT, faces?: reado
   return pitchedPiecesOf(roof, top, faces)?.faces ?? null
 }
 
-/** v17: a gable whose slopes have dormers' footprints taken out: its slopes as plane slabs with holes, its ends as before. */
-function holedGable(roof: RoofShape, build: RoofBuild & { top: number }, holes: readonly Vec2[][]): { slopes: Triangle[][]; ends: GableEnd[] } {
-  const { ends } = gablePieces(roof.nodes, roof.pitchDeg, roof.ridgeAlongFirstEdge, build)
-  return { slopes: gableSlopeFaces(roof, build.top, build.faces).flatMap((face) => holedSolids(face, holes)), ends }
+/**
+ * A gable's slopes and ends as closed solids: as it always was, unless something is cut out of its slopes. v17: with
+ * dormers' footprints taken out, its slopes are plane slabs with holes. v51 (SPEC v51 rule 14): so they are where a
+ * taller wall takes part of an edge, their eaves past it cut square to the slope as ever.
+ */
+function gableSolids(roof: RoofShape, build: RoofBuild & { top: number }, holes: readonly Vec2[][], faces?: readonly EdgeFace[]): { slopes: Triangle[][]; ends: GableEnd[] } {
+  const whole = gablePieces(roof.nodes, roof.pitchDeg, roof.ridgeAlongFirstEdge, build)
+  if (holes.length) return { slopes: gableSlopeFaces(roof, build.top, faces).flatMap((face) => holedSolids(face, holes)), ends: whole.ends }
+  if (!faces?.some((face) => face.parts)) return whole
+  const eaves = squareEaves(roof, build.faces)
+  return { slopes: gableSlopeFaces(roof, build.top, faces).map((face, i) => slopeSolid(face, [], eaves[planeOf(face, i)])), ends: whole.ends }
+}
+
+/** The eaves of a gable's two slopes that are cut square to them: none for one stopped along a taller wall, cut plumb. */
+function squareEaves(roof: RoofShape, faces?: readonly EdgeFace[]): (SquareEave | undefined)[] {
+  const nodes = faceOutline(roof.nodes, faces)
+  const frame = gableFrame(nodes, roof.pitchDeg, roof.ridgeAlongFirstEdge, 0)
+  const { eaves } = gableOverhangs(nodes, frame, roof.overhangs)
+  const plumb = plumbEaves(nodes, frame, faces)
+  return ([-1, 1] as const).map((s, side) => {
+    if (plumb[side]) return undefined
+    const out = { x: s * frame.across.x, z: s * frame.across.z }
+    const pitch = ((side === 0 ? roof.pitchDeg : roof.pitchDegB) * Math.PI) / 180
+    return { out, at: frame.centre.x * out.x + frame.centre.z * out.z + frame.halfAcross + reachFromOutline(eaves[side]), back: SLOPE_THICKNESS * Math.sin(pitch) }
+  })
 }
 
 /** A cone as it is drawn: its eave's circle and the points it is drawn through, its underside's height and its own. */
@@ -694,6 +747,8 @@ export interface ConeForm {
   base: number
   height: number
   ring: Vec2[]
+  /** v51 (SPEC v51 rule 15): what taller walls take out of it, rings on the plan (EdgeFace.cuts) */
+  cuts: readonly (readonly Vec2[])[]
 }
 
 function coneForm(circle: { center: Vec2; radius: number }, pitchDeg: number, { overhangs = [ROOF_OVERHANG], baseOffset = 0, top = WALL_HEIGHT, faces }: RoofBuild): ConeForm {
@@ -711,7 +766,7 @@ function coneForm(circle: { center: Vec2; radius: number }, pitchDeg: number, { 
     ],
     [radius, radius],
   )
-  return { center, radius, base, height, ring }
+  return { center, radius, base, height, ring, cuts: faces?.[0]?.cuts ?? [] }
 }
 
 /** v50: the cone a roof is drawn as (SPEC v50 rule 17); null for any other. `faces` are the walls' under it (pitchedEdgeFaces). */
@@ -724,7 +779,9 @@ export function drawnCone(roof: RoofShape, top: number, faces?: readonly EdgeFac
  * its centre, closed underneath by a flat disc at the roof's base.
  */
 export function coneRoofGeometry(circle: { center: Vec2; radius: number }, pitchDeg: number, build: RoofBuild = {}): BufferGeometry {
-  const { center, radius, base, height, ring } = coneForm(circle, pitchDeg, build)
+  const form = coneForm(circle, pitchDeg, build)
+  const { center, radius, base, height, ring } = form
+  if (form.cuts.length) return buildGeometry(cutCone(form))
   const apex = new Vector3(center.x, base + height, center.z)
   const middle = new Vector3(center.x, base, center.z)
   // A whole number of tiles around, so the texture meets itself without a seam.
@@ -749,6 +806,69 @@ export function coneRoofGeometry(circle: { center: Vec2; radius: number }, pitch
     triangles.push({ corners, outward: new Vector3(0, -1, 0), group: GABLE_SLOPES, uv: () => [0, 0] })
   }
   return buildGeometry(triangles)
+}
+
+/**
+ * v51 (SPEC v51 rule 15): a cone with what taller walls take out of it gone, as one closed solid: each flat piece of its
+ * slope cut on the plan, its underside the same outline level at the base, and an upright side where it is cut.
+ */
+function cutCone({ center, radius, base, height, ring, cuts }: ConeForm): Triangle[] {
+  const around = Math.max(1, Math.round((2 * Math.PI * radius) / SHINGLE_TILE))
+  const down = Math.hypot(radius, height) / SHINGLE_TILE
+  const pieces = ring.map((p, i): SlopeFace => {
+    // Its plane: level along the eave's chord, up to the tip.
+    const q = ring[(i + 1) % ring.length]
+    const middle = { x: (p.x + q.x) / 2, z: (p.z + q.z) / 2 }
+    const run = { x: center.x - middle.x, z: center.z - middle.z }
+    const rise = height / (run.x * run.x + run.z * run.z)
+    const g = { x: run.x * rise, z: run.z * rise }
+    return { polygon: [p, q, center], h: base - g.x * middle.x - g.z * middle.z, g, drop: 0, plane: i }
+  })
+  const triangles: Triangle[] = []
+  const name = (p: Vec2) => `${p.x},${p.z}`
+  const sides = new Map<string, { a: Vec2; b: Vec2 }>()
+  // One height for a corner the pieces share, to the last bit: read off each one's own plane, the solid is not quite shut.
+  const tops = new Map<string, number>()
+  const topAt = (face: SlopeFace, p: Vec2): number => {
+    const known = tops.get(name(p))
+    if (known === undefined) tops.set(name(p), Math.max(base, faceTop(face, p)))
+    return known ?? tops.get(name(p))!
+  }
+  const up = new Vector3(0, 1, 0)
+  for (const face of clipFaces(pieces, cuts)) {
+    const polygon = signedArea(face.polygon) < 0 ? [...face.polygon].reverse() : face.polygon
+    const i = face.plane!
+    const [p, q] = [ring[i], ring[(i + 1) % ring.length]]
+    const twice = (q.x - p.x) * (center.z - p.z) - (q.z - p.z) * (center.x - p.x)
+    // The shingles as on the whole cone: round it along the eave, up to the tip.
+    const uv = (corner: { x: number; z: number }): [number, number] => {
+      const toQ = ((corner.x - p.x) * (center.z - p.z) - (corner.z - p.z) * (center.x - p.x)) / twice
+      const toTip = ((q.x - p.x) * (corner.z - p.z) - (q.z - p.z) * (corner.x - p.x)) / twice
+      return [((i + toQ + toTip / 2) / ring.length) * around, down * (1 - toTip)]
+    }
+    const at = (corner: Vec2, y: number) => new Vector3(corner.x, y, corner.z)
+    for (const corners of ShapeUtils.triangulateShape(polygon.map((one) => new Vector2(one.x, one.z)), [])) {
+      const three = corners.map((k) => polygon[k]) as [Vec2, Vec2, Vec2]
+      triangles.push({ corners: three.map((one) => at(one, topAt(face, one))) as Triangle['corners'], outward: up, group: GABLE_SLOPES, uv })
+      triangles.push({ corners: three.map((one) => at(one, base)) as Triangle['corners'], outward: up.clone().negate(), group: GABLE_SLOPES, uv: () => [0, 0] })
+    }
+    // A side two pieces share is inside the cone; what is left is its eave, with nothing upright, and the cut.
+    polygon.forEach((a, k) => {
+      const b = polygon[(k + 1) % polygon.length]
+      if (!sides.delete(`${name(b)}|${name(a)}`)) sides.set(`${name(a)}|${name(b)}`, { a, b })
+    })
+  }
+  for (const { a, b } of sides.values()) {
+    const [topA, topB] = [tops.get(name(a))!, tops.get(name(b))!]
+    const outward = new Vector3(b.z - a.z, 0, -(b.x - a.x))
+    const along = Math.hypot(b.x - a.x, b.z - a.z)
+    const uv = (p: Vector3): [number, number] => [Math.hypot(p.x - a.x, p.z - a.z) / SHINGLE_TILE, (p.y - base) / SHINGLE_TILE]
+    const [a0, b0, a1, b1] = [new Vector3(a.x, base, a.z), new Vector3(b.x, base, b.z), new Vector3(a.x, topA, a.z), new Vector3(b.x, topB, b.z)]
+    if (along <= SAME_SPOT) continue
+    if (topB - base > SAME_SPOT) triangles.push({ corners: [a0, b0, b1], outward, group: GABLE_SLOPES, uv })
+    if (topA - base > SAME_SPOT) triangles.push({ corners: [a0, b1, a1], outward, group: GABLE_SLOPES, uv })
+  }
+  return triangles
 }
 
 /** R2: a cone's one support, the furthest outer face of its arcs' walls (SPEC R2 rule P6); half a plain wall with none. */
@@ -812,11 +932,10 @@ export function roofGeometry(
   const style = drawnStyle(drawnRoof)
   const roof = style === 'flat' ? drawnRoof : asBuilt(drawnRoof, faces)
   const build = { ...roof, top, proud: underLevel && style === 'flat' ? HUNG_ROOF_PROUD : 0, supports, corners, cuts, cover, raised, faces: builtFaces(roof, faces) }
-  if (style === 'gable' && holes.length) {
-    const { slopes, ends } = holedGable(roof, build, holes)
+  if (style === 'gable') {
+    const { slopes, ends } = gableSolids(roof, build, holes, faces)
     return buildGeometry([...slopes.flat(), ...ends.flatMap((end) => end.faces)])
   }
-  if (style === 'gable') return gableRoofGeometry(roof.nodes, roof.pitchDeg, roof.ridgeAlongFirstEdge, build)
   const pieces = pitchedPiecesOf(roof, top, faces)
   if (pieces) {
     const { slopes, ends } = pitchedSolids(pieces, raised, holes)
@@ -862,11 +981,7 @@ export function roofCutPieces(
   // v15: a shed, butterfly or hip is a solid per slope and one per strip of its ends, as a gable is.
   const pitched = pitchedPiecesOf(roof, top, faces)
   const gable = { ...roof, top, raised, faces: builtFaces(roof, faces) }
-  const { slopes, ends } = pitched
-    ? pitchedSolids(pitched, raised, holes)
-    : holes.length
-      ? holedGable(roof, gable, holes)
-      : gablePieces(roof.nodes, roof.pitchDeg, roof.ridgeAlongFirstEdge, gable)
+  const { slopes, ends } = pitched ? pitchedSolids(pitched, raised, holes) : gableSolids(roof, gable, holes, faces)
   return [
     ...slopes.map((slope) => ({ solid: buildGeometry(slope), faceGroup: GABLE_SLOPES })),
     ...ends.map((end) => ({ solid: uprightFaceUVs(buildGeometry([...end.faces, ...endClosing(end)]), GABLE_ENDS, place), faceGroup: GABLE_ENDS, hiddenGroup: GABLE_END_CLOSING })),

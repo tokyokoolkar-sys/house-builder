@@ -1,7 +1,7 @@
 // The "up to roof" walls a roof meets (SPEC v15 rule 19): a roof leaves its end to the wall standing along it.
 import { wallReach } from '../../core/wallFaces'
 import type { HouseDoc, RoofShape } from '../../core/types'
-import { tallerAlong } from './edgeSupports'
+import { tallerAlong } from './pitchedFaces'
 import { drawnStyle, type RaisedRun } from './roofGeometry'
 
 /**
@@ -9,7 +9,7 @@ import { drawnStyle, type RaisedRun } from './roofGeometry'
  * its line: what roofGeometry leaves the ends to. A roof traced on the walls' outer corners has its edge a half
  * thickness off the wall's line, and the wall still takes that end.
  */
-export function raisedRuns(doc: HouseDoc, roof: Pick<RoofShape, 'levelId' | 'style' | 'nodes' | 'bulges'>): RaisedRun[] {
+export function raisedRuns(doc: HouseDoc, roof: RoofShape): RaisedRun[] {
   const own = Object.values(doc.walls).filter((wall) => wall.toRoof && wall.levelId === roof.levelId)
   // v49 (round 2 Q5): a taller wall along the whole of a pitched roof's edge takes the end standing along it too: the
   // roof stops at its face (EdgeFace.stop), so an end there would stand inside it.

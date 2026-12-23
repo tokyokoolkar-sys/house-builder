@@ -8,7 +8,8 @@ import type { Dormer, HouseDoc, Id, RoofShape, Vec2, WallFinish } from '../../co
 import { useUI } from '../../core/ui'
 import { commitRoof } from './edit'
 import { DORMER_MISFIT, faceOfDormer, fittedDormer, fittedDormers, roofFaces } from './dormers'
-import { pitchedEdgeFaces, type EdgeFace } from './edgeSupports'
+import type { EdgeFace } from './edgeSupports'
+import { pitchedEdgeFaces } from './pitchedFaces'
 
 /** The roof whose next click places a dormer ("Add dormer" armed), or none. Not saved, not in history. */
 export const useDormerPlacing = create<{ roofId: Id | null }>()(() => ({ roofId: null }))

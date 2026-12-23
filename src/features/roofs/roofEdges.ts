@@ -2,7 +2,8 @@
 // (edgeSupports), a pitched one the faces of the walls it is built on (pitchedEdgeFaces). Never the other's: a flat
 // rule's support never reaches a pitched builder, so a column or a wall too short to hold a pitched edge cannot move it.
 import type { HouseDoc, RoofShape, Vec2 } from '../../core/types'
-import { edgeSupports, flatCornerWalls, pitchedEdgeFaces, type EdgeFace } from './edgeSupports'
+import { edgeSupports, flatCornerWalls, type EdgeFace } from './edgeSupports'
+import { pitchedEdgeFaces } from './pitchedFaces'
 import { effectiveOuters } from './outline'
 import { builtFaces, coneSupport, drawnStyle } from './roofGeometry'
 
@@ -17,7 +18,7 @@ export const flatCornersOf = (doc: HouseDoc, roof: Outline): (Vec2[] | null)[] |
   drawnStyle(roof) === 'flat' ? flatCornerWalls(doc, roof) : undefined
 
 /** The faces of the walls a pitched roof is built on (pitchedEdgeFaces); none for a flat roof. */
-export const roofFacesOf = (doc: HouseDoc, roof: Outline): EdgeFace[] | undefined =>
+export const roofFacesOf = (doc: HouseDoc, roof: RoofShape): EdgeFace[] | undefined =>
   drawnStyle(roof) === 'flat' ? undefined : pitchedEdgeFaces(doc, roof)
 
 /**
@@ -26,7 +27,7 @@ export const roofFacesOf = (doc: HouseDoc, roof: Outline): EdgeFace[] | undefine
  * and half a plain wall everywhere when it falls back to its drawn outline); and on a cone (one circle) the largest
  * outer face on every edge.
  */
-export function eaveSupports(doc: HouseDoc, roof: Outline): number[] {
+export function eaveSupports(doc: HouseDoc, roof: RoofShape): number[] {
   const style = drawnStyle(roof)
   if (style === 'flat') return edgeSupports(doc, roof)
   const faces = builtFaces(roof, pitchedEdgeFaces(doc, roof))
