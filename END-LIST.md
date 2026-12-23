@@ -115,3 +115,5 @@
 - v51 (second review, older, v12): two walls of unlike thickness at a bend of about 10 to 45 degrees can leave a shallow notch beside the corner (0.01 m² on the plan for 5 and 15 cm walls, a wedge up to a metre long for 60 and 15 cm), as the thinner wall reaches at most twice its own thickness past the corner.
 - v51 (seen while checking, older, v17): in Walk every room with a level anywhere above its own has a flat ceiling at the walls' top, a low wing under its own pitched roof too, so "Open to roof" and its beams do not show in there.
 - v51 (third review, older): on a butterfly roof that is not square, a rafter beside a corner can run on past the wall under the eave (up to 1 m seen); beside a taller wall it ends at the wall's face now, as it should everywhere.
+- v52: the plants' lighter weights for phones and tablets are not tried on one.
+- v52: with Traced glass on, a plant shows in a window as its plain hull, not its leaves.

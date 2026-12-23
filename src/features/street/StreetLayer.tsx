@@ -163,7 +163,6 @@ function Neighbours({ street, cast }: { street: StreetModel; cast: boolean }) {
   )
   useEffect(() => () => Object.values(geometry).forEach((g) => g.dispose()), [geometry])
   const trees = useMemo(() => gardenPlants(street), [street])
-  useEffect(() => () => trees.forEach((tree) => tree.geometry.dispose()), [trees])
   return (
     <>
       <mesh geometry={geometry.massing} castShadow={cast} receiveShadow raycast={noRaycast}>

@@ -435,6 +435,11 @@ function hullOf(grown: Grown, mesh: PlantMesh, wood: number, look: Look, s: read
     const r = Math.max(0.12, reach[i])
     towards.push(c.map((v, axis) => middle[axis] + Math.max(-1, Math.min(1, v * r)) * half[axis]) as [number, number, number])
   })
+  // Stretched to reach as far as the leaves do each way: a shape widest at its top (a grass) is cut short by the outline.
+  for (const axis of [0, 1, 2]) {
+    const [from, to] = [Math.min(...towards.map((q) => q[axis])), Math.max(...towards.map((q) => q[axis]))]
+    for (const q of towards) q[axis] = lo[axis] + ((q[axis] - from) / (to - from || 1)) * (hi[axis] - lo[axis])
+  }
   const at = (x: number, y: number, z: number, i: number) => d.vertex(towards[i][0], towards[i][1], towards[i][2], 0, 0, 0, x, y, z, green)
   let next = 0
   sphere((x, y, z) => at(x, y, z, next++), (a, b, c) => d.triangle(a, b, c), HULL_ROWS, HULL_ROUND)

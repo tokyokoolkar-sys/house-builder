@@ -1,5 +1,5 @@
 // v52: which plant a piece is: its shape and its seed, through placing, copying, repeating, editing and saving.
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { emptyDoc } from '../../core/doc'
 import { insertClip, type Clip } from '../../core/group'
 import { docText, parseDoc } from '../../core/save'
@@ -44,6 +44,26 @@ describe('the plant a piece is (SPEC v52 rules 2, 7)', () => {
   })
 })
 
+describe('a garden of more plants than the memo keeps', () => {
+  it('is grown once: what is still in use is found again', () => {
+    const garden = Array.from({ length: 120 }, (_, i) => piece('planter', `p${i}`))
+    const drawn = garden.map(furnitureGeometry)
+    const freed = drawn.map((geometry) => vi.spyOn(geometry, 'dispose'))
+    expect(garden.map(furnitureGeometry).every((geometry, i) => geometry === drawn[i])).toBe(true)
+    // Nor is any of it taken off the graphics card for having been looked up.
+    for (const dispose of freed) expect(dispose).not.toHaveBeenCalled()
+  })
+
+  it('a long resize leaves no body behind on the graphics card but the last few', () => {
+    let freed = 0
+    const steps = Array.from({ length: 80 }, (_, i) => furnitureGeometry({ ...piece('shrub', 'long'), width: 0.5 + i / 100 }))
+    for (const step of steps) step.addEventListener('dispose', () => freed++)
+    for (let i = 0; i < 80; i++) furnitureGeometry({ ...piece('shrub', 'longer'), width: 0.5 + i / 100 })
+    // The first loop's own first steps went before anyone listened: all that were left of it are freed now.
+    expect(freed).toBe(48)
+  })
+})
+
 describe('copies (SPEC v52 rule 7)', () => {
   const clipOf = (doc: HouseDoc): Clip => ({ levels: doc.levels, walls: [], openings: [], floors: [], roofs: [], columns: [], stairs: [], voids: [], rooms: [], shapes: [], furniture: Object.values(doc.furniture), wallTops: {}, customColors: [] }) as unknown as Clip
   const pasted = (doc: HouseDoc, clip: Clip, freshIds = true, at = { x: 2, z: 2 }) => {
@@ -68,6 +88,12 @@ describe('copies (SPEC v52 rule 7)', () => {
     expect(plantSeed(first.made[0])).toBe(plantSeed(before.furniture.a))
     const second = pasted(first.doc, clip, true, { x: -2, z: 2 })
     expect(plantSeed(second.made[0])).not.toBe(plantSeed(before.furniture.a))
+  })
+
+  it('a row of like trees cut and pasted together stays the row it was', () => {
+    const row = house(...['a', 'b', 'c'].map((id, i) => ({ ...piece('tree', id, { x: i, z: 0 }), seed: i === 1 ? 6 : 5 })))
+    const { made } = pasted(house(), clipOf(row))
+    expect(made.map(plantSeed).sort()).toEqual([5, 5, 6])
   })
 
   it('a moved, turned or mirrored tree is the tree it was', () => {

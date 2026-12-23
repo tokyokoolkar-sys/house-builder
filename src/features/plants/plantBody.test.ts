@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { mixSeed, textSeed } from '../../core/random'
 import { grow, LEAF_SIZE, sine, type PlantForm } from './grow'
 import { plantBody, type PlantMesh, type PlantWeight } from './plantBody'
+import { planterBody } from './plantParts'
 
 const FORMS: PlantForm[] = ['broad', 'spreading', 'column', 'stems', 'conifer', 'palm', 'loose', 'flowering', 'clipped', 'grass', 'hedge']
 /** a size each form is placed at: width, depth, height */
@@ -107,6 +108,7 @@ describe('a plant at its size (SPEC v52 rules 3-6)', () => {
           expect(around.lo[axis]).toBeGreaterThanOrEqual(-half - 1e-5)
         }
         expect(around.hi[1]).toBeLessThanOrEqual(h + 1e-5)
+        expect(around.hi[1]).toBeGreaterThan(h * 0.99)
       }
     }
   })
@@ -168,5 +170,31 @@ describe('the hull and the stems (SPEC v52 rules 12-14)', () => {
       expect(Math.min(x1 - x0, z1 - z0), form).toBeGreaterThan(0.08)
     }
     expect(body('stems', 7, [3.4, 3.4, 6.6]).stems).toHaveLength(3)
+  })
+})
+
+describe('a planter (SPEC v52 rules 2, 3)', () => {
+  const planter = (form: PlantForm, [width, depth, height]: number[], seed = 7) => planterBody({ form, seed, width, depth, height, weight: 'full' })
+
+  it.each(['loose', 'flowering', 'clipped', 'grass'] as const)('%s: the box and its plants lie within its size, whichever way it is long', (form) => {
+    for (const size of [[0.8, 0.4, 0.5], [0.4, 3, 0.6], [6, 0.3, 0.4], [0.05, 0.05, 0.05], [2, 2, 2]]) {
+      const { mesh, hull, stems } = planter(form, size)
+      for (const { lo, hi } of [bounds(mesh), bounds(hull)]) {
+        expect(Math.max(hi[0], -lo[0])).toBeCloseTo(size[0] / 2, 4)
+        expect(Math.max(hi[2], -lo[2])).toBeCloseTo(size[1] / 2, 4)
+        expect(lo[1]).toBeCloseTo(0, 6)
+        expect(hi[1]).toBeLessThanOrEqual(size[2] + 1e-5)
+      }
+      expect(bounds(mesh).hi[1]).toBeCloseTo(size[2], 4)
+      expect(stems).toEqual([])
+      expect(mesh.index.reduce((most, i) => Math.max(most, i), 0)).toBeLessThan(mesh.position.length / 3)
+    }
+  })
+
+  it('a long one holds more plants than a short one, never more than six, and no two alike', () => {
+    const triangles = (length: number) => planter('grass', [length, 0.4, 0.6]).mesh.index.length
+    expect(triangles(1.6)).toBeGreaterThan(triangles(0.4))
+    expect(triangles(6)).toBe(triangles(5.5))
+    expect(planter('grass', [1.6, 0.4, 0.6], 8).mesh.position).not.toEqual(planter('grass', [1.6, 0.4, 0.6]).mesh.position)
   })
 })

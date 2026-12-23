@@ -38,16 +38,16 @@ function FurnitureMesh({ piece }: { piece: Furniture }) {
   const bodyHeight = useView((view) => drawnHeight(view, drawn))
   const tool = useUI((s) => s.tool)
   const selected = useUI((s) => s.selection?.kind === 'furniture' && s.selection.id === piece.id)
-  const hidden = useIsHidden('furniture', piece)
+  const hidden = useIsHidden('furniture', piece) || place.relation === 'above'
   // v21: in New a fixture's lit part (its geometry's second group) glows; in Classic one material draws all of it, so it
   // reads in its finish like any piece (SPEC v21 L4, L5).
   const glows = useLook() === 'new' && isLightKind(drawn.kind)
   const selecting = tool === 'select' && place.relation !== 'above'
   const measuring = tool === 'measure' && place.relation !== 'above'
-  // Held while the piece is shown, so a garden of more plants than the memo keeps is not grown again at every render.
+  // Nothing is made for a piece that is not shown: a plant takes some milliseconds to grow.
   const shape = { ...drawn, height: bodyHeight }
   const key = geometryKey(shape)
-  const geometry = useMemo(() => furnitureGeometry(shape), [key]) // eslint-disable-line react-hooks/exhaustive-deps
+  const geometry = useMemo(() => (hidden ? undefined : furnitureGeometry(shape)), [key, hidden]) // eslint-disable-line react-hooks/exhaustive-deps
   // Picked by its body box, so a press on an open part (a bowl, between legs) still lands on the piece; v52: a plant by
   // its hull, so its crown does not take every click under it.
   const pickBody = useMemo(() => pieceRaycast({ ...drawn, height: bodyHeight }), [drawn.kind, drawn.width, drawn.depth, bodyHeight]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -75,7 +75,7 @@ function FurnitureMesh({ piece }: { piece: Furniture }) {
     dragFurnitureTo({ x: hit.x, z: hit.z })
   }
 
-  if (place.relation === 'above' || hidden) return null
+  if (!geometry) return null
   // v19: a plant's colours are its own, in its vertices (SPEC v19 rule 8).
   const body = isPlant(drawn.kind) ? PLANT_MATERIAL : surfaceMaterial('trim', drawn.finish ?? defaultFurnitureFinish(drawn.kind))
   return (

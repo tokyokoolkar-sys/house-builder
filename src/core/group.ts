@@ -530,7 +530,7 @@ export function insertClip(doc: HouseDoc, clip: Clip, placement: Placement, opti
     // v52: a pasted plant is one of its own, not the copied one again (SPEC v52 rule 7).
     add('furniture', (f, original) => {
       const placed = placedFurniture(f, placement)
-      if (options.freshIds && isPlantKind(f.kind)) placed.seed = pastedSeed(next, original)
+      if (options.freshIds && isPlantKind(f.kind)) placed.seed = pastedSeed(doc, original)
       if (placed.seed === undefined) delete placed.seed
       return placed
     }) ??

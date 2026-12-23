@@ -480,6 +480,8 @@ export class GIBVH extends BVHComputeData {
   longestSlice = 0
   /** v35: objects packed but hidden from the probes (the glass proxy): visible in the glass records only */
   extra: Object3D[] = []
+  /** v52: as `extra`, but solid to the glass rays (the plants' stand-ins, giMeshes) */
+  plants: Object3D[] = []
   /** v35: the next update writes the glass records and the shading buffer (traced glass wanted); unset, frees them */
   shading = false
   /** v35: the extra object's index in the last update (NO_OBJECT: none) */
@@ -722,14 +724,17 @@ export class GIBVH extends BVHComputeData {
     this.keep('nodes', new Uint32Array(bvhNodesBuffer))
     this.keep('objects', new Uint32Array(transformArrayBuffer))
     this.keep('geometry', geometryBuffer)
-    // v35: the glass rays' records are the probes' with the extra objects shown (PROXY_VISIBLE), and nothing else.
+    // v35: the glass rays' records are the probes' with the extra objects shown (PROXY_VISIBLE), v52 and the plants (1).
     this.proxyObject = NO_OBJECT
     if (shadingBuffer) {
       const glassRecords = new Uint32Array(transformArrayBuffer.slice(0))
       const extra = new Set(this.extra)
+      const plants = new Set(this.plants)
       transformMap.forEach(({ object, objectIndex }) => {
+        const word = objectIndex * this.recordLength + OBJECT_VISIBLE_WORD
+        if (plants.has(object)) glassRecords[word] = 1
         if (!extra.has(object)) return
-        glassRecords[objectIndex * this.recordLength + OBJECT_VISIBLE_WORD] = PROXY_VISIBLE
+        glassRecords[word] = PROXY_VISIBLE
         if (this.proxyObject === NO_OBJECT) this.proxyObject = objectIndex
       })
       this.keep('glassObjects', glassRecords)
@@ -2315,12 +2320,13 @@ export class DDGISystem implements GlassHost {
     // changed it once more: two rebuilds per cutaway toggle in the view-state harness. Updating twice in a frame is
     // the same matrices, about 0.3 ms for the 40-room house.
     if (this.scene.matrixWorldAutoUpdate) this.scene.updateMatrixWorld()
-    const meshes = giMeshes(this.scene)
+    const plants: Mesh[] = []
+    const meshes = giMeshes(this.scene, plants)
     // v35: with traced glass wanted, the glass panes are a second half of the signature, kept apart: a change of glass
-    // only rebuilds without resetting the probes (see rebuild).
+    // only rebuilds without resetting the probes (see rebuild). v52: so are the plants, which only the glass rays meet.
     const panes = this.glassWanted ? glassPanes(this.scene) : null
     const giSignature = meshSignature(meshes)
-    const signature = panes ? `${giSignature}|${glassSignature(panes)}` : giSignature
+    const signature = panes ? `${giSignature}|${glassSignature(panes)}|${meshSignature(plants)}` : giSignature
     if (signature === this.signature) {
       this.pending = null
       this.refreshSurfaces()
@@ -2341,7 +2347,7 @@ export class DDGISystem implements GlassHost {
     }
     this.pending = null
     this.signature = signature
-    void this.rebuild(meshes, panes, giSignature)
+    void this.rebuild(meshes, panes, giSignature, plants)
   }
 
   /**
@@ -2380,7 +2386,7 @@ export class DDGISystem implements GlassHost {
    * glass records go live with the BVH. When the traced meshes are the same as at the last build (`giSignature`: a
    * change of glass only, or traced glass switched), the probes keep their light: no reset and no new layout.
    */
-  private async rebuild(meshes: Mesh[], panes: Mesh[] | null = null, giSignature = meshSignature(meshes)) {
+  private async rebuild(meshes: Mesh[], panes: Mesh[] | null = null, giSignature = meshSignature(meshes), plants: Mesh[] = []) {
     this.building = true
     const start = performance.now()
     try {
@@ -2414,8 +2420,9 @@ export class DDGISystem implements GlassHost {
       if (this.disposed) return
       if (!this.bvh) this.bvh = new GIBVH(meshes, { attributes: { position: 'vec4f' } })
       const bvh = this.bvh
-      bvh.objects = proxy ? [...meshes, proxy.mesh] : meshes
       bvh.extra = proxy ? [proxy.mesh] : []
+      bvh.plants = panes ? plants : []
+      bvh.objects = bvh.extra.length || bvh.plants.length ? [...meshes, ...bvh.plants, ...bvh.extra] : meshes
       bvh.shading = panes !== null
       bvh.allowed = new Set(meshes)
       const done = await bvh.refresh()

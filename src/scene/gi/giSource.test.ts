@@ -87,8 +87,8 @@ describe('giMeshes', () => {
   })
 })
 
-describe('a geometry traced as a simpler one (SPEC v52 rule 14)', () => {
-  const tree = () => {
+describe('a plant (SPEC v52 rule 14)', () => {
+  const plant = () => {
     const leaves = new SphereGeometry(1, 30, 20)
     leaves.userData[TRACED_AS] = new BoxGeometry(1, 1, 1)
     const mesh = new Mesh(leaves, new MeshStandardMaterial())
@@ -96,12 +96,15 @@ describe('a geometry traced as a simpler one (SPEC v52 rule 14)', () => {
     return mesh
   }
 
-  it('the rays meet the simpler one, in its place, and nothing is added to the scene', () => {
-    const mesh = tree()
+  it('is nothing to the probes, and to the glass rays a simpler mesh in its place that is never in the scene', () => {
+    const mesh = plant()
     const root = new Group().add(mesh)
     mesh.position.set(2, 0, 3)
     root.updateMatrixWorld(true)
-    const [standIn, ...others] = giMeshes(root)
+    const plants: Mesh[] = []
+    expect(giMeshes(root, plants)).toEqual([])
+    expect(giMeshes(root)).toEqual([])
+    const [standIn, ...others] = plants
     expect(others).toEqual([])
     expect(standIn).not.toBe(mesh)
     expect(standIn.geometry).toBe(mesh.geometry.userData[TRACED_AS])
@@ -111,23 +114,41 @@ describe('a geometry traced as a simpler one (SPEC v52 rule 14)', () => {
     expect(root.children).toEqual([mesh])
   })
 
-  it('it is the same one at every look, so nothing is built again until the plant changes', () => {
-    const mesh = tree()
+  it('has the same stand-in until it changes; one already handed out never does', () => {
+    const mesh = plant()
     const root = new Group().add(mesh)
-    root.updateMatrixWorld(true)
-    const before = giMeshes(root)
-    expect(giMeshes(root)).toEqual(before)
+    const look = () => {
+      root.updateMatrixWorld(true)
+      const plants: Mesh[] = []
+      giMeshes(root, plants)
+      return plants
+    }
+    const before = look()
     const signature = meshSignature(before)
-    expect(meshSignature(giMeshes(root))).toBe(signature)
+    expect(look()[0]).toBe(before[0])
     mesh.position.x = 1
-    root.updateMatrixWorld(true)
-    const moved = meshSignature(giMeshes(root))
-    expect(moved).not.toBe(signature)
-    mesh.geometry = tree().geometry
-    expect(giMeshes(root)[0]).toBe(before[0])
-    expect(meshSignature(giMeshes(root))).not.toBe(moved)
+    expect(meshSignature(look())).not.toBe(signature)
+    const old = before[0].geometry
+    mesh.geometry = plant().geometry
+    expect(look()[0]).not.toBe(before[0])
+    expect(before[0].geometry).toBe(old)
     mesh.visible = false
-    expect(giMeshes(root)).toEqual([])
+    expect(look()).toEqual([])
+  })
+})
+
+describe('meshSignature sees two signs change at once (v52)', () => {
+  it('a mesh moved from (3, 2) to (-3, -2), and one mirrored while it is turned', () => {
+    const mesh = new Mesh(new BoxGeometry(1, 1, 1), new MeshStandardMaterial())
+    const at = (x: number, z: number, turn: number, mirror: number) => {
+      mesh.position.set(x, 0, z)
+      mesh.rotation.y = turn
+      mesh.scale.x = mirror
+      mesh.updateMatrixWorld(true)
+      return meshSignature([mesh])
+    }
+    expect(at(-3, -2, 0, 1)).not.toBe(at(3, 2, 0, 1))
+    for (const turn of [0, 30, 90, 200].map((deg) => (deg * Math.PI) / 180)) expect(at(2, 1, -turn, -1)).not.toBe(at(2, 1, turn, 1))
   })
 })
 

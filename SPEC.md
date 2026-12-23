@@ -2455,12 +2455,12 @@ Every plant is grown: a trunk, limbs and twigs from a seed, then the leaves on t
 
 ### Growing (phase 1)
 
-1. A plant comes from three things alone: its shape, its seed and its size. The same three give the same plant to the last vertex, on every machine and in every session. Growing is plain arithmetic with no three.js in it.
+1. A plant comes from three things alone: its shape, its seed and its size. The same three give the same plant in every session and on every machine: the same limbs and leaves exactly, their drawn corners to within a rounding. Growing is plain arithmetic with no three.js in it.
 2. The shapes. Tree and small tree: Broad, Spreading, Column, Many stems, Conifer, Palm. Shrub and planter: Loose, Flowering, Clipped, Grass. A hedge has only its own. A plant that says nothing is Broad (tree), Many stems (small tree), Loose (shrub, planter).
 3. A plant fills its box: nothing of it lies outside its width, depth and height, it reaches the top, and it reaches the sides on at least one side each way. Its trunk's foot stands at the box's centre, on the ground.
 4. Another size is the same plant: the same limbs, stretched, with leaves of true shape on them (no leaf longer or narrower for it). A hedge gets more leaves, not larger ones, as it grows.
 5. The colours are fixed: muted greens, paler outside and at the top, darker within and below, each leaf a little its own; bark, and a planter's clay box, as muted. They follow neither the finishes nor Clay.
-6. Three weights of the same plant: full (every leaf with its outline), for the garden on a computer; half (about half the leaves, larger, plainer), for the street, and for the garden on a device used by touch alone; light (a quarter, larger still), for the street there. A plant keeps its weight wherever the camera is, so nothing is grown while it moves.
+6. Three weights of the same plant: full (every leaf with its outline), for the garden on a computer; half (about half the leaves, larger, plainer), for the street, and for the garden on a device used by touch alone; light (a quarter, larger still), for the street there. A planter with three or more plants in it has them in half. A plant keeps its weight wherever the camera is, so nothing is grown while it moves.
 
 ### In the house (phase 2)
 
@@ -2468,18 +2468,18 @@ Every plant is grown: a trunk, limbs and twigs from a seed, then the leaves on t
 8. The card has a Shape row with the shapes (none for a hedge) and New shape after them, one commit each. New shape stores a new seed. Another Shape gives the plant that shape's own width and depth at the height it has, within its limits; its place, turn and height stay.
 9. The furniture tool shows the same Shape row while a plant is picked and keeps the choice for the next ones. The ghost is the very plant a click places; the next one is another.
 10. Hedge is a new Outdoor kind, 2 x 0.6 x 1.2 m, up to 3 m high, drawn clipped. The Site card's quick picks have it too.
-11. Save v33: `shape` (absent when it is the kind's first) and `seed` (absent unless New shape was pressed). An unknown shape or a bad seed is dropped, never refused. Every older house reads as it did, each plant in its place at its size.
+11. Save v33: `shape` (absent when it is the kind's first) and `seed` (absent unless New shape was pressed, the plant was cut and pasted, or it was a repeat's copy broken apart: each must stay the plant it was under a new id). An unknown shape or a bad seed is dropped, never refused. Every older house reads as it did, each plant in its place at its size.
 
 ### In the world (phase 3)
 
 12. The walker is stopped by the trunk or stems as drawn, up to where the crown starts or 1.9 m, not by the crown; by a shrub's, hedge's or planter's body as before.
 13. A plant is picked by a simple hull of its trunk and crown, so a click anywhere in the crown takes it, and one under the crown beside the trunk falls through as before.
-14. Bounced light traces that same hull, never the leaves, so a garden costs an edit no more than today. The hull is never seen, casts nothing and is measured by nothing.
+14. The probes of bounced light leave plants out, as they do the street's trees: a probe inside a closed crown sees no light and would blacken the leaves about it. Planting or moving one never resets them. Reflections in glass meet that same hull, never the leaves. The hull is never seen, casts nothing and is measured by nothing.
 15. The leaves cast and take the sun's own shadows.
 
 ### The street (phase 4)
 
-16. The street's garden trees are grown too, in the half weight, their places as v45 has them. A tree's place chooses its shape, which of eight plants of that shape it is, and how it is turned, so the same street is the same every time. Each is drawn on its own, so one behind the camera costs nothing.
+16. The street's garden trees are grown too, in the half weight, their places as v45 has them. A tree's place chooses its shape, which of eight plants of that shape it is, and which of four ways it is turned, so the same street is the same every time and no tree reaches past the square it was given. They are grown once and kept while the page is open. Each is drawn on its own, so one behind the camera costs nothing.
 
 ### Not in v52
 

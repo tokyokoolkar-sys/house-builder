@@ -1,5 +1,5 @@
 // v52: grown plants as three.js draws them (SPEC v52 rules 6, 13-15). A plant's geometry carries its hull, which clicks
-// and bounced light meet in place of the leaves, and its stems, which stop the walker.
+// and reflections meet in place of the leaves, and its stems, which stop the walker.
 import { Box3, BufferAttribute, BufferGeometry, MeshStandardMaterial, Sphere, Vector3 } from 'three'
 import { touchAlone } from '../../core/look'
 import { TRACED_AS } from '../../core/tracedAs'

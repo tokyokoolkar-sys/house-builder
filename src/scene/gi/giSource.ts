@@ -42,33 +42,28 @@ export const solidMaterials = (mesh: Mesh): boolean => materialsOf(mesh).some(so
 const standIns = new WeakMap<Mesh, Mesh>()
 
 /**
- * v52: what the rays meet of this mesh: itself, or, where its geometry says so (TRACED_AS), a mesh of that simpler
- * geometry in the same place, never in the scene and so never drawn. One mesh has one stand-in for as long as it lives.
+ * v52: the stand-in for a mesh whose geometry has a simpler one (TRACED_AS): a mesh of that, in the same place, never in
+ * the scene and so never drawn. The same one until the geometry changes.
  */
-function traced(mesh: Mesh): Mesh {
-  const simpler = mesh.geometry.userData[TRACED_AS] as BufferGeometry | undefined
-  if (!simpler) return mesh
-  let standIn = standIns.get(mesh)
-  if (!standIn) {
-    standIn = new MeshObject()
-    standIn.matrixAutoUpdate = standIn.matrixWorldAutoUpdate = false
-    standIn.castShadow = standIn.receiveShadow = true
-    // The very same matrix, so it moves as the mesh does.
-    standIn.matrixWorld = mesh.matrixWorld
-    standIn.name = 'plant'
-    standIns.set(mesh, standIn)
-  }
-  standIn.geometry = simpler
-  standIn.material = mesh.material
+function standInOf(mesh: Mesh, simpler: BufferGeometry): Mesh {
+  const known = standIns.get(mesh)
+  if (known?.geometry === simpler) return known
+  const standIn = new MeshObject(simpler, mesh.material)
+  standIn.matrixAutoUpdate = standIn.matrixWorldAutoUpdate = false
+  // The very same matrix, so it moves as the mesh does.
+  standIn.matrixWorld = mesh.matrixWorld
+  standIn.name = 'plant'
+  standIns.set(mesh, standIn)
   return standIn
 }
 
 /**
  * The meshes under `root` the rays trace: visible all the way up, with triangles, solid (see `solid`), and casting or
  * taking shadows (overlays, labels and ghosts do neither). The sky and fat lines are never ones. A mesh inside a mesh
- * already taken is skipped, because the BVH packs a mesh's children with it.
+ * already taken is skipped, because the BVH packs a mesh's children with it. v52: a plant is left out (TRACED_AS); the
+ * stand-ins of those are put in `plants`, when it is given, for the glass rays alone.
  */
-export function giMeshes(root: Object3D): Mesh[] {
+export function giMeshes(root: Object3D, plants?: Mesh[]): Mesh[] {
   const found: Mesh[] = []
   const visit = (object: Object3D, insideMesh: boolean) => {
     if (!object.visible) return
@@ -84,7 +79,11 @@ export function giMeshes(root: Object3D): Mesh[] {
       mesh.userData[UNTRACED] !== true &&
       !isLineMesh(mesh) &&
       solidMaterials(mesh)
-    if (take) found.push(traced(mesh))
+    if (take) {
+      const simpler = mesh.geometry.userData[TRACED_AS] as BufferGeometry | undefined
+      if (simpler) plants?.push(standInOf(mesh, simpler))
+      else found.push(mesh)
+    }
     for (const child of object.children) visit(child, insideMesh || take)
   }
   visit(root, false)
@@ -147,9 +146,13 @@ export function meshKinds(meshes: Mesh[]): Record<string, number> {
   return counts
 }
 
-/** FNV-1a over 32-bit words, kept as an unsigned integer. */
+/**
+ * FNV-1a over 32-bit words, kept as an unsigned integer. v52: the high bits are folded down each time, else a word's
+ * top bit (a number's sign) stays the hash's top bit and two signs changed together, as a mirror's are, cancel out.
+ */
 function mix(hash: number, word: number): number {
-  return Math.imul(hash ^ (word >>> 0), 16777619) >>> 0
+  const next = Math.imul(hash ^ (word >>> 0), 16777619)
+  return (next ^ (next >>> 15)) >>> 0
 }
 
 const floatWords = new Float32Array(1)
@@ -191,7 +194,7 @@ function contentOf(data: InstanceData): number {
   let hash = 2166136261
   if (array.byteLength === array.length * 4) {
     const words = new Uint32Array(array.buffer, array.byteOffset, array.byteLength / 4)
-    for (let i = 0; i < words.length; i++) hash = Math.imul(hash ^ words[i], 16777619)
+    for (let i = 0; i < words.length; i++) hash = mix(hash, words[i])
   } else {
     for (let i = 0; i < array.length; i++) hash = mixFloat(hash, array[i])
   }

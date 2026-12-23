@@ -13,20 +13,21 @@ const SHAPES: Record<GardenTree['kind'], readonly PlantShape[]> = {
   'small-tree': ['broad', 'stems', 'stems', 'column'],
 }
 const HEIGHTS: Record<GardenTree['kind'], number> = { tree: 6, 'small-tree': 3 }
-/** Each shape stands along the street as so many plants, each turned its own way: no two are seen to be one. */
+/** Each shape stands along the street as so many plants, each turned one of four ways: no two are seen to be one. */
 const DIFFERENT = 8
+/** The plants grown so far, kept for as long as the page is open: 4 MB for a street, and every street has the same ones. */
+const grown = new Map<string, BufferGeometry>()
 
 export interface StreetPlant {
   geometry: BufferGeometry
   x: number
   z: number
-  /** about the vertical, radians */
+  /** about the vertical, radians: whole quarters, so a tree keeps within the square it was given */
   turn: number
 }
 
 /** Every garden tree of the street, each from its own place. */
 export function gardenPlants(street: Pick<Street, 'lots'>): StreetPlant[] {
-  const grown = new Map<string, BufferGeometry>()
   return street.lots.flatMap((lot) =>
     lot.trees.map(({ kind, x, z }) => {
       const pick = mixSeed(Math.round(x * 100), Math.round(z * 100))
@@ -42,7 +43,7 @@ export function gardenPlants(street: Pick<Street, 'lots'>): StreetPlant[] {
         geometry = plantGeometry(plantBody(spec))
         grown.set(key, geometry)
       }
-      return { geometry, x, z, turn: ((pick >>> 16) % 628) / 100 }
+      return { geometry, x, z, turn: ((pick >>> 16) % 4) * (Math.PI / 2) }
     }),
   )
 }

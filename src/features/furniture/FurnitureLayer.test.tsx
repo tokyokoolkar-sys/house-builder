@@ -11,8 +11,10 @@ import { GroundCatcher } from '../../scene/GroundCatcher'
 import { groundSubscribers } from '../../scene/groundPointer'
 import { docWith } from '../walls/testDocs'
 import { useFurnitureGhost } from './furnitureGhostStore'
+import * as plants from './geometry/plants'
 import { FurnitureLayer } from './FurnitureLayer'
-import { pickFurniture, useFurnitureTool } from './furnitureToolStore'
+import { pickFurniture, pickPlantShape, useFurnitureTool } from './furnitureToolStore'
+import { plantSeed } from './plantShapes'
 
 // The layer and the tool's clicks through R3F's real event system, with a renderer that draws nothing (as StairsLayer.test).
 vi.mock('@react-three/drei', () => ({ Edges: () => null }))
@@ -152,6 +154,16 @@ describe('the furniture layer (SPEC v18 rule 4)', () => {
     expect(mesh.position.y).toBeCloseTo(0.3, 9)
   })
 
+  it('grows no plant that is not shown (SPEC v52)', async () => {
+    const tree = (id: string, more: Partial<Furniture> = {}) => bed({ id, kind: 'tree', width: 4, depth: 4, height: 6, ...more })
+    const grown = vi.spyOn(plants, 'buildPlantGeometry')
+    useHouse.getState().load({ ...emptyDoc(), furniture: { seen: tree('seen'), gone: tree('gone', { hidden: true }) } })
+    await mount(false)
+    expect(meshes()).toHaveLength(1)
+    expect(grown).toHaveBeenCalledTimes(1)
+    grown.mockRestore()
+  })
+
   it('leaves out the pieces of a level above the active one', async () => {
     await mount(false)
     const doc = emptyDoc()
@@ -242,6 +254,21 @@ describe('placing with snaps and turns (SPEC v18 rule 7)', () => {
     expect(ghost.rotationDeg).toBe(90)
     expect(ghost.at.x).toBeCloseTo(1, 6)
     expect(ghost.at.z).toBeCloseTo(3, 6)
+  })
+
+  it('the ghost of a tree is the tree the click places, and the next ghost is another (SPEC v52 rule 7)', async () => {
+    pickFurniture('tree')
+    act(() => pickPlantShape('tree', 'conifer'))
+    await send('Move', [1, 3])
+    const ghost = useFurnitureGhost.getState().ghost!
+    expect(ghost.shape).toBe('conifer')
+    await click([1, 3])
+    expect(pieces()).toEqual([ghost])
+    await send('Move', [4, 3])
+    const next = useFurnitureGhost.getState().ghost!
+    expect(plantSeed(next)).not.toBe(plantSeed(ghost))
+    await click([4, 3])
+    expect(pieces()).toEqual([ghost, next])
   })
 
   it('no ghost once the kind is put down', async () => {
