@@ -174,8 +174,8 @@ const FAST_RAY_FACTOR = 4
 /** the same for a reset of the whole volume (see frame) */
 const EVERYWHERE_RAY_FACTOR = 2
 /**
- * v51: while the whole volume catches up with a jump of the light, the extra rays are only for the probes this near the
- * camera (m), about a large room's depth.
+ * v51: while the whole volume catches up with the light (a jump, a drag stopped, Walk's sky coming or going), the extra
+ * rays are only for the probes this near the camera along each axis (m), about a large room's depth.
  */
 const EXTRA_RAYS_NEAR = 6
 /**
@@ -1192,6 +1192,8 @@ export class DDGISystem implements GlassHost {
   /** the clock time of the last edit's reset, and the probes it covers (EVERYWHERE for the whole volume) */
   private fastStart = -Infinity
   private readonly fastRegion = new Box3()
+  /** v51: from the first probe to the last */
+  private readonly volumeBox = new Box3()
   /** v51: the part of fastRegion an edit or a lamp changed, without the light's catch-up (see extraRays) */
   private readonly changed = new Box3()
   /** whose the open fast window is: an edit's (fastWindowMs, holdShare), a lamp's or a sun catch-up's (see reset) */
@@ -1844,11 +1846,16 @@ export class DDGISystem implements GlassHost {
     return { rest, edited, fast: true }
   }
 
-  /** Where the probes trace the extra rays while a fast window is open (see EXTRA_RAYS_NEAR). */
+  /**
+   * Where the probes trace the extra rays while a fast window is open (see EXTRA_RAYS_NEAR): one box, as the shaders
+   * take it, so a camera with no probe near it (Orbit) must not stretch what an edit or a lamp changed. May be empty.
+   */
   private extraRays(everywhere: boolean): Box3 {
     const camera = everywhere && this.engaged ? this.sources.camera() : null
     if (!camera) return this.fastRegion
-    return _box.setFromCenterAndSize(camera.getWorldPosition(_a), _b.setScalar(2 * EXTRA_RAYS_NEAR)).union(this.changed)
+    const near = _box.setFromCenterAndSize(camera.getWorldPosition(_a), _b.setScalar(2 * EXTRA_RAYS_NEAR))
+    if (!near.intersectsBox(this.volumeBox)) near.makeEmpty()
+    return near.union(this.changed)
   }
 
   /** v51: whether the probes have nothing left to catch up with, so that not tracing for a while changes no picture. */
@@ -1916,8 +1923,8 @@ export class DDGISystem implements GlassHost {
     const u = this.uniforms
     u.hysteresis.value = hysteresis
     u.fastHysteresis.value = fastHysteresis
-    if (fast) {
-      const extra = this.extraRays(everywhere)
+    const extra = fast ? this.extraRays(everywhere) : null
+    if (extra && !extra.isEmpty()) {
       u.fastMin.value.copy(extra.min)
       u.fastMax.value.copy(extra.max)
     } else {
@@ -1929,7 +1936,7 @@ export class DDGISystem implements GlassHost {
     // The edited region's probes trace fastRayFactor times their rays during the fast window, the rest their own (see
     // ddgiKernels' probeRays); a reset of the whole volume only twice, as it can be every probe's trace again: all of
     // them where they start from nothing (the first build, a new layout), those round the camera where only the light
-    // jumped (extraRays).
+    // changed (extraRays).
     const factor = everywhere ? Math.min(this.fastRayFactor, EVERYWHERE_RAY_FACTOR) : this.fastRayFactor
     const rays = fast ? rayCapacity(this.raysPerProbe, factor) : this.raysPerProbe
     // The passes take the counts from these uniforms (and the Fibonacci sets are made for them), so they can change per
@@ -2572,6 +2579,8 @@ export class DDGISystem implements GlassHost {
   private applyLayout(layout: ProbeLayout) {
     this.layout = layout
     const { origin, spacing, counts } = layout
+    this.volumeBox.min.copy(origin)
+    this.volumeBox.max.set(...counts).subScalar(1).multiply(spacing).add(origin)
     const u = this.uniforms
     u.origin.value.copy(origin)
     u.spacing.value.copy(spacing)

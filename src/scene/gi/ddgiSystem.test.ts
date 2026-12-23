@@ -461,9 +461,11 @@ describe('the traced glass in the BVH (v35 P1, design A)', () => {
     system.dispose()
   })
 
-  it('while the whole house catches up with a jump of the light, only the probes round the camera trace more rays', async () => {
+  /** Switched on, built and past the first window, the passes stood in for: a frame's settings read from its uniforms. */
+  async function shown(at: Vector3) {
     const { scene, system, build } = house()
     const camera = new PerspectiveCamera()
+    camera.position.copy(at)
     system.setSources({ content: () => null, camera: () => camera })
     system.setEnabled(true)
     await build(false)
@@ -472,46 +474,91 @@ describe('the traced glass in the BVH (v35 P1, design A)', () => {
     const s = system as unknown as Frame
     const pass = () => ({ count: 0, dispose() {} })
     s.kernels = { key: s.traceKey(), ready: true, sky: { value: scene.environment }, trace: pass(), blend: pass(), copyIrradiance: pass(), copyDistance: pass() }
-    const { fastMin, fastMax, hysteresis, fastHysteresis, rayCount, baseRays } = s.uniforms
-    const holds = (x: number, y: number, z: number) => new Box3(fastMin.value, fastMax.value).containsPoint(new Vector3(x, y, z))
     system.setDtOverride(25)
-    // The first build, before the probes show: all of them.
+    const u = s.uniforms
+    const holds = (x: number, y: number, z: number) => new Box3(u.fastMin.value, u.fastMax.value).containsPoint(new Vector3(x, y, z))
+    return { system, s, u, camera, holds }
+  }
+  const box = (x0: number, x1: number) => new Box3(new Vector3(x0, 0, -1), new Vector3(x1, 2, 1))
+
+  it('while the whole house catches up with the light, only the probes within 6 m of the camera trace more rays', async () => {
+    const { system, s, u, camera, holds } = await shown(new Vector3(3, 1.6, -2))
+    // Before the probes show, all of them: at the first build, and at a catch-up after it.
     system.frame()
     expect(holds(500, 0, 500)).toBe(true)
-    expect(rayCount.value).toBe(2 * baseRays.value)
-
-    s.engaged = true
+    expect(u.rayCount.value).toBe(2 * u.baseRays.value)
     s.clock = 10
-    camera.position.set(3, 1.6, -2)
     s.catchUp()
     system.frame()
-    expect(holds(3, 1.6, -2)).toBe(true)
-    expect(holds(8, 1.6, 3)).toBe(true)
-    expect(holds(12, 1.6, -2)).toBe(false)
-    // The quick blend is still every probe's.
-    expect(hysteresis.value).toBe(fastHysteresis.value)
-    expect(hysteresis.value).toBeCloseTo(Math.exp(-0.025 / system.tauFast), 9)
-    // It goes with the camera.
-    camera.position.x = 30
-    system.frame()
-    expect(holds(30, 1.6, -2)).toBe(true)
-    expect(holds(3, 1.6, -2)).toBe(false)
+    expect(holds(500, 0, 500)).toBe(true)
 
-    // Lamps lit by the same jump (night) have the extra rays where they shine as well, and nobody else gets them.
-    s.reset(new Box3(new Vector3(18, 0, -1), new Vector3(20, 2, 1)), 'lamp')
-    system.frame()
-    expect(holds(19, 1, 0)).toBe(true)
-    expect(holds(30, 1.6, -2)).toBe(true)
-    expect(holds(3, 1.6, -2)).toBe(false)
-
-    // An edit keeps its own region, wherever the camera is.
+    s.engaged = true
     s.clock = 20
-    s.reset(new Box3(new Vector3(-1, 0, -1), new Vector3(1, 2, 1)))
+    s.catchUp()
     system.frame()
-    expect([fastMin.value.toArray(), fastMax.value.toArray()]).toEqual([[-1, 0, -1], [1, 2, 1]])
+    for (const axis of ['x', 'y', 'z'] as const) {
+      const at = (off: number) => {
+        const p = camera.position.clone()
+        p[axis] += off
+        return holds(p.x, p.y, p.z)
+      }
+      expect([at(-6.1), at(-5.9), at(5.9), at(6.1)]).toEqual([false, true, true, false])
+    }
+    // The quick blend is still every probe's.
+    expect(u.hysteresis.value).toBe(u.fastHysteresis.value)
+    expect(u.hysteresis.value).toBeCloseTo(Math.exp(-0.025 / system.tauFast), 9)
+    // It goes with the camera.
+    camera.position.x = -4
+    system.frame()
+    expect([holds(-4, 1.6, -2), holds(3, 1.6, -2)]).toEqual([true, false])
+    system.dispose()
+  })
 
-    // So does one that moves the probes (a new extent): they all start from nothing.
+  it.each(['lamp', 'edit'])('a catch-up keeps the extra rays where a %s changed the light, whichever came first', async (kind) => {
+    const { system, s, holds } = await shown(new Vector3(-4, 1.6, 0))
+    s.engaged = true
+    const seen = () => {
+      system.frame()
+      return [holds(4, 1, 0), holds(-4, 1, 0), holds(8, 1, 0)]
+    }
+    s.clock = 10
+    s.catchUp()
+    s.reset(box(3, 5), kind)
+    expect(seen()).toEqual([true, true, false])
+    s.clock = 20
+    s.reset(box(3, 5), kind)
+    system.frame()
+    s.catchUp()
+    expect(seen()).toEqual([true, true, false])
+    // The next jump has nothing left of it.
     s.clock = 30
+    s.catchUp()
+    expect(seen()).toEqual([false, true, false])
+    system.dispose()
+  })
+
+  it('a camera far off the house (Orbit) brings no extra rays, nor widens what a lamp has', async () => {
+    const { system, s, u, holds } = await shown(new Vector3(20, 16, 24))
+    s.engaged = true
+    s.clock = 10
+    s.catchUp()
+    system.frame()
+    expect([holds(0, 1, 0), holds(4, 1, 0)]).toEqual([false, false])
+    expect([...u.fastMin.value.toArray(), ...u.fastMax.value.toArray()].every(Number.isFinite)).toBe(true)
+    s.reset(box(3, 5), 'lamp')
+    system.frame()
+    expect([u.fastMin.value.toArray(), u.fastMax.value.toArray()]).toEqual([[3, 0, -1], [5, 2, 1]])
+    system.dispose()
+  })
+
+  it('an edit keeps its own region wherever the camera is, and a new extent every probe', async () => {
+    const { system, s, u, holds } = await shown(new Vector3(-4, 1.6, 0))
+    s.engaged = true
+    s.clock = 10
+    s.reset(box(3, 5))
+    system.frame()
+    expect([u.fastMin.value.toArray(), u.fastMax.value.toArray()]).toEqual([[3, 0, -1], [5, 2, 1]])
+    s.clock = 20
     s.reset()
     system.frame()
     expect(holds(500, 0, 500)).toBe(true)

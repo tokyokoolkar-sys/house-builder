@@ -61,7 +61,10 @@ export interface VolumeUniforms {
   rotation: UniformNode<'mat3', Matrix3>
   /** how much of its old value a texel keeps this frame */
   hysteresis: UniformNode<'float', number>
-  /** the same for the probes inside the region an edit changed (fastMin..fastMax), which settle faster */
+  /**
+   * the same for the probes inside fastMin..fastMax: the region an edit changed, which settles faster (v51: while the whole
+   * house catches up, only where the extra rays are, and the two are the same)
+   */
   fastHysteresis: UniformNode<'float', number>
   fastMin: UniformNode<'vec3', Vector3>
   fastMax: UniformNode<'vec3', Vector3>
@@ -377,8 +380,8 @@ const raySlot = wgsl`
 `
 
 /**
- * How many rays a probe traces this frame: rayCount inside the region an edit changed (during its fast window, when
- * rayCount is several times baseRays), baseRays elsewhere. Extra rays only where the light changed keep the quick
+ * How many rays a probe traces this frame: rayCount inside fastMin..fastMax (during a fast window, when rayCount is several
+ * times baseRays: what an edit changed, or round the camera), baseRays elsewhere. Extra rays only where the light changed keep the quick
  * blend from flickering there without paying for them over the whole house.
  */
 const probeRays = wgsl`
