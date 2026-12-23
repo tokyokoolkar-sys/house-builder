@@ -19,8 +19,8 @@ export interface Face {
   l: number
 }
 
-/** which sides of a box on a face are drawn; its back never is */
-export const SIDES = { front: 1, left: 2, right: 4, top: 8, bottom: 16, all: 31 } as const
+/** which sides of a box on a face are drawn: `all` is all but its back, which lies in the wall; `free` is for one that stands free */
+export const SIDES = { front: 1, left: 2, right: 4, top: 8, bottom: 16, back: 32, all: 31, free: 63 } as const
 
 export interface WindowLook {
   frame: Paint
@@ -107,6 +107,7 @@ export class Kit {
     const at = (i: number, j: number, k: number) => this.on(face, i ? u1 : u0, j ? v1 : v0, k ? d1 : d0)
     const back = (n: Vec): Vec => [-n[0], -n[1], -n[2]]
     if (sides & SIDES.front) faces.quad(at(0, 0, 1), at(1, 0, 1), at(1, 1, 1), at(0, 1, 1), paint, face.N)
+    if (sides & SIDES.back) faces.quad(at(0, 0, 0), at(1, 0, 0), at(1, 1, 0), at(0, 1, 0), paint, back(face.N))
     if (sides & SIDES.left) faces.quad(at(0, 0, 0), at(0, 0, 1), at(0, 1, 1), at(0, 1, 0), paint, back(face.U))
     if (sides & SIDES.right) faces.quad(at(1, 0, 0), at(1, 0, 1), at(1, 1, 1), at(1, 1, 0), paint, face.U)
     if (sides & SIDES.top) faces.quad(at(0, 1, 0), at(1, 1, 0), at(1, 1, 1), at(0, 1, 1), paint, UP)
@@ -210,6 +211,7 @@ export class Kit {
       this.solid.quad(p, q, Q, P, verge, out)
       this.solid.quad(P, Q, QIn, PIn, verge, UP)
       this.solid.quad(pIn, qIn, QIn, PIn, verge, [-out[0], -out[1], -out[2]])
+      this.solid.quad(p, pIn, PIn, P, verge, sub(p, q))
     }
     this.courses(inwards(p0, p1), inwards(p1, p0), inwards(q1, q0), inwards(q0, q1), paint, course)
   }
@@ -294,18 +296,18 @@ export class Kit {
     const front = zf + 0.15
     for (const s of [-1, 1]) {
       const [ex, ey] = [x + s * (w / 2 + 0.12), top - 0.12 * tan(42)]
-      this.solid.quad([ex, ey + 0.09, front], [x, top + rise + 0.09, front], [x, top + rise + 0.09, meets(top + rise)], [ex, ey + 0.09, meets(ey)], roof, UP)
+      this.solid.quad([ex, ey + 0.09, front], [x, top + rise + 0.09, front], [x, top + rise + 0.09, meets(top + rise + 0.09)], [ex, ey + 0.09, meets(ey + 0.09)], roof, UP)
       this.solid.quad([ex, ey - 0.03, front], [x, top + rise - 0.03, front], [x, top + rise + 0.09, front], [ex, ey + 0.09, front], trim, [0, 0, 1])
-      this.solid.quad([ex, ey - 0.03, front], [ex, ey + 0.09, front], [ex, ey + 0.09, meets(ey)], [ex, ey - 0.03, meets(ey)], trim, [s, 0, 0])
-      this.solid.quad([ex, ey - 0.03, front], [x, top + rise - 0.03, front], [x, top + rise - 0.03, zf], [ex, ey - 0.03, zf], trim, DOWN)
+      this.solid.quad([ex, ey - 0.03, front], [ex, ey + 0.09, front], [ex, ey + 0.09, meets(ey + 0.09)], [ex, ey - 0.03, meets(ey - 0.03)], trim, [s, 0, 0])
+      this.solid.quad([ex, ey - 0.03, front], [x, top + rise - 0.03, front], [x, top + rise - 0.03, meets(top + rise - 0.03)], [ex, ey - 0.03, meets(ey - 0.03)], trim, DOWN)
     }
   }
 
   /** A railing from plan point p to q: two rails, thin bars, and a post at each end. */
   rail(p: readonly [number, number], q: readonly [number, number], y: number, h: number, paint: Paint, gap = 0.12): void {
     const face = this.face(p, q)
-    this.boxOn(face, 0, face.l, y + h - 0.05, y + h, -0.025, 0.025, paint)
-    this.boxOn(face, 0, face.l, y + 0.06, y + 0.09, -0.015, 0.015, paint)
+    this.boxOn(face, 0, face.l, y + h - 0.05, y + h, -0.025, 0.025, paint, SIDES.free)
+    this.boxOn(face, 0, face.l, y + 0.06, y + 0.09, -0.015, 0.015, paint, SIDES.free)
     const n = Math.max(1, Math.round(face.l / gap))
     for (let i = 0; i <= n; i += 1) {
       const r = i === 0 || i === n ? 0.025 : 0.009
@@ -315,13 +317,14 @@ export class Kit {
     }
   }
 
-  /** Steps down from height `y` at `z`, round x: towards the street, or with `way` -1 to the garden. */
-  steps(x: number, w: number, z: number, y: number, paint: Paint, going = 0.28, way: 1 | -1 = 1): void {
+  /** Steps down from height `y` at `z`, round x: towards the street, or with `way` -1 to the garden. Returns the z they end at. */
+  steps(x: number, w: number, z: number, y: number, paint: Paint, going = 0.28, way: 1 | -1 = 1): number {
     const n = Math.max(1, Math.round(y / 0.17))
     for (let i = 0; i < n; i += 1) {
       const foot = z + way * (n - i) * going
       this.box(x - w / 2, (y * i) / n, Math.min(z, foot), x + w / 2, (y * (i + 1)) / n, Math.max(z, foot), paint)
     }
+    return z + way * n * going
   }
 
   /** The hull of a house: its walls up to `y`, and a roof of two slopes meeting along `axis` at `ridge`, `at` across it. */

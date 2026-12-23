@@ -248,7 +248,9 @@ function StreetNight({ street, lot, surfaces }: { street: StreetModel; lot: Lot;
   useEffect(() => () => lawn?.dispose(), [lawn])
   if (!parts) return null
   const common = { raycast: noRaycast, userData: { [UNTRACED]: true } }
-  const over = { polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, depthWrite: false } as const
+  // The lit panes are copies of the drawn ones, so one step of depth puts them in front. Never by their slope as well: seen
+  // from the side or far off, that carries them past the blind a centimetre before them.
+  const over = { polygonOffset: true, polygonOffsetFactor: 0, polygonOffsetUnits: -1, depthWrite: false } as const
   return (
     <>
       {/* After the panes they are added to, which the solid things' own order does not promise. */}

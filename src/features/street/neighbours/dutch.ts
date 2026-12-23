@@ -1,7 +1,7 @@
 // v53 (SPEC v53 rules 14 to 18): one house of the packed Dutch row: narrow and tall, wall to wall with the next, its door
 // up a few steps, under a gable of its own or a cornice, with a walled garden behind.
 import { randomTools, seededRandom, type Random } from '../../../core/random'
-import { Body, coursesIn, Kit, tan, type Spot, type WindowLook } from './kit'
+import { Body, coursesIn, Kit, SIDES, tan, type Spot, type WindowLook } from './kit'
 import type { HouseBuilder, HousePlant, NeighbourHouse, Rect } from './neighbour'
 import { DOORS, ROOFS, WALLS } from './paints'
 
@@ -130,7 +130,7 @@ export const dutch: HouseBuilder = ({ w: lotW, d, seed, left, right, before }): 
   const [free0, free1] = roomDeep === 0 ? [0, w] : roomAt === 0 ? [roomWide, w] : [0, w - roomWide]
   const doorway = roomDeep === 0 ? free0 + (free1 - free0) * 0.28 : (free0 + free1) / 2
   body.door('back', doorway - 0.45, plinth, 0.9, 2.15, 1, { leaf: doorLook.leaf, frame: 'trim', panels: 2, glazed: true })
-  kit.steps(x1 - doorway, 1.1, z0, plinth, 'path', 0.24, -1)
+  const stepsEnd = kit.steps(x1 - doorway, 1.1, z0, plinth, 'path', 0.24, -1)
   if (roomDeep === 0) windowAt('back', w * 0.7, 0, 1, Math.min(1.5, w * 0.3))
   for (let f = 1; f < storeys; f += 1) for (const at of [0.27, 0.73]) windowAt('back', w * at, f, 2 * f + 1, Math.min(1.1, w * 0.24))
   if (roomDeep > 0) {
@@ -192,11 +192,11 @@ export const dutch: HouseBuilder = ({ w: lotW, d, seed, left, right, before }): 
     // a coping on every edge that lies flat
     for (let i = 0; i + 1 < over.length; i += 1) {
       const [a, b] = [over[i], over[i + 1]]
-      if (Math.abs(a[1] - b[1]) < 1e-6 && a[0] - b[0] > 0.1) kit.boxOn(face, Math.max(0, b[0] - 0.05), Math.min(w, a[0] + 0.05), a[1], a[1] + 0.09, -GABLE - 0.04, 0.06, 'trim')
+      if (Math.abs(a[1] - b[1]) < 1e-6 && a[0] - b[0] > 0.1) kit.boxOn(face, Math.max(0, b[0] - 0.05), Math.min(w, a[0] + 0.05), a[1], a[1] + 0.09, -GABLE - 0.04, 0.06, 'trim', SIDES.free)
     }
     if (front === 'neck') {
       const half = Math.min(2.5, w * 0.44) / 2 + 0.16
-      kit.boxOn(face, w / 2 - half, w / 2 + half, eaves + neck - 0.42, eaves + neck - 0.24, 0, 0.1, 'trim')
+      kit.boxOn(face, w / 2 - half, w / 2 + half, eaves + neck - 0.42, eaves + neck - 0.24, 0, 0.1, 'trim', SIDES.free)
     } else kit.boxOn(face, w / 2 - 0.05, w / 2 + 0.05, eaves + 2.02, eaves + 2.14, 0, 0.75, 'dark')
     // its sides stand halfway up a course, so none lies in one plane with a course's edge
     const course = w / 2 / coursesIn(Math.hypot(w / 2, ridge - eaves))
@@ -219,16 +219,16 @@ export const dutch: HouseBuilder = ({ w: lotW, d, seed, left, right, before }): 
 
   // the garden: its walls, each on its own lot, and what grows in it
   const [gx0, gx1] = [-lotW / 2 + (left === 'ours' ? INSET.ours : 0), lotW / 2 - (right === 'ours' ? INSET.ours : 0)]
-  if (garden > 2) {
-    const { thick, high: up } = GARDEN_WALL
-    kit.box(gx0, 0, -d, gx1, up, -d + thick, 'accent1')
-    kit.box(gx0, 0, -d + thick, gx0 + thick, up, z0, 'accent1')
-    if (right !== 'house') kit.box(gx1 - thick, 0, -d + thick, gx1, up, z0, 'accent1')
-    const back = z0 - roomDeep
-    if (back + d > 4.4 && r.chance(0.6)) plants.push({ kind: 'garden-tree', x: mid + r.range(-1, 1) * Math.max(0, w / 2 - 1.7), y: 0, z: r.range(-d + 1.7, back - 1.7) })
-    const beds = r.pick([0, 1, 2, 2])
-    for (let i = 0; i < beds; i += 1) plants.push({ kind: 'shrub', x: i === 0 ? gx0 + 0.95 : gx1 - 0.95, y: 0, z: r.range(-d + 1, Math.max(-d + 1, back - 1.6)) })
-  }
+  const { thick, high: up } = GARDEN_WALL
+  kit.box(gx0, 0, -d, gx1, up, -d + thick, 'accent1')
+  kit.box(gx0, 0, -d + thick, gx0 + thick, up, z0, 'accent1')
+  if (right !== 'house') kit.box(gx1 - thick, 0, -d + thick, gx1, up, z0, 'accent1')
+  const back = z0 - roomDeep
+  if (back + d > 4.4 && r.chance(0.6)) plants.push({ kind: 'garden-tree', x: mid + r.range(-1, 1) * Math.max(0, w / 2 - 1.7), y: 0, z: r.range(-d + 1.7, back - 1.7) })
+  // a shrub is 1.4 m across: clear of the walls, the low room and the steps, or not there at all
+  const [far, near] = [-d + 1, Math.min(back - 1.6, stepsEnd - 0.75)]
+  const beds = near < far ? 0 : r.pick([0, 1, 2, 2])
+  for (let i = 0; i < beds; i += 1) plants.push({ kind: 'shrub', x: i === 0 ? gx0 + 0.95 : gx1 - 0.95, y: 0, z: r.range(far, near) })
 
   const paved: Rect[] = [{ x0: -lotW / 2, x1: lotW / 2, z0: z1, z1: 0 }]
   for (const [side, x] of [[left, -lotW / 2], [right, lotW / 2 - INSET.road]] as const) if (side === 'road') paved.push({ x0: x, x1: x + INSET.road, z0, z1 })

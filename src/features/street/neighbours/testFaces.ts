@@ -54,21 +54,47 @@ export function flickers(triangles: readonly Triangle[], least = 1e-3): { at: Ve
   return found
 }
 
-/** How far along `way` from `from` the first triangle facing the looker is met; Infinity for none. */
-export function firstMet(triangles: readonly Triangle[], from: Vec, way: Vec): number {
-  let nearest = Infinity
+/** How far along `way` from `from` the first triangle facing the looker is met, and the first facing away; Infinity for none. */
+function met(triangles: readonly Triangle[], from: Vec, way: Vec): { facing: number; away: number } {
+  let [facing, away] = [Infinity, Infinity]
   for (const [a, b, c] of triangles) {
     const [e1, e2] = [sub(b, a), sub(c, a)]
     const p = cross(way, e2)
     const det = dot(e1, p)
-    if (det < 1e-12) continue
+    if (Math.abs(det) < 1e-12) continue
     const s = sub(from, a)
     const u = dot(s, p) / det
     const q = cross(s, e1)
     const v = dot(way, q) / det
-    if (u < 0 || v < 0 || u + v > 1) continue
+    // a hair over the edges of what faces the looker, or rounding lets a look through the seam of two faces
+    const hair = det > 0 ? 1e-7 : 0
+    if (u < -hair || v < -hair || u + v > 1 + hair) continue
     const t = dot(e2, q) / det
-    if (t > 0 && t < nearest) nearest = t
+    if (t <= 0) continue
+    if (det > 0) facing = Math.min(facing, t)
+    else away = Math.min(away, t)
   }
-  return nearest
+  return { facing, away }
+}
+
+/** How far along `way` from `from` the first triangle facing the looker is met; Infinity for none. */
+export const firstMet = (triangles: readonly Triangle[], from: Vec, way: Vec): number => met(triangles, from, way).facing
+
+/**
+ * Where a house is seen into: from each eye to a spot in every `step`th triangle, the first face met must be turned to the
+ * eye. A face turned away is not drawn, so what stands behind the house shows there. Every part counts alike, large or small.
+ */
+export function seenInto(triangles: readonly Triangle[], eyes: readonly Vec[], step: number, random: () => number): { eye: Vec; at: Vec }[] {
+  const found: { eye: Vec; at: Vec }[] = []
+  eyes.forEach((eye, e) => {
+    for (let i = e % step; i < triangles.length; i += step) {
+      const [a, b, c] = triangles[i]
+      const [u, v] = [0.05 + random() * 0.4, 0.05 + random() * 0.4]
+      const at = [0, 1, 2].map((k) => a[k] + (b[k] - a[k]) * u + (c[k] - a[k]) * v) as unknown as Vec
+      const way = sub(at, eye)
+      const { facing, away } = met(triangles, eye, way)
+      if (away < facing - 1e-5) found.push({ eye, at: [0, 1, 2].map((k) => eye[k] + way[k] * away) as unknown as Vec })
+    }
+  })
+  return found
 }

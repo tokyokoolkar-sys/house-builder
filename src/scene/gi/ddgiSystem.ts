@@ -2101,7 +2101,7 @@ export class DDGISystem implements GlassHost {
       finish.call(this)
       this.setRenderTarget(previous)
     }
-    const sweep = sweepAfter(scene)
+    const sweep = sweepAfter(scene, lights)
     try {
       renderer.setRenderTarget(target)
       const done = renderer.compileAsync(root, view, proxy)

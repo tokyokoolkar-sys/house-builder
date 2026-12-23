@@ -9,11 +9,14 @@ export function isWithin(object: Object3D, scene: Object3D): boolean {
   return top === scene
 }
 
-/** Notes what `scene` lights with, as a compile begins; call what it returns once that compile has ended, however it did. */
-export function sweepAfter(scene: Scene): () => void {
-  const lights: Light[] = []
+/**
+ * Notes what `scene` lights with, as a compile begins, and any `more` the compile was given, which may have left by now;
+ * call what it returns once that compile has ended, however it did.
+ */
+export function sweepAfter(scene: Scene, more: readonly Light[] = []): () => void {
+  const lights = new Set(more)
   scene.traverse((object) => {
-    if ((object as Light).isLight) lights.push(object as Light)
+    if ((object as Light).isLight) lights.add(object as Light)
   })
   const environment = scene.environment as (Texture & { renderTarget?: RenderTarget | null }) | null
   return () => {

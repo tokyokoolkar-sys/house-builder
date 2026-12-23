@@ -4,7 +4,7 @@ import { seededRandom } from '../../../core/random'
 import { dutch, rowWidths, STRIP } from './dutch'
 import type { Vec } from './faces'
 import type { Beside, HouseSite, NeighbourHouse } from './neighbour'
-import { firstMet, flickers, trianglesOf } from './testFaces'
+import { firstMet, flickers, seenInto, trianglesOf } from './testFaces'
 
 const ENDS: readonly (readonly [Beside, Beside])[] = [['house', 'house'], ['road', 'house'], ['house', 'road'], ['ours', 'house'], ['house', 'ours'], ['open', 'house']]
 const siteOf = (i: number): HouseSite => ({ w: [4.4, 5, 5.7, 6.6, 4][i % 5], d: [20, 24, 30, 9][i % 4], seed: 1000 + i * 7919, left: ENDS[i % 6][0], right: ENDS[i % 6][1], before: null })
@@ -87,6 +87,31 @@ describe('a house of the packed row', () => {
       expect(wall.max[1]).toBeGreaterThan(7)
     })
   })
+
+  it('walls its garden however shallow, and plants no shrub into its steps or walls', () => {
+    const shallow = Array.from({ length: 60 }, (_, i) => ({ ...siteOf(i), d: 9 + (i % 12) * 0.7 }))
+    for (const site of [...sites, ...shallow]) {
+      const { solid, plants } = dutch(site)
+      const boxes = trianglesOf(solid).map((t) => [0, 1, 2].map((k) => [Math.min(t[0][k], t[1][k], t[2][k]), Math.max(t[0][k], t[1][k], t[2][k])]))
+      const label = `seed ${site.seed}, ${site.w} by ${site.d}`
+      for (const { kind, x, z } of plants) {
+        if (kind !== 'shrub') continue
+        const at = [[x - 0.69, x + 0.69], [0.05, 1.3], [z - 0.69, z + 0.69]]
+        expect(boxes.filter((box) => box.every(([low, high], k) => high > at[k][0] && low < at[k][1])).length, label).toBe(0)
+      }
+      const behind = firstMet(trianglesOf(solid), [0.3, 1, -site.d - 3], [0, 0, 1])
+      expect(behind, label).toBeCloseTo(3, 6)
+    }
+  })
+
+  it('is nowhere seen into: not under a dormer, behind a coping or past a rail, from the street, the garden or above', () => {
+    each((site, { solid, glass, worn }, i) => {
+      const { d } = site
+      const eyes: Vec[] = [[2.53, 1.6, 11], [-3.04, 1.7, 5], [-14, 19, 16], [10, 24, -d - 12], [-6, 9, -d - 6], [0.63, 3.2, -d - 1], [13, 12, 3], [0.41, 0.3, 4]]
+      const into = seenInto([...trianglesOf(solid), ...trianglesOf(glass)], eyes, 9, seededRandom(i))
+      expect(into.slice(0, 3), `house ${i} ${worn.front}, ${into.length} spots`).toEqual([])
+    })
+  }, 60000)
 
   it('hides its roof behind its gable, seen from straight in front', () => {
     each((site, { solid, glass, worn }, i) => {
