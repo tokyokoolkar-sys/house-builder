@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { TREE_SIZES, type GardenTree, type Street, type StreetLot } from '../site/street'
 import { gardenPlants } from './gardenPlants'
 
-const street = (trees: GardenTree[]): Pick<Street, 'lots'> => ({ lots: [{ trees } as StreetLot] })
+const street = (trees: GardenTree[]): Pick<Street, 'lots' | 'trees'> => ({ lots: [{ trees } as StreetLot], trees: [] })
 const many: GardenTree[] = Array.from({ length: 60 }, (_, i) => ({ kind: i % 2 ? 'tree' : 'small-tree', x: i * 1.37 - 40, z: i * 0.71 }))
 
 describe('the street\'s garden trees (SPEC v52 rule 16)', () => {

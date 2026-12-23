@@ -1514,6 +1514,15 @@ Taken from the approved pictures without asking again:
 - Seen in Walk, a winter morning, the packed row across the road: at 8:24 the strip of sun that clears the roofs comes into the room and nothing else; at 8:00 nothing; without the street the full beam at both.
 - **Shadows drawn plainly** (`plainShadow.ts`): three draws a wall into a shadow map once for each of its six materials and reads every picture on the way, 2,424 draws for the 1,009 things that cast in the 40-room house. While a map is drawn every solid caster wears one plain material: 1,009 draws, 3.4 ms of script in place of 5.8. Glass, cut-out pictures and moved surfaces keep their own. The picture is the same: from two views, no pixel of 3.7 million differs by more than 12 of 255 (nor do two pictures of one kind). WebGL draws its shadows as before.
 
+## v53 phase 2 as built: the house kit and the packed Dutch row (2026-12-24)
+- The kit (`neighbours/kit.ts`) builds in triangles that each carry a paint's name and, for glass, a room; the whole street is then one solid, one glass and one hull body. So Clay and Colour change colours only, and a street of 48 houses is three draws.
+- Until all four streets stand, the row is there only for a street of style `dutch`, which no button gives yet; the five old styles are as they were. The styles, the save and the Site card change together at the end.
+- The largest house is about 2,500 triangles, the average 1,800, the hull 14.
+- What only Bounced light meets (the hull) stands on a layer nothing draws. The rooms' light at night is by floor of a house, some windows dark.
+- Roof courses had open ends that showed as dotted edges in the sketch pictures. Boards along the slopes' ends cover them.
+- A test looks for two faces lying in one plane over each other in every house, which flicker. It found sills and heads flush with their openings, blinds at the height of a bar, and the chimney at the edge of a course; all moved by a centimetre or to between the courses.
+- Seen in the page: New on WebGPU by day, at golden hour and at night, in Clay and in Colour, from above, along the street, behind the gardens and from our lot; New and Classic on WebGL.
+
 ## v53: the shadow trial (2026-12-23; nothing of it is in the app)
 The question of Q6 above, tried in the page on a throwaway branch: can the neighbours cast real sun shadows, onto our lot too, with our own house's shadow as sharp as now and a frame within 33.3 ms? Yes, in both renderers.
 - The way: a second shadow map for the street alone, 4096 a side, fitted to the whole street, beside the house's own, which is left as it is. The ground, the walls and the roofs take the darker of the two (a product would darken soft edges twice). It is drawn again only when the sun or the street changes, never on an edit of the house.

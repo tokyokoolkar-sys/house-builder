@@ -4,13 +4,22 @@
 import type { ThreeElements } from '@react-three/fiber'
 import { MeshStandardMaterial } from 'three'
 import { UNTRACED } from '../../scene/gi/giSource'
-import { STREET_LAYER } from '../../scene/sky/streetShadow'
+import { HULL_LAYER, STREET_LAYER } from '../../scene/sky/streetShadow'
 
 const noRaycast = () => null
 /** a shadow has no colour: one plain material casts for all but the plants */
 const CASTING = new MeshStandardMaterial()
 
 type Props = Pick<ThreeElements['mesh'], 'geometry' | 'material' | 'position' | 'rotation' | 'children'> & { isNew: boolean; traced?: boolean }
+
+/** What bounced light meets in place of the houses it stands for (scene/gi/giSource `giMeshes`); no camera draws it. */
+export function StreetHull({ geometry }: Pick<Props, 'geometry'>) {
+  return (
+    <mesh geometry={geometry} layers={HULL_LAYER} receiveShadow raycast={noRaycast}>
+      <meshStandardMaterial vertexColors roughness={0.88} />
+    </mesh>
+  )
+}
 
 export function StreetMesh({ isNew, traced = false, children, ...mesh }: Props) {
   return (

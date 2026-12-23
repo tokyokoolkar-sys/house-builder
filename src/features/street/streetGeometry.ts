@@ -353,6 +353,7 @@ export function streetSurfaces(lot: Lot, street: Street): Surfaces {
     const d = l.drive
     driveways.up(d.minX, d.minZ, d.maxX, d.maxZ, DRIVE_LIFT, world, concrete)
   }
+  for (const p of street.paved) driveways.up(p.minX, p.minZ, p.maxX, p.maxZ, DRIVE_LIFT, world, concrete)
 
   return { carriage: carriage.geometry(), sidewalk: sidewalk.geometry(), kerb: kerb.geometry(), driveways: driveways.geometry(), grass, skirts }
 }

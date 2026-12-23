@@ -1,0 +1,74 @@
+// v53: what the tests of the neighbours' houses measure on their triangles.
+import { cross, dot, sub, type Faces, type Vec } from './faces'
+
+export type Triangle = readonly [Vec, Vec, Vec]
+
+export const trianglesOf = ({ corners, count }: Faces): Triangle[] =>
+  Array.from({ length: count }, (_, i) => [0, 1, 2].map((k) => corners.slice(i * 9 + k * 3, i * 9 + k * 3 + 3) as unknown as Vec) as unknown as Triangle)
+
+const outOf = ([a, b, c]: Triangle): Vec => {
+  const n = cross(sub(b, a), sub(c, a))
+  const long = Math.hypot(...n)
+  return [n[0] / long, n[1] / long, n[2] / long]
+}
+
+type Flat = [number, number][]
+const areaOf = (path: Flat): number => path.reduce((sum, [x, y], i) => sum + x * path[(i + 1) % path.length][1] - path[(i + 1) % path.length][0] * y, 0) / 2
+
+/** The area two flat triangles share. */
+function shared(a: Flat, b: Flat): number {
+  let path = areaOf(a) < 0 ? [...a].reverse() : a
+  const by = areaOf(b) < 0 ? [...b].reverse() : b
+  by.forEach(([x0, y0], i) => {
+    const [x1, y1] = by[(i + 1) % 3]
+    const side = ([x, y]: [number, number]) => (x1 - x0) * (y - y0) - (y1 - y0) * (x - x0)
+    path = path.flatMap((p, k): Flat => {
+      const q = path[(k + 1) % path.length]
+      const [s, t] = [side(p), side(q)]
+      const cut: [number, number] = [p[0] + ((q[0] - p[0]) * s) / (s - t), p[1] + ((q[1] - p[1]) * s) / (s - t)]
+      return s >= 0 ? (t >= 0 ? [p] : [p, cut]) : t > 0 ? [cut] : []
+    })
+  })
+  return path.length < 3 ? 0 : Math.abs(areaOf(path))
+}
+
+/** Pairs of triangles that face the same way in one plane and overlap: the picture would flicker between the two. */
+export function flickers(triangles: readonly Triangle[], least = 1e-3): { at: Vec; with: Triangle; area: number }[] {
+  const planes = new Map<string, { triangle: Triangle; out: Vec }[]>()
+  for (const triangle of triangles) {
+    const out = outOf(triangle)
+    const key = [...out.map((v) => Math.round(v * 200) + 0), Math.round(dot(out, triangle[0]) * 500) + 0].join(' ')
+    planes.set(key, [...(planes.get(key) ?? []), { triangle, out }])
+  }
+  const found: { at: Vec; with: Triangle; area: number }[] = []
+  for (const plane of planes.values()) {
+    const { out } = plane[0]
+    const across = Math.abs(out[1]) > 0.9 ? cross(out, [1, 0, 0]) : cross(out, [0, 1, 0])
+    const up = cross(out, across)
+    const flat = plane.map(({ triangle }) => triangle.map((p) => [dot(p, across), dot(p, up)]) as Flat)
+    for (let i = 0; i < flat.length; i += 1) for (let j = i + 1; j < flat.length; j += 1) {
+      const area = shared(flat[i], flat[j])
+      if (area > least) found.push({ at: plane[i].triangle[0], with: plane[j].triangle, area })
+    }
+  }
+  return found
+}
+
+/** How far along `way` from `from` the first triangle facing the looker is met; Infinity for none. */
+export function firstMet(triangles: readonly Triangle[], from: Vec, way: Vec): number {
+  let nearest = Infinity
+  for (const [a, b, c] of triangles) {
+    const [e1, e2] = [sub(b, a), sub(c, a)]
+    const p = cross(way, e2)
+    const det = dot(e1, p)
+    if (det < 1e-12) continue
+    const s = sub(from, a)
+    const u = dot(s, p) / det
+    const q = cross(s, e1)
+    const v = dot(way, q) / det
+    if (u < 0 || v < 0 || u + v > 1) continue
+    const t = dot(e2, q) / det
+    if (t > 0 && t < nearest) nearest = t
+  }
+  return nearest
+}

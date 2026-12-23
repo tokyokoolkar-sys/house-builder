@@ -6,13 +6,19 @@ import { NATURAL_SIZES } from '../plants/naturalSizes'
 import { plantBody } from '../plants/plantBody'
 import { plantGeometry, STREET_WEIGHT } from '../plants/plantGeometry'
 import { TREE_SIZES, type GardenTree, type Street } from '../site/street'
+import type { HousePlant } from './neighbours/neighbour'
+import { placed } from './neighbours/neighbourGeometry'
 
-/** the shapes a garden's trees have, some oftener than others */
-const SHAPES: Record<GardenTree['kind'], readonly PlantShape[]> = {
-  tree: ['broad', 'broad', 'broad', 'stems', 'stems', 'spreading', 'conifer'],
-  'small-tree': ['broad', 'stems', 'stems', 'column'],
+type Kind = GardenTree['kind'] | HousePlant['kind'] | 'street-tree'
+/** the shapes each kind of plant has, some oftener than others; how high it grows; and the widest it may be */
+const KINDS: Record<Kind, { shapes: readonly PlantShape[]; high: number; across: number }> = {
+  tree: { shapes: ['broad', 'broad', 'broad', 'stems', 'stems', 'spreading', 'conifer'], high: 6, across: TREE_SIZES.tree },
+  'small-tree': { shapes: ['broad', 'stems', 'stems', 'column'], high: 3, across: TREE_SIZES['small-tree'] },
+  'street-tree': { shapes: ['broad'], high: 5.5, across: 2.9 },
+  'garden-tree': { shapes: ['broad', 'stems'], high: 4, across: 2.8 },
+  shrub: { shapes: ['loose', 'loose', 'flowering'], high: 1.3, across: 1.4 },
+  'tub-shrub': { shapes: ['loose', 'clipped'], high: 0.8, across: 0.8 },
 }
-const HEIGHTS: Record<GardenTree['kind'], number> = { tree: 6, 'small-tree': 3 }
 /** Each shape stands along the street as so many plants, each turned one of four ways: no two are seen to be one. */
 const DIFFERENT = 8
 /** The plants grown so far, kept for as long as the page is open: 4 MB for a street, and every street has the same ones. */
@@ -21,29 +27,36 @@ const grown = new Map<string, BufferGeometry>()
 export interface StreetPlant {
   geometry: BufferGeometry
   x: number
+  y: number
   z: number
   /** about the vertical, radians: whole quarters, so a tree keeps within the square it was given */
   turn: number
 }
 
-/** Every garden tree of the street, each from its own place. */
-export function gardenPlants(street: Pick<Street, 'lots'>): StreetPlant[] {
-  return street.lots.flatMap((lot) =>
-    lot.trees.map(({ kind, x, z }) => {
-      const pick = mixSeed(Math.round(x * 100), Math.round(z * 100))
-      const form = SHAPES[kind][pick % SHAPES[kind].length]
-      const which = (pick >>> 8) % DIFFERENT
-      const key = `${kind} ${form} ${which}`
-      let geometry = grown.get(key)
-      if (!geometry) {
-        const [across, high] = NATURAL_SIZES[form]
-        // As tall as its kind, or as wide as its place in the garden allows.
-        const width = Math.min(TREE_SIZES[kind], (across / high) * HEIGHTS[kind])
-        const spec = { form, seed: mixSeed(which, SHAPES[kind].indexOf(form)), width, depth: width, height: (width / across) * high, weight: STREET_WEIGHT }
-        geometry = plantGeometry(plantBody(spec))
-        grown.set(key, geometry)
-      }
-      return { geometry, x, z, turn: ((pick >>> 16) % 4) * (Math.PI / 2) }
-    }),
-  )
+/** The plant of a kind that stands at a place: the same one there every time. */
+function plantAt(kind: Kind, x: number, z: number, y = 0): StreetPlant {
+  const { shapes, high: most, across: widest } = KINDS[kind]
+  const pick = mixSeed(Math.round(x * 100), Math.round(z * 100))
+  const form = shapes[pick % shapes.length]
+  const which = (pick >>> 8) % DIFFERENT
+  const key = `${kind} ${form} ${which}`
+  let geometry = grown.get(key)
+  if (!geometry) {
+    const [across, high] = NATURAL_SIZES[form]
+    // As tall as its kind, or as wide as its place allows.
+    const width = Math.min(widest, (across / high) * most)
+    const spec = { form, seed: mixSeed(which, shapes.indexOf(form)), width, depth: width, height: (width / across) * high, weight: STREET_WEIGHT }
+    geometry = plantGeometry(plantBody(spec))
+    grown.set(key, geometry)
+  }
+  return { geometry, x, y, z, turn: ((pick >>> 16) % 4) * (Math.PI / 2) }
+}
+
+/** Every plant of the street, each from its own place: in the gardens, in the tubs, and the trees on the sidewalks. */
+export function gardenPlants(street: Pick<Street, 'lots' | 'trees'>): StreetPlant[] {
+  const gardens = street.lots.flatMap(({ trees, neighbour, facing }) => [
+    ...trees.map(({ kind, x, z }) => plantAt(kind, x, z)),
+    ...(neighbour?.house.plants ?? []).map((plant) => plantAt(plant.kind, ...placed({ ...neighbour!, facing }, plant.x, plant.z), plant.y)),
+  ])
+  return [...gardens, ...street.trees.map(({ x, z }) => plantAt('street-tree', x, z))]
 }

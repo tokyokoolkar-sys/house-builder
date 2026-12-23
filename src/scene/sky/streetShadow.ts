@@ -7,6 +7,8 @@ import { aimShadow, fitShadow, SHADOW_EDGE } from './sunLight'
 
 /** The street's casters are on this layer alone: no camera draws it but the street's shadow. */
 export const STREET_LAYER = 3
+/** What only bounced light meets of the street, drawn by nothing. */
+export const HULL_LAYER = 4
 
 /**
  * Texels a side, street or no street: WebGPURenderer renews what it bound to a resized map only for lights that stand in

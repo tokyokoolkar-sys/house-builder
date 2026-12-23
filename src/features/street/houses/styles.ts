@@ -8,7 +8,7 @@ import { roofButterfly, roofFlat, roofGable, roofHip, roofShed } from './roofs'
 
 export type RoofFamily = 'flat' | 'gable' | 'butterfly' | 'shed' | 'hip'
 /** every street style but the mix */
-export type HouseStyle = Exclude<StreetStyle, 'mixed'>
+export type HouseStyle = Exclude<StreetStyle, 'mixed' | 'dutch'>
 
 type Range = readonly [number, number]
 

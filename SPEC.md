@@ -2474,10 +2474,10 @@ Four kinds of street take the place of v45's five styles: the packed Dutch row, 
 
 ### The packed row (phase 2)
 
-14. The houses stand shoulder to shoulder, 4.4 to 6.6 m wide and up to 11 m deep, and fill their run from end to end, so no gap is left and the last one ends at our lot (1 cm inside its own, so its wall never lies in one plane with ours). A run shorter than one house stays grass.
+14. The houses stand shoulder to shoulder, 4.4 to 6.6 m wide and up to 11 m deep, and fill their run from end to end, so no gap is left and the last one ends at our lot (1 cm inside its own, so its wall never lies in one plane with ours). A run of 8 to 8.8 m holds two houses of half its width each; a shorter one stays grass.
 15. Five fronts: step, neck, bell and spout gables, and a cornice under a steep roof with dormers; two or three storeys over a plinth, the door at one end of the front, up to six steps.
 16. An end wall beside a road has windows. One against our lot, another house or the end of the map is plain.
-17. The back has a door and windows on every floor, and some houses a low room behind them. The gardens are walled, with a small tree or shrubs.
+17. The back has a door and windows on every floor, and some houses a low room behind them. The gardens are walled, with a small tree or shrubs; the wall stands beside our lot too, 1 cm inside its own.
 18. No driveways: a paved strip 1.25 m deep runs along the fronts, with the steps and here and there a planted tub on it.
 19. Trees stand on the sidewalk about every 17 m on both sides, clear of the lamps, of crossing roads and of our own lot's front.
 
