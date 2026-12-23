@@ -117,3 +117,6 @@
 - v51 (third review, older): on a butterfly roof that is not square, a rafter beside a corner can run on past the wall under the eave (up to 1 m seen); beside a taller wall it ends at the wall's face now, as it should everywhere.
 - v52: the plants' lighter weights for phones and tablets are not tried on one.
 - v52: with Traced glass on, a plant shows in a window as its plain hull, not its leaves.
+- v52: in a garden of more than 48 different plants, the body of one that was still drawn when the memo let go of it stays on the graphics card after it is deleted, until the browser clears up by itself.
+- v52: a tree copied from another house, where another just like it stood, pastes as that same tree twice before the next one grows anew.
+- A fence is part of the house for bounced light: it spreads the probes out to the edge of the lot, 1.5 m apart in the 40-room house in place of 0.62.
