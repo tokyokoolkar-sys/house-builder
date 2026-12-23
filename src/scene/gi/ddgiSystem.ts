@@ -161,6 +161,8 @@ const SUN_WINDOW_MS = 3000
  * and closing it took 3.2 s)
  */
 const FAST_REGION_MARGIN = 6
+/** v51: this long after the last change (s) the light has settled: past the longest window, and the slow blend after it */
+const SETTLED_S = 6
 /** a frame longer than this (a stall, a hidden tab) blends as if it were this long, so one frame does not wipe the maps */
 const MAX_DT_S = 0.25
 /**
@@ -1829,6 +1831,18 @@ export class DDGISystem implements GlassHost {
     const hold = window * (catchUp ? SUN_CATCH_UP_HOLD : this.holdShare)
     const edited = since < hold ? this.tauFast : this.tauFast * Math.pow(rest / this.tauFast, (since - hold) / Math.max(window - hold, 1e-6))
     return { rest, edited, fast: true }
+  }
+
+  /** v51: whether the probes have nothing left to catch up with, so that not tracing for a while changes no picture. */
+  get settled(): boolean {
+    if (!this.enabled || this.phase === 'off') return true
+    if (this.phase !== 'on' || this.sunDragAt !== null || this.rebuildPending) return false
+    return this.clock - Math.max(this.fastStart, this.sunStart) > SETTLED_S
+  }
+
+  /** v51: a frame drawn without tracing. The time until the next traced one does not count, or that one would flicker. */
+  pause(): void {
+    this.lastFrameAt = null
   }
 
   /** One frame: check the scene now and then, follow the sun, the lamps and the environment, trace and blend. */

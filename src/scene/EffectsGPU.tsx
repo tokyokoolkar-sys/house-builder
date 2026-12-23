@@ -19,6 +19,7 @@ import { OutlineSelection, type OutlineTarget } from './highlight/OutlineSelecti
 import { GRAIN } from './occlusion'
 import { occlusionNode } from './occlusionGPU'
 import { setPreparing } from './preparing'
+import { grainNow } from './rest'
 
 // The same values as Effects.tsx, kept apart so the WebGL file stays as it is.
 const LOT_CENTRE = new Vector3()
@@ -32,6 +33,8 @@ const HIDDEN_HOVER_COLOR = '#b08d7c'
 const PREPARING_LIMIT_MS = 30_000
 /** the blur's focus, set each frame; one set, as there is one canvas */
 const FOCUS = { distance: uniform(10), range: uniform(5), bokeh: uniform(1) }
+/** the film grain's strength and its own time, held while the page rests (rest.ts) */
+const FILM = { strength: uniform(0), time: uniform(0) }
 
 /** Effects.tsx's OutlineEffect asks for a selection; the node takes a plain list of objects. */
 function outlineTarget(node: OutlineNode): OutlineTarget {
@@ -91,7 +94,7 @@ export function EffectsGPU() {
     // Screen blending, as the WebGL outlines use: a + b - a * b.
     const lit = toned.rgb.add(glow).sub(toned.rgb.mul(glow))
     // The grain is postprocessing's soft-light Noise, then the one encoding to sRGB.
-    const grained = softLightGrain(lit, GRAIN[look])
+    const grained = softLightGrain(lit, FILM.strength, FILM.time)
     const encoded = renderOutput(vec4(grained, float(1)), NoToneMapping, SRGBColorSpace)
     const result = new RenderPipeline(gl, encoded)
     result.outputColorTransform = false
@@ -143,6 +146,9 @@ export function EffectsGPU() {
     FOCUS.distance.value = distance
     FOCUS.range.value = MathUtils.clamp(distance * FOCUS_RANGE_RATIO, 3, 14)
     FOCUS.bokeh.value = blurStrength
+    const film = grainNow(delta)
+    FILM.strength.value = GRAIN[look] * film.share
+    FILM.time.value += film.delta
     pipeline.result.render()
   }, 1)
 

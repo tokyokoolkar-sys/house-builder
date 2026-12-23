@@ -12,6 +12,7 @@ import { useBounceStore } from '../../core/bounce'
 import { currentLook, onLookChange } from '../../core/look'
 import { tracedGlassActs, useTracedGlassStore } from '../../core/tracedGlass'
 import { setShapeCompiler } from '../../features/catalog/catalogWarm'
+import { stir, useRest } from '../rest'
 import { DDGISystem, type DDGIHook } from './ddgiSystem'
 import { TracedGlassSystem, type TracedGlassHook } from './glass/tracedGlassSystem'
 import { trackInput } from './inputHold'
@@ -128,6 +129,16 @@ export function DDGI({ content }: { content: RefObject<Group | null> }) {
   }, [gl, scene, content, getState])
 
   // Priority 0 runs before EffectsGPU's render (priority 1), so this frame draws with this frame's probes.
-  useFrame(() => kept?.system.frame(), 0)
+  // v51: while the page rests nothing is traced, and it does not rest before the light has settled.
+  useFrame(() => {
+    const system = kept?.system
+    if (!system) return
+    if (useRest.getState().resting) {
+      system.pause()
+      return
+    }
+    system.frame()
+    if (!system.settled) stir()
+  }, 0)
   return null
 }

@@ -1,6 +1,7 @@
 import { Color, MeshPhysicalMaterial, MeshStandardMaterial, Texture, Vector2 } from 'three'
-import { describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it } from 'vitest'
 import { DEFAULT_GLASS } from '../../../core/constants'
+import { useLookStore } from '../../../core/look'
 import type { ColorRef, FacadeMaterialKind } from '../../../core/types'
 import { textureMean } from '../../../scene/gi/albedo'
 import { surfaceMaterial } from '../../finishes/materials'
@@ -10,6 +11,9 @@ import { part } from './patternTestKit'
 import { FLAT, followBase, holdPatternMaterial, PATTERN_MATERIAL_MAX, patternMaterial, patternMaterialCount, shadedColor, sheetOf } from './patternMaterials'
 import { DRAWN_KINDS, finishMap, finishMean, finishNormal } from './patternFinishes'
 import { holesTexture, meshTexture, PATTERN_TEXTURE_MAX, patternTextureCount } from './patternTextures'
+
+// The wall finishes these share are Classic's, and a page starts with New since v51.
+beforeEach(() => useLookStore.setState({ look: 'classic' }))
 
 const of = (kind: FacadeMaterialKind, color: ColorRef = '#123456') => ({ kind, color })
 const rgb = (c: Color) => c.toArray().map((v) => +v.toFixed(6))

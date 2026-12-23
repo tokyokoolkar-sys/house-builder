@@ -4,6 +4,7 @@ import { Mesh, Texture, type BoxGeometry, type Color, type MeshStandardMaterial 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { FLOOR_Y, HANDLE_COLOR, RAILING_HEIGHT } from '../../core/constants'
 import { handleKeyDown } from '../../core/keyboard'
+import { useLookStore } from '../../core/look'
 import { parseDoc } from '../../core/save'
 import { useHouse } from '../../core/store'
 import { emitToolKey } from '../../core/toolKeys'
@@ -78,6 +79,8 @@ const boxes = () => shaped('BoxGeometry')
 const picks = () => rig.find(isMesh).filter((m) => m.name === 'void-pick')
 
 beforeEach(() => {
+  // The railing's glass is Classic's here, and a page starts with New since v51.
+  useLookStore.setState({ look: 'classic' })
   vi.stubGlobal('window', new EventTarget())
   useUI.setState({ tool: 'select', editing: false, floorMode: 'floor', selection: null, hoveredNode: null, toasts: [], activeLevelId: 'ground' })
 })

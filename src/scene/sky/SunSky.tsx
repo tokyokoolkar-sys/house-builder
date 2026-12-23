@@ -10,7 +10,9 @@ import { useSunSettings } from '../../core/sunSettings'
 import { useUI } from '../../core/ui'
 import { GRASS, INDOOR_GROUND, SKY } from '../Lights'
 import { createEnvironmentBuilder, type EnvironmentBuilder, type EnvironmentMap } from './environment'
+import { stir } from '../rest'
 import { LightPool } from './LightPool'
+import { useKeptShadow } from './shadowKeeper'
 import { ENV_INTENSITY, ENV_INTENSITY_WALK, fillStrength, fitShadow, houseBounds, noteSky, skyLight, sunColor, sunFade, sunIntensity, type Bounds } from './sunLight'
 
 /** at most five rebuilds a second while the sun moves */
@@ -21,6 +23,9 @@ const BOUNDS_DELAY_MS = 250
 const SKY_SIZE = 200
 
 const noRaycast = () => null
+
+/** A shadow that changed is something that moved (rest.ts). */
+const stirred = () => stir()
 
 /** A sky box and how to point its sun. */
 export interface SkyBox {
@@ -164,6 +169,8 @@ export function SunSky({ content, kit = WEBGL_SKY }: { content: RefObject<Group 
     Object.assign(camera, { left: fit.left, right: fit.right, top: fit.top, bottom: fit.bottom, near: fit.near, far: fit.far })
     camera.updateProjectionMatrix()
   }, [fit])
+
+  useKeptShadow(light, stirred)
 
   const color = useMemo(() => sunColor(elevation, new Color()), [elevation])
   return (

@@ -14,6 +14,7 @@ import { Grid } from './Grid'
 import { GroupLayer } from './GroupLayer'
 import { PlacingLayer } from './PlacingLayer'
 import { refParams } from './refMode'
+import { PageRest } from './PageRest'
 import { GroundCatcher } from './GroundCatcher'
 import { LevelArrows } from './LevelArrows'
 import { PointerTracker } from './PointerTracker'
@@ -90,6 +91,8 @@ export function Scene() {
       <CatalogHost />
       <TouchGuard />
       {meterRequested() ? <Meter /> : null}
+      {/* v51: a still page draws less often; not while it is measured or pictured. */}
+      {meterRequested() || refParams() ? null : <PageRest />}
       {/* postprocessing is WebGL only: the trial draws its effects with three's node passes. */}
       {WEBGPU ? (
         <>

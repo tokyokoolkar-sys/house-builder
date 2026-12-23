@@ -175,6 +175,24 @@ describe("three's material classes", () => {
   })
 })
 
+describe('whether the light has settled (SPEC v51 rule 2)', () => {
+  it('is said when off, and when on only with nothing changed for a while and no rebuild under way', () => {
+    const system = setup(1).make()
+    expect(system.settled).toBe(true)
+    system.setEnabled(true)
+    expect(system.settled).toBe(false)
+    engage(system)
+    const s = inside(system) as unknown as { clock: number; fastStart: number; sunStart: number; building: boolean; pending: unknown }
+    Object.assign(s, { clock: 20, fastStart: 5, sunStart: 5, building: false, pending: null })
+    expect(system.settled).toBe(true)
+    s.sunStart = 18
+    expect(system.settled).toBe(false)
+    s.sunStart = 5
+    s.building = true
+    expect(system.settled).toBe(false)
+  })
+})
+
 describe('meshes queued to be made again', () => {
   it('On during the leave keeps the queue: every mesh drawn with the probes is made again with the marks gone', async () => {
     const { make, scene } = setup()

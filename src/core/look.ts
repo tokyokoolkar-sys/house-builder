@@ -10,11 +10,21 @@ export const LOOK_KEY = 'house-builder:look'
 
 const isLook = (value: unknown): value is Look => value === 'classic' || value === 'new'
 
-/** The look a page starts with: `?look=` in the URL wins for this page load, then the stored look, else Classic. */
-export function startingLook(search: string, stored: unknown): Look {
+/**
+ * The look a page starts with: `?look=` in the URL wins for this page load, then the stored look, else New (v51; Classic
+ * before), but Classic on a phone or tablet, where New has not been tried (SPEC v51 rule 3).
+ */
+export function startingLook(search: string, stored: unknown, touchOnly = false): Look {
   const fromUrl = new URLSearchParams(search).get('look')
   if (isLook(fromUrl)) return fromUrl
-  return isLook(stored) ? stored : 'classic'
+  if (isLook(stored)) return stored
+  return touchOnly ? 'classic' : 'new'
+}
+
+/** Whether this is a device used by touch alone; a laptop with a touch screen has a finer pointer too. */
+function touchAlone(): boolean {
+  const matches = (query: string) => globalThis.matchMedia?.(query).matches ?? false
+  return matches('(any-pointer: coarse)') && !matches('(any-pointer: fine)')
 }
 
 /** The look a press of the switch asks for. */
@@ -28,7 +38,7 @@ export const effectiveLook = (look: Look, mode: CameraMode): Look => (mode === '
 
 /**
  * This browser's stored look, or null. Merely touching localStorage can throw (some browsers block it), so it is read
- * in a try, and a failure leaves the look at Classic.
+ * in a try, and a failure leaves the look a page starts with.
  */
 function storedValue(): unknown {
   try {
@@ -45,7 +55,7 @@ interface LookState {
 }
 
 export const useLookStore = create<LookState>()((set) => ({
-  look: startingLook(globalThis.location?.search ?? '', storedValue()),
+  look: startingLook(globalThis.location?.search ?? '', storedValue(), touchAlone()),
   setLook: (look) => {
     set({ look })
     try {
@@ -56,7 +66,7 @@ export const useLookStore = create<LookState>()((set) => ({
   },
 }))
 
-/** The look to draw now. Nothing draws New yet; the visual tracks read it through this. */
+/** The look to draw now. */
 export function useLook(): Look {
   const look = useLookStore((s) => s.look)
   const mode = useUI((s) => s.cameraMode)

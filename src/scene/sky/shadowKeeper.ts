@@ -1,0 +1,115 @@
+// v51 (SPEC v51 rule 1): the sun's shadow is drawn again only when something in it changed. What changed is read from the
+// casting meshes themselves just before the scene is drawn, so nothing the app does has to say so: a drag, undo, the
+// cutaway, a part that arrives late are all a mesh that moved, came, went or got another shape.
+import { useThree } from '@react-three/fiber'
+import { useEffect, type RefObject } from 'react'
+import type { BufferGeometry, DirectionalLight, InstancedMesh, Material, Mesh, Object3D, Scene } from 'three'
+
+/** One long list of numbers, compared with the last one as it is written. */
+class Trace {
+  private values: number[] = []
+  private at = 0
+  private changed = false
+
+  add(value: number): void {
+    if (this.values[this.at] !== value) {
+      this.values[this.at] = value
+      this.changed = true
+    }
+    this.at += 1
+  }
+
+  /** Whether anything differed since the last call, a longer or shorter list included; then starts over. */
+  finish(): boolean {
+    const changed = this.changed || this.values.length !== this.at
+    this.values.length = this.at
+    this.at = 0
+    this.changed = false
+    return changed
+  }
+}
+
+function addGeometry(trace: Trace, geometry: BufferGeometry): void {
+  trace.add(geometry.id)
+  const position = geometry.attributes.position as { version?: number; data?: { version: number } } | undefined
+  trace.add(position?.version ?? position?.data?.version ?? -1)
+  trace.add(geometry.index?.version ?? -1)
+  trace.add(geometry.drawRange.start)
+  trace.add(geometry.drawRange.count)
+}
+
+/** What of a material reaches a shadow: which sides are drawn, and holes cut by a picture. */
+function addMaterial(trace: Trace, material: Material): void {
+  const { alphaMap, map } = material as Material & { alphaMap?: { version: number; id: number } | null; map?: { version: number; id: number } | null }
+  trace.add(material.id)
+  trace.add(material.version)
+  trace.add(material.visible ? 1 : 0)
+  trace.add(material.side)
+  trace.add(material.shadowSide ?? -1)
+  trace.add(material.alphaTest)
+  const holes = alphaMap ?? (material.alphaTest > 0 ? map : null)
+  trace.add(holes ? holes.id : -1)
+  trace.add(holes ? holes.version : -1)
+}
+
+function addCaster(trace: Trace, mesh: Mesh): void {
+  trace.add(mesh.id)
+  // The last row of a placed mesh's matrix never changes.
+  const at = mesh.matrixWorld.elements
+  for (let i = 0; i < 16; i += 1) if (i % 4 !== 3) trace.add(at[i])
+  addGeometry(trace, mesh.geometry)
+  if (Array.isArray(mesh.material)) for (const material of mesh.material) addMaterial(trace, material)
+  else addMaterial(trace, mesh.material)
+  const many = mesh as InstancedMesh
+  if (many.isInstancedMesh) {
+    trace.add(many.count)
+    trace.add(many.instanceMatrix.version)
+  }
+}
+
+function addCasters(trace: Trace, object: Object3D): void {
+  if (!object.visible) return
+  if (object.castShadow && (object as Mesh).isMesh) addCaster(trace, object as Mesh)
+  for (const child of object.children) addCasters(trace, child)
+}
+
+function addSun(trace: Trace, sun: DirectionalLight): void {
+  for (const value of sun.matrixWorld.elements) trace.add(value)
+  for (const value of sun.target.matrixWorld.elements) trace.add(value)
+  for (const value of sun.shadow.camera.projectionMatrix.elements) trace.add(value)
+  trace.add(sun.shadow.mapSize.x)
+  trace.add(sun.shadow.mapSize.y)
+}
+
+/**
+ * Keeps `sun`'s shadow from being drawn when nothing in it changed since it last was. `onChange` hears of each change.
+ * Returns what gives the shadow back to three, drawn every frame.
+ */
+export function keepShadow(sun: DirectionalLight, scene: Scene, onChange?: () => void): () => void {
+  const trace = new Trace()
+  let drawnTo: unknown = null
+  sun.shadow.autoUpdate = false
+  sun.shadow.needsUpdate = true
+  // three calls this once every matrix is up to date and before any shadow is drawn, in both renderers.
+  const look = () => {
+    addSun(trace, sun)
+    addCasters(trace, scene)
+    const changed = trace.finish()
+    // A shadow map not made yet, or made anew, has nothing in it.
+    const map = sun.shadow.map
+    if (changed || map === null || map !== drawnTo) sun.shadow.needsUpdate = true
+    drawnTo = map
+    if (changed) onChange?.()
+  }
+  scene.onBeforeRender = look
+  return () => {
+    if (scene.onBeforeRender === look) scene.onBeforeRender = () => {}
+    sun.shadow.autoUpdate = true
+  }
+}
+
+/** Keeps the shadow of the sun this component draws. */
+export function useKeptShadow(sun: RefObject<DirectionalLight | null>, onChange?: () => void): void {
+  const scene = useThree((s) => s.scene)
+  useEffect(() => (sun.current ? keepShadow(sun.current, scene, onChange) : undefined), [sun, scene, onChange])
+}

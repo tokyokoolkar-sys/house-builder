@@ -1,7 +1,11 @@
+import { useRef } from 'react'
+import type { DirectionalLight } from 'three'
 import { LOT_DEFAULT } from '../core/constants'
 import { lotReach } from '../core/lot'
 import { useHouse } from '../core/store'
 import { useUI } from '../core/ui'
+import { stir } from './rest'
+import { useKeptShadow } from './sky/shadowKeeper'
 
 /** Sky and grass: the fill the user signed off for Orbit, Plan and Elevation, where no underside is seen. */
 export const SKY = '#fff2dc'
@@ -20,15 +24,21 @@ const SUN_AT = [-17, 17, 11] as const
 const SHADOW_FAR = 60
 const DEFAULT_REACH = Math.hypot(LOT_DEFAULT / 2, LOT_DEFAULT / 2)
 
+/** A shadow that changed is something that moved (rest.ts). */
+const stirred = () => stir()
+
 /** A warm low sun with soft shadows, filled from sky and grass. */
 export function Lights() {
   const walking = useUI((s) => s.cameraMode === 'walk')
   const scale = useHouse((s) => lotReach(s.doc) / DEFAULT_REACH)
   const extent = SHADOW_EXTENT * scale
+  const sun = useRef<DirectionalLight>(null)
+  useKeptShadow(sun, stirred)
   return (
     <>
       <hemisphereLight args={[SKY, walking ? INDOOR_GROUND : GRASS, HEMI_INTENSITY]} />
       <directionalLight
+        ref={sun}
         color="#ffd4a0"
         intensity={2.5}
         position={[SUN_AT[0] * scale, SUN_AT[1] * scale, SUN_AT[2] * scale]}

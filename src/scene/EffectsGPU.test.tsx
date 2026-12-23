@@ -4,9 +4,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useLookStore } from '../core/look'
 import { useUI } from '../core/ui'
 import { mountRig, type RigRoot } from './camera/rigHarness'
+import { stir, useRest } from './rest'
 
 // There is no GPU here: the pipeline draws nothing, and what the occlusion and the grain are asked for is noted.
-const grains: number[] = []
+const grains: { value: number }[] = []
 const occlusions: { walking: boolean | null; live: boolean }[] = []
 vi.mock('three/webgpu', async (original) => ({
   ...(await original<object>()),
@@ -17,7 +18,7 @@ vi.mock('three/webgpu', async (original) => ({
   },
 }))
 vi.mock('./grainGPU', () => ({
-  softLightGrain: (colour: unknown, strength: number) => {
+  softLightGrain: (colour: unknown, strength: { value: number }) => {
     grains.push(strength)
     return colour
   },
@@ -37,6 +38,11 @@ vi.mock('./highlight/OutlineSelection', () => ({ OutlineSelection: () => null })
 
 const { EffectsGPU } = await import('./EffectsGPU')
 
+/** the grain's strength in the picture drawn now */
+async function grain(): Promise<number> {
+  await act(async () => rig.state().advance(performance.now()))
+  return grains.at(-1)!.value
+}
 const live = () => occlusions.filter((one) => one.live)
 
 let rig: RigRoot
@@ -48,6 +54,7 @@ beforeEach(async () => {
   vi.stubGlobal('cancelAnimationFrame', () => {})
   useUI.setState({ cameraMode: 'orbit' })
   useLookStore.setState({ look: 'classic' })
+  stir()
   rig = await mountRig(<EffectsGPU />)
 })
 afterEach(async () => {
@@ -58,18 +65,25 @@ afterEach(async () => {
 })
 
 describe('the WebGPU effects', () => {
-  it("keep Classic's grain and make no occlusion in Classic", () => {
-    expect(new Set(grains)).toEqual(new Set([0.4]))
+  it("keep Classic's grain and make no occlusion in Classic", async () => {
+    expect(await grain()).toBeCloseTo(0.4)
     expect(occlusions).toHaveLength(0)
   })
 
   it('darken the corners and lighten the grain in New, and give Classic back after', async () => {
     await act(async () => useLookStore.setState({ look: 'new' }))
-    expect(grains.at(-1)).toBe(0.08)
+    expect(await grain()).toBeCloseTo(0.08)
     expect(live()).toMatchObject([{ walking: false }])
     await act(async () => useLookStore.setState({ look: 'classic' }))
-    expect(grains.at(-1)).toBe(0.4)
+    expect(await grain()).toBeCloseTo(0.4)
     expect(live()).toHaveLength(0)
+  })
+
+  it('soften the grain while the page rests', async () => {
+    useRest.setState({ resting: true })
+    expect(await grain()).toBeLessThan(0.2)
+    stir()
+    expect(await grain()).toBeCloseTo(0.4)
   })
 
   it("use Walk's setting in Walk, with nothing rebuilt", async () => {
