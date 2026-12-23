@@ -1322,3 +1322,19 @@ A separate reviewer's four findings, all fixed, each with a test (knife/drawnCut
 - 3,000 outlines drawn at random on cones and curved walls, each cut by the real cutter as a hole and as a solid, are now a test, which also holds every solid to the outline it was drawn from: at worst 0.18 mm off on a cone (the pieces it is drawn in) and 0.003 mm on a curved wall, the same with the points made one as without.
 - A loose slab exactly as high as a cone's tip counted as lying on the cone.
 - Near the eave a cone is thinner than a frame: the frame now goes no deeper than the cone, but for the last centimetre that holds its panes.
+
+## v51 round 1 (2026-12-23; the user: "Almost yes to all, if something broke the 33.3 ms rules then it doesnt mean we have to drop something it means for an optimization")
+- Tried in the page first, by a patch taken out again: three's own bloom and god rays, and a haze by distance, on `v23-street`, `v21-lights` and a room with three skylights. Found: outdoors at night there is nothing to glow (black sky, dead street lamps, dark neighbour windows) and seven of the nine house copies have no lamp; rays fill all sunlit air, so strong ones turn the lawn and sky outside a window yellow, and they show little against white walls; at a quarter of the size they look the same; three's god rays read the sun's shadow map when their shader is built, and a look just switched on has none yet.
+- Q1 Night gets moonlight, a deep blue sky with stars, lit street lamps and lit neighbour windows, with the glow on top.
+- Q2 At night a room with no lamp gets a soft warm light, nothing added to the house; it shares the pool of 8 lights, the rooms nearest the viewer first.
+- Q3 Four mood buttons at the top of the Sun card: Noon, Golden hour, Overcast, Night. Each sets the hour, the sky, the haze and the glow and keeps the day and the place; Golden hour's time is worked out for the site. The time slider still works afterwards.
+- Q4 The browser remembers the last mood, as it does the Look; it is not saved in the house.
+- Q5 Sun rays in Walk only, inside the house, through skylights, windows and open doors: light at Noon, strongest at Golden hour, none in Overcast and at Night.
+- Q6 Haze starts beyond the lot, so the house stays clear: faint at Noon, warm at Golden hour, grey in Overcast, blue at Night.
+- Q7 One switch, Atmosphere, on to start, turns glow, haze and rays off together.
+- Q8 Rays in WebGPU only; everything else in both renderers.
+- Q9 33.3 ms a frame is the only limit; v21's "at most twice Classic" is gone. A part that goes over it is made faster, not dropped or cut back.
+- Q10 New is the starting look for a browser that has chosen none. This is the yes v50's rule 5 waited for.
+- Measured for round 2 (40-room house, 2560 x 1440, WebGPU, dev build; the processor's share of a frame only, as another program held the graphics card): the sun's shadow map is drawn anew every frame though it follows the house and the sun, never the camera. Kept until something changes, a frame's processor work falls from 12.8 to 6.2 ms in Orbit (4,857 draws to 2,463) and from 10 to 4 ms in Walk; Classic in Orbit from 14.5 to 5.9. In Orbit bloom and haze added nothing outside the noise (17.1 and 17.7 ms a whole frame against 17.5 to 18.3). Not measured: god rays (the first runs drew none, the last ran on a busy card) and any whole frame in Walk.
+- The page draws at the screen's full rate all the time (R3F's frameloop is never set but while the cell editor is open), so the graphics card works as hard on a still picture as on a moving one.
+- The 2D clipper is called straight, before the first draw, in about a dozen files of the app (floors, roofs, followers, skylights, the street's shadows, the walker's cuts), so END-LIST 30's swap to manifold's would reach all of them. On plain metres still: the dormers' cut (roofGeometry holedSolids) and two floor outlines (slab simpleRing, clearOfBeside).
