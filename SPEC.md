@@ -2437,3 +2437,14 @@ The one speed limit is 33.3 ms a frame on the 40-room house at 2560 x 1440. A pa
 Rays in WebGL; the moon's real phase and place; rain, snow and fog; moods saved in the house; doors that open; another 2D cutter; the knife on ceilings and placed shapes; railings round knife holes.
 
 Right when: each mood looks right on a street house and on a plain lot, from outside and in Walk, in WebGPU and (but for the rays) WebGL, with Bounced light on and off; dragging the slider past sunset lights the street and the rooms; no shadow is ever stale after any edit, drag, undo, cutaway or level change; a resting page answers the next input at once; with everything on, every mood draws the 40-room house under 33.3 ms a frame in Orbit and in Walk, also while the shadow is drawn anew every frame (a drag, the time slider); Classic's picture and every house file are unchanged; the four roof cases hold on straight and turned houses, and no other roof changes; the usual checks pass.
+
+### As built (2026-12-23)
+
+Built in five phases on branch v51, each with its tests and a reviewer's pass (DECISIONS "v51 phase 1 as built" to "v51 phase 5 as built"). Where it is narrower or wider than the rules:
+
+- **Rule 8:** a room's light passes through its walls a little, as the lamps' light always has; a room under a hidden roof stays lit.
+- **Rule 9:** in WebGL, too, nothing glows but what gives light; with the focus blur on, the haze is a pass of its own there.
+- **Rule 12:** indoors is where walls close a room and something of the house is over it. Under an eave, a porch or an open car port the air stays dark.
+- **Rule 14:** a taller wall's end no longer than the wall is thick cuts nothing.
+- **Rule 15:** the rooms the taller walls close are cut out with them; past a wall standing alone only the eave goes. A round wall cuts nothing.
+- **Rule 16:** such a wall counts only where it clears the roof along its whole stretch.

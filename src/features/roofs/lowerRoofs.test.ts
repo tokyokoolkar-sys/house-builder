@@ -136,7 +136,8 @@ describe('a pitched roof against a taller wall (v49 round 2 Q5)', () => {
     expect(Math.max(...beams.flatMap((beam) => [beam.a.x, beam.b.x]))).toBeLessThanOrEqual(FACE + 1e-9)
   })
 
-  it('draws an edge the taller walls leave any of bare as before, however much they cover (round 3 Q3, the whole edge)', () => {
+  // v51: such an edge is cut only as far as the walls run (roofPartStops.test.ts).
+  it('keeps the eave of an edge the taller walls leave any of bare, however much they cover', () => {
     for (const upper of [[[0, 0, 0, 3.6]], [[0, 0, 0, 5.9]], [[0, 0, 0, 3], [0, 3.2, 0, 6]]] as Ends[][]) {
       const { faces, reach } = built(house('hip', {}, { upper }))
       expect(faces?.some((face) => face.stop !== undefined)).toBe(false)
@@ -163,7 +164,8 @@ describe('a pitched roof against a taller wall (v49 round 2 Q5)', () => {
     expect(faces?.some((face) => face.stop !== undefined)).toBe(false)
   })
 
-  it('leaves a flat roof and a cone as they were', () => {
+  // v51: a cone is cut only where straight taller walls meet it (coneStops.test.ts).
+  it('stops no whole edge of a flat roof or a cone', () => {
     for (const doc of [house('flat'), house('cone', {}, { nodes: [{ x: -5, z: 3 }, { x: 0, z: 3 }] })]) {
       if (doc.roofs.r.style === 'cone') doc.roofs.r = { ...doc.roofs.r, bulges: [2.5, 2.5], overhangs: [0.3, 0.3] }
       const top = levelTop(doc, 'ground')

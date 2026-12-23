@@ -1402,3 +1402,18 @@ Eight findings, all fixed; the first five were on the street, which had been loo
 - Counted as pictures with Atmosphere on against off, in a room without lamps at Golden hour: 13 levels of 255 in Walk against 1 of film grain; no more than the grain in Orbit, with the roof taken off, after sunset, and in the garden along a wall under a 1 m eave; 13 again with the roof back, and with Bounced light and Traced glass on.
 - After a switch of look, mood or time the first picture has none yet and every later one is right.
 - Their cost on the graphics card is still to be timed.
+
+## v51 phase 5 as built: lower roofs against part of an edge, own tall walls, cones, one safe grid (2026-12-23)
+- Taller walls along an edge are read as stretches ("runs"): walls that touch or leave under 1 cm between them are one. A run from end to end is what stopped an edge in v49; a shorter one now cuts the roof at the wall's face as far as it runs, and past it the eave stays as drawn (features/roofs/pitchedFaces.ts, stopBands.ts). A run no longer than its wall is thick is a wall's end meeting the edge, not a wall along it, and cuts nothing.
+- A wall of the roof's own level counts when its top clears the roof along its whole stretch by 1 cm; one the roof runs over somewhere is left as before, and one that goes "up to roof" never counts. Curved walls stop no roof, and a flat roof is untouched.
+- A gable is cut in part as every other style is. Where its whole eave is stopped the slab ends plumb at the face, with no wedge.
+- An edge stopped only in part keeps its overhang arrow, as it still has an eave to pull.
+- A cone loses the straight taller walls that meet it and the rooms those walls close, so a tower's roof ends at the block it stands against, wherever its tip lies. Past a wall that closes no room only the eave goes: the roof over the low room stays. Round walls cut nothing, and a cone that would have nothing left stands inside a room above and is drawn whole.
+- The cut cone is one closed solid, its slope and shingles where they were; an uncut one is built as before.
+- The dormers' cut and the floor's two outlines share the roofs' 0.1 mm grid (src/core/safeClip.ts). Tried at 3,600 angles, on plain metres one floor outline was wrong at 149 (by up to 0.15 m²) and a slope with three holes threw or was wrong at 312; on the grid none was.
+- Beams read their roof once instead of once per sampled point: a hip with rafters took seconds to test, now a moment.
+- Compared before and after: no roof or floor of the reference houses or the 40-room house changed. In v49's sweep 285 cases have another mesh, with fewer corners on turned cuts and the gable's eave plumb, and the same surface and beams.
+
+## v51 phase 3 and 4 review (2026-12-23)
+- Fixed: a tall room's own light at night gives way to a lamp hung from the ceiling of the level above it, not only to one on its floor; a lamp over a stair's hole is still the upper floor's. A traced pane (Traced glass) wiped the glow of what stood behind it; it now leaves the mark alone. On an empty lot nothing is indoors.
+- Left as they are: the map of what is indoors follows a change one picture later, and there is always a next picture; the haze reads one depth, so it takes the distance behind a clear pane; the first picture in Walk has no rays.

@@ -149,7 +149,8 @@ export function wallRisesInto(doc: HouseDoc, wall: Wall, levelId: Id): boolean {
 /**
  * v49: a lower roof's taller walls: those of the level standing on this one (hasLevelAbove; a split level starting
  * lower does not) that are not among this level's own (a tall wall of this level rising into it is this level's). Read
- * by the roof edge rules (EdgeFace.stop, raisedRuns) and the free edges (roofEdgeLines).
+ * by the roof edge rules (pitchedFaces.ts, which adds the own ones that rise past the roof, v51; raisedRuns) and the free
+ * edges (roofEdgeLines).
  */
 export function wallsAbove(doc: HouseDoc, levelId: Id): Wall[] {
   const above = hasLevelAbove(doc, levelId) ? levelAbove(doc, levelId) : null
