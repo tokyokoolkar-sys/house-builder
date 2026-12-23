@@ -1444,6 +1444,15 @@ A fresh reviewer against the fixes above: nothing threw, 4,000 cones and 700 pit
 - My reading, for the user to settle: a roof lowered beside an ordinary wall (a porch against a one-storey house) is not stopped by it either; its eave goes on through the wall, as it always has. Rule 16's words would stop it there, but the same words took the eaves off every roof lowered onto its own walls.
 - Compared again: no roof or floor of any saved house differs.
 
+## v51 phase 5, third review (2026-12-23)
+A third reviewer against the fixes of the second: 100,000 wall junctions, 80,000 rooms, 13,500 cones, 3,600 roofs with rafters. Rooms held up, no saved house differs. Four findings and one more found while judging them, all fixed, each with a test that fails on the code before.
+- On a turned house a rafter that ends at the corner of a taller block stopped short of it by the whole overhang (1.2 m, at 18 of 80 angles): the clipper gives a corner back twice, a last bit apart, and the stretch was read as if there were a side between the two.
+- A rafter beside a corner stopped short of a wall along the whole of a side, by the overhang of the edge next to it (older in part: live since v49 with one wall). A rafter's end at a taller wall is now read off that wall's face, whether it takes the edge or part of it.
+- Found while judging the rest: on a house that is not square, a rafter that crosses a leaning side and runs on over its eave stopped up to 0.6 m short of the wall at its end. Only an edge the rafter runs out over can hold it back, not one it runs along.
+- Two walls whose corner lies exactly as far off as a mitre may (30 degrees, one body left of its line and the other right) could be square on one side and mitred on the other, as each worked the distance out for itself. Both now work it out the same way round.
+- A cone went back into a tall block of its own level when only the block's far wall, which the cone never reaches, was low. Whether it covers a room is now read off the walls it reaches.
+- Judged and left: a dormer beside a wall made thicker than its slope leaves room for is not drawn (P8: a wall edit never deletes one); a wall of the roof's own level that passes under a cone near its tip and stands out of it further down is not a wall that rises past it; the end of a 60 cm wall meeting one under half a metre long at 25 to 30 degrees is slanted (0.04 m² at most).
+
 ## v51 timed, on a card other programs were using (2026-12-23)
 - The 40-room house at 2560 x 1440, New with Atmosphere, the shadow drawn anew every frame, whole frames one after another (longer than on screen, where the processor and the card overlap), so these are upper bounds. Orbit: every mood 22 to 23 ms in the middle, 95 of 100 frames within 30. Walk, with the rays: 25 to 27 ms, 95 of 100 within 31; the slowest single frame 34.7.
 - With Bounced light on too: 28 to 34 ms in the middle, some frames 40 to 50. Too near the limit to say on a busy card; to be timed again on a free one.

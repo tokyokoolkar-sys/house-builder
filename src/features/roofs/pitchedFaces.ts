@@ -188,14 +188,16 @@ export function pitchedEdgeFaces(doc: HouseDoc, roof: RoofShape): EdgeFace[] {
   const faces = facesOf(doc, roof, runs, walls)
   const cone = walls.length ? drawnCone(roof, levelTop(doc, roof.levelId), faces) : null
   if (!cone) return faces
-  // Those of its own level only where they rise past it, and a room they alone close only where all of it does.
+  // Those of its own level only where they rise past it.
   const own = new Set(wallsOnLevel(doc, roof.levelId))
-  const met = walls.filter((wall) => {
-    const height = coneAtWall(cone, wall, footprintRing(wall))
-    return height !== null && (!own.has(wall) || topOf(doc, wall) > height + REACHES)
-  })
+  const at = new Map(walls.map((wall) => [wall, coneAtWall(cone, wall, footprintRing(wall))]))
+  const reached = walls.filter((wall) => at.get(wall) !== null)
+  const met = reached.filter((wall) => !own.has(wall) || topOf(doc, wall) > at.get(wall)! + REACHES)
   if (!met.length) return faces
-  const covers = (room: readonly Vec2[], by: readonly Wall[]) => by.every((wall) => own.has(wall)) && Math.min(...by.map((wall) => topOf(doc, wall))) <= coneOver(cone, room) + REACHES
+  // A room closed by walls of its own level alone lies under it where one of them that it reaches is no higher than it
+  // stands over the room; how high a wall further off is says nothing.
+  const covers = (room: readonly Vec2[], by: readonly Wall[]) =>
+    by.every((wall) => own.has(wall)) && Math.min(...reached.filter((wall) => by.includes(wall)).map((wall) => topOf(doc, wall))) <= coneOver(cone, room) + REACHES
   const cuts = coneCuts(cone, circleOf(roof.nodes, roof.bulges)!.radius, met, asBuiltAmong(walls).walls, walls, covers)
   return cuts.length ? faces.map((face, i) => (i === 0 ? { ...face, cuts } : face)) : faces
 }

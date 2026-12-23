@@ -345,8 +345,9 @@ describe('a roof among walls of its own level', () => {
       // One wall of four that rises past it.
       expect(at(room(0.3, 2, 1.5, 3.6), { x: 1.1, z: 0.1 })).not.toBeNull()
       expect(at(room(0.3, 2, 1.5, 3.6), { x: 2, z: 0.1 })).toBeNull()
-      // A block that stands higher than the cone all over: cut at its face.
+      // A block that stands higher than the cone all over: cut at its face, however low its far wall is.
       expect(at(room(0.3, 5, 3, 5.8), { x: 1.1, z: 0.1 })).toBeNull()
+      for (const far of [3.05, 3.6, 5.8]) expect(at(room(1, 8, 3, 5.8).map((line, i): Line => (i === 1 ? [line[0], line[1], line[2], line[3], { ...OWN, height: far }] : line)), { x: 1.6, z: 0.1 }), `${far}`).toBeNull()
     }
   })
 })
@@ -369,6 +370,43 @@ describe('dormers and rafters beside a taller wall on part of an edge', () => {
       }
     }
     expect(read).toBeGreaterThan(300)
+  })
+
+  it('runs a rafter to the face of the walls at the corner of a block, at every angle', () => {
+    for (let turn = 0; turn < 360; turn += 5)
+      for (const thickness of [0.15, 0.2]) {
+        const angle = (turn * Math.PI) / 180
+        const block: readonly Line[] = [[-4, 6, -1, 6, { thickness }], [-1, 6, -1, 9, { thickness }], [-1, 9, -4, 9, { thickness }], [-4, 9, -4, 6, { thickness }]]
+        const doc = house({ nodes: RECT, style: 'shed', overhang: 1.2, patch: { highEdge: 0, pitchDeg: 25, beams: { ...beams, spacing: 0.61 } }, walls: block, angle })
+        const ends = beamsOf(doc, doc.roofs.r).map(({ a, b }) => [a, b].map((p) => turned(p, -angle)).sort((p, q) => q.z - p.z)[0])
+        const [corner] = ends.filter(({ x }) => Math.abs(x + 0.975) < 0.02)
+        expect(corner.z, `${turn} ${thickness}`).toBeCloseTo(6 - thickness / 2, 2)
+      }
+  })
+
+  it('runs a rafter to a wall along a whole side, beside a corner', () => {
+    for (const style of ['gable', 'shed', 'butterfly'] as const)
+      for (const thickness of [0.3, 0.6])
+        for (const walls of [[], [[-4, 0, -2, 0]]] as Line[][])
+          for (const angle of ANGLES) {
+            const patch = { ridgeAlongFirstEdge: false, highEdge: 1, pitchDeg: 15, pitchDegB: 15, beams }
+            const doc = house({ nodes: RECT, style, overhang: 1.2, patch, walls: [[-5, 0, -5, 6, { thickness }], ...walls], angle })
+            const across = beamsOf(doc, doc.roofs.r).map(({ a, b }) => [turned(a, -angle), turned(b, -angle)]).filter(([a, b]) => Math.abs(a.z - b.z) < 1e-3)
+            for (const [a, b] of across.filter((beam) => Math.min(beam[0].x, beam[1].x) < -3)) expect(Math.min(a.x, b.x), `${style} ${thickness} ${walls.length} ${angle} ${a.z}`).toBeCloseTo(-5 + thickness / 2, 3)
+            expect(across.length).toBeGreaterThan(15)
+          }
+  })
+
+  it('runs the rafters over the eave of a side that is not square to the wall they end at', () => {
+    // The far side leans, so the last rafter crosses it and runs on over its eave to the wall at its end.
+    const nodes = [[-4.4, 0], [0, 0], [0, 6], [-5, 6]] as [number, number][]
+    for (const angle of ANGLES) {
+      const doc = house({ nodes, style: 'butterfly', overhang: 1.2, patch: { ridgeAlongFirstEdge: true, pitchDeg: 15, pitchDegB: 15, beams }, walls: [[-8, 0, -2, 0]], angle })
+      const ends = beamsOf(doc, doc.roofs.r).map(({ a, b }) => [a, b].map((p) => turned(p, -angle)).sort((p, q) => p.z - q.z)[0]).filter(({ z }) => z < 2)
+      const beside = ends.filter(({ x }) => x < -2.1)
+      expect(beside.length).toBeGreaterThan(6)
+      for (const end of beside) expect(end.z, `${angle} ${end.x}`).toBeCloseTo(0.075, 2)
+    }
   })
 
   it.each([0.15, 0.3, 0.4, 0.6])('keeps the rafters each side of a wall %f m thick', (thickness) => {

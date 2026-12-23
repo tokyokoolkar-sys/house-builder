@@ -173,9 +173,7 @@ function mitre(end: End, other: End): Join {
   // v12: walls of different thickness, or off their lines, meet along the line through their outer corner
   // and their inner one, as straight walls at the junction would; even walls keep the bisector, as before.
   const corners = even || !cornered ? [] : [outerCorner(end, other, side), innerCorner(end, other, side)]
-  // v51: all but straight on, their faces cross far along the walls or past them, and that line would cut one lengthwise:
-  // each ends square at the junction there, as two in one line do.
-  const square = dot(out, other.out) < 0 && corners.some((corner) => corner && distance(corner, point) > Math.max(limit, mitreLimit(other.wall)))
+  const square = corners.length > 0 && squareBend(end, other)
   const [outer, innerAtJunction] = square ? [null, null] : corners
   const tip = !cornered ? 0 : outer ? Math.max(0, -dot(minus(outer, point), out)) : outerHalf / Math.tan(turn / 2)
   join.reach = Math.min(tip, limit)
@@ -202,6 +200,19 @@ function mitre(end: End, other: End): Join {
     join.zone = Math.min(Math.max(tip, outer ? distance(outer, point) : 0), end.length) + reach
   }
   return join
+}
+
+/**
+ * v51: whether two walls going all but straight on end square at their junction, as two in one line do: where their faces
+ * cross far along the walls, or past them, the line between those corners would cut one of them lengthwise. Worked out
+ * the same way round for both, or a corner right on the limit could be square for one and mitred for the other.
+ */
+function squareBend(end: End, other: End): boolean {
+  const [p, q] = end.wall.id < other.wall.id || (end.wall.id === other.wall.id && end.end === 0) ? [end, other] : [other, end]
+  if (dot(p.out, q.out) >= 0) return false
+  const side = sideOf(p, q)
+  const limit = Math.max(mitreLimit(p.wall), mitreLimit(q.wall))
+  return [outerCorner(p, q, side), innerCorner(p, q, side)].some((corner) => corner && distance(corner, p.point) > limit)
 }
 
 /**

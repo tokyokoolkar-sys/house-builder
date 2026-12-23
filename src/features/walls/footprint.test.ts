@@ -99,6 +99,22 @@ describe('wallJoins', () => {
           }
   })
 
+  it('ends both walls of a bend the same way, however near its corner is to the limit', () => {
+    // One wall's body left of its line and the other's right: at 30 degrees their corner lies just as far off as a mitre may.
+    const next = ((seed: number) => () => (seed = (seed * 1664525 + 1013904223) >>> 0) / 2 ** 32)(5)
+    for (let i = 0; i < 3000; i++) {
+      const [heading, size] = [next() * 2 * Math.PI, [0.15, 0.3, 0.6][i % 3]]
+      const at = { x: Math.round(next() * 40) / 4 - 5, z: Math.round(next() * 40) / 4 - 5 }
+      const away = (angle: number, by: number) => [at.x + Math.cos(angle) * by, at.z + Math.sin(angle) * by] as const
+      const doc = docWith({ a: [...away(heading + Math.PI, 4), at.x, at.z], b: [at.x, at.z, ...away(heading + Math.PI / 6, 4)] })
+      const walls = Object.values(doc.walls).map((one, k) => ({ ...one, thickness: size, offset: (k === i % 2 ? -1 : 1) * (size / 2) }))
+      const ends = wallJoins(walls)
+      const [p, q] = [ends.get('a')![1], ends.get('b')![0]].map((end) => (end as Exclude<WallEnd, number>).planes[0])
+      // The two walls meet along one line: their cuts lie on it, each on its own side.
+      expect(Math.max(Math.abs(p.nx + q.nx), Math.abs(p.nz + q.nz), Math.abs(p.min + q.min)), `${i} ${heading}`).toBeLessThan(1e-6)
+    }
+  })
+
   it("keeps v1's square ends where three or more axis walls meet", () => {
     expect(joins({ a: [0, 0, 4, 0], b: [4, 0, 8, 0], stem: [4, 0, 4, 3] })).toEqual({
       a: [0, 0],

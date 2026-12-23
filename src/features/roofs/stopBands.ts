@@ -218,6 +218,8 @@ export function bandCover(piece: Pick<EndPiece, 'origin' | 'along'>, bands: read
     for (let k = 0; k < band.length && low <= high; k++) {
       const p = band[k]
       const q = band[(k + 1) % band.length]
+      // A corner given twice, a last bit apart, has no side between: it bounds nothing.
+      if (Math.hypot(q.x - p.x, q.z - p.z) < 1e-9) continue
       // Inward normal of the side p -> q.
       const n = { x: -sign * (q.z - p.z), z: sign * (q.x - p.x) }
       const offset = (piece.origin.x - p.x) * n.x + (piece.origin.z - p.z) * n.z
