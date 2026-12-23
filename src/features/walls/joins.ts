@@ -176,7 +176,7 @@ function mitre(end: End, other: End): Join {
   const innerAtJunction = even || !cornered ? null : innerCorner(end, other, side)
   const tip = !cornered ? 0 : outer ? Math.max(0, -dot(minus(outer, point), out)) : outerHalf / Math.tan(turn / 2)
   join.reach = Math.min(tip, limit)
-  if (cornered) join.past.push(outer && innerAtJunction ? planeThrough(innerAtJunction, outer, inFront(end)) : beyond(bisector, point, 0))
+  if (cornered) join.past.push(outer && innerAtJunction ? planeThrough(innerAtJunction, outer, inFront(end, innerAtJunction, outer)) : beyond(bisector, point, 0))
   if (tip > limit) {
     // Flat across the corner, where each outer face is at the limit.
     const outwards = unit({ x: -out.x - other.out.x, z: -out.z - other.out.z })
@@ -192,22 +192,25 @@ function mitre(end: End, other: End): Join {
   if (inner && distance(inner, point) > TOLERANCE && distance(inner, point) <= Math.min(end.length, other.length) + reach) {
     // The wall keeps its own side of that line, away from its neighbour.
     const from = innerAtJunction && outer ? outer : point
-    join.planes.push(innerAtJunction && outer ? planeThrough(outer, inner, inFront(end)) : beyond(normalTo(unit(minus(inner, point)), -side), point, 0))
+    join.planes.push(innerAtJunction && outer ? planeThrough(outer, inner, inFront(end, inner, outer)) : beyond(normalTo(unit(minus(inner, point)), -side), point, 0))
     join.zone = Math.max(distance(inner, point), distance(from, point)) + reach
   } else if (cornered) {
-    join.planes.push(innerAtJunction && outer ? planeThrough(innerAtJunction, outer, inFront(end)) : beyond(bisector, point, 0))
+    join.planes.push(innerAtJunction && outer ? planeThrough(innerAtJunction, outer, inFront(end, innerAtJunction, outer)) : beyond(bisector, point, 0))
     join.zone = Math.min(Math.max(tip, outer ? distance(outer, point) : 0), end.length) + reach
   }
   return join
 }
 
-/** A point well inside the wall's own body, just along it from the junction. */
-function inFront(end: End): Vec2 {
+/**
+ * A point in the middle of the wall's own body, along it past both corners of its mitre: nearer the junction it can lie
+ * on a much thicker neighbour's side of the line between them.
+ */
+function inFront(end: End, ...corners: Vec2[]): Vec2 {
   const { left, right } = wallSides(end.wall)
   // The body's middle line, a little along the wall.
   const middle = (left - right) / 2
   const normal = normalTo(end.out, end.end === 0 ? -1 : 1)
-  const step = Math.min(end.length / 2, wallThickness(end.wall))
+  const step = Math.max(0, ...corners.map((corner) => dot(minus(corner, end.point), end.out))) + Math.min(end.length / 2, wallThickness(end.wall))
   return { x: end.point.x + end.out.x * step + normal.x * middle, z: end.point.z + end.out.z * step + normal.z * middle }
 }
 
