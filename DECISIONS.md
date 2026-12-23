@@ -1485,6 +1485,17 @@ Asked by the user, in their words: "can we fix the procedural houses?", "Its not
 - Q7 The trees and shrubs of the user's own garden get the new leafy look too, and all vegetation is grown.
 - The road and the sidewalk stay as they are for now.
 
+## v53: the shadow trial (2026-12-23; nothing of it is in the app)
+The question of Q6 above, tried in the page on a throwaway branch: can the neighbours cast real sun shadows, onto our lot too, with our own house's shadow as sharp as now and a frame within 33.3 ms? Yes, in both renderers.
+- The way: a second shadow map for the street alone, 4096 a side, fitted to the whole street, beside the house's own, which is left as it is. The ground, the walls and the roofs take the darker of the two (a product would darken soft edges twice). It is drawn again only when the sun or the street changes, never on an edit of the house.
+- WebGPU: the sun's `shadow.shadowNode` is `min(shadow(sun), shadow(street))`, the street's light standing outside the scene, so the number of lights in every material stays as it is. WebGL has no such hook: there a second directional light of no strength owns the map, and one line of three's `lights_fragment_begin` takes both. The street's casters are on a layer of their own, which only its shadow camera sees.
+- Our own shadow: with the second map in place and empty, no pixel of 3.7 million differed from today's by more than the picture's own grain (12 of 255), WebGPU. With the street in it our shadow's edge looked the same in both renderers.
+- Its look: 2 to 4 cm a texel on a 24 m lot, soft edges of about 15 cm, no speckle on the road or the neighbours' walls at 9:00 or at golden hour, with the house map's own bias. The neighbours shade themselves too, which today's never do.
+- Its cost (2560 x 1440, WebGPU, the 40-room house with its garden, Bounced light on). Other programs used the card most of the time, so arms were changed every frame and their differences taken. One of the sketched streets in full (the packed row of 80 and the village of 176 thousand triangles, the village with Traced glass on too): 1.1 to 2.4 ms. Drawing the street's map anew every frame, as while the time is dragged: 0.4 to 0.7 ms more. The second map itself, over today's houses: under 1 ms, from the few stretches with the card nearly free. The fastest tenth of the frames with everything drawn anew: 24 to 26 ms. WebGL (no Bounced light there), whole stretches with the card shared: medians of 10 to 22 ms with or without it.
+- Not tried: two sketched streets at once (to be timed when they are built), a phone or tablet, the moon's shadow at night.
+- Found: at golden hour the sun is 8 degrees up, so in a packed row the whole lot lies in the neighbours' shade when the sun stands along the row. Walk's sun rays read the house's map alone and would shine on in a room the neighbours shade; they need the street's map too.
+- Also seen, older than this and not looked into: when the sun grazes a wall of the 40-room house, the inner walls behind it show through as faint lines; and with Bounced light the lawn round a house has a yellowish patch with straight edges.
+
 ## v52 round 1: the plants (the user: "Yes to all", 2026-12-23)
 Grown plants were sketched in the page first and shown in four pictures: today against grown, eleven kinds, six seeds of one kind, the four streets.
 - Q1 Plants first, as their own version; the streets (v53) right after.
