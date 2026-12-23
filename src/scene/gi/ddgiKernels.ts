@@ -360,6 +360,23 @@ export const lampBuffer = () => new StorageBufferAttribute(new Float32Array(MAX_
  * distance (the probe is inside something); a miss returns the sky in that direction.
  */
 /**
+ * Which probe and which of its ray slots a thread of the trace works on: every probe's own baseRays first, the extra
+ * slots (skipped by most probes) after them all. With each probe's slots side by side the card dealt its workgroups out
+ * in turn, one to trace and three to skip, and half of it stood idle: an edit's 256 slots took 1.8 times as long as
+ * the rays traced in them (v51, an RTX 3060).
+ */
+const raySlot = wgsl`
+  fn ddgi_raySlot( index: u32, probes: u32, rayCount: u32, baseRays: u32 ) -> vec2u {
+    let own = probes * baseRays;
+    if ( index < own ) {
+      return vec2u( index / baseRays, index % baseRays );
+    }
+    let extra = rayCount - baseRays;
+    return vec2u( ( index - own ) / extra, baseRays + ( index - own ) % extra );
+  }
+`
+
+/**
  * How many rays a probe traces this frame: rayCount inside the region an edit changed (during its fast window, when
  * rayCount is several times baseRays), baseRays elsewhere. Extra rays only where the light changed keep the quick
  * blend from flickering there without paying for them over the whole house.
@@ -462,8 +479,10 @@ export function traceKernel({ bvh, surfaces, maps, environment, uniforms: u, ray
   // system can point it at each new environment map.
   // One thread per ray slot: the buffer holds rayCount slots a probe, and a probe outside the edited region uses only
   // its first baseRays (its directions spread over the sphere for that count).
-  const probe = instanceIndex.div(u.rayCount)
-  const slot = instanceIndex.mod(u.rayCount)
+  const probes = u.probeCounts.x.mul(u.probeCounts.y).mul(u.probeCounts.z).toUint()
+  const thread = raySlot({ index: instanceIndex, probes, rayCount: u.rayCount, baseRays: u.baseRays }) as unknown as Node<'uvec2'>
+  const probe = thread.x
+  const slot = thread.y
   const count = probeRays({
     probe,
     origin: u.probeOrigin,
@@ -490,7 +509,7 @@ export function traceKernel({ bvh, surfaces, maps, environment, uniforms: u, ray
         lampCount: u.lampCount,
       }).toVar()
       const seen = sky.rgb.mul(u.raySkyIntensity)
-      rayBuffer.element(instanceIndex).assign(select(hit.w.greaterThan(MISS / 10), vec4(seen, hit.w), hit))
+      rayBuffer.element(probe.mul(u.rayCount).add(slot)).assign(select(hit.w.greaterThan(MISS / 10), vec4(seen, hit.w), hit))
     })
   })().compute(1, WORKGROUP)
   return { node, sky: sky as unknown as Node & { value: Texture } }

@@ -1,6 +1,6 @@
 // The dev hook (window.__ddgi) takes only usable numbers: a NaN, an infinity, zero or a negative is ignored (a sky
 // intensity of 0 is allowed).
-import { Box3, BoxGeometry, Color, Group, InstancedMesh, Matrix4, Mesh, MeshStandardMaterial, PointLight, Scene, Texture, Vector3, type BufferGeometry } from 'three'
+import { Box3, BoxGeometry, Color, Group, InstancedMesh, Matrix4, Mesh, MeshStandardMaterial, PerspectiveCamera, PointLight, Scene, Texture, Vector3, type BufferGeometry } from 'three'
 import { validateBounds, type MeshBVH } from 'three-mesh-bvh'
 import { describe, expect, it, vi } from 'vitest'
 import { DEFAULT_GLASS } from '../../core/constants'
@@ -11,6 +11,7 @@ import { noteSky } from '../sky/sunLight'
 import RenderObject from 'three/src/renderers/common/RenderObject.js'
 import { PROBE_MARK } from './ddgiEnvironment'
 import { DDGISystem, GIBVH, probeMarkedCopy, PROXY_VISIBLE } from './ddgiSystem'
+import type { VolumeUniforms } from './ddgiKernels'
 import { giMeshes, glassPanes, meshSignature } from './giSource'
 import { noLayers } from './glass/contract'
 import { HIT, HIT_FLAGS, HIT_WORDS, OBJECT_VISIBLE_WORD, PANE, PANE_WORDS, paneBaseOf, SHADING, SHADING_WORDS, VEC4 } from './glass/layout'
@@ -457,6 +458,63 @@ describe('the traced glass in the BVH (v35 P1, design A)', () => {
     await build(true)
     expect(system.resets).toBe(resets + 2)
     expect(inner(system).fastRegion.max.x).toBeLessThan(100)
+    system.dispose()
+  })
+
+  it('while the whole house catches up with a jump of the light, only the probes round the camera trace more rays', async () => {
+    const { scene, system, build } = house()
+    const camera = new PerspectiveCamera()
+    system.setSources({ content: () => null, camera: () => camera })
+    system.setEnabled(true)
+    await build(false)
+    scene.environment = new Texture()
+    type Frame = { clock: number; engaged: boolean; kernels: unknown; traceKey(): string; catchUp(): void; reset(region?: Box3, kind?: string): void; uniforms: VolumeUniforms }
+    const s = system as unknown as Frame
+    const pass = () => ({ count: 0, dispose() {} })
+    s.kernels = { key: s.traceKey(), ready: true, sky: { value: scene.environment }, trace: pass(), blend: pass(), copyIrradiance: pass(), copyDistance: pass() }
+    const { fastMin, fastMax, hysteresis, fastHysteresis, rayCount, baseRays } = s.uniforms
+    const holds = (x: number, y: number, z: number) => new Box3(fastMin.value, fastMax.value).containsPoint(new Vector3(x, y, z))
+    system.setDtOverride(25)
+    // The first build, before the probes show: all of them.
+    system.frame()
+    expect(holds(500, 0, 500)).toBe(true)
+    expect(rayCount.value).toBe(2 * baseRays.value)
+
+    s.engaged = true
+    s.clock = 10
+    camera.position.set(3, 1.6, -2)
+    s.catchUp()
+    system.frame()
+    expect(holds(3, 1.6, -2)).toBe(true)
+    expect(holds(8, 1.6, 3)).toBe(true)
+    expect(holds(12, 1.6, -2)).toBe(false)
+    // The quick blend is still every probe's.
+    expect(hysteresis.value).toBe(fastHysteresis.value)
+    expect(hysteresis.value).toBeCloseTo(Math.exp(-0.025 / system.tauFast), 9)
+    // It goes with the camera.
+    camera.position.x = 30
+    system.frame()
+    expect(holds(30, 1.6, -2)).toBe(true)
+    expect(holds(3, 1.6, -2)).toBe(false)
+
+    // Lamps lit by the same jump (night) have the extra rays where they shine as well, and nobody else gets them.
+    s.reset(new Box3(new Vector3(18, 0, -1), new Vector3(20, 2, 1)), 'lamp')
+    system.frame()
+    expect(holds(19, 1, 0)).toBe(true)
+    expect(holds(30, 1.6, -2)).toBe(true)
+    expect(holds(3, 1.6, -2)).toBe(false)
+
+    // An edit keeps its own region, wherever the camera is.
+    s.clock = 20
+    s.reset(new Box3(new Vector3(-1, 0, -1), new Vector3(1, 2, 1)))
+    system.frame()
+    expect([fastMin.value.toArray(), fastMax.value.toArray()]).toEqual([[-1, 0, -1], [1, 2, 1]])
+
+    // So does one that moves the probes (a new extent): they all start from nothing.
+    s.clock = 30
+    s.reset()
+    system.frame()
+    expect(holds(500, 0, 500)).toBe(true)
     system.dispose()
   })
 

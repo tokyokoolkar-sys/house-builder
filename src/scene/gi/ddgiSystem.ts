@@ -174,6 +174,11 @@ const FAST_RAY_FACTOR = 4
 /** the same for a reset of the whole volume (see frame) */
 const EVERYWHERE_RAY_FACTOR = 2
 /**
+ * v51: while the whole volume catches up with a jump of the light, the extra rays are only for the probes this near the
+ * camera (m), about a large room's depth.
+ */
+const EXTRA_RAYS_NEAR = 6
+/**
  * the scene is checked for changes this often (ms): an edit is first seen up to this late, which counts against the
  * one second an edit has to show (a check is about 1.3 ms on the 40-room house)
  */
@@ -1187,6 +1192,8 @@ export class DDGISystem implements GlassHost {
   /** the clock time of the last edit's reset, and the probes it covers (EVERYWHERE for the whole volume) */
   private fastStart = -Infinity
   private readonly fastRegion = new Box3()
+  /** v51: the part of fastRegion an edit or a lamp changed, without the light's catch-up (see extraRays) */
+  private readonly changed = new Box3()
   /** whose the open fast window is: an edit's (fastWindowMs, holdShare), a lamp's or a sun catch-up's (see reset) */
   private fastKind: FastKind = 'edit'
   /** the clock time of the last change of the sun or the lamps */
@@ -1469,6 +1476,8 @@ export class DDGISystem implements GlassHost {
     const open = this.clock - this.fastStart < this.fastWindowS()
     if (open && !this.fastRegion.isEmpty()) this.fastRegion.union(region)
     else this.fastRegion.copy(region)
+    if (!open) this.changed.makeEmpty()
+    if (kind !== 'catchUp') this.changed.union(region)
     // A window still open keeps the stronger kind: a lamp's (all quick, longest), then an edit's, then a catch-up's.
     if (!open || FAST_RANK[kind] >= FAST_RANK[this.fastKind]) this.fastKind = kind
     this.fastStart = this.clock
@@ -1835,6 +1844,13 @@ export class DDGISystem implements GlassHost {
     return { rest, edited, fast: true }
   }
 
+  /** Where the probes trace the extra rays while a fast window is open (see EXTRA_RAYS_NEAR). */
+  private extraRays(everywhere: boolean): Box3 {
+    const camera = everywhere && this.engaged ? this.sources.camera() : null
+    if (!camera) return this.fastRegion
+    return _box.setFromCenterAndSize(camera.getWorldPosition(_a), _b.setScalar(2 * EXTRA_RAYS_NEAR)).union(this.changed)
+  }
+
   /** v51: whether the probes have nothing left to catch up with, so that not tracing for a while changes no picture. */
   get settled(): boolean {
     if (!this.enabled || this.phase === 'off') return true
@@ -1901,8 +1917,9 @@ export class DDGISystem implements GlassHost {
     u.hysteresis.value = hysteresis
     u.fastHysteresis.value = fastHysteresis
     if (fast) {
-      u.fastMin.value.copy(this.fastRegion.min)
-      u.fastMax.value.copy(this.fastRegion.max)
+      const extra = this.extraRays(everywhere)
+      u.fastMin.value.copy(extra.min)
+      u.fastMax.value.copy(extra.max)
     } else {
       // An empty region: no probe is inside it.
       u.fastMin.value.set(1, 1, 1)
@@ -1910,8 +1927,9 @@ export class DDGISystem implements GlassHost {
     }
     this.lastHysteresis = fast ? fastHysteresis : hysteresis
     // The edited region's probes trace fastRayFactor times their rays during the fast window, the rest their own (see
-    // ddgiKernels' probeRays); a reset of the whole volume (the first build, a new layout) only twice, as that is every
-    // probe's trace again and it happens before the probes are shown or after a change of the house's extent.
+    // ddgiKernels' probeRays); a reset of the whole volume only twice, as it can be every probe's trace again: all of
+    // them where they start from nothing (the first build, a new layout), those round the camera where only the light
+    // jumped (extraRays).
     const factor = everywhere ? Math.min(this.fastRayFactor, EVERYWHERE_RAY_FACTOR) : this.fastRayFactor
     const rays = fast ? rayCapacity(this.raysPerProbe, factor) : this.raysPerProbe
     // The passes take the counts from these uniforms (and the Fibonacci sets are made for them), so they can change per
