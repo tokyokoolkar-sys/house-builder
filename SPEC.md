@@ -2465,7 +2465,7 @@ Every plant is grown: a trunk, limbs and twigs from a seed, then the leaves on t
 ### In the house (phase 2)
 
 7. A plant's seed is its own `seed` if it has one, else it is read from its id. So a plant placed, pasted or duplicated has a shape of its own and nothing is stored for it; an old house's plants have theirs the first time it is opened, and the same ones every time after. A plant cut and pasted, or brought from another house, stays the plant it was: only one whose seed already stands in the house grows anew. A repeat's copies take turns through eight shapes.
-8. The card has a Shape row (none for a hedge) and a New shape button, one commit each. New shape stores a new seed. Another Shape gives the plant that shape's own width and depth at the height it has, within its limits; its place, turn and height stay.
+8. The card has a Shape row with the shapes (none for a hedge) and New shape after them, one commit each. New shape stores a new seed. Another Shape gives the plant that shape's own width and depth at the height it has, within its limits; its place, turn and height stay.
 9. The furniture tool shows the same Shape row while a plant is picked and keeps the choice for the next ones. The ghost is the very plant a click places; the next one is another.
 10. Hedge is a new Outdoor kind, 2 x 0.6 x 1.2 m, up to 3 m high, drawn clipped. The Site card's quick picks have it too.
 11. Save v33: `shape` (absent when it is the kind's first) and `seed` (absent unless New shape was pressed). An unknown shape or a bad seed is dropped, never refused. Every older house reads as it did, each plant in its place at its size.

@@ -3,10 +3,18 @@ import type { PlantShape } from '../../core/types'
 import { OptionButton, OptionGroup } from '../../hud/controls'
 import { plantShapes, SHAPE_LABELS } from './plantShapes'
 
-/** Nothing for a kind with one shape or none (a hedge, a bed). */
-export function PlantShapeRow({ kind, shape, onPick }: { kind: string; shape: string; onPick: (shape: PlantShape) => void }) {
+interface PlantShapeRowProps {
+  kind: string
+  shape: string
+  onPick: (shape: PlantShape) => void
+  /** New shape, after the shapes: grows the plant again */
+  onRegrow?: () => void
+}
+
+/** Nothing for a kind with no shape to pick and nothing to grow again (a sofa; a hedge not yet placed). */
+export function PlantShapeRow({ kind, shape, onPick, onRegrow }: PlantShapeRowProps) {
   const shapes = plantShapes(kind)
-  if (shapes.length === 0) return null
+  if (shapes.length === 0 && !onRegrow) return null
   return (
     <OptionGroup label="Shape">
       {shapes.map((one) => (
@@ -14,6 +22,11 @@ export function PlantShapeRow({ kind, shape, onPick }: { kind: string; shape: st
           {SHAPE_LABELS[one]}
         </OptionButton>
       ))}
+      {onRegrow ? (
+        <OptionButton selected={false} onClick={onRegrow}>
+          New shape
+        </OptionButton>
+      ) : null}
     </OptionGroup>
   )
 }

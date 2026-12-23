@@ -241,8 +241,9 @@ describe("a plant's card", () => {
 
   it('a hedge has New shape but no shapes to pick, a sofa neither', () => {
     select(piece('hedge'))
-    expect(legends(html())).not.toContain('Shape')
     expect(html()).toContain('New shape')
+    expect(html()).not.toContain('Conifer')
+    expect(html()).not.toContain('Loose')
     select(piece('sofa-3'))
     expect(html()).not.toContain('New shape')
   })

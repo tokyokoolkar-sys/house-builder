@@ -4,7 +4,7 @@ import { furniturePart } from '../../core/finishEdit'
 import { useHouse } from '../../core/store'
 import type { Furniture } from '../../core/types'
 import { useUI } from '../../core/ui'
-import { NumberField, OptionButton, OptionGroup } from '../../hud/controls'
+import { NumberField, OptionGroup } from '../../hud/controls'
 import { FinishPicker } from '../../hud/FinishPicker'
 import { regrowPlant, setFurnitureRotation, setFurnitureSize, setPlantShape, tidySize } from './furnitureEdit'
 import { kindInfo, sizeEditable, sizeLimits, type FurnitureSize } from './furnitureKinds'
@@ -58,13 +58,8 @@ export function FurnitureOptions() {
     <>
       <p className="furniture-kind">{kindInfo(piece.kind).label}</p>
       {/* v52: the shape a plant is grown in, and another plant of that shape (SPEC v52 rule 8). */}
-      <PlantShapeRow kind={piece.kind} shape={plantForm(piece)} onPick={(shape) => setPlantShape(piece.id, shape)} />
       {isPlant(piece.kind) ? (
-        <OptionGroup label="Growth">
-          <OptionButton selected={false} onClick={() => regrowPlant(piece.id)}>
-            New shape
-          </OptionButton>
-        </OptionGroup>
+        <PlantShapeRow kind={piece.kind} shape={plantForm(piece)} onPick={(shape) => setPlantShape(piece.id, shape)} onRegrow={() => regrowPlant(piece.id)} />
       ) : null}
       {SIZES.map(({ size, label }) => (
         <SizeField key={size} piece={piece} size={size} label={label} />
