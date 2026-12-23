@@ -138,9 +138,10 @@ export function sunRays(depth: TextureNode, camera: PerspectiveCamera): SunRays 
    */
   let drawnFor = -1
   let anyRoom = false
-  const dummy = noShadow()
-  const shadow = texture(dummy as Texture)
-  const streetShadow = texture(dummy as Texture)
+  // One each: three makes one binding of two nodes that hold the same texture as the shader is built, and keeps it so.
+  const [noMap, noStreetMap] = [noShadow(), noShadow()]
+  const shadow = texture(noMap as Texture)
+  const streetShadow = texture(noStreetMap as Texture)
   // Read as the rays are drawn, once this picture's shadow is: earlier in the frame it may still be the last one's.
   const toShadow = uniform(new Matrix4()).onRenderUpdate(() => SUNLIT.sun?.shadow.matrix)
   const toStreetShadow = uniform(new Matrix4()).onRenderUpdate(() => SUNLIT.street?.shadow.matrix)
@@ -175,7 +176,8 @@ export function sunRays(depth: TextureNode, camera: PerspectiveCamera): SunRays 
       const at = eye.add(dir.mul(from.add(float(i as unknown as Float).add(start).mul(stride)))).toConst()
       const spot = toShadow.mul(vec4(at, 1)).toConst()
       const streetSpot = toStreetShadow.mul(vec4(at, 1)).toConst()
-      const sunny = min(shadow.sample(vec2(spot.x, spot.y.oneMinus())).compare(spot.z).r, streetShadow.sample(vec2(streetSpot.x, streetSpot.y.oneMinus())).compare(streetSpot.z).r)
+      // Past the far end of the street's map nothing stands: there the empty map would say shade.
+      const sunny = min(shadow.sample(vec2(spot.x, spot.y.oneMinus())).compare(spot.z).r, streetShadow.sample(vec2(streetSpot.x, streetSpot.y.oneMinus())).compare(streetSpot.z.min(1)).r)
       const inside = at.sub(low).toConst()
       const share = inside.div(high.sub(low)).toConst()
       const over = roof.sample(vec2(share.x, share.z)).rg.toConst()
@@ -237,8 +239,8 @@ export function sunRays(depth: TextureNode, camera: PerspectiveCamera): SunRays 
       const shown = wanted && anyRoom
       on.value = shown ? 1 : 0
       small.autoUpdate = shown
-      shadow.value = (map ?? dummy) as Texture
-      streetShadow.value = (streetMap ?? dummy) as Texture
+      shadow.value = (map ?? noMap) as Texture
+      streetShadow.value = (streetMap ?? noStreetMap) as Texture
       if (!shown) return
       low.value.copy(cover.low)
       high.value.copy(cover.high)
@@ -247,7 +249,8 @@ export function sunRays(depth: TextureNode, camera: PerspectiveCamera): SunRays 
     },
     dispose() {
       cover.dispose()
-      dummy.dispose()
+      noMap.dispose()
+      noStreetMap.dispose()
       small.dispose()
     },
   }

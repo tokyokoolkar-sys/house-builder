@@ -4,10 +4,16 @@
 import { Scene, type DirectionalLight, type DirectionalLightShadow, type WebGLRenderer } from 'three'
 import { min, shadow } from 'three/tsl'
 import { SkyMesh } from 'three/examples/jsm/objects/SkyMesh.js'
-import { PMREMGenerator, type CubeRenderTarget, type Node, type WebGPURenderer } from 'three/webgpu'
+import { PMREMGenerator, type CubeRenderTarget, type Node, type RenderTarget, type WebGPURenderer } from 'three/webgpu'
 import { createDomes } from './domes'
 import { createGround, MAP_DOMES, type EnvironmentBuilder } from './environment'
+import { drawPlainly } from './plainShadow'
 import type { SkyKit } from './SunSky'
+
+/** what makes a shadow node's map (ShadowNode), which three's types leave out */
+interface MapMaker {
+  setupRenderTarget: (...how: unknown[]) => { shadowMap: RenderTarget }
+}
 
 /**
  * A node sky with WebGL's clouds. SkyMesh drifts its clouds with three's global `time`; WebGL's Sky has a `time`
@@ -40,7 +46,10 @@ function createGpuEnvironmentBuilder(renderer: WebGPURenderer): EnvironmentBuild
       sky.visible = !domes.set(state)
       sky.sunPosition.value.copy(toSun)
       ground.set(daylight, light)
-      return (map = pmrem.fromScene(scene, 0, 0.1, 100, { renderTarget: map }))
+      map = pmrem.fromScene(scene, 0, 0.1, 100, { renderTarget: map })
+      // three frees a target's picture through the target it names, and a cube's names none (afterCompile.ts).
+      Object.assign(map.texture, { renderTarget: map })
+      return map
     },
     dispose: () => {
       pmrem.dispose()
@@ -68,8 +77,27 @@ export const WEBGPU_SKY: SkyKit = {
   createEnvironmentBuilder: (gl: WebGLRenderer) => createGpuEnvironmentBuilder(gl as unknown as WebGPURenderer),
   // The street's light stays out of the scene: one more would be one more in every shader.
   joinStreet: (sun, street) => {
+    const its = sun.shadow as DirectionalLightShadow & { shadowNode?: Node }
+    if (its.shadowNode) return
+    const maps = new Set<RenderTarget>()
     // A shadow's node is a number, or a colour under a coloured pane, which nothing here has; the types know neither.
-    const of = (light: DirectionalLight) => shadow(light, light.shadow) as unknown as Node<'float'>
-    ;(sun.shadow as DirectionalLightShadow & { shadowNode?: Node }).shadowNode = min(of(sun), of(street))
+    const of = (light: DirectionalLight) => {
+      const node = drawPlainly(shadow(light, light.shadow)) as unknown as Node<'float'> & MapMaker
+      const make = node.setupRenderTarget
+      node.setupRenderTarget = (...how) => {
+        const made = make.apply(node, how)
+        maps.add(made.shadowMap)
+        return made
+      }
+      return node
+    }
+    const both = [of(sun), of(street)] as const
+    its.shadowNode = min(...both)
+    // As the sun goes, three disposes of its shadow's node, which here is the smaller of the two and passes nothing on to
+    // them. Every map they ever made goes too, each time: a compile in the background makes them anew (afterCompile.ts).
+    sun.addEventListener('dispose', () => {
+      for (const node of both) node.dispose()
+      for (const map of maps) map.dispose()
+    })
   },
 }

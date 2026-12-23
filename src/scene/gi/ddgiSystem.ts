@@ -63,6 +63,7 @@ import {
   wgslTagFn,
 } from 'three-mesh-bvh/webgpu'
 import { surfaceAlbedo } from './albedo'
+import { isWithin, sweepAfter } from '../afterCompile'
 import { REASSIGNED_BY_VIEW } from '../sky/LightPool'
 import { skyOf } from '../sky/sunLight'
 import { houseBounds } from '../sky/sunLight'
@@ -1821,11 +1822,7 @@ export class DDGISystem implements GlassHost {
 
   /** Forgets the noted meshes that have left the scene (an edit's old walls). */
   private pruneTouched() {
-    for (const mesh of this.touched) {
-      let top: Object3D = mesh
-      while (top.parent) top = top.parent
-      if (top !== this.scene) this.touched.delete(mesh)
-    }
+    for (const mesh of this.touched) if (!isWithin(mesh, this.scene)) this.touched.delete(mesh)
   }
 
   /** The frame time the blend uses (s): measured between frames, or the dev override, clamped to 0..MAX_DT_S. */
@@ -2104,6 +2101,7 @@ export class DDGISystem implements GlassHost {
       finish.call(this)
       this.setRenderTarget(previous)
     }
+    const sweep = sweepAfter(scene)
     try {
       renderer.setRenderTarget(target)
       const done = renderer.compileAsync(root, view, proxy)
@@ -2112,6 +2110,7 @@ export class DDGISystem implements GlassHost {
     } finally {
       if (own) renderer._finishPreCompile = ownFinish as () => void
       else delete (renderer as Partial<CompilingRenderer>)._finishPreCompile
+      sweep()
     }
   }
 

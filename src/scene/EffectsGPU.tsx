@@ -17,6 +17,7 @@ import { RenderPipeline, type Node, type WebGPURenderer } from 'three/webgpu'
 import { useAtmosphere } from '../core/atmosphere'
 import { useLook } from '../core/look'
 import { useUI } from '../core/ui'
+import { sweepAfter } from './afterCompile'
 import { GLOW, GLOW_MOST } from './atmosphere/glow'
 import { useHaze } from './atmosphere/haze'
 import { HAZE, hazed } from './atmosphere/hazeGPU'
@@ -150,11 +151,13 @@ export function EffectsGPU() {
     // Two frames first, so the house's meshes are in the scene before they are compiled.
     let frame = requestAnimationFrame(() => {
       frame = requestAnimationFrame(async () => {
+        const sweep = sweepAfter(scene)
         try {
           await gl.compileAsync(scene, camera)
         } catch (error) {
           console.warn('Shader compile failed', error)
         }
+        sweep()
         if (live) finish()
       })
     })
