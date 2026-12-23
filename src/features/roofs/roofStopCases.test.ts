@@ -384,6 +384,26 @@ describe('dormers and rafters beside a taller wall on part of an edge', () => {
       }
   })
 
+  // A rafter's line right on a face of the walls, or where two of them meet, at every angle: rounding once said which side it is on.
+  it.each([
+    ['on the middle of the wall at the corner', 0.3, 3.3, -0.15],
+    ['on that wall’s face to the block', 0.3, 3.45, -0.15],
+    ['on its face to the low roof', 0.3, 3.15, 0.075],
+    ['along the face of a long wall', 0.6, null, 0.075],
+  ])('ends a rafter %s alike however the house is turned', (_, thickness, to, end) => {
+    const block = (z: number): Line[] => [[0, 0, 0, z], [0, z, 4, z], [4, z, 4, 0], [4, 0, 0, 0]]
+    const walls = (to === null ? ([[-6, 0, 1, 0]] as Line[]) : block(to)).map(([a, b, c, d]): Line => [a, b, c, d, { thickness }])
+    const line = to === null ? 0.3 : 3.3
+    for (const style of ['shed', 'gable', 'butterfly'] as const)
+      for (let turn = 0; turn < 360; turn += 4) {
+        const angle = (turn * Math.PI) / 180
+        const doc = house({ nodes: RECT, style, overhang: 0.9, patch: { highEdge: 3, ridgeAlongFirstEdge: false, pitchDeg: 22, pitchDegB: 22, beams: { ...beams, spacing: 0.6 } }, walls, angle })
+        const on = beamsOf(doc, doc.roofs.r).map(({ a, b }) => [turned(a, -angle), turned(b, -angle)]).filter((ends) => ends.every(({ z }) => Math.abs(z - line) < 1e-3))
+        expect(on.length, `${style} ${turn}`).toBe(style === 'shed' ? 1 : 2)
+        expect(Math.max(...on.flat().map(({ x }) => x)), `${style} ${turn}`).toBeCloseTo(end, 3)
+      }
+  })
+
   it('runs a rafter to a wall along a whole side, beside a corner', () => {
     for (const style of ['gable', 'shed', 'butterfly'] as const)
       for (const thickness of [0.3, 0.6])
@@ -414,9 +434,9 @@ describe('dormers and rafters beside a taller wall on part of an edge', () => {
       const doc = house({ nodes: RECT, style: 'gable', patch: { ridgeAlongFirstEdge: false, beams }, walls: [[-1.5, 6, -3.5, 6, { thickness }]], angle })
       const all = beamsOf(doc, doc.roofs.r).map((beam) => ({ ...beam, a: { ...turned(beam.a, -angle), y: beam.a.y }, b: { ...turned(beam.b, -angle), y: beam.b.y } }))
       const near = all.filter(({ a, b }) => Math.min(a.z, b.z) > 5.5)
-      // Two lines of them past there, one either side of the wall: no fewer than without it, none in the wall.
+      // Two lines of them past there, one either side of the wall: no fewer than without it, none in the wall (on its face is not).
       expect(near.length).toBe(4)
-      for (const { a, b } of near.filter(({ a: end }) => end.z > 6 - thickness / 2)) expect(Math.max(a.x, b.x) <= -3.5 + 1e-3 || Math.min(a.x, b.x) >= -1.5 - 1e-3).toBe(true)
+      for (const { a, b } of near.filter(({ a: end }) => end.z > 6 - thickness / 2 + 1e-3)) expect(Math.max(a.x, b.x) <= -3.5 + 1e-3 || Math.min(a.x, b.x) >= -1.5 - 1e-3).toBe(true)
       const surface = roofSurfaces(doc, doc.roofs.r)
       for (const { a, b, size } of near) expect(surface(turned({ x: (a.x + b.x) / 2, z: a.z }, angle))!.under - size).toBeCloseTo((a.y + b.y) / 2, 5)
     }

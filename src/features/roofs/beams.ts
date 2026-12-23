@@ -138,12 +138,15 @@ function rafterLines(roof: RoofShape, spacing: number, faces?: readonly EdgeFace
 /** Each rafter: the stretch of every line over one slope, from the ridge (or valley) down to the outer wall face. */
 function rafterBeams(doc: HouseDoc, roof: RoofShape, spacing: number, size: number, footprints: readonly (readonly Vec2[])[], taken: readonly StopBand[], outers: readonly number[], faces?: readonly EdgeFace[]): Beam[] {
   const beams: Beam[] = []
-  const surface = roofSurfaces(doc, roof)
-  const inside = (p: Vec2) => surface(p) !== null
+  const drawn = roofSurfaces(doc, roof)
   for (const line of rafterLines(roof, spacing, faces)) {
     const at = (u: number): Vec2 => add(line.origin, scale(line.dir, u))
+    const beside = { x: -line.dir.z * HAIR, z: line.dir.x * HAIR }
+    const surface = (p: Vec2) => drawn(p) ?? (taken.length ? (drawn(add(p, beside)) ?? drawn(sub(p, beside))) : null)
+    const inside = (p: Vec2) => surface(p) !== null
+    const cover = coverOf(line, beside, taken)
     // The roof is one run along the line, but for what taller walls take of it: a run each side of them.
-    for (const [from, to] of clearOf(bandCover({ origin: line.origin, along: line.dir }, taken), line.reach)) {
+    for (const [from, to] of clearOf(cover, line.reach)) {
       // From its middle, or its end nearest that; a hair off it where it falls between two slopes (a turned butterfly's valley).
       const middle = from > 0 ? from : to < 0 ? to : 0
       const start = [middle, middle + INSIDE, middle - INSIDE].find((u) => u >= from && u <= to && inside(at(u)))
@@ -166,6 +169,21 @@ function rafterBeams(doc: HouseDoc, roof: RoofShape, spacing: number, size: numb
     }
   }
   return beams
+}
+
+/** m: how far to either side of its line a rafter is read beside taller walls; a cut roof's edges lie on a 0.1 mm grid */
+const HAIR = 1e-4
+
+/**
+ * v51: the stretches of a rafter's line that the taller walls take. Read a hair to either side of it: along a wall's very
+ * face, or where two pieces of the walls meet, rounding would say which side it is on. The walls take it only where they
+ * take both sides, and each stretch ends where the line itself meets the wall.
+ */
+function coverOf({ origin, dir }: Line, beside: Vec2, taken: readonly StopBand[]): [number, number][] {
+  const [on, left, right] = [origin, add(origin, beside), sub(origin, beside)].map((from) => bandCover({ origin: from, along: dir }, taken))
+  const off = (u: number) => (end: number) => Math.abs(end - u)
+  const exact = (u: number) => on.flat().filter((end) => off(u)(end) < INSIDE).sort((p, q) => off(u)(p) - off(u)(q))[0] ?? u
+  return left.flatMap(([a, b]) => right.map(([c, d]): [number, number] => [exact(Math.max(a, c)), exact(Math.min(b, d))])).filter(([a, b]) => b > a)
 }
 
 /** What of a line, from -reach to reach along it, no stretch covers. */
