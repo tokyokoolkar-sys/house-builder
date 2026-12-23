@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useUI } from '../core/ui'
 import { mountRig, type RigRoot } from './camera/rigHarness'
 import { PageRest } from './PageRest'
-import { grainNow, still, STILL_MS, stir, useRest } from './rest'
+import { grainNow, RESTING_MS, still, STILL_MS, stir, useRest } from './rest'
 
 let rig: RigRoot
 const resting = () => useRest.getState().resting
@@ -71,6 +71,44 @@ describe('a page where nothing moves', () => {
     await act(async () => rig.state().setFrameloop('never'))
     await act(async () => stir())
     expect(rig.state().frameloop).toBe('never')
+  })
+
+  it('goes back to full rate when a canvas set aside while it rested is given back as it was (the cell editor)', async () => {
+    await toRest()
+    const loop = rig.state().frameloop
+    expect(loop).toBe('demand')
+    await act(async () => rig.state().setFrameloop('never'))
+    await act(async () => useUI.getState().setHoveredNode(null))
+    await pass(5000)
+    expect(rig.state().frameloop).toBe('never')
+    await act(async () => rig.state().setFrameloop(loop))
+    await pass(RESTING_MS)
+    expect([resting(), rig.state().frameloop]).toEqual([false, 'always'])
+    // and it can rest again
+    await toRest()
+    expect(resting()).toBe(true)
+  })
+
+  it('rests though the camera still glides by steps no eye can see, and not while they add up to a move', async () => {
+    await frame()
+    const glide = async (step: number) => {
+      for (let i = 0; i < 25; i += 1) {
+        await pass(100)
+        rig.state().camera.position.x += step * 0.8 ** i
+        rig.state().camera.updateMatrixWorld()
+        await frame()
+      }
+    }
+    await glide(1e-5)
+    expect(resting()).toBe(true)
+    await act(async () => stir())
+    for (let i = 0; i < 40; i += 1) {
+      await pass(100)
+      rig.state().camera.position.x += 2e-5
+      rig.state().camera.updateMatrixWorld()
+      await frame()
+    }
+    expect(resting()).toBe(false)
   })
 
   it('is at full rate once it is gone', async () => {

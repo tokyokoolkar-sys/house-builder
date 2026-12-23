@@ -1349,3 +1349,26 @@ A separate reviewer's four findings, all fixed, each with a test (knife/drawnCut
 - Q7 The 2D cutter stays polygon-clipping, and its last three spots on plain metres go on the safe grid. This replaces round 1 of v50's "the 2D cutter (END-LIST 30)" for v51.
 - Found while writing the spec: doors never open in the app, so round 1's "open doors" means openings with no leaf, and glazed doors; at latitude 60 and up the sun never sinks 12 degrees under the horizon in midsummer, so Night takes midnight there and is drawn as night all the same; a white wall in full sun is brighter than 1 in linear light (1.32), so a glow on "everything over 1" would make every sunny wall glow, and no other level would do, a lampshade being 1.6; in Orbit the camera can stand 60 m off, so haze by distance from the camera would cover the house: it goes by distance beyond the lot.
 - After a second opinion on the spec: the shadow's "changed" is read from the meshes (the cutter's late load, late furniture and the bounds' 250 ms delay are on no list of events); street lamps get flat pools of light, as New's number of lights is built into every material; the neighbours' flat shadows follow the moon, or only the house would have one; the room lights pass through walls as the lamps' do today, said so rather than promised away; New starts on computers only, phones being untried; the rays are tried and timed before anything else, as they are the one unknown. The bloom and haze figures of round 2 want a second reading on a free card.
+
+## v51 phase 1 as built: speed, New to start (2026-12-23)
+- The sun's shadow is drawn again only when a mesh that casts it came, went, moved, was shown or hidden, or got another shape or material, read from the meshes just before each draw (sky/shadowKeeper). No part of the app has to say that it changed something. Both looks, both renderers.
+- Checked in the browser, not by a test (the tests have no graphics card): after each of a move, a turn, hide, undo, redo, a wall deleted and brought back, the cutaway, a level change, the sun, the camera and another house, the kept shadow against a fresh one: no pixel off by more than 6 of 255. With the keeper switched off the same check finds the fault.
+- A page where nothing moved for 2 seconds draws ten times a second (scene/rest, PageRest). Every input, every change to the house or the interface, a moving camera, a changed shadow, light still settling, traced glass on its way on, and pictures that arrive late wake it.
+- The grain: one that changes with every picture is averaged by the eye; at ten a second it would crawl, and frozen at full strength it would show. It eases to about a third in the last 0.6 s and holds still while the page rests.
+- New starts where a mouse or a pen is, Classic where there is touch only. A stored choice and `?look=` win as before.
+
+### Phase 1 review (2026-12-23)
+A separate reviewer's seven findings, all fixed, each but the late pictures' with a test.
+- The cell editor, opened while the page rested and with no input before it, gave the page back at the resting loop with nothing left to wake it. The page now looks for that itself.
+- After a turn of the camera its glide went on in ever smaller steps for ten seconds and more, so the page rested late or, from a few views, never. A step under 0.1 mm no longer counts.
+- Bounced light that cannot be traced kept the page awake for ever; traced glass could be left halfway through switching on; a WebGL context lost and given back left the shadow empty; late textures did not wake the page; in WebGL a see-through two-sided material (a roof held where it cannot go) had the shadow drawn every frame.
+
+## v51 phase 2 as built: night and the moods (2026-12-23)
+- Everything follows the sun's height, so the slider brings the same night as the button: the blue, the stars and the moon from sunset to 8 degrees under, the lamps and windows from sunset to 6, the moon's light from 5 to 11. The sun and the moon are one light, which turns from one to the other while it gives none.
+- Three's sky turns a dull brown after sunset; the blue is added over it from sunset on, not later, to end that.
+- Night, stars, moon and the overcast sky are plain meshes hung over three's sky (sky/domes), the same in both renderers and in the environment map, so rooms and reflections turn blue or grey with the sky.
+- The moon stands at (-15, 14, 7), moved from the mock-up's place: from there its light falls across the starting view. About twice as wide as the real one.
+- Overcast pressed again clears it (added while building: a time set by hand could not have been cleared of cloud any other way without moving the time). The clouds' light in Walk is twice the drawn sky's, as rooms are lit by little else.
+- The street's light on the ground multiplies what is drawn there, so grass stays grass and road road. No light of the scene's own: New's number of lights is built into every material.
+- At least half of each neighbour's windows are lit, a room's together; 70% by chance left one house wholly dark. Glass railings are never lit.
+- A room's light is 2.4 m up or 0.4 m under its walls' tops, 3.7 to 9 candela by its floor, in the place where its name stands. Working them out takes up to 7 ms for 22 rooms, only after dusk and only when the house changes.

@@ -3,7 +3,7 @@
 // cutaway, a part that arrives late are all a mesh that moved, came, went or got another shape.
 import { useThree } from '@react-three/fiber'
 import { useEffect, type RefObject } from 'react'
-import type { BufferGeometry, DirectionalLight, InstancedMesh, Material, Mesh, Object3D, Scene } from 'three'
+import { DoubleSide, type BufferGeometry, type DirectionalLight, type InstancedMesh, type Material, type Mesh, type Object3D, type Scene } from 'three'
 
 /** One long list of numbers, compared with the last one as it is written. */
 class Trace {
@@ -42,7 +42,8 @@ function addGeometry(trace: Trace, geometry: BufferGeometry): void {
 function addMaterial(trace: Trace, material: Material): void {
   const { alphaMap, map } = material as Material & { alphaMap?: { version: number; id: number } | null; map?: { version: number; id: number } | null }
   trace.add(material.id)
-  trace.add(material.version)
+  // WebGL draws a see-through two-sided material in two passes, and counts a version for each of them, every frame.
+  trace.add(material.transparent && material.side === DoubleSide && !material.forceSinglePass ? -1 : material.version)
   trace.add(material.visible ? 1 : 0)
   trace.add(material.side)
   trace.add(material.shadowSide ?? -1)
@@ -83,9 +84,10 @@ function addSun(trace: Trace, sun: DirectionalLight): void {
 
 /**
  * Keeps `sun`'s shadow from being drawn when nothing in it changed since it last was. `onChange` hears of each change.
- * Returns what gives the shadow back to three, drawn every frame.
+ * `canvas` tells of a WebGL context lost and given back, its pictures empty. Returns what gives the shadow back to
+ * three, drawn every frame.
  */
-export function keepShadow(sun: DirectionalLight, scene: Scene, onChange?: () => void): () => void {
+export function keepShadow(sun: DirectionalLight, scene: Scene, onChange?: () => void, canvas?: EventTarget): () => void {
   const trace = new Trace()
   let drawnTo: unknown = null
   sun.shadow.autoUpdate = false
@@ -102,7 +104,13 @@ export function keepShadow(sun: DirectionalLight, scene: Scene, onChange?: () =>
     if (changed) onChange?.()
   }
   scene.onBeforeRender = look
+  const restored = () => {
+    drawnTo = null
+    onChange?.()
+  }
+  canvas?.addEventListener('webglcontextrestored', restored)
   return () => {
+    canvas?.removeEventListener('webglcontextrestored', restored)
     if (scene.onBeforeRender === look) scene.onBeforeRender = () => {}
     sun.shadow.autoUpdate = true
   }
@@ -111,5 +119,6 @@ export function keepShadow(sun: DirectionalLight, scene: Scene, onChange?: () =>
 /** Keeps the shadow of the sun this component draws. */
 export function useKeptShadow(sun: RefObject<DirectionalLight | null>, onChange?: () => void): void {
   const scene = useThree((s) => s.scene)
-  useEffect(() => (sun.current ? keepShadow(sun.current, scene, onChange) : undefined), [sun, scene, onChange])
+  const canvas = useThree((s) => s.gl.domElement)
+  useEffect(() => (sun.current ? keepShadow(sun.current, scene, onChange, canvas) : undefined), [sun, scene, onChange, canvas])
 }

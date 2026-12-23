@@ -99,9 +99,10 @@
 - v49 (phase 1 review): a Shed canopy goes flat when another wall notches or splits it (a free wall outside its face, a partition under it): Shed holds only while the canopy is one straight rectangle (v48 rule 16), and the walls now cut it. A dormer on it goes with the slope (the toast says so). Say if a notched canopy should keep its slope.
 - v48 (review): posts under a roof on an upper level stand on that level's floor, as the rule says, without checking that a slab is under them (a roof reaching past the level below's floor stands its outer posts on nothing).
 - v49 (phase 4): where a hip's corners are not round numbers, a point exactly on a hip line can fall on neither face (roofSurfaceAt gives null), from pointInPolygon's rounding on an edge two faces walk opposite ways; on main too (33 of 239 points along a hip line with the outline moved 0.1 m). The mesh has no gap; a reader sampling exactly on a hip line (a post, a wall up to its roof) could miss the roof there.
-- v50 (rule 5, open): New is the starting look only once the user has seen it on their own house and said yes; pictures sent 2026-12-23, no answer yet.
 - v50 (rule 4): at night Walk's corners take about 3% of a lamp-lit room's light, so rooms are "no darker than before" by day only.
-- v50 (speed): in WebGPU, Walk in New takes about 1.9 times Classic on the 40-room house (21 ms against 11); inside the budget of twice, with little to spare for v51's effects.
+- v50 (speed), settled in v51: Walk in New took about 1.9 times Classic on the 40-room house. The rule of twice Classic is gone (33.3 ms a frame is the only limit), and the sun's shadow, most of the processor's share, is now drawn only when it changes.
 - v50 (phase 5): at the very edge of a cone's eave, thinner than a centimetre, a skylight's frame shows up to 8 mm under it.
 - v50 (phase 5 review): once, in the reviewer's click-driven test, a triangle on a cone opened as it should with "This cut couldn't be made" on screen. It may have been left from the case before it; not seen in the app.
 - v50 (phases 4 and 5): a slanted side of a niche or shelf on a curved wall is a twisted face drawn as two triangles, a millimetre or so off in a wall's thickness, more in a very deep one.
+- v51 (phase 1 review): a phone with a stylus may call it a fine pointer and so start in New, not Classic; not tried on one.
+- v51 (phase 2): a room's light at night passes through its walls as far as the room's own far corner, so a dim warm patch can lie on the lawn along a long wall; the lamps' light has always done so.

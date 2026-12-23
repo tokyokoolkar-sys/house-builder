@@ -193,6 +193,20 @@ describe('whether the light has settled (SPEC v51 rule 2)', () => {
   })
 })
 
+describe('a light that cannot be traced (SPEC v51 rule 2)', () => {
+  it('is said to stall after a few seconds of frames without an environment, and no sooner', () => {
+    const { make, scene } = setup(1)
+    scene.environment = null
+    const system = make()
+    system.setEnabled(true)
+    ;(system as unknown as { dtOverride: number }).dtOverride = 100
+    for (let i = 0; i < 30; i += 1) system.frame()
+    expect(system.stalled).toBe(false)
+    for (let i = 0; i < 40; i += 1) system.frame()
+    expect([system.stalled, system.settled]).toEqual([true, false])
+  })
+})
+
 describe('meshes queued to be made again', () => {
   it('On during the leave keeps the queue: every mesh drawn with the probes is made again with the marks gone', async () => {
     const { make, scene } = setup()

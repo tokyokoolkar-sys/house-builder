@@ -28,6 +28,7 @@ const made = vi.hoisted(() => {
     engaged = false
     /** v51: what the page's rest asks of it */
     settled = false
+    stalled = false
     traced = 0
     paused = 0
     constructor() {
@@ -123,18 +124,47 @@ describe('Bounced light and the resting page (SPEC v51 rule 2)', () => {
 
   it('keeps the page awake until its light has settled', async () => {
     const system = await engaged()
-    const later = () => performance.now() + STILL_MS - 1
-    stir(0)
+    stir(-STILL_MS)
+    expect(still()).toBe(true)
     await frame(1)
-    expect(still(later())).toBe(false)
+    expect(still()).toBe(false)
     system.settled = true
     stir(-STILL_MS)
     await frame(2)
     expect(still()).toBe(true)
   })
 
+  it('lets the page rest when the light cannot be traced, and looks on meanwhile', async () => {
+    const system = await engaged()
+    system.stalled = true
+    stir(-STILL_MS)
+    await frame(1)
+    expect(still()).toBe(true)
+    useRest.setState({ resting: true })
+    const before = system.traced
+    await frame(2)
+    expect([system.traced - before, system.paused, useRest.getState().resting]).toEqual([1, 0, true])
+    // it can again: awake until it has settled
+    system.stalled = false
+    await frame(3)
+    expect(useRest.getState().resting).toBe(false)
+  })
+
+  it('keeps the page awake, and tracing, while the traced glass is on its way on', async () => {
+    const system = await engaged()
+    system.settled = true
+    await act(async () => useTracedGlassStore.setState({ tracedGlass: 'on' }))
+    expect(page().__ddgi!.glass!.phase).toBe('preparing')
+    stir(-STILL_MS)
+    const before = system.traced
+    await frame(1)
+    expect([still(), system.traced - before, system.paused]).toEqual([false, 1, 0])
+    await act(async () => useTracedGlassStore.setState({ tracedGlass: 'off' }))
+  })
+
   it('traces nothing while the page rests, and goes on after', async () => {
     const system = await engaged()
+    system.settled = true
     useRest.setState({ resting: true })
     const before = system.traced
     await frame(1)

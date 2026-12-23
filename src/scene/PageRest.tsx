@@ -8,6 +8,16 @@ import { RESTING_MS, still, stir, useRest } from './rest'
 
 const INPUTS = ['pointermove', 'pointerdown', 'pointerup', 'pointercancel', 'wheel', 'keydown', 'keyup', 'dragover', 'drop', 'paste', 'resize', 'focus', 'visibilitychange'] as const
 
+/** a camera's glide ends in ever smaller steps for many seconds: a step under this (metres, or the sine of an angle) is no move */
+const GLIDE = 1e-4
+
+/** Whether `next` is where `at` was, near enough to see no difference; `at` is only moved on by a difference. */
+function sameView(at: Matrix4, next: Matrix4): boolean {
+  if (at.elements.every((value, i) => Math.abs(value - next.elements[i]) <= GLIDE)) return true
+  at.copy(next)
+  return false
+}
+
 export function PageRest() {
   const get = useThree((s) => s.get)
   const seen = useRef({ at: new Matrix4(), lens: new Matrix4() })
@@ -20,6 +30,8 @@ export function PageRest() {
     const stops = [useHouse.subscribe(wake), useUI.subscribe(wake)]
     const timer = setInterval(() => {
       if (useRest.getState().resting) get().invalidate()
+      // Set aside while it rested and given back since (the cell editor's canvas): the wake was missed, not the frames.
+      else if (get().frameloop === 'demand') get().setFrameloop('always')
     }, RESTING_MS)
     // Only from one of the two loops to the other: a canvas set aside ('never', the cell editor) stays aside.
     stops.push(
@@ -38,11 +50,8 @@ export function PageRest() {
 
   useFrame(({ camera, frameloop }) => {
     const { at, lens } = seen.current
-    if (!at.equals(camera.matrixWorld) || !lens.equals(camera.projectionMatrix)) {
-      at.copy(camera.matrixWorld)
-      lens.copy(camera.projectionMatrix)
-      stir()
-    }
+    const [stood, zoomed] = [sameView(at, camera.matrixWorld), sameView(lens, camera.projectionMatrix)]
+    if (!stood || !zoomed) stir()
     if (frameloop === 'always' && still()) useRest.setState({ resting: true })
   })
   return null

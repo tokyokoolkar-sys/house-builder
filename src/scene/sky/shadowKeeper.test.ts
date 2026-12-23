@@ -1,5 +1,5 @@
 // The sun's shadow is drawn again when something in it changed, and only then (SPEC v51 rule 1).
-import { BoxGeometry, DirectionalLight, DoubleSide, Group, InstancedMesh, Matrix4, Mesh, MeshStandardMaterial, PointLight, Scene, Texture, type Camera, type WebGLRenderer } from 'three'
+import { BoxGeometry, DirectionalLight, DoubleSide, FrontSide, Group, InstancedMesh, Matrix4, Mesh, MeshStandardMaterial, PointLight, Scene, Texture, type Camera, type WebGLRenderer } from 'three'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { keepShadow } from './shadowKeeper'
 
@@ -103,6 +103,29 @@ describe('each change of the shadow draws it in the same frame, once', () => {
   ])('%s', (_, change) => {
     change()
     expect([frame(), frame()]).toEqual([true, false])
+  })
+
+  it('a WebGL context given back, its pictures empty', () => {
+    stop()
+    const canvas = new EventTarget()
+    stop = keepShadow(sun, scene, onChange, canvas)
+    frame()
+    expect([frame(), frame()]).toEqual([false, false])
+    canvas.dispatchEvent(new Event('webglcontextrestored'))
+    expect([frame(), frame()]).toEqual([true, false])
+    stop()
+    canvas.dispatchEvent(new Event('webglcontextrestored'))
+    // the shadow's first drawing, and the one given back; none after it was let go
+    expect(onChange).toHaveBeenCalledTimes(2)
+  })
+
+  it('not the versions WebGL counts by itself for a see-through material with two sides', () => {
+    wall.material = new MeshStandardMaterial({ side: DoubleSide, transparent: true })
+    expect(frame()).toBe(true)
+    wall.material.needsUpdate = true
+    expect(frame()).toBe(false)
+    wall.material.side = FrontSide
+    expect(frame()).toBe(true)
   })
 
   it('holes whose picture arrives later are drawn when it does', () => {

@@ -129,16 +129,18 @@ export function DDGI({ content }: { content: RefObject<Group | null> }) {
   }, [gl, scene, content, getState])
 
   // Priority 0 runs before EffectsGPU's render (priority 1), so this frame draws with this frame's probes.
-  // v51: while the page rests nothing is traced, and it does not rest before the light has settled.
+  // v51: while the page rests nothing is traced, and it does not rest before the light has settled and the glass has
+  // switched; only for a light that cannot be traced it does, looking on at the resting rate.
   useFrame(() => {
-    const system = kept?.system
-    if (!system) return
-    if (useRest.getState().resting) {
+    if (!kept) return
+    const { system, glass } = kept
+    const busy = !system.settled || glass.busy
+    if (!busy && useRest.getState().resting) {
       system.pause()
       return
     }
     system.frame()
-    if (!system.settled) stir()
+    if (busy && !system.stalled) stir()
   }, 0)
   return null
 }

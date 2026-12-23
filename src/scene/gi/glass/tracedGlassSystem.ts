@@ -172,6 +172,11 @@ export class TracedGlassSystem implements GlassClient {
     }
   }
 
+  /** v51: on its way on or off, which only frames bring to an end (none that has failed). */
+  get busy(): boolean {
+    return this.lastError === null && this.phase !== 'off' && this.phase !== 'on'
+  }
+
   /** GlassClient: each traced frame of Bounced light's, before the frame is drawn. */
   frame() {
     if (this.disposed) return

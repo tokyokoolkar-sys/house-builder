@@ -1182,6 +1182,8 @@ export class DDGISystem implements GlassHost {
   private fresh = true
   /** the blend's own clock (s): the sum of the frame times it blended with, so an override (setDtOverride) runs it too */
   private clock = 0
+  /** v51: seconds since the probes were last traced, frame by frame: no environment, no BVH or no kernels yet */
+  private waited = 0
   /** the clock time of the last edit's reset, and the probes it covers (EVERYWHERE for the whole volume) */
   private fastStart = -Infinity
   private readonly fastRegion = new Box3()
@@ -1840,6 +1842,11 @@ export class DDGISystem implements GlassHost {
     return this.clock - Math.max(this.fastStart, this.sunStart) > SETTLED_S
   }
 
+  /** v51: whether it has waited so long for what it traces that the page need not stay awake for it. */
+  get stalled(): boolean {
+    return this.waited > SETTLED_S
+  }
+
   /** v51: a frame drawn without tracing. The time until the next traced one does not count, or that one would flicker. */
   pause(): void {
     this.lastFrameAt = null
@@ -1856,6 +1863,7 @@ export class DDGISystem implements GlassHost {
     if (this.phase === 'on' && this.refreshing.length > 0) this.refreshBatch()
     const now = performance.now()
     const dt = this.frameTime(now)
+    this.waited += dt
     if (now - this.lastCheck >= CHECK_MS) {
       this.lastCheck = now
       this.checkScene(now)
@@ -1888,6 +1896,7 @@ export class DDGISystem implements GlassHost {
       this.fresh = false
     }
     this.clock += dt
+    this.waited = 0
     const u = this.uniforms
     u.hysteresis.value = hysteresis
     u.fastHysteresis.value = fastHysteresis
