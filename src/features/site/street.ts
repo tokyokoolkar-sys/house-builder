@@ -8,7 +8,9 @@ import { generateHouse, type House, type HouseSpec, type Room } from '../street/
 import { randomTools, type Random } from '../street/houses/parts'
 import { HOUSE_STYLES, type HouseStyle, type RoofFamily } from '../street/houses/styles'
 import { dutch, rowWidths } from '../street/neighbours/dutch'
+import { japanese, tightWidths } from '../street/neighbours/japanese'
 import type { Beside, HouseBuilder, NeighbourHouse, Worn } from '../street/neighbours/neighbour'
+import { wireLamps, wireLines, type WireLine } from './wirePoles'
 
 export { seededRandom }
 
@@ -91,6 +93,8 @@ export interface Street {
   /** v53: the paved ground before the houses, and the trees on the sidewalks */
   paved: Box[]
   trees: { x: number; z: number }[]
+  /** v53: the lines of wire poles the lamps hang on; none where the lamps have poles of their own */
+  wires: WireLine[]
   extent: Box
 }
 
@@ -307,15 +311,18 @@ function planBox(lot: { cx: number; cz: number; facing: Facing }, u0: number, u1
 /** The styles having a roof family other than `not` (none when `not` is null: all have one). */
 const familiesBut = (style: HouseStyle, not: RoofFamily | null) => HOUSE_STYLES[style].roofs.filter((roof) => roof !== not)
 
-/** v53: a country's kind of street: how its rows are cut into lots, what stands on them, and the trees on its sidewalks */
+/** v53: a country's kind of street: how its rows are cut into lots, what stands on them, and what stands on its sidewalks */
 interface Country {
   widths: (run: number, random: () => number) => number[]
   build: HouseBuilder
   /** metres between the trees on a sidewalk */
   trees?: number
+  /** its lamps hang on wire poles */
+  wired?: boolean
 }
 const COUNTRIES: Partial<Record<NonNullable<StreetContext['style']>, Country>> = {
   dutch: { widths: rowWidths, build: dutch, trees: 17 },
+  japanese: { widths: tightWidths, build: japanese, wired: true },
 }
 
 /** The spec for one lot (rule A5), given the lot before it in the run. */
@@ -391,10 +398,15 @@ export function streetContext(lot: Lot, context: StreetContext): Street {
       })
     }
   }
-  const poles = lights(roads, lots, extent)
+  const wires = country?.wired ? wireLines(roads.map((r) => ({ side: r.side, box: roadBox(r), joints: jointsAlong(lots, r.side) })), extent) : []
+  const poles = wires.length > 0 ? wireLamps(wires) : lights(roads, lots, extent)
   const paved = lots.flatMap(({ neighbour, facing, cx, cz, d }) => neighbour?.house.paved.map((r) => planBox({ cx, cz, facing }, r.x0, r.x1, r.z0 + d / 2, r.z1 + d / 2)) ?? [])
-  return { roads, lots, lights: poles, paved, trees: country?.trees ? sidewalkTrees(country.trees, lot, roads, poles, extent) : [], extent }
+  return { roads, lots, lights: poles, paved, trees: country?.trees ? sidewalkTrees(country.trees, lot, roads, poles, extent) : [], wires, extent }
 }
+
+/** Where the lots on the far side of a road meet, and where their runs end, along the road. */
+const jointsAlong = (lots: readonly StreetLot[], side: StreetSide): number[] =>
+  lots.filter((lot) => lot.far && lot.side === side).flatMap(({ cx, cz, w }) => [-w / 2, w / 2].map((half) => (across(side) ? cx : cz) + half))
 
 /** v53: a run's lots in one of the four country streets, each with its house. */
 function countryLots(country: Country, ours: Lot, roads: readonly Road[], seed: number, row: Row, rowKey: number, run: readonly [number, number], random: () => number): StreetLot[] {

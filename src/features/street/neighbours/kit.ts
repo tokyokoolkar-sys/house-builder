@@ -55,6 +55,9 @@ const LIFT = 0.035
 /** how many courses lie on a slope so long */
 export const coursesIn = (long: number, course = COURSE): number => Math.max(1, Math.round(long / course))
 
+/** how far a gutter stands out from the roof's edge */
+export const GUTTER = 0.09
+
 const INSET = 0.13
 const EDGE = 0.06
 
@@ -77,8 +80,8 @@ export class Kit {
     if (y0 > 0.02) faces.quad(v(0, 0, 0), v(1, 0, 0), v(1, 0, 1), v(0, 0, 1), paint, DOWN)
   }
 
-  /** An upright round post, `r1` wide at its top. */
-  post(x: number, z: number, y0: number, y1: number, r: number, paint: Paint, r1 = r, sides = 8): void {
+  /** An upright round post, `r1` wide at its top; its underside is drawn when it hangs `free`. */
+  post(x: number, z: number, y0: number, y1: number, r: number, paint: Paint, r1 = r, free = false, sides = 8): void {
     const at = (i: number, y: number, k: number): Vec => {
       const a = (i / sides) * Math.PI * 2
       return [x + Math.cos(a) * k, y, z + Math.sin(a) * k]
@@ -87,6 +90,7 @@ export class Kit {
       const middle = ((i + 0.5) / sides) * Math.PI * 2
       this.solid.quad(at(i, y0, r), at(i + 1, y0, r), at(i + 1, y1, r1), at(i, y1, r1), paint, [Math.cos(middle), 0, Math.sin(middle)])
       this.solid.tri(at(i + 1, y1, r1), at(i, y1, r1), [x, y1, z], paint)
+      if (free) this.solid.tri(at(i, y0, r), at(i + 1, y0, r), [x, y0, z], paint)
     }
   }
 
@@ -246,9 +250,11 @@ export class Kit {
       const b = mid + s * (half + over)
       this.slope(at(a0, eave + thick, b), at(a1, eave + thick, b), at(a1, ridge + thick, mid), at(a0, ridge + thick, mid), roof, trim, course)
       this.solid.quad(at(a0, eave, b), at(a1, eave, b), at(a1, eave + thick, b), at(a0, eave + thick, b), trim, at(0, 0, s))
-      if (over > 0) this.solid.quad(at(a0, eave, b), at(a1, eave, b), at(a1, y, mid + s * half), at(a0, y, mid + s * half), trim, DOWN)
+      // between the gables only: past them the underside below goes on to the corners
+      const [w0, w1] = [a0 + verge[0], a1 - verge[1]]
+      if (over > 0) this.solid.quad(at(w0, eave, b), at(w1, eave, b), at(w1, y, mid + s * half), at(w0, y, mid + s * half), trim, DOWN)
       if (gutter) {
-        const [p, q] = [at(a0, eave + thick - 0.09, Math.min(b, b + s * 0.09)), at(a1, eave + thick + 0.01, Math.max(b, b + s * 0.09))]
+        const [p, q] = [at(a0, eave + thick - 0.09, Math.min(b, b + s * GUTTER)), at(a1, eave + thick + 0.01, Math.max(b, b + s * GUTTER))]
         this.box(p[0], p[1], p[2], q[0], q[1], q[2], trim)
       }
     }
@@ -262,6 +268,118 @@ export class Kit {
     const [p, q] = [at(a0 + 0.01, ridge + thick - 0.02, mid - 0.1), at(a1 - 0.01, ridge + thick + 0.06, mid + 0.1)]
     this.box(p[0], p[1], p[2], q[0], q[1], q[2], roof)
     return ridge + thick
+  }
+
+  /**
+   * One side of a roof that slopes up all round: courses from its lower edge p0 to p1 up to q0 to q1, the board and the gutter
+   * at its foot, and its underside back to the wall's top, w0 to w1. The edge goes along x or along z.
+   */
+  private eavesSide(p0: Vec, p1: Vec, q1: Vec, q0: Vec, w0: Vec, w1: Vec, look: { roof: Paint; trim: Paint; thick: number; course: number }): void {
+    const { roof, trim, thick, course } = look
+    const out = sub(mix(p0, p1, 0.5), mix(q0, q1, 0.5))
+    const level: Vec = Math.abs(p1[0] - p0[0]) > Math.abs(p1[2] - p0[2]) ? [0, 0, Math.sign(out[2])] : [Math.sign(out[0]), 0, 0]
+    const up = (v: Vec) => add(v, UP, thick)
+    this.slope(up(p0), up(p1), up(q1), up(q0), roof, trim, course)
+    this.solid.quad(p0, p1, up(p1), up(p0), trim, level)
+    this.solid.quad(p0, p1, w1, w0, trim, DOWN)
+    const far = add(p1, level, GUTTER)
+    this.box(Math.min(p0[0], far[0]), p0[1] + thick - 0.09, Math.min(p0[2], far[2]), Math.max(p0[0], far[0]), p0[1] + thick + 0.01, Math.max(p0[2], far[2]), trim)
+  }
+
+  /** A hipped roof over walls that end at `y`, and its hull. Returns how high its ridge stands. */
+  hipRoof({ x0, x1, z0, z1 }: Plan, y: number, pitch: number, look: { roof: Paint; trim: Paint; over: number; thick?: number; course?: number }): number {
+    const { roof, trim, over, thick = 0.14, course = COURSE } = look
+    const t = tan(pitch)
+    const half = Math.min(x1 - x0, z1 - z0) / 2
+    const [eave, ridge] = [y - over * t, y + half * t]
+    // the ridge's ends: over the middle of the narrow way, as far from the ends as from the sides
+    const [mx, mz] = [(x0 + x1) / 2, (z0 + z1) / 2]
+    const level = x1 - x0 > z1 - z0
+    const [r0, r1]: [Vec, Vec] = level ? [[x0 + half, ridge, mz], [x1 - half, ridge, mz]] : [[mx, ridge, z1 - half], [mx, ridge, z0 + half]]
+    const low = (x: number, z: number): Vec => [x, eave, z]
+    const top = (x: number, z: number): Vec => [x, y, z]
+    const [a, b, c, d] = [low(x0 - over, z1 + over), low(x1 + over, z1 + over), low(x1 + over, z0 - over), low(x0 - over, z0 - over)]
+    const [wa, wb, wc, wd] = [top(x0, z1), top(x1, z1), top(x1, z0), top(x0, z0)]
+    const sides: [Vec, Vec, Vec, Vec, Vec, Vec][] = level
+      ? [[a, b, r1, r0, wa, wb], [b, c, r1, r1, wb, wc], [c, d, r0, r1, wc, wd], [d, a, r0, r0, wd, wa]]
+      : [[a, b, r0, r0, wa, wb], [b, c, r1, r0, wb, wc], [c, d, r1, r1, wc, wd], [d, a, r0, r1, wd, wa]]
+    for (const [p0, p1, q1, q0, w0, w1] of sides) {
+      this.eavesSide(p0, p1, q1, q0, w0, w1, { roof, trim, thick, course })
+      this.hull.quad(w0, w1, q1, q0, roof, UP)
+    }
+    if (Math.abs(r1[0] - r0[0]) + Math.abs(r1[2] - r0[2]) > 0.1) {
+      const cap = 0.1
+      const [cx, cz] = level ? [0, cap] : [cap, 0]
+      this.box(Math.min(r0[0], r1[0]) - cx, ridge + thick - 0.02, Math.min(r0[2], r1[2]) - cz, Math.max(r0[0], r1[0]) + cx, ridge + thick + 0.06, Math.max(r0[2], r1[2]) + cz, roof)
+    }
+    return ridge + thick
+  }
+
+  /** A skirt of tiles round a storey, from `over` past the lower walls at `y` up to the upper walls, `inner`. */
+  skirt({ x0, x1, z0, z1 }: Plan, inner: Plan, y: number, pitch: number, look: { roof: Paint; trim: Paint; over: number; thick?: number; course?: number }): void {
+    const { roof, trim, over, thick = 0.1, course = COURSE } = look
+    const high = y + (over + inner.x0 - x0) * tan(pitch)
+    const ring = (plan: Plan, h: number, more = 0): Vec[] => [[plan.x0 - more, h, plan.z1 + more], [plan.x1 + more, h, plan.z1 + more], [plan.x1 + more, h, plan.z0 - more], [plan.x0 - more, h, plan.z0 - more]]
+    const [low, top, wall] = [ring({ x0, x1, z0, z1 }, y, over), ring(inner, high), ring({ x0, x1, z0, z1 }, y)]
+    for (let i = 0; i < 4; i += 1) {
+      const j = (i + 1) % 4
+      this.eavesSide(low[i], low[j], top[j], top[i], wall[i], wall[j], { roof, trim, thick, course })
+    }
+  }
+
+  /** A roof of one slope over walls that end at `y` in front and rise to the back. Returns how high the back wall ends. */
+  shedRoof({ x0, x1, z0, z1 }: Plan, y: number, pitch: number, look: { roof: Paint; trim: Paint; front: number; side: number; back: number; course?: number }): number {
+    const { roof, trim, front, side, back, course = 0.45 } = look
+    const t = tan(pitch)
+    const thick = 0.16
+    const at = (x: number, z: number, h = 0): Vec => [x, y + (z1 - z) * t + h, z]
+    const [a, b, f, k] = [x0 - side, x1 + side, z1 + front, z0 - back]
+    this.slope(at(a, f, thick), at(b, f, thick), at(b, k, thick), at(a, k, thick), roof, trim, course)
+    this.solid.quad(at(a, f), at(b, f), at(b, k), at(a, k), trim, DOWN)
+    this.solid.quad(at(a, f), at(b, f), at(b, f, thick), at(a, f, thick), trim, [0, 0, 1])
+    this.solid.quad(at(a, k), at(b, k), at(b, k, thick), at(a, k, thick), trim, [0, 0, -1])
+    for (const [x, out] of [[a, -1], [b, 1]] as const) this.solid.quad(at(x, f), at(x, k), at(x, k, thick), at(x, f, thick), trim, [out, 0, 0])
+    const foot = at(a, f, thick)[1]
+    this.box(a, foot - 0.09, f, b, foot + 0.01, f + GUTTER, trim)
+    return y + (z1 - z0) * t
+  }
+
+  /**
+   * A flat roof at `y` between walls that go on up to `y + up`: the deck, the walls' backs, and a coping on them. With
+   * `against` its back edge stands against a higher wall and has neither.
+   */
+  flatRoof({ x0, x1, z0, z1 }: Plan, y: number, up: number, look: { roof: Paint; wall: Paint; trim: Paint; against?: boolean }): void {
+    const { roof, wall, trim, against = false } = look
+    const [thick, lip] = [0.15, 0.03]
+    const [a, b, f, k] = [x0 + thick, x1 - thick, z1 - thick, against ? z0 : z0 + thick]
+    const top = y + up
+    this.solid.quad([a, y, f], [b, y, f], [b, y, k], [a, y, k], roof, UP)
+    this.solid.quad([a, y, f], [b, y, f], [b, top, f], [a, top, f], wall, [0, 0, -1])
+    this.solid.quad([a, y, f], [a, y, k], [a, top, k], [a, top, f], wall, [1, 0, 0])
+    this.solid.quad([b, y, f], [b, y, k], [b, top, k], [b, top, f], wall, [-1, 0, 0])
+    const cap = (cx0: number, cz0: number, cx1: number, cz1: number) => this.box(cx0, top, cz0, cx1, top + 0.06, cz1, trim)
+    cap(x0 - lip, f - lip, x1 + lip, z1 + lip)
+    cap(x0 - lip, against ? z0 : k + lip, a + lip, f - lip)
+    cap(b - lip, against ? z0 : k + lip, x1 + lip, f - lip)
+    if (against) return
+    this.solid.quad([a, y, k], [b, y, k], [b, top, k], [a, top, k], wall, [0, 0, 1])
+    cap(x0 - lip, z0 - lip, x1 + lip, k + lip)
+  }
+
+  /** A balcony on a wall at `z` that looks to the street: its deck `out` deep at height `y`, guarded by bars, or by a wall in `solid`. */
+  balcony(x0: number, x1: number, z: number, y: number, out: number, look: { deck: Paint; bars: Paint; solid?: Paint; high?: number }): void {
+    const { deck, bars, solid, high = 1.05 } = look
+    const front = z + out
+    this.box(x0, y - 0.16, z, x1, y, front, deck)
+    if (solid) {
+      const thick = 0.08
+      this.box(x0, y, front - thick, x1, y + high, front, solid)
+      this.box(x0, y, z, x0 + thick, y + high, front - thick, solid)
+      this.box(x1 - thick, y, z, x1, y + high, front - thick, solid)
+      return
+    }
+    this.rail([x0, front - 0.03], [x1, front - 0.03], y, high, bars)
+    for (const x of [x0 + 0.03, x1 - 0.03]) this.rail([x, z], [x, front - 0.06], y, high, bars)
   }
 
   chimney(x: number, z: number, y0: number, y1: number, w: number, d: number, paint: Paint, pots = 2): void {
@@ -325,6 +443,16 @@ export class Kit {
       this.box(x - w / 2, (y * i) / n, Math.min(z, foot), x + w / 2, (y * (i + 1)) / n, Math.max(z, foot), paint)
     }
     return z + way * n * going
+  }
+
+  /** A plain box of the hull, from `y0` up to `front` at its front and `back` at its back, its underside too when it hangs free. */
+  hullBox({ x0, x1, z0, z1 }: Plan, y0: number, front: number, back: number, wall: Paint, roof: Paint): void {
+    const { hull } = this
+    hull.quad([x0, y0, z1], [x1, y0, z1], [x1, front, z1], [x0, front, z1], wall, [0, 0, 1])
+    hull.quad([x0, y0, z0], [x1, y0, z0], [x1, back, z0], [x0, back, z0], wall, [0, 0, -1])
+    for (const [x, out] of [[x0, -1], [x1, 1]] as const) hull.quad([x, y0, z1], [x, y0, z0], [x, back, z0], [x, front, z1], wall, [out, 0, 0])
+    hull.quad([x0, front, z1], [x1, front, z1], [x1, back, z0], [x0, back, z0], roof, UP)
+    if (y0 > 0.02) hull.quad([x0, y0, z1], [x1, y0, z1], [x1, y0, z0], [x0, y0, z0], wall, DOWN)
   }
 
   /** The hull of a house: its walls up to `y`, and a roof of two slopes meeting along `axis` at `ridge`, `at` across it. */

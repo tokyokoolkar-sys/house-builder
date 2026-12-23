@@ -2481,7 +2481,16 @@ Four kinds of street take the place of v45's five styles: the packed Dutch row, 
 18. No driveways: a paved strip 1.25 m deep runs along the fronts, with the steps and here and there a planted tub on it.
 19. Trees stand on the sidewalk about every 17 m on both sides, clear of the lamps, of crossing roads and of our own lot's front.
 
-The other three are written here as each is built.
+### The tight street (phase 3), Japanese
+
+22. Small detached houses almost touching, on lots 7 to 9.2 m wide that fill their run from end to end. Where a run cannot be cut so, its lots are 6.1 m or more; a run under 12.4 m is one lot, and one wider than 9.2 m has a paved parking place at least 2.6 m wide beside the house. A house's walls stand 55 to 75 cm inside its share of the lot. At the sides its eaves reach out 42 cm at most, gutters 9 cm more and an air conditioner 31 cm, so nothing reaches the lot's side.
+23. Five kinds, each either way round: two storeys with a balcony under a gable roof; three storeys with a flat roof and an open bay for the car below (on 7 m or more); a low front room with the house behind it under one slope; the older kind with a hipped roof and a tiled skirt between its floors; three narrow storeys, gable to the street, with a balcony on each upper floor. A storey is 2.75 m, a house up to 10.5 m deep.
+24. The kinds with a bay and with three narrow storeys stand 0.85 to 1.2 m back from the street, the ground before them paved; the others 1.6 to 2.6 m behind a low block wall that is open at the door, on some with a shrub behind it, the first 0.7 m and the way to the door paved. Pots stand by some doors.
+25. The side walls have small windows, facing our lot too, and an air conditioner. A block wall runs along the lot's sides and back, 1 cm inside its own lot beside ours; behind the house is a garden with a small tree, shrubs or both, on some a shed. On a lot under 13 m deep the house stands as near the street as its kind may and gives up depth, never less than 1 m of ground behind it; tree, shed and shrubs are left out where they have no room.
+26. Wire poles 9.4 m high stand along the far side of every road, about every 21 m, each where two lots meet; where two roads' lines cross one pole serves both. The lamps hang on them, as high and as bright as the other streets', and there are no other lamps and no trees on the sidewalks. No pole stands on our side of a road.
+27. The wires hang over the sidewalk, never over a lot, at least half a metre from every house. They cast no shadow (they are thinner than a point of the shadow's map); their poles do. However far off, a wire is a line at least a pixel wide.
+
+The other two are written here as each is built.
 
 ### The Site card and the save (last phase)
 

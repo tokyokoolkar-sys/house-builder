@@ -23,9 +23,10 @@ export function placed({ x, z, facing }: Pick<PlacedNeighbour, 'x' | 'z' | 'faci
 }
 
 const PAINT_OF = 'paint'
+type Placed = Pick<PlacedNeighbour, 'x' | 'z' | 'facing'> & { house: Pick<NeighbourHouse, 'solid' | 'glass' | 'hull'> }
 
 /** One mesh of the `part` of every house; it has no colours until it is painted. */
-function joined(houses: readonly PlacedNeighbour[], part: 'solid' | 'glass' | 'hull', keep?: (house: number, triangle: number) => boolean): BufferGeometry {
+function joined(houses: readonly Placed[], part: 'solid' | 'glass' | 'hull', keep?: (house: number, triangle: number) => boolean): BufferGeometry {
   const triangles = houses.reduce((sum, { house }) => sum + house[part].count, 0)
   const position = new Float32Array(triangles * 9)
   const normal = new Int8Array(triangles * 9)
@@ -81,6 +82,9 @@ export const neighbourGeometry = (houses: readonly PlacedNeighbour[]): Neighbour
   glass: joined(houses, 'glass'),
   hull: joined(houses, 'hull'),
 })
+
+/** One mesh of faces that are in plan already: the street's own things, which belong to no house. */
+export const planGeometry = (solid: Faces): BufferGeometry => joined([{ x: 0, z: 0, facing: 0, house: { solid, glass: solid, hull: solid } }], 'solid')
 
 /** this share of the neighbours' rooms has its light on */
 const LIT_SHARE = 0.7

@@ -17,7 +17,9 @@ const KINDS: Record<Kind, { shapes: readonly PlantShape[]; high: number; across:
   'street-tree': { shapes: ['broad'], high: 5.5, across: 2.9 },
   'garden-tree': { shapes: ['broad', 'stems'], high: 4, across: 2.8 },
   shrub: { shapes: ['loose', 'loose', 'flowering'], high: 1.3, across: 1.4 },
+  'front-shrub': { shapes: ['stems', 'column', 'stems'], high: 2.4, across: 1.2 },
   'tub-shrub': { shapes: ['loose', 'clipped'], high: 0.8, across: 0.8 },
+  pot: { shapes: ['loose', 'clipped', 'grass'], high: 0.5, across: 0.42 },
 }
 /** Each shape stands along the street as so many plants, each turned one of four ways: no two are seen to be one. */
 const DIFFERENT = 8

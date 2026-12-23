@@ -245,7 +245,7 @@ describe('the street: the invariants (SPEC v45 A1..A9)', () => {
 
   it('one style streets keep the rules too', () => {
     const wrong: string[] = []
-    for (const style of ['modern', 'midCentury', 'nordic', 'tropical', 'japanese'] as const) {
+    for (const style of ['modern', 'midCentury', 'nordic', 'tropical'] as const) {
       for (const seed of SEEDS.slice(0, 10)) wrong.push(...broken({ w: 24, d: 24 }, streetContext({ w: 24, d: 24 }, context(['top', 'right'], seed, style)), `${style} ${seed}`))
     }
     expect(wrong.slice(0, 20)).toEqual([])
@@ -423,7 +423,7 @@ describe('styles (SPEC v45 A5)', () => {
   })
 
   it('one style: every house that style; side by side, a repeated roof changes the variant', () => {
-    for (const style of ['modern', 'midCentury', 'nordic', 'tropical', 'japanese'] as const) {
+    for (const style of ['modern', 'midCentury', 'nordic', 'tropical'] as const) {
       for (const seed of SEEDS.slice(0, 10)) {
         const street = streetContext({ w: 24, d: 24 }, context(['top'], seed, style))
         expect(street.lots.every((l) => !l.spec || l.spec.style === style)).toBe(true)
@@ -436,7 +436,7 @@ describe('styles (SPEC v45 A5)', () => {
 
   it('a style with two roof families or more never repeats one side by side', () => {
     for (const seed of SEEDS.slice(0, 10)) {
-      for (const [a, b] of sideBySide(streetContext({ w: 24, d: 24 }, context(['top'], seed, 'japanese')))) expect(a.spec!.roof).not.toBe(b.spec!.roof)
+      for (const [a, b] of sideBySide(streetContext({ w: 24, d: 24 }, context(['top'], seed, 'midCentury')))) expect(a.spec!.roof).not.toBe(b.spec!.roof)
     }
   })
 })

@@ -1,49 +1,16 @@
 // v53: the packed Dutch row round the lot (SPEC v53 rules 8, 13 to 19).
 import { describe, expect, it } from 'vitest'
-import type { StreetSide } from '../../core/types'
-import { trianglesOf, flickers, type Triangle } from '../street/neighbours/testFaces'
+import { trianglesOf } from '../street/neighbours/testFaces'
 import { placed } from '../street/neighbours/neighbourGeometry'
-import { boxesNear, roadBox, streetContext, type Box, type Street, type StreetLot } from './street'
+import { boxesNear, roadBox, type Box } from './street'
+import { inPlan, runsOf, streetsOf } from './testStreet'
 
-const LOTS = [{ w: 24, d: 24 }, { w: 14, d: 30 }, { w: 60, d: 60 }, { w: 40, d: 9 }]
-const SIDES: StreetSide[][] = [['top'], ['bottom', 'left'], ['top', 'right'], ['left', 'right'], ['top', 'bottom']]
-const streets = LOTS.flatMap((lot) => SIDES.map((sides, i) => ({ lot, street: streetContext(lot, { streets: sides, seed: 7 + i, wind: 0, style: 'dutch' }), name: `${lot.w}x${lot.d} ${sides.join('+')}` })))
-const boxOf = ({ cx, cz, w, d, facing }: StreetLot): Box => {
-  const [x, z] = facing % 180 === 0 ? [w / 2, d / 2] : [d / 2, w / 2]
-  return { minX: cx - x, maxX: cx + x, minZ: cz - z, maxZ: cz + z }
-}
-/** the runs of a street, each its lots in order */
-const runsOf = ({ lots }: Street): StreetLot[][] => lots.reduce<StreetLot[][]>((runs, lot) => (lot.index === 0 ? [...runs, [lot]] : [...runs.slice(0, -1), [...runs[runs.length - 1], lot]]), [])
+const streets = streetsOf('dutch')
 
 describe('a packed street', () => {
-  it('has a house on every lot, shoulder to shoulder with the next', () => {
-    for (const { street, name } of streets) {
-      expect(street.lots.length, name).toBeGreaterThan(6)
-      for (const run of runsOf(street)) {
-        for (let i = 1; i < run.length; i += 1) {
-          const [a, b] = [boxOf(run[i - 1]), boxOf(run[i])]
-          expect(Math.min(Math.abs(a.maxX - b.minX), Math.abs(a.maxZ - b.minZ)), name).toBeLessThan(1e-9)
-          expect(run[i].neighbour!.house.worn.front, name).not.toBe(run[i - 1].neighbour!.house.worn.front)
-          expect(run[i].neighbour!.house.worn.wall, name).not.toBe(run[i - 1].neighbour!.house.worn.wall)
-        }
-      }
-    }
-  })
-
-  it('keeps off our lot, off the roads and off every other lot', () => {
-    for (const { lot, street, name } of streets) {
-      const ours: Box = { minX: -lot.w / 2, maxX: lot.w / 2, minZ: -lot.d / 2, maxZ: lot.d / 2 }
-      street.lots.forEach((a, i) => {
-        expect(boxesNear(boxOf(a), ours, -1e-6), name).toBe(false)
-        for (const road of street.roads) expect(boxesNear(boxOf(a), roadBox(road), -1e-6), name).toBe(false)
-        for (const b of street.lots.slice(i + 1)) expect(boxesNear(boxOf(a), boxOf(b), -1e-6), name).toBe(false)
-      })
-    }
-  })
-
   it('comes right up to our lot and stops a centimetre short of it', () => {
     const { street, lot } = streets[0]
-    const near = trianglesInPlan(street.lots.filter((l) => !l.far)).flat()
+    const near = inPlan(street.lots.filter((l) => !l.far)).flat()
     const right = Math.min(...near.filter(([x]) => x > 0).map(([x]) => x))
     const left = Math.max(...near.filter(([x]) => x < 0).map(([x]) => x))
     expect([left, right].map((x) => Math.abs(x) - lot.w / 2)).toEqual([expect.closeTo(0.01, 6), expect.closeTo(0.01, 6)])
@@ -64,12 +31,6 @@ describe('a packed street', () => {
     }
   })
 
-  it('has no two faces of neighbouring houses in one plane to flicker between', () => {
-    for (const { street, name } of [streets[1], streets[7]]) {
-      for (const run of runsOf(street)) for (let i = 1; i < run.length; i += 1) expect(flickers(trianglesInPlan([run[i - 1], run[i]])).slice(0, 2), `${name} ${i}`).toEqual([])
-    }
-  })
-
   it('has trees on its sidewalks, clear of the lamps, the crossing roads and our own front', () => {
     let some = 0
     for (const { lot, street, name } of streets) {
@@ -84,26 +45,4 @@ describe('a packed street', () => {
     }
     expect(some).toBeGreaterThan(60)
   })
-
-  it('is paved before its houses and has no driveway', () => {
-    for (const { street } of streets) {
-      expect(street.paved.length).toBeGreaterThanOrEqual(street.lots.length)
-      expect(street.lots.every((lot) => lot.drive === null)).toBe(true)
-    }
-  })
-
-  it('is the same street for the same seed, and another for another', () => {
-    const make = (seed: number) => streetContext(LOTS[0], { streets: ['top'], seed, wind: 0, style: 'dutch' }).lots.map((lot) => lot.neighbour!.house.worn)
-    expect(make(3)).toEqual(make(3))
-    expect(make(3)).not.toEqual(make(4))
-  })
 })
-
-function trianglesInPlan(lots: readonly StreetLot[]): Triangle[] {
-  return lots.flatMap(({ neighbour, facing }) =>
-    [...trianglesOf(neighbour!.house.solid), ...trianglesOf(neighbour!.house.glass)].map((t) => t.map(([u, y, v]) => {
-      const [x, z] = placed({ ...neighbour!, facing }, u, v)
-      return [x, y, z]
-    }) as unknown as Triangle),
-  )
-}

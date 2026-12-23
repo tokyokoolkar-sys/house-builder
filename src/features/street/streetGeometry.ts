@@ -348,12 +348,18 @@ export function streetSurfaces(lot: Lot, street: Street): Surfaces {
     }
   }
 
-  for (const l of street.lots) {
-    if (!l.drive) continue
-    const d = l.drive
-    driveways.up(d.minX, d.minZ, d.maxX, d.maxZ, DRIVE_LIFT, world, concrete)
+  const reserves = street.roads.map(roadBox)
+  for (const p of [...street.lots.flatMap((l) => l.drive ?? []), ...street.paved]) {
+    driveways.up(p.minX, p.minZ, p.maxX, p.maxZ, DRIVE_LIFT, world, concrete)
+    // its edge along the sidewalk, or the grass under it shows there as a green thread
+    const edge = (x0: number, z0: number, x1: number, z1: number) =>
+      driveways.polygon([[x0, 0, z0], [x1, 0, z1], [x1, DRIVE_LIFT, z1], [x0, DRIVE_LIFT, z0]].map((v) => new Vector3(...v)), new Vector3((p.minX + p.maxX) / 2, 0, (p.minZ + p.maxZ) / 2), (v) => [v.x, v.z + v.y], concrete)
+    const meet = (a: number, b: number) => Math.abs(a - b) < 1e-6
+    for (const r of reserves) {
+      if (meet(p.maxZ, r.minZ) || meet(p.minZ, r.maxZ)) edge(p.minX, meet(p.maxZ, r.minZ) ? p.maxZ : p.minZ, p.maxX, meet(p.maxZ, r.minZ) ? p.maxZ : p.minZ)
+      if (meet(p.maxX, r.minX) || meet(p.minX, r.maxX)) edge(meet(p.maxX, r.minX) ? p.maxX : p.minX, p.minZ, meet(p.maxX, r.minX) ? p.maxX : p.minX, p.maxZ)
+    }
   }
-  for (const p of street.paved) driveways.up(p.minX, p.minZ, p.maxX, p.maxZ, DRIVE_LIFT, world, concrete)
 
   return { carriage: carriage.geometry(), sidewalk: sidewalk.geometry(), kerb: kerb.geometry(), driveways: driveways.geometry(), grass, skirts }
 }

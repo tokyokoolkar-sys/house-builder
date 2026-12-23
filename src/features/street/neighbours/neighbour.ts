@@ -23,7 +23,7 @@ export interface HouseSite {
 }
 
 export interface HousePlant {
-  kind: 'garden-tree' | 'shrub' | 'tub-shrub'
+  kind: 'garden-tree' | 'shrub' | 'front-shrub' | 'tub-shrub' | 'pot'
   x: number
   y: number
   z: number

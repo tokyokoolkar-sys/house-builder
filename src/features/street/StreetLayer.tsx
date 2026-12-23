@@ -24,10 +24,11 @@ import { houseGeometry, type PlacedHouse } from './houses/houseGeometry'
 import { bandGeometry, groundAround, KERB_HEIGHT, streetSurfaces, type Surfaces } from './streetGeometry'
 import { lampHeads, lampLight, litGround, litWindows } from './streetNight'
 import { gardenPlants } from './gardenPlants'
-import { neighbourGeometry, litNeighbours, paint, type PlacedNeighbour } from './neighbours/neighbourGeometry'
-import { PALETTES } from './neighbours/paints'
+import { litNeighbours, neighbourGeometry, paint, planGeometry, type PlacedNeighbour } from './neighbours/neighbourGeometry'
+import { PALETTES, type Palette } from './neighbours/paints'
 import { StreetHull, StreetMesh } from './StreetMesh'
 import { streetParts } from './streetParts'
+import { wireGeometry, wirePoles } from './wires'
 import { requestStreetTextures, STREET_MAPS, streetMapColour, useStreetTextures, type StreetMapKind } from './streetTextures'
 import { catalogNodes, HEX_MARK, initNodeSlots } from '../catalog/nodeSlots'
 import { HEX_TURN, hexBeforeCompile, variedBeforeCompile } from '../textures/hexGL'
@@ -186,10 +187,10 @@ const neighboursOf = (street: StreetModel): PlacedNeighbour[] =>
 
 /** v53 (SPEC v53 rules 9 to 11): the houses of the four country streets, painted in clay or in its two quiet tones. */
 function Neighbourhood({ street, isNew }: { street: StreetModel; isNew: boolean }) {
-  const clay = useClay() === 'on'
+  const palette = useClay() === 'on' ? PALETTES.clay : PALETTES.colour
   const made = useMemo(() => neighbourGeometry(neighboursOf(street)), [street])
   useEffect(() => () => Object.values(made).forEach((g) => g.dispose()), [made])
-  useMemo(() => Object.values(made).forEach((g) => paint(g, clay ? PALETTES.clay : PALETTES.colour)), [made, clay])
+  useMemo(() => Object.values(made).forEach((g) => paint(g, palette)), [made, palette])
   return (
     <>
       <StreetMesh geometry={made.solid} isNew={isNew}>
@@ -199,6 +200,29 @@ function Neighbourhood({ street, isNew }: { street: StreetModel; isNew: boolean 
         <meshStandardMaterial vertexColors roughness={0.2} metalness={0.1} />
       </StreetMesh>
       {isNew ? <StreetHull geometry={made.hull} /> : null}
+      {street.wires.length > 0 ? <Wires lines={street.wires} palette={palette} isNew={isNew} /> : null}
+    </>
+  )
+}
+
+/** v53 (SPEC v53 rules 26 and 27): the tight street's poles and what hangs from one to the next. */
+function Wires({ lines, palette, isNew }: { lines: StreetModel['wires']; palette: Palette; isNew: boolean }) {
+  const made = useMemo(() => ({ poles: planGeometry(wirePoles(lines)), ...wireGeometry(lines) }), [lines])
+  useEffect(() => () => Object.values(made).forEach((g) => g.dispose()), [made])
+  useMemo(() => paint(made.poles, palette), [made, palette])
+  // A wire is thinner than a point of the shadow's map, where it would leave a row of dots: it casts none.
+  const common = { raycast: noRaycast, userData: { [UNTRACED]: true } }
+  return (
+    <>
+      <StreetMesh geometry={made.poles} isNew={isNew}>
+        <meshStandardMaterial vertexColors roughness={0.88} />
+      </StreetMesh>
+      <mesh geometry={made.cables} {...common}>
+        <meshStandardMaterial color={palette.dark} roughness={0.88} />
+      </mesh>
+      <lineSegments geometry={made.threads} {...common}>
+        <meshStandardMaterial color={palette.dark} roughness={0.88} />
+      </lineSegments>
     </>
   )
 }

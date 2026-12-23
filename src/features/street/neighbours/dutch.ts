@@ -2,6 +2,7 @@
 // up a few steps, under a gable of its own or a cornice, with a walled garden behind.
 import { randomTools, seededRandom, type Random } from '../../../core/random'
 import { Body, coursesIn, Kit, SIDES, tan, type Spot, type WindowLook } from './kit'
+import { lotWidths } from './lotWidths'
 import type { HouseBuilder, HousePlant, NeighbourHouse, Rect } from './neighbour'
 import { DOORS, ROOFS, WALLS } from './paints'
 
@@ -235,18 +236,5 @@ export const dutch: HouseBuilder = ({ w: lotW, d, seed, left, right, before }): 
   return { worn: { front, wall }, solid: kit.solid, glass: kit.glass, hull: kit.hull, plants, paved }
 }
 
-const [NARROWEST, WIDEST] = [4.4, 6.6]
-
 /** The widths of the houses that fill a run exactly, end to end; in a run of 8 to 8.8 m each has half of it. */
-export function rowWidths(run: number, random: () => number): number[] {
-  const fewest = Math.ceil(run / WIDEST - 1e-9)
-  const most = Math.max(fewest, Math.floor(run / NARROWEST + 1e-9))
-  const count = Math.min(most, Math.max(fewest, Math.round(run / (5.2 + random() * 0.6))))
-  const mean = run / count
-  // each its own way off the mean, together back on it, and none past the narrowest or the widest
-  const ways = Array.from({ length: count }, random)
-  const middle = ways.reduce((sum, v) => sum + v, 0) / count
-  const farthest = Math.max(1e-9, ...ways.map((v) => Math.abs(v - middle)))
-  const reach = Math.max(0, Math.min(1.1, mean - NARROWEST, WIDEST - mean))
-  return ways.map((v) => mean + ((v - middle) / farthest) * reach)
-}
+export const rowWidths = (run: number, random: () => number): number[] => lotWidths(run, random, { least: 4.4, most: 6.6, about: [5.2, 5.8], spread: 1.1 })

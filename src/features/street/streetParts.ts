@@ -18,6 +18,8 @@ export function streetParts(street: Street): Part[] {
       parts.box(Math.min(s.x0, s.x1) - t, 0, Math.min(s.z0, s.z1) - t, Math.max(s.x0, s.x1) + t, height, Math.max(s.z0, s.z1) + t, BOUNDARY_PAINT[lot.boundary.kind], 'detail')
     }
   }
+  // on wire poles the lamps are drawn with them (wires.ts)
+  if (street.wires.length > 0) return parts.list
   const h = POLE.side / 2
   for (const light of street.lights) {
     const { x, z } = light

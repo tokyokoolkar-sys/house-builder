@@ -1,0 +1,85 @@
+// v53: the tight Japanese street's houses (SPEC v53 rules 22 to 25).
+import { describe, expect, it } from 'vitest'
+import { seededRandom } from '../../../core/random'
+import { japanese, tightWidths } from './japanese'
+import type { Beside, HouseSite } from './neighbour'
+import { trianglesOf } from './testFaces'
+import { boxesOf, describeHouse } from './testHouse'
+
+const ENDS: readonly (readonly [Beside, Beside])[] = [['house', 'house'], ['road', 'house'], ['house', 'road'], ['ours', 'house'], ['house', 'ours'], ['open', 'house']]
+const sites = Array.from({ length: 70 }, (_, i): HouseSite => ({ w: [7, 7.8, 8.6, 9.2, 6.1, 9.6, 12.3][i % 7], d: [20, 24, 30, 10, 8][i % 5], seed: 500 + i * 7919, left: ENDS[i % 6][0], right: ENDS[i % 6][1], before: null }))
+
+const houses = describeHouse({
+  name: 'tight street',
+  build: japanese,
+  sites,
+  fronts: ['balcony', 'bay', 'step', 'skirt', 'tall'],
+  // between two houses, beside our lot, behind the low wall, in the car's bay and before its door
+  eyes: ({ w }) => [[-w / 2 + 0.31, 1.62, -0.4], [w / 2 - 0.29, 1.63, -0.5], [-w / 2 - 0.4, 1.6, -7.1], [w / 2 + 0.6, 2.2, -4.2], [-w / 2 - 3, 6.3, -3.3], [0.12, 1.1, -0.45], [w / 2 - 1.9, 1.5, 0.6], [-w / 2 + 1.9, 1.5, 0.6]],
+})
+/** how far a house's own walls and all that hangs on them stand from its lot's sides, above the garden walls */
+const clear = (i: number): number => {
+  const { w } = sites[i]
+  return boxesOf(houses[i]).filter(([, y, z]) => y[0] > 1.3 && z[1] > -sites[i].d + 1.4).reduce((least, [x]) => Math.min(least, x[0] + w / 2, w / 2 - x[1]), Infinity)
+}
+
+describe('the tight street', () => {
+  it('keeps its houses, their eaves and what hangs on them off the lot\'s sides', () => {
+    sites.forEach((site, i) => expect(clear(i), `${houses[i].worn.front}, seed ${site.seed}`).toBeGreaterThan(0.03))
+  })
+
+  it('has windows in both side walls, whatever stands beside', () => {
+    houses.forEach(({ glass, worn }, i) => {
+      const { d } = sites[i]
+      const sideways = trianglesOf(glass).filter(([a, b, c]) => Math.max(a[0], b[0], c[0]) - Math.min(a[0], b[0], c[0]) < 1e-6)
+      const at = [sideways.some(([a]) => a[0] < 0), sideways.some(([a]) => a[0] > 0)]
+      if (d >= 20) expect(at, `${worn.front} ${sites[i].seed}`).toEqual([true, true])
+    })
+  })
+
+  it('has two storeys or three, and a bay only where a car fits', () => {
+    houses.forEach(({ worn, solid }, i) => {
+      const high = solid.bounds()!.max[1]
+      if (worn.front === 'tall') expect(high).toBeGreaterThan(9)
+      else expect(high).toBeLessThan(9)
+      if (worn.front === 'bay') expect(sites[i].w).toBeGreaterThanOrEqual(7)
+    })
+  })
+
+  it('has a tree or a shrub in every garden with room for one', () => {
+    houses.forEach(({ plants, worn }, i) => {
+      if (sites[i].d >= 20) expect(plants.some(({ kind }) => kind === 'garden-tree' || kind === 'shrub'), `${worn.front} ${sites[i].seed}`).toBe(true)
+    })
+  })
+
+  it('paves the street\'s edge, the bay and the parking place, at least 2.4 m of it free', () => {
+    houses.forEach(({ paved, worn }, i) => {
+      const { w } = sites[i]
+      expect([paved[0].x0, paved[0].x1, paved[0].z1]).toEqual([-w / 2, w / 2, 0])
+      const wide = paved.slice(1).filter(({ x0, x1, z0, z1 }) => x1 - x0 > 2.4 && z1 - z0 > 3)
+      expect(wide.length, `${worn.front} ${w}`).toBe((worn.front === 'bay' ? 1 : 0) + (w > 9.2 ? 1 : 0))
+    })
+  })
+})
+
+describe('the widths of a tight street', () => {
+  it('fill every run exactly, from 8 m up', () => {
+    for (let i = 0; i <= 1130; i += 1) {
+      const run = 8 + i * 0.1
+      const widths = tightWidths(run, seededRandom(i))
+      expect(widths.reduce((a, b) => a + b, 0)).toBeCloseTo(run, 9)
+      if (run < 12.4) expect(widths).toEqual([run])
+      else {
+        expect(Math.min(...widths), `${run}`).toBeGreaterThanOrEqual(6.1)
+        expect(Math.max(...widths), `${run}`).toBeLessThanOrEqual(9.2 + 1e-9)
+      }
+      // where 7 m and more will do, no lot is narrower
+      if (Math.ceil(run / 9.2) * 7 <= run) expect(Math.min(...widths), `${run}`).toBeGreaterThanOrEqual(7 - 1e-9)
+    }
+  })
+
+  it('differ from one house to the next', () => {
+    const widths = tightWidths(60, seededRandom(3))
+    expect(Math.max(...widths) - Math.min(...widths)).toBeGreaterThan(0.8)
+  })
+})
