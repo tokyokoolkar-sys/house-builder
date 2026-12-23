@@ -1,4 +1,4 @@
-// v19 rule 8: the plants and each exception v18's rules make for them.
+// v19 rule 8, v52: the plants and each exception v18's rules make for them.
 import { Mesh, Raycaster, Vector3 } from 'three'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { beforeEach, describe, expect, it } from 'vitest'
@@ -6,6 +6,8 @@ import { emptyDoc } from '../../core/doc'
 import { useHouse } from '../../core/store'
 import type { Furniture, FurnitureKind, HouseDoc, Wall } from '../../core/types'
 import { useUI } from '../../core/ui'
+import { pointInPolygon } from '../../core/geometry'
+import { meetings } from '../../scene/walk/meets'
 import { standAt, walkStep, walkWorld, type WalkInput, type WalkState } from '../../scene/walk/walker'
 import { clashesOf } from './clashes'
 import { furnitureGeometry } from './furnitureGeometry'
@@ -14,10 +16,11 @@ import { FurnitureOptions } from './FurnitureOptions'
 import { pieceRaycast } from './furniturePick'
 import { snapPlacement, snapWithTurn } from './furniturePlace'
 import { furnitureYaw } from './furniturePose'
-import { isPlant, PLANT_MATERIAL, TREE_TRUNK } from './plants'
+import { hullGeometry, PLANT_MATERIAL } from '../plants/plantGeometry'
+import { isPlant, treeStems } from './plants'
 import { zonesOf } from './zones'
 
-const PLANTS: FurnitureKind[] = ['shrub', 'small-tree', 'tree', 'planter']
+const PLANTS: FurnitureKind[] = ['shrub', 'small-tree', 'tree', 'planter', 'hedge']
 const piece = (kind: FurnitureKind, at = { x: 0, z: 0 }, id = kind): Furniture => ({ ...newFurniture(kind, at, 'ground'), id })
 const wall: Wall = {
   id: 'w',
@@ -72,7 +75,7 @@ describe('plants do not snap to walls', () => {
   })
 })
 
-describe('plants are picked by their drawn mesh', () => {
+describe('plants are picked by their hull (SPEC v52 rule 13)', () => {
   function meshOf(kind: FurnitureKind) {
     const p = piece(kind, { x: 1, z: 2 })
     const mesh = new Mesh(furnitureGeometry(p))
@@ -90,6 +93,28 @@ describe('plants are picked by their drawn mesh', () => {
     // 1 m from the trunk, 0.5 m up: inside the body box, under the canopy
     expect(cast(mesh, [2, 0.5, -3], [0, 0, 1])).toEqual([])
     expect(cast(mesh, [2, 0.5, 2], [0, -1, 0])).toEqual([])
+  })
+
+  it('anywhere in the crown is the tree, though the ray falls between two leaves', () => {
+    const { mesh } = meshOf('tree')
+    let [missedByLeaves, missed] = [0, 0]
+    for (let i = 0; i < 60; i++) {
+      const [x, y] = [1 + Math.cos(i) * (i / 60) * 1.4, 4 + Math.sin(i) * (i / 60) * 1.1]
+      const [from, to]: [[number, number, number], [number, number, number]] = [[x, y, -6], [0, 0, 1]]
+      if (cast(mesh, from, to).length === 0) missed += 1
+      const leaves = new Mesh(mesh.geometry, mesh.material)
+      leaves.matrixWorld.copy(mesh.matrixWorld)
+      if (new Raycaster(new Vector3(...from), new Vector3(...to), 0, 8).intersectObject(leaves).length === 0) missedByLeaves += 1
+    }
+    expect(missed).toBe(0)
+    expect(missedByLeaves).toBeGreaterThan(0)
+  })
+
+  it('the hull is a small part of what is drawn', () => {
+    for (const kind of PLANTS) {
+      const drawn = furnitureGeometry(piece(kind))
+      expect(hullGeometry(drawn)!.index!.count, kind).toBeLessThan(drawn.index!.count / 10)
+    }
   })
 
   it('a ray at the trunk or into the canopy hits it', () => {
@@ -140,10 +165,38 @@ describe('the walker meets a tree by its trunk, a shrub by its body', () => {
   it('stops at the trunk of a tree, and walks on under its canopy beside it', () => {
     const doc = withPieces(piece('tree'))
     const stopped = walkThrough(doc, 0).position.z
-    expect(stopped).toBeGreaterThan(TREE_TRUNK / 2)
+    expect(stopped).toBeGreaterThan(treeStems(doc.furniture.tree)![0].z1)
     expect(stopped).toBeLessThan(1)
     // its body box runs to z 2: walking 1 m beside the trunk goes on past it
     expect(walkThrough(doc, 1).position.z).toBeLessThan(-1)
+  })
+
+  it('stops at the stem that is drawn, wherever the tree is turned, mirrored or resized', () => {
+    for (const over of [{ rotationDeg: 90 }, { rotationDeg: 180, mirrored: true as const }, { rotationDeg: 215, mirrored: true as const }, { width: 6, depth: 6, height: 8 }]) {
+      const tree = { ...piece('tree'), ...over }
+      const [stem] = treeStems(tree)!
+      const mesh = new Mesh(furnitureGeometry(tree))
+      mesh.rotation.y = furnitureYaw(tree)
+      mesh.scale.x = tree.mirrored ? -1 : 1
+      mesh.updateMatrixWorld(true)
+      // where the stem's middle stands on the plan
+      const middle = new Vector3((stem.x0 + stem.x1) / 2, 0, (stem.z0 + stem.z1) / 2).applyMatrix4(mesh.matrixWorld)
+      const blocks = meetings(withPieces(tree)).blockers
+      expect(blocks).toHaveLength(1)
+      expect(pointInPolygon({ x: middle.x, z: middle.z }, blocks[0].outline)).toBe(true)
+      // At a slant the walker slides round it.
+      if (tree.rotationDeg % 90) continue
+      const stopped = walkThrough(withPieces(tree), middle.x).position.z
+      expect(stopped).toBeGreaterThan(middle.z)
+      expect(stopped).toBeLessThan(middle.z + 0.8)
+    }
+  })
+
+  it('walks between the stems of a tree with many, when they stand far enough apart', () => {
+    const tree: Furniture = { ...piece('tree'), shape: 'stems' }
+    expect(treeStems(tree)).toHaveLength(3)
+    expect(treeStems(piece('shrub'))).toBeUndefined()
+    expect(treeStems(piece('hedge'))).toBeUndefined()
   })
 
   it('stops at a shrub\'s whole body', () => {
@@ -176,6 +229,23 @@ describe("a plant's card", () => {
     const fields = legends(html())
     expect(fields).toEqual(expect.arrayContaining(['Width', 'Depth', 'Height', 'Rotation']))
     expect(fields).not.toContain('Finish')
+  })
+
+  it('has its shapes, the one it has pressed, and New shape (SPEC v52 rule 8)', () => {
+    select({ ...piece('tree'), shape: 'conifer' })
+    const markup = html()
+    expect(legends(markup)).toContain('Shape')
+    for (const label of ['Broad', 'Spreading', 'Column', 'Many stems', 'Conifer', 'Palm', 'New shape']) expect(markup).toContain(label)
+    expect(markup).toMatch(/aria-pressed="true"[^>]*>(<[^>]*>)*Conifer/)
+  })
+
+  it('a hedge has New shape but no shapes to pick, a sofa neither', () => {
+    select(piece('hedge'))
+    expect(html()).toContain('New shape')
+    expect(html()).not.toContain('Conifer')
+    expect(html()).not.toContain('Loose')
+    select(piece('sofa-3'))
+    expect(html()).not.toContain('New shape')
   })
 
   it('a sofa\'s card still has its Finish', () => {

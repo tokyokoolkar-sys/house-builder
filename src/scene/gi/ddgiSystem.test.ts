@@ -14,6 +14,7 @@ import { DDGISystem, GIBVH, probeMarkedCopy, PROXY_VISIBLE } from './ddgiSystem'
 import type { VolumeUniforms } from './ddgiKernels'
 import { giMeshes, glassPanes, meshSignature } from './giSource'
 import { noLayers } from './glass/contract'
+import { TRACED_AS } from '../../core/tracedAs'
 import { HIT, HIT_FLAGS, HIT_WORDS, OBJECT_VISIBLE_WORD, PANE, PANE_WORDS, paneBaseOf, SHADING, SHADING_WORDS, VEC4 } from './glass/layout'
 import { onePaneUnit, unitUserData } from './glass/unitData'
 
@@ -393,7 +394,7 @@ describe('turning off after a material changed while on (v35)', () => {
 describe('the traced glass in the BVH (v35 P1, design A)', () => {
   type Kept = { attribute: { array: Uint32Array }; node: { value: { array: Uint32Array } } }
   type Inner = {
-    rebuild(meshes: Mesh[], panes: Mesh[] | null, giSignature?: string): Promise<void>
+    rebuild(meshes: Mesh[], panes: Mesh[] | null, giSignature?: string, plants?: Mesh[]): Promise<void>
     bvh: GIBVH | null
     fastRegion: Box3
     layout: unknown
@@ -424,8 +425,9 @@ describe('the traced glass in the BVH (v35 P1, design A)', () => {
     const system = new DDGISystem(stubRenderer() as never, scene, { content: () => root })
     const build = async (glass: boolean) => {
       scene.updateMatrixWorld(true)
-      const meshes = giMeshes(scene)
-      await inner(system).rebuild(meshes, glass ? glassPanes(scene) : null, meshSignature(meshes))
+      const plants: Mesh[] = []
+      const meshes = giMeshes(scene, plants)
+      await inner(system).rebuild(meshes, glass ? glassPanes(scene) : null, meshSignature(meshes), plants)
     }
     return { scene, root, system, build }
   }
@@ -634,6 +636,47 @@ describe('the traced glass in the BVH (v35 P1, design A)', () => {
     expect(system.views()!.proxyObject.value).toBe(bvh.proxyObject)
     // One per BVH buffer: the glass buffers are bound by the glass rays only, and the probes' trace is not built again.
     expect(bvh.generation).toBe(3)
+    system.dispose()
+  })
+
+  it('a plant is solid to the glass rays and not there for the probes, whose light a planted or moved one leaves as it is (SPEC v52 rule 14)', async () => {
+    const { root, system, build } = house()
+    await build(true)
+    const resets = system.resets
+    const plant = wall(1)
+    plant.geometry.userData[TRACED_AS] = new BoxGeometry(0.5, 1, 0.5)
+    root.add(plant)
+    await build(true)
+    const bvh = inner(system).bvh!
+    const infos = bvh.getAllObjectInfo()
+    expect(infos).toHaveLength(3 + 1 + 1)
+    const { objectIndex } = infos.find((info) => (info.object as Mesh).geometry === plant.geometry.userData[TRACED_AS])!
+    const word = objectIndex * recordLength(bvh) + OBJECT_VISIBLE_WORD
+    expect([kept(bvh).objects!.attribute.array[word], kept(bvh).glassObjects!.attribute.array[word]]).toEqual([0, 1])
+    expect(system.views()!.proxyObject.value).toBe(infos.find((info) => bvh.extra.includes(info.object))!.objectIndex)
+    plant.position.x = 2
+    await build(true)
+    expect(system.resets).toBe(resets)
+    // Nor do they spread to reach one far out in the garden, at once or with the next edit of the house.
+    const { layout } = inner(system)
+    plant.position.x = 30
+    await build(true)
+    ;(system as unknown as { clock: number }).clock = 10
+    root.children[1].position.x += 0.3
+    await build(true)
+    expect(inner(system).layout).toBe(layout)
+    expect(system.resets).toBe(resets + 1)
+    expect(inner(system).fastRegion.max.x).toBeLessThan(20)
+    // One mirrored as a wall is painted resets round that wall alone.
+    ;(system as unknown as { clock: number }).clock = 20
+    plant.scale.x = -1
+    ;((root.children[1] as Mesh).material as MeshStandardMaterial).color.set('#803010')
+    await build(true)
+    expect(system.resets).toBe(resets + 2)
+    expect(inner(system).fastRegion.max.x).toBeLessThan(20)
+    // Without traced glass nothing meets it, so it is not packed at all.
+    await build(false)
+    expect(inner(system).bvh!.getAllObjectInfo()).toHaveLength(3)
     system.dispose()
   })
 

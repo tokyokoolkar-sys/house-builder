@@ -2,6 +2,7 @@ import { BoxGeometry, BufferGeometry, Color, Group, InstancedMesh, Matrix4, Mesh
 import { describe, expect, it } from 'vitest'
 import { MeshBVH, SAH } from 'three-mesh-bvh'
 import { DEFAULT_GLASS } from '../../core/constants'
+import { TRACED_AS } from '../../core/tracedAs'
 import { glassMaterial } from '../../features/glass/glassMaterial'
 import { giMeshes, giTag, glassPanes, instanceContent, meshKinds, meshSignature, paneSignature, surfaceSignature, UNTRACED, type SurfaceLayers } from './giSource'
 
@@ -83,6 +84,71 @@ describe('giMeshes', () => {
     none.castShadow = true
     root.add(both, none)
     expect(giMeshes(root)).toEqual([both])
+  })
+})
+
+describe('a plant (SPEC v52 rule 14)', () => {
+  const plant = () => {
+    const leaves = new SphereGeometry(1, 30, 20)
+    leaves.userData[TRACED_AS] = new BoxGeometry(1, 1, 1)
+    const mesh = new Mesh(leaves, new MeshStandardMaterial())
+    mesh.castShadow = true
+    return mesh
+  }
+
+  it('is nothing to the probes, and to the glass rays a simpler mesh in its place that is never in the scene', () => {
+    const mesh = plant()
+    const root = new Group().add(mesh)
+    mesh.position.set(2, 0, 3)
+    root.updateMatrixWorld(true)
+    const plants: Mesh[] = []
+    expect(giMeshes(root, plants)).toEqual([])
+    expect(giMeshes(root)).toEqual([])
+    const [standIn, ...others] = plants
+    expect(others).toEqual([])
+    expect(standIn).not.toBe(mesh)
+    expect(standIn.geometry).toBe(mesh.geometry.userData[TRACED_AS])
+    expect(standIn.material).toBe(mesh.material)
+    expect(standIn.matrixWorld.elements).toEqual(mesh.matrixWorld.elements)
+    expect(standIn.parent).toBeNull()
+    expect(root.children).toEqual([mesh])
+  })
+
+  it('has the same stand-in until it changes; one already handed out never does', () => {
+    const mesh = plant()
+    const root = new Group().add(mesh)
+    const look = () => {
+      root.updateMatrixWorld(true)
+      const plants: Mesh[] = []
+      giMeshes(root, plants)
+      return plants
+    }
+    const before = look()
+    const signature = meshSignature(before)
+    expect(look()[0]).toBe(before[0])
+    mesh.position.x = 1
+    expect(meshSignature(look())).not.toBe(signature)
+    const old = before[0].geometry
+    mesh.geometry = plant().geometry
+    expect(look()[0]).not.toBe(before[0])
+    expect(before[0].geometry).toBe(old)
+    mesh.visible = false
+    expect(look()).toEqual([])
+  })
+})
+
+describe('meshSignature sees two signs change at once (v52)', () => {
+  it('a mesh moved from (3, 2) to (-3, -2), and one mirrored while it is turned', () => {
+    const mesh = new Mesh(new BoxGeometry(1, 1, 1), new MeshStandardMaterial())
+    const at = (x: number, z: number, turn: number, mirror: number) => {
+      mesh.position.set(x, 0, z)
+      mesh.rotation.y = turn
+      mesh.scale.x = mirror
+      mesh.updateMatrixWorld(true)
+      return meshSignature([mesh])
+    }
+    expect(at(-3, -2, 0, 1)).not.toBe(at(3, 2, 0, 1))
+    for (const turn of [0, 30, 90, 200].map((deg) => (deg * Math.PI) / 180)) expect(at(2, 1, -turn, -1)).not.toBe(at(2, 1, turn, 1))
   })
 })
 

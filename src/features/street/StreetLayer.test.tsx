@@ -16,6 +16,7 @@ import { houseBounds } from '../../scene/sky/sunLight'
 import { referenceHouses } from '../../dev/referenceHouses'
 import { stubCanvas } from '../finishes/canvasStub'
 import { isMesh, mountScene, type Rig } from '../walls/testRig'
+import { PLANT_MATERIAL } from '../plants/plantGeometry'
 import { CLAY, StreetLayer } from './StreetLayer'
 
 let rig: Rig | null = null
@@ -24,6 +25,11 @@ const inScenery = (object: Object3D): boolean => {
   for (let at: Object3D | null = object; at; at = at.parent) if (at.userData.scenery) return true
   return false
 }
+
+/** v52: the garden trees are drawn one by one, after everything else of the neighbours: how many differs by street. */
+const isTree = (m: Mesh) => m.material === PLANT_MATERIAL
+const treesOf = (meshes: Mesh[]) => meshes.filter(isTree)
+const built = (meshes: Mesh[]) => meshes.filter((m) => !isTree(m))
 
 async function open(withContext: boolean) {
   const doc: HouseDoc = emptyDoc()
@@ -55,13 +61,14 @@ describe('StreetLayer', () => {
 
   it('draws the ground (4 bands), the carriageway, sidewalks, kerb, driveways, the houses in three meshes and the trees', async () => {
     const meshes = await open(true)
-    expect(meshes).toHaveLength(12)
+    expect(built(meshes)).toHaveLength(11)
+    expect(treesOf(meshes).length).toBeGreaterThan(5)
     // the massing, the detail and the trees cast, the glass does not; of them only the massing is traced (SPEC v45 C10)
-    const [massing, detail, glass, trees] = meshes.slice(-4)
-    expect(meshes.filter((m) => m.castShadow)).toEqual([massing, detail, trees])
+    const [massing, detail, glass] = built(meshes).slice(-3)
+    expect(meshes.filter((m) => m.castShadow)).toEqual([massing, detail, ...treesOf(meshes)])
     expect(meshes.every((m) => m.receiveShadow)).toBe(true)
     expect(massing.userData[UNTRACED]).toBeUndefined()
-    for (const m of [detail, glass, trees]) expect(m.userData[UNTRACED]).toBe(true)
+    for (const m of [detail, glass, ...treesOf(meshes)]) expect(m.userData[UNTRACED]).toBe(true)
     // the ground and the road surfaces are traced
     for (const m of meshes.slice(0, 8)) expect(m.userData[UNTRACED]).toBeUndefined()
   })
@@ -84,13 +91,14 @@ describe('StreetLayer', () => {
   it('with Clay on, draws the massing and the detail in one clay colour, the glass and the trees as they are (SPEC v45 D2)', async () => {
     useClayStore.setState({ clay: 'on' })
     const meshes = await open(true)
-    const [massing, detail, glass, trees] = meshes.slice(-4).map((m) => m.material as MeshStandardMaterial)
+    const [massing, detail, glass] = built(meshes).slice(-3).map((m) => m.material as MeshStandardMaterial)
     for (const m of [massing, detail]) {
       expect(m.vertexColors).toBe(false)
       expect(`#${m.color.getHexString()}`).toBe(CLAY)
     }
     expect(glass.vertexColors).toBe(true)
-    expect(trees.vertexColors).toBe(true)
+    expect(PLANT_MATERIAL.vertexColors).toBe(true)
+    expect(treesOf(meshes).length).toBeGreaterThan(5)
     useClayStore.setState({ clay: 'off' })
   })
 
@@ -105,7 +113,7 @@ describe('StreetLayer', () => {
     useLookStore.setState({ look: 'new' })
     useSunSettings.setState({ day: 172, hour: 15 })
     const meshes = await open(true)
-    expect(meshes).toHaveLength(13)
+    expect(built(meshes)).toHaveLength(12)
     const shadow = meshes[8]
     const material = shadow.material as MeshBasicMaterial
     expect(material.type).toBe('MeshBasicMaterial')
@@ -115,11 +123,11 @@ describe('StreetLayer', () => {
     expect([shadow.castShadow, shadow.receiveShadow]).toEqual([false, false])
     expect(shadow.userData[UNTRACED]).toBe(true)
     expect(shadow.renderOrder).toBe(-1)
-    const [massing, detail, , trees] = meshes.slice(-4)
-    expect([massing.castShadow, detail.castShadow, trees.castShadow]).toEqual([false, false, true])
+    const [massing, detail] = built(meshes).slice(-3)
+    expect([massing.castShadow, detail.castShadow, ...treesOf(meshes).map((m) => m.castShadow)]).toEqual([false, false, ...treesOf(meshes).map(() => true)])
     // an edit of the house leaves the shadows as they are (built from the street and the sun only)
     const geometry = shadow.geometry
-    const built = meshes.map((m) => m.geometry)
+    const drawn = meshes.map((m) => m.geometry)
     await act(async () => {
       useHouse.getState().commit('Wall', (draft) => {
         draft.walls.w9 = { id: 'w9', levelId: 'ground', a: { x: 0, z: 0 }, b: { x: 3, z: 0 }, thickness: 0.2, height: 2.7 } as never
@@ -127,7 +135,7 @@ describe('StreetLayer', () => {
     })
     expect(useHouse.getState().doc.walls.w9).toBeDefined()
     // nor the street: every mesh keeps its geometry (SPEC v23 S1, the doc cloned by the commit notwithstanding)
-    rig!.find((o): o is Mesh => isMesh(o) && inScenery(o)).forEach((m, i) => expect(m.geometry, `mesh ${i}`).toBe(built[i]))
+    rig!.find((o): o is Mesh => isMesh(o) && inScenery(o)).forEach((m, i) => expect(m.geometry, `mesh ${i}`).toBe(drawn[i]))
     expect(meshes[8].geometry).toBe(geometry)
   })
 
@@ -139,7 +147,7 @@ describe('StreetLayer', () => {
     useLookStore.setState({ look: 'new' })
     useSunSettings.setState({ day: 172, hour: 0 })
     const meshes = await open(true)
-    expect(meshes).toHaveLength(18)
+    expect(built(meshes)).toHaveLength(17)
     expect(shadows(meshes)).toHaveLength(1)
     const lit = flat(meshes).filter((m) => !shadows(meshes).includes(m))
     // the windows, the lamps, and their light on the street's ground, on our lawn and on the driveways
@@ -155,9 +163,9 @@ describe('StreetLayer', () => {
     expect(marks).toContainEqual({ ...mark, blendDstAlpha: ZeroFactor, opacity: 2 })
     expect(marks.filter((one) => one.blendSrcAlpha === ZeroFactor)).toEqual([1, 2, 3].map(() => ({ blending: CustomBlending, ...NO_MARK, opacity: 1 })))
     // The moon stands still: the next quarter hour leaves its shadows, and everything lit, as they are.
-    const built = flat(meshes).map((m) => m.geometry)
+    const drawn = flat(meshes).map((m) => m.geometry)
     await act(async () => useSunSettings.getState().setHour(0.25))
-    expect(flat(rig!.find((o): o is Mesh => isMesh(o) && inScenery(o))).map((m) => m.geometry)).toEqual(built)
+    expect(flat(rig!.find((o): o is Mesh => isMesh(o) && inScenery(o))).map((m) => m.geometry)).toEqual(drawn)
   })
 
   it("lights our own lawn at its very height, and round the holes its sunken floors make, with the street's light left as it is", async () => {

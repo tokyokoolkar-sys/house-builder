@@ -206,6 +206,9 @@ function readClip(value: unknown): Clip | null {
   // v48 (SPEC v48 rule 9): read as a save's are: one whose source or parts the clip lacks lets go of them.
   const followers = Object.values(doc.followers ?? {})
   if (followers.length) clip.followers = followers
+  const counts = isObject(value.plantsLike) ? value.plantsLike : {}
+  const like = (clip.furniture ?? []).map((f) => [f.id, Object.hasOwn(counts, f.id) ? counts[f.id] : undefined] as const).filter((one): one is readonly [Id, number] => Number.isInteger(one[1]))
+  if (like.length) clip.plantsLike = Object.fromEntries(like)
   const picked = Array.isArray(value.attachedSelected) ? value.attachedSelected.filter((id): id is Id => typeof id === 'string' && attachedIds.has(id)) : []
   if (picked.length) clip.attachedSelected = picked
   const hosted = Array.isArray(value.hosted) ? value.hosted.filter((id): id is Id => typeof id === 'string' && hosts.has(id)) : []

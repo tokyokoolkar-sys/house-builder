@@ -77,6 +77,7 @@ export const FURNITURE_KINDS: Record<FurnitureKind, KindInfo> = {
   'small-tree': { label: 'Small tree', room: 'Outdoor', width: 1.5, depth: 1.5, height: 3, outdoor: true, heightMax: TREE_HEIGHT_MAX },
   tree: { label: 'Tree', room: 'Outdoor', width: 4, depth: 4, height: 6, outdoor: true, heightMax: TREE_HEIGHT_MAX },
   planter: { label: 'Planter', room: 'Outdoor', width: 0.8, depth: 0.4, height: 0.5, outdoor: true },
+  hedge: { label: 'Hedge', room: 'Outdoor', width: 2, depth: 0.6, height: 1.2, outdoor: true },
   // v21: light fixtures (SPEC v21 L1). A pendant's height is its drop, the cord included; the wall light sits against a
   // wall at its base as the wall cabinet does; the table lamp stands on a table's top (its base) and may stand in zones.
   'ceiling-light': { label: 'Ceiling light', room: 'Lighting', width: 0.3, depth: 0.3, height: 0.08, mount: 'ceiling' },
@@ -99,6 +100,9 @@ export const isMounted = (kind: string): boolean => isFurnitureKind(kind) && FUR
 
 /** v21: a light fixture, one of the Lighting group (SPEC v21 L1). */
 export const isLightKind = (kind: string): boolean => isFurnitureKind(kind) && FURNITURE_KINDS[kind].room === 'Lighting'
+
+/** v19: a plant, for outside (SPEC v19 rule 8). */
+export const isPlantKind = (kind: string): boolean => isFurnitureKind(kind) && FURNITURE_KINDS[kind].outdoor === true
 
 /** What a saved kind this build does not know is taken as: a plain box any size. */
 const PLAIN_BOX: KindInfo = { label: 'Furniture', room: 'Living', width: 1, depth: 1, height: 1 }
@@ -145,10 +149,10 @@ export function defaultFurnitureFinish(kind: string): TrimFinish {
 }
 
 /** A new piece of a kind at its catalogue size, its body centred on `at`. */
-export function newFurniture(kind: FurnitureKind, at: Vec2, levelId: Id, rotationDeg = 0): Furniture {
+export function newFurniture(kind: FurnitureKind, at: Vec2, levelId: Id, rotationDeg = 0, id: Id = crypto.randomUUID()): Furniture {
   const info = kindInfo(kind)
   const piece: Furniture = {
-    id: crypto.randomUUID(),
+    id,
     levelId,
     kind,
     at: { x: at.x, z: at.z },

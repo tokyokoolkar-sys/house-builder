@@ -4,7 +4,8 @@
 import type { BufferGeometry } from 'three'
 import type { FurnitureKind, FurnitureMark } from '../../../core/types'
 import { type Box, Massing, type Rect } from './massing'
-import { buildPlantGeometry } from './plants'
+import { isPlantKind } from '../furnitureKinds'
+import { buildPlantGeometry, type PlantInput } from './plants'
 
 type Builder = (m: Massing, marks: readonly FurnitureMark[]) => void
 
@@ -450,11 +451,12 @@ const BUILDERS: Record<FurnitureKind, Builder> = {
   bath,
   shower,
   'washing-machine': washingMachine,
-  // v19: plants are built in plants.ts (vertex colours, no Massing); a box here only if that ever declines one
+  // v52: plants are grown, not built of parts (plants.ts); these are never asked for
   shrub: plainBox,
   'small-tree': plainBox,
   tree: plainBox,
   planter: plainBox,
+  hedge: plainBox,
   'ceiling-light': ceilingLight,
   pendant,
   'wall-light': wallLight,
@@ -463,11 +465,8 @@ const BUILDERS: Record<FurnitureKind, Builder> = {
 }
 
 /** the drawn body of a piece of a kind, in its own frame (see massing.ts) */
-export function buildKindGeometry(
-  piece: { kind: string; width: number; depth: number; height: number; marks?: readonly FurnitureMark[] },
-): BufferGeometry {
-  const plant = buildPlantGeometry(piece)
-  if (plant) return plant
+export function buildKindGeometry(piece: PlantInput & { marks?: readonly FurnitureMark[] }): BufferGeometry {
+  if (isPlantKind(piece.kind)) return buildPlantGeometry(piece)
   const m = new Massing(piece.width, piece.depth, piece.height)
   const build = Object.hasOwn(BUILDERS, piece.kind) ? BUILDERS[piece.kind as FurnitureKind] : plainBox
   build(m, piece.marks ?? [])

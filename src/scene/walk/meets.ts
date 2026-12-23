@@ -22,8 +22,8 @@ import { HANDRAIL_SECTION, stairRails } from '../../features/stairs/handrails'
 import { railingWalls } from '../../features/railings/railingGeometry'
 import { RAIL_WIDTH, runPieces, stairRuns, voidRuns, type Run } from '../../features/voids/railing'
 import { isMounted } from '../../features/furniture/furnitureKinds'
-import { furnitureCorners, furnitureFoot } from '../../features/furniture/furniturePose'
-import { trunkSize } from '../../features/furniture/plants'
+import { furnitureCorners, furnitureFoot, stemCorners } from '../../features/furniture/furniturePose'
+import { treeStems } from '../../features/furniture/plants'
 import { layerWalkerBoxes } from '../../features/facade/wrap/wrapWalker'
 import { leftNormalAt, pointAt } from '../../features/walls/arc'
 import { wallPrisms, type OpenEnd } from '../../features/walls/footprint'
@@ -571,10 +571,9 @@ export function meetings(doc: HouseDoc): { blockers: Solid[]; surfaces: Solid[] 
     // v21: a fixture on a ceiling or a wall never stops the walker (SPEC v21 L3).
     if (isMounted(piece.kind)) continue
     const foot = furnitureFoot(view, piece)
-    // v19: a tree stops the walker by its trunk only, a square at its centre; a shrub or planter by its body (rule 8).
-    const trunk = trunkSize(piece.kind)
-    const outline = trunk === undefined ? furnitureCorners(piece) : furnitureCorners({ ...piece, width: Math.min(trunk, piece.width), depth: Math.min(trunk, piece.depth) })
-    blockers.push(solid(outline, foot, foot + piece.height))
+    // v52: a tree stops the walker by its stems as drawn, not its crown; every other piece by its body (SPEC v52 rule 12).
+    const outlines = treeStems(piece)?.map((stem) => stemCorners(piece, stem)) ?? [furnitureCorners(piece)]
+    for (const outline of outlines) blockers.push(solid(outline, foot, foot + piece.height))
   }
   const roofs = roofParts(view, all)
   surfaces.push(...roofs.surfaces)

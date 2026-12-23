@@ -30,6 +30,7 @@ export const PLANT_PICKS: readonly { kind: FurnitureKind; label: string }[] = [
   { kind: 'small-tree', label: 'Small tree' },
   { kind: 'tree', label: 'Tree' },
   { kind: 'planter', label: 'Planter' },
+  { kind: 'hedge', label: 'Hedge' },
 ]
 
 /**

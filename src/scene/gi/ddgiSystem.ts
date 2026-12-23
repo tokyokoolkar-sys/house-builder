@@ -83,7 +83,7 @@ import { DDGIVolume } from './DDGIVolume'
 import { copyLens } from '../../features/glass/lens'
 import { ddgiMaterialClasses, PROBE_MARK } from './ddgiEnvironment'
 import { copyNodeSlots } from '../../features/catalog/nodeSlots'
-import { giMeshes, glassPanes, instanceContent, meshKinds, meshSignature, paneSignature, surfaceSignature } from './giSource'
+import { giMeshes, glassPanes, instanceContent, isPlantMesh, meshKinds, meshSignature, paneSignature, surfaceSignature } from './giSource'
 import { probeLayout, sameLayout, type ProbeLayout } from './probeLayout'
 import { noLayers, unitDataOf, type BVHView, type GlassClient, type GlassHost, type GlassViews, type TextureLayers } from './glass/contract'
 import { HIT_VEC4S, HIT_WORDS, OBJECT_VISIBLE_WORD, PANE_VEC4S, PANE_WORDS, paneBaseOf, SHADING_WORDS, VEC4 } from './glass/layout'
@@ -480,6 +480,8 @@ export class GIBVH extends BVHComputeData {
   longestSlice = 0
   /** v35: objects packed but hidden from the probes (the glass proxy): visible in the glass records only */
   extra: Object3D[] = []
+  /** v52: as `extra`, but solid to the glass rays (the plants' stand-ins, giMeshes) */
+  plants: Object3D[] = []
   /** v35: the next update writes the glass records and the shading buffer (traced glass wanted); unset, frees them */
   shading = false
   /** v35: the extra object's index in the last update (NO_OBJECT: none) */
@@ -722,14 +724,17 @@ export class GIBVH extends BVHComputeData {
     this.keep('nodes', new Uint32Array(bvhNodesBuffer))
     this.keep('objects', new Uint32Array(transformArrayBuffer))
     this.keep('geometry', geometryBuffer)
-    // v35: the glass rays' records are the probes' with the extra objects shown (PROXY_VISIBLE), and nothing else.
+    // v35: the glass rays' records are the probes' with the extra objects shown (PROXY_VISIBLE), v52 and the plants (1).
     this.proxyObject = NO_OBJECT
     if (shadingBuffer) {
       const glassRecords = new Uint32Array(transformArrayBuffer.slice(0))
       const extra = new Set(this.extra)
+      const plants = new Set(this.plants)
       transformMap.forEach(({ object, objectIndex }) => {
+        const word = objectIndex * this.recordLength + OBJECT_VISIBLE_WORD
+        if (plants.has(object)) glassRecords[word] = 1
         if (!extra.has(object)) return
-        glassRecords[objectIndex * this.recordLength + OBJECT_VISIBLE_WORD] = PROXY_VISIBLE
+        glassRecords[word] = PROXY_VISIBLE
         if (this.proxyObject === NO_OBJECT) this.proxyObject = objectIndex
       })
       this.keep('glassObjects', glassRecords)
@@ -2315,12 +2320,13 @@ export class DDGISystem implements GlassHost {
     // changed it once more: two rebuilds per cutaway toggle in the view-state harness. Updating twice in a frame is
     // the same matrices, about 0.3 ms for the 40-room house.
     if (this.scene.matrixWorldAutoUpdate) this.scene.updateMatrixWorld()
-    const meshes = giMeshes(this.scene)
+    const plants: Mesh[] = []
+    const meshes = giMeshes(this.scene, plants)
     // v35: with traced glass wanted, the glass panes are a second half of the signature, kept apart: a change of glass
-    // only rebuilds without resetting the probes (see rebuild).
+    // only rebuilds without resetting the probes (see rebuild). v52: so are the plants, which only the glass rays meet.
     const panes = this.glassWanted ? glassPanes(this.scene) : null
     const giSignature = meshSignature(meshes)
-    const signature = panes ? `${giSignature}|${glassSignature(panes)}` : giSignature
+    const signature = panes ? `${giSignature}|${glassSignature(panes)}|${meshSignature(plants)}` : giSignature
     if (signature === this.signature) {
       this.pending = null
       this.refreshSurfaces()
@@ -2341,7 +2347,7 @@ export class DDGISystem implements GlassHost {
     }
     this.pending = null
     this.signature = signature
-    void this.rebuild(meshes, panes, giSignature)
+    void this.rebuild(meshes, panes, giSignature, plants)
   }
 
   /**
@@ -2380,14 +2386,15 @@ export class DDGISystem implements GlassHost {
    * glass records go live with the BVH. When the traced meshes are the same as at the last build (`giSignature`: a
    * change of glass only, or traced glass switched), the probes keep their light: no reset and no new layout.
    */
-  private async rebuild(meshes: Mesh[], panes: Mesh[] | null = null, giSignature = meshSignature(meshes)) {
+  private async rebuild(meshes: Mesh[], panes: Mesh[] | null = null, giSignature = meshSignature(meshes), plants: Mesh[] = []) {
     this.building = true
     const start = performance.now()
     try {
       const traced = giSignature !== this.giSignature
       const root = this.sources.content()
-      // The house's bounds (the content, without the scenery); the whole scene would include the sky box.
-      const layout = traced ? probeLayout(root ? houseBounds(root) : new Box3()) : this.layout
+      // The house's bounds (the content, without the scenery); the whole scene would include the sky box. v52: nor its
+      // plants, which the probes do not see: a garden spread them thin, and moved them all at the next edit of a wall.
+      const layout = traced ? probeLayout(root ? houseBounds(root, isPlantMesh) : new Box3()) : this.layout
       // v36: a repaint in the same commit as this rebuild, found as refreshSurfaces would have (before the records and
       // the BVH are replaced): a repainted mesh whose key is the same is in no changed region, and would get no reset.
       const repaintStart = performance.now()
@@ -2414,8 +2421,9 @@ export class DDGISystem implements GlassHost {
       if (this.disposed) return
       if (!this.bvh) this.bvh = new GIBVH(meshes, { attributes: { position: 'vec4f' } })
       const bvh = this.bvh
-      bvh.objects = proxy ? [...meshes, proxy.mesh] : meshes
       bvh.extra = proxy ? [proxy.mesh] : []
+      bvh.plants = panes ? plants : []
+      bvh.objects = bvh.extra.length || bvh.plants.length ? [...meshes, ...bvh.plants, ...bvh.extra] : meshes
       bvh.shading = panes !== null
       bvh.allowed = new Set(meshes)
       const done = await bvh.refresh()
@@ -2572,14 +2580,16 @@ export class DDGISystem implements GlassHost {
 
   /**
    * What `bvh`'s objects would write as surfaces now (`next`), and the bounds of the meshes whose surfaces differ from
-   * `array` (each from its record: the whole volume for one without).
+   * `array` (each from its record: the whole volume for one without). v52: a plant's is no matter to the probes.
    */
   private surfaceDiff(bvh: GIBVH, array: Float32Array): { next: Float32Array; region: Box3 } {
     const infos = bvh.getAllObjectInfo()
     const next = new Float32Array(Math.max(2, infos.length) * 4)
     for (const info of infos) writeSurface(next, info.objectIndex, info.object, info.instanceId, info.group)
     const region = new Box3()
+    const plants = new Set(bvh.plants)
     for (const info of infos) {
+      if (plants.has(info.object)) continue
       const at = info.objectIndex * 4
       if (array[at] === next[at] && array[at + 1] === next[at + 1] && array[at + 2] === next[at + 2] && array[at + 3] === next[at + 3]) continue
       const record = this.records.get(info.object as Mesh)

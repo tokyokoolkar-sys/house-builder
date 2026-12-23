@@ -41,10 +41,10 @@ const firstOf = (value: Raw, name: string) => Object.values(value[name] as Thing
 
 describe('save v25: catalog textures (SPEC v40 rule 2)', () => {
   it('a new house is the current version (v26 since v42), and textures round-trip on every kind of finish', () => {
-    expect(emptyDoc().version).toBe(32)
+    expect(emptyDoc().version).toBe(33)
     const doc = textured()
     const value = raw(doc)
-    expect(value.version).toBe(32)
+    expect(value.version).toBe(33)
     expect(((firstOf(value, 'walls').finish as Raw).left as Raw).texture).toEqual(BRICK)
     const back = read(value)
     expect(raw(back)).toEqual(value)
@@ -65,7 +65,7 @@ describe('save v25: catalog textures (SPEC v40 rule 2)', () => {
     expect(raw(read({ ...plain, version: 24 }))).toEqual(plain)
     const value = raw(textured())
     const back = read({ ...value, version: 24 })
-    expect(back.version).toBe(32)
+    expect(back.version).toBe(33)
     expect(Object.values(back.walls)[0].finish.left).not.toHaveProperty('texture')
     expect(Object.values(back.floors)[0].finish).not.toHaveProperty('texture')
   })

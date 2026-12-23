@@ -7,7 +7,8 @@ import type { Column, FreeShape, Furniture, HouseDoc, Id, Opening, Railing, Repe
 import { virtualId } from '../../core/virtual'
 import { PLATFORM_HEIGHT_MAX } from '../../core/constants'
 import { bottomOf, levelBase, levelHeight, wallTop } from '../../core/levels'
-import { hangsFromCeiling } from '../furniture/furnitureKinds'
+import { hangsFromCeiling, isPlantKind } from '../furniture/furnitureKinds'
+import { repeatedSeed } from '../furniture/plantShapes'
 import { putBase } from '../../core/standing'
 import { holesOf } from '../openings/runs'
 
@@ -157,6 +158,8 @@ export function expandRepeats(doc: HouseDoc): HouseDoc {
             if (!piece) break
             const copy: Furniture = { ...structuredClone(piece), id: copyId(id), at: moved(piece.at, step) }
             putBase(copy, (piece.base ?? 0) + step.y)
+            // v52: a row of plants is not one plant over and over (SPEC v52 rule 7).
+            if (isPlantKind(piece.kind)) copy.seed = repeatedSeed(piece, i, j)
             // v26: a ceiling fixture hangs from the ceiling of the level it stands on, so a copy stepped onto another
             // level's floor is that level's, and hangs from its ceiling (its base is not used by a ceiling fixture).
             const onto = hangsFromCeiling(piece.kind) ? levelWithBase(doc, levelBase(doc, piece.levelId) + step.y) : null

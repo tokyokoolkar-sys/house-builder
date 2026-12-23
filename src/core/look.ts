@@ -22,7 +22,7 @@ export function startingLook(search: string, stored: unknown, touchOnly = false)
 }
 
 /** Whether this is a device used by touch alone; a laptop with a touch screen has a finer pointer too. */
-function touchAlone(): boolean {
+export function touchAlone(): boolean {
   const matches = (query: string) => globalThis.matchMedia?.(query).matches ?? false
   return matches('(any-pointer: coarse)') && !matches('(any-pointer: fine)')
 }
