@@ -125,7 +125,7 @@ function useSkyEnvironment(toSun: Vector3, elevation: number, domes: DomeState, 
       const old = map.current
       map.current = next
       get().scene.environment = next.texture
-      old?.dispose()
+      if (old !== next) old?.dispose()
     }, wait)
     return () => clearTimeout(id)
   }, [get, toSun, elevation, domes, walking])

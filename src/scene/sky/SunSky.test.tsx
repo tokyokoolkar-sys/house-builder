@@ -10,12 +10,16 @@ import { SUNLIT } from '../rays/sunlit'
 import { SunSky } from './SunSky'
 import { skyOf } from './sunLight'
 
-// The test renderer draws nothing, so PMREM cannot run: a stand-in map.
+// The test renderer draws nothing, so PMREM cannot run: a stand-in map, a fresh one each time or (as on WebGPU) one kept.
+const maps = vi.hoisted(() => ({ keep: false, made: [] as { dispose: () => void }[] }))
 vi.mock('./environment', () => ({
   createEnvironmentBuilder: () => ({
     build: () => {
+      if (maps.keep && maps.made.length) return maps.made.at(-1)
       const target = new WebGLRenderTarget(1, 1)
       target.texture = new Texture()
+      vi.spyOn(target, 'dispose')
+      maps.made.push(target)
       return target
     },
     dispose: () => {},
@@ -77,6 +81,22 @@ describe("the environment map (SPEC v50 rule 1)", () => {
     const inside = skyOf(rig.state().scene.environment)!
     expect(inside.walking).toBe(true)
     expect(inside.light.toArray()).not.toEqual(outside.light.toArray())
+  })
+
+  it('is let go of when another takes its place, and kept when it was drawn over', async () => {
+    await settle()
+    const walk = async (cameraMode: 'walk' | 'orbit') => {
+      await act(async () => useUI.setState({ cameraMode }))
+      await settle()
+    }
+    const first = maps.made.at(-1)!
+    maps.keep = true
+    await walk('walk')
+    expect(first.dispose).not.toHaveBeenCalled()
+    maps.keep = false
+    await walk('orbit')
+    expect(maps.made.at(-1)).not.toBe(first)
+    expect(first.dispose).toHaveBeenCalledOnce()
   })
 })
 
