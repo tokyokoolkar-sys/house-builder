@@ -107,3 +107,5 @@
 - v51 (phase 1 review): a phone with a stylus may call it a fine pointer and so start in New, not Classic; not tried on one.
 - v51 (phase 2): a room's light at night passes through its walls as far as the room's own far corner, so a dim warm patch can lie on the lawn along a long wall; the lamps' light has always done so.
 - v51 (phase 4, seen while checking): with Bounced light on, at night, a lit room's warm light reaches about 10 cm onto the outer wall round its windows, in faint scallops, seen from the garden close by. The method's own leak at an opening's edge (v29), there by day too but lost in the daylight. Mending it means weighing the probes anew, which touches every room's light.
+- v51 (phase 5 review): a taller wall whose end lies within 0.1 mm of a cone's round room leaves two cuts touching in one point; the roof draws well, but the cutter refuses a skylight in it (1 of 1,500 random cones).
+- v51 (phase 5 review): a rafter that runs inside the thickness of a wall cutting part of its edge (walls 0.6 m thick at the usual spacing) is left out whole, also beyond the wall's end.

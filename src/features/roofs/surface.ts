@@ -5,6 +5,7 @@
 import { hasLevelAbove, levelTop } from '../../core/levels'
 import { pointInPolygon } from '../../core/geometry'
 import type { HouseDoc, RoofShape, Vec2 } from '../../core/types'
+import { coneLeft, inLoops } from './coneCells'
 import { gableFrame, gableOverhangs } from './geometry'
 import { asBuilt, edgeSupports, flatCornerWalls, type EdgeFace } from './edgeSupports'
 import { pitchedEdgeFaces } from './pitchedFaces'
@@ -13,7 +14,7 @@ import { drawnRoof } from './smoothPoints'
 import { roofCover, roundSlab, roundSlabDetail, roundsSlab } from '../floors/roundness'
 import type { RoundedArc } from '../floors/roundCorners'
 import { faceTop } from './pitched'
-import { builtFaces, coneSupport, drawnStyle, gableProfile, HUNG_ROOF_PROUD, pitchedPiecesOf, plumbEaves, reachFromOutline, SLOPE_THICKNESS } from './roofGeometry'
+import { builtFaces, coneSupport, drawnCone, drawnStyle, gableProfile, HUNG_ROOF_PROUD, pitchedPiecesOf, plumbEaves, reachFromOutline, SLOPE_THICKNESS } from './roofGeometry'
 import { partsOnly, stopBands, type StopBand } from './stopBands'
 import { faceUnder, roofFaces, type RoofFace } from './dormers'
 
@@ -51,7 +52,12 @@ export function roofSurfaces(doc: HouseDoc, roof: RoofShape): (p: Vec2) => RoofS
   if (style === 'flat') return (p) => flatSurface(doc, roof, base, p)
   const faces = pitchedEdgeFaces(doc, roof)
   const built = asBuilt(roof, faces)
-  if (style === 'cone') return (p) => coneSurface(built, base, p, faces)
+  if (style === 'cone') {
+    // v51 (SPEC v51 rule 15): what taller walls leave of it, the very outlines its mesh is built on.
+    const form = faces[0]?.cuts ? drawnCone(roof, levelTop(doc, roof.levelId), faces) : null
+    const left = form && coneLeft(form.ring, form.cuts)
+    return (p) => (left && !inLoops(p, left) ? null : coneSurface(built, base, p, faces))
+  }
   if (style === 'gable') {
     const onFaces = onFaceOutline(built, faces)
     const [on, gone] = [builtFaces(built, faces), partBands(built, faces)]
@@ -279,7 +285,6 @@ function coneSurface(roof: RoofShape, base: number, p: Vec2, faces?: readonly Ed
   const radius = circle.radius + reachFromOutline(Math.max(...roof.overhangs), coneSupport(faces))
   const height = radius * Math.tan((roof.pitchDeg * Math.PI) / 180)
   const distance = Math.hypot(p.x - circle.center.x, p.z - circle.center.z)
-  // v51 (SPEC v51 rule 15): and none where taller walls take it.
-  if (distance > radius || faces?.[0]?.cuts?.some((cut) => pointInPolygon(p, cut))) return null
+  if (distance > radius) return null
   return { top: base + height * (1 - distance / radius), under: base }
 }

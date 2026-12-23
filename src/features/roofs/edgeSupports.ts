@@ -257,7 +257,8 @@ export interface EdgeFace {
   inner: number
   /**
    * v49 (round 2 Q5): the edge stands along a taller wall, a wall of the level above: its eave stops this far out of
-   * the drawn line (inward when negative), at that wall's face toward the roof, whatever its overhang (asBuilt).
+   * the drawn line (inward when negative), at that wall's face toward the roof, whatever its overhang (asBuilt). v51: at
+   * the furthest out, where walls of several thicknesses stand end to end (`parts` has each).
    */
   stop?: number
   /**
@@ -265,7 +266,10 @@ export interface EdgeFace {
    * its ends, convex rings on the plan. Nothing of the roof stands inside them, wherever they run (stopBands).
    */
   walls?: readonly (readonly Vec2[])[]
-  /** v51 (SPEC v51 rule 14): taller walls along part of the edge only, per run of them; none with `stop`. */
+  /**
+   * v51 (SPEC v51 rule 14): taller walls along part of the edge only, or with `stop` along all of it with their faces on
+   * several lines: each as far as it runs at its own face.
+   */
   parts?: readonly StopRun[]
   /** v51 (SPEC v51 rule 15), on a cone's first edge: what taller walls take out of the cone, rings on the plan (coneCuts). */
   cuts?: readonly (readonly Vec2[])[]

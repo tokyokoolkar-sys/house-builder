@@ -22,6 +22,8 @@ export interface SlopeFace {
    * slope breaks); left out, a plane of its own, numbered by its place in the list (planeOf).
    */
   plane?: number
+  /** v51: the outline it had before taller walls cut it (clipFaces): its shingles lie as they did on that one */
+  whole?: Vec2[]
 }
 
 /** The plane a face lies on: faces with the same number are parts of one plane face (SPEC v17 rule 12). */

@@ -2,6 +2,7 @@
 // the taller walls it stops at, those of the level above (v49 round 2 Q5) and those of its own level that rise past it
 // (SPEC v51 rule 16). Kept apart from edgeSupports, which the roof builder reads: whether a wall rises past the roof is
 // read off the roof as built.
+import { byList } from '../../core/byList'
 import { pointInPolygon, signedArea } from '../../core/geometry'
 import { levelAbove, levelBase, levelTop, wallsAbove, wallsOnLevel, wallTop } from '../../core/levels'
 import type { HouseDoc, RoofShape, Vec2, Wall } from '../../core/types'
@@ -10,7 +11,7 @@ import { footprintFaces, footprintRing } from '../walls/footprintRing'
 import { wallJoins } from '../walls/joins'
 import { asOneLevel } from '../walls/wallShape'
 import { coneAtWall, coneCuts } from './coneCuts'
-import { builtFootprint, covering, HALF_WALL, holding, near, ON_LINE, pastEnd, REACHES, stretchesOn, type EdgeFace, type StopRun } from './edgeSupports'
+import { builtFootprint, covering, HALF_WALL, holding, near, ON_LINE, pastEnd, REACHES, stretchesOn, type EdgeFace, type StopRun, type Stretch } from './edgeSupports'
 import { faceTop, type SlopeFace } from './pitched'
 import { circleOf } from './outline'
 import { drawnCone, roofPlaneFaces } from './roofGeometry'
@@ -18,11 +19,36 @@ import { drawnCone, roofPlaneFaces } from './roofGeometry'
 /** an edge stops at taller walls along the whole of it only when they leave no more than this of it bare (m) */
 const BARE = ON_LINE
 
-/** Taller walls standing along a straight edge end to end, from `from` to `to` metres along it. */
+/** Taller walls standing along a straight edge end to end, from `from` to `to` metres along it, and how far each does. */
 interface TallerRun {
   from: number
   to: number
   walls: Wall[]
+  stretches: Stretch[]
+}
+
+/** m: walls whose faces lie no further apart than this stop a roof on one line */
+const ONE_FACE = 1e-4
+
+/**
+ * A run in steps, each as far as its walls' faces toward the roof lie on one line: a thin wall and a thick one end to end
+ * stop the roof each at its own face. Where two stand on one stretch, at the one further in. `faceOf`: how far out it lies.
+ */
+function stepsOf({ from, stretches }: TallerRun, faceOf: (wall: Wall) => number): { from: number; to: number; stop: number; walls: Wall[] }[] {
+  const steps: { from: number; to: number; stop: number; walls: Wall[] }[] = []
+  const places = [...new Set(stretches.flatMap((one) => [one.from, one.to]))].sort((p, q) => p - q)
+  places.slice(1).forEach((to, k) => {
+    const [start, last] = [k === 0 ? from : places[k], steps.at(-1)]
+    const here = stretches.filter((one) => one.from < to && one.to > start).map(({ wall }) => wall)
+    const stop = Math.min(...here.map(faceOf))
+    // The gap between two walls that all but meet goes with the first.
+    if (last && (!here.length || Math.abs(stop - last.stop) <= ONE_FACE)) {
+      last.to = to
+      last.stop = Math.min(last.stop, stop)
+      last.walls.push(...here.filter((wall) => !last.walls.includes(wall)))
+    } else steps.push({ from: start, to, stop, walls: here })
+  })
+  return steps
 }
 
 /** The highest the faces' tops lie over the line from a to b; -Infinity off them. */
@@ -89,13 +115,15 @@ function tallerWalls(doc: HouseDoc, roof: RoofShape): { walls: Wall[]; runs: Tal
       const b = roof.nodes[(i + 1) % roof.nodes.length]
       if ((roof.bulges[i] ?? 0) !== 0) return []
       const runs: TallerRun[] = []
-      for (const { from, to, wall } of stretchesOn(walls, a, b).stretches) {
+      for (const stretch of stretchesOn(walls, a, b).stretches) {
+        const { from, to, wall } = stretch
         if (own.includes(wall) && !clears(wall, a, b, from, to)) continue
         const last = runs.at(-1)
         if (last && from <= last.to + BARE) {
           last.to = Math.max(last.to, to)
           last.walls.push(wall)
-        } else runs.push({ from, to, walls: [wall] })
+          last.stretches.push(stretch)
+        } else runs.push({ from, to, walls: [wall], stretches: [stretch] })
       }
       return runs
     }),
@@ -115,8 +143,16 @@ export function tallerAlong(doc: HouseDoc, roof: RoofShape): Wall[][] {
   return roof.nodes.map((a, i) => wholeRun(runs[i], a, roof.nodes[(i + 1) % roof.nodes.length])?.walls ?? [])
 }
 
-/** The taller walls as built among each other: the pieces an edge stops at (EdgeFace.walls) and those a run ends at. */
-function asBuiltAmong(level: readonly Wall[]): { walls: (of: readonly Wall[]) => Vec2[][]; meets: (of: readonly Wall[]) => Vec2[][] } {
+interface AsBuilt {
+  walls: (of: readonly Wall[]) => Vec2[][]
+  meets: (of: readonly Wall[], run: readonly Wall[]) => Vec2[][]
+}
+
+/**
+ * The taller walls as built among each other: the pieces an edge stops at (EdgeFace.walls) and those a run ends at. Kept
+ * while the walls stay as they are: the roofs are read on every change of the house.
+ */
+const asBuiltAmong = byList((level: readonly Wall[]): AsBuilt => {
   const joins = wallJoins(asOneLevel(level))
   const endsAt = (wall: Wall, other: Wall) => ([0, 1] as const).filter((end) => [wall.a, wall.b].some((p) => near(end === 0 ? other.a : other.b, p)))
   return {
@@ -125,16 +161,16 @@ function asBuiltAmong(level: readonly Wall[]): { walls: (of: readonly Wall[]) =>
      * theirs there (the corner square a join gives the other wall).
      */
     walls: (of) => of.flatMap((wall) => [...builtFootprint(wall, joins), ...level.filter((other) => other !== wall).flatMap((other) => endsAt(wall, other).flatMap((end) => pastEnd(other, end, joins)))]),
-    // In convex pieces: a curved wall's footprint sample by sample.
-    meets: (of) =>
+    // Those outside the `run` that `of` are of; in convex pieces: a curved wall's footprint sample by sample.
+    meets: (of, run) =>
       level
-        .filter((other) => !of.includes(other) && of.some((wall) => endsAt(wall, other).length))
+        .filter((other) => !run.includes(other) && of.some((wall) => endsAt(wall, other).length))
         .flatMap((other) => {
           const { left, right } = footprintFaces(other)
           return left.slice(1).map((p, k) => [left[k], p, right[k + 1], right[k]])
         }),
   }
-}
+})
 
 /**
  * Per edge of a pitched roof (SPEC R2 rule P2), the faces of the wall it is built on. An edge under a wall of the level
@@ -156,7 +192,7 @@ export function pitchedEdgeFaces(doc: HouseDoc, roof: RoofShape): EdgeFace[] {
     return height !== null && (!own.has(wall) || topOf(doc, wall) > height + REACHES)
   })
   if (!met.length) return faces
-  const cuts = coneCuts(cone, circleOf(roof.nodes, roof.bulges)!.radius, met, asBuiltAmong(walls).walls(met), walls)
+  const cuts = coneCuts(cone, circleOf(roof.nodes, roof.bulges)!.radius, met, asBuiltAmong(walls).walls, walls)
   return cuts.length ? faces.map((face, i) => (i === 0 ? { ...face, cuts } : face)) : faces
 }
 
@@ -172,16 +208,19 @@ function facesOf(doc: HouseDoc, roof: RoofShape, taller: readonly (readonly Tall
     const b = roof.nodes[(i + 1) % count]
     const bulge = roof.bulges[i] ?? 0
     const plain = { outer: HALF_WALL, inner: HALF_WALL }
-    // The face furthest in, toward the roof, of a run's walls.
-    const stopOf = (run: TallerRun) => Math.min(...run.walls.map((wall) => faceOf(wall, a, outOf(a, b, way))))
+    const stopsOf = (run: TallerRun) =>
+      stepsOf(run, (wall) => faceOf(wall, a, outOf(a, b, way))).map((step): StopRun => ({ from: step.from, to: step.to, stop: step.stop, walls: built!.walls(step.walls), meets: built!.meets(step.walls, run.walls) }))
     // v49: an edge with taller walls along the whole of it stops at their face; one they cover half of or more keeps
-    // half a plain wall, as before.
+    // half a plain wall, as before. v51: at the furthest out of their faces, and at each as far as it runs.
     const whole = wholeRun(taller[i], a, b)
-    if (whole && built) return { ...plain, stop: stopOf(whole), walls: built.walls(whole.walls) }
+    if (whole && built) {
+      const steps = stopsOf(whole)
+      return { ...plain, stop: Math.max(...steps.map(({ stop }) => stop)), walls: built.walls(whole.walls), ...(steps.length > 1 ? { parts: steps } : {}) }
+    }
     // v51 (SPEC v51 rule 14): along part of it, as far as each run of them goes. As what holds an edge up, a wall no
     // longer than it is thick is none (a corner's square standing past a node).
     const runs = taller[i].filter(({ from, to, walls: run }) => to - from > Math.max(...run.map(wallThickness)))
-    const parts = runs.map((run): StopRun => ({ from: run.from, to: run.to, stop: stopOf(run), walls: built!.walls(run.walls), meets: built!.meets(run.walls) }))
+    const parts = runs.flatMap(stopsOf)
     const cut = parts.length ? { parts } : {}
     if (covering(upstairs, a, b, bulge).length) return { ...plain, ...cut }
     const under = holding(walls, a, b, bulge)

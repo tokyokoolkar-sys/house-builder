@@ -2446,5 +2446,5 @@ Built in five phases on branch v51, each with its tests and a reviewer's pass (D
 - **Rule 9:** in WebGL, too, nothing glows but what gives light; with the focus blur on, the haze is a pass of its own there.
 - **Rule 12:** indoors is where walls close a room and something of the house is over it. Under an eave, a porch or an open car port the air stays dark.
 - **Rule 14:** a taller wall's end no longer than the wall is thick cuts nothing.
-- **Rule 15:** the rooms the taller walls close are cut out with them; past a wall standing alone only the eave goes. A round wall cuts nothing.
+- **Rule 15:** the rooms the taller walls close are cut out with them; past a wall standing alone only the eave goes. A round wall cuts nothing, nor does one under 1 cm into the eave. Where those rooms would leave nothing of the cone, the one holding most of it (a terrace it stands on) takes nothing.
 - **Rule 16:** such a wall counts only where it clears the roof along its whole stretch.

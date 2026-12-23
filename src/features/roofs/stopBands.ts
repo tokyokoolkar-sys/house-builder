@@ -3,11 +3,12 @@
 // every other style's faces, a gable's stopped in part, and every style's end pieces, are cut back to it here, plumb: nothing inside the taller walls, wherever they run, nothing between the face and the edge along it, and
 // nothing past the face outside the drawn outline beside it, so the eaves running past the wall's corner stop at the
 // same face. The roof over the low room beside the wall's end stays. Pure.
-import polygonClipping, { type Polygon } from 'polygon-clipping'
+import polygonClipping from 'polygon-clipping'
 import { WALL_THICKNESS } from '../../core/constants'
 import { signedArea } from '../../core/geometry'
-import { cleaned, safeGrid } from '../../core/safeClip'
+import { cleaned, clipped, parted } from '../../core/safeClip'
 import type { Vec2 } from '../../core/types'
+import { warnOnce } from '../../core/warnOnce'
 import { ON_LINE, type EdgeFace, type StopRun } from './edgeSupports'
 import { effectiveOuters } from './outline'
 import type { EndPiece, SlopeFace } from './pitched'
@@ -15,6 +16,8 @@ import type { EndPiece, SlopeFace } from './pitched'
 const HALF_WALL = WALL_THICKNESS / 2
 /** a little more than nothing, so that what lies on a band's far sides is taken too */
 const MORE = 1e-3
+/** the sine of the turn (a degree) an outline takes at a corner: less is a point on a side that runs straight on */
+const CORNER = 0.0175
 
 /** A band past a stopped edge's taller wall: a convex ring on the plan. */
 export type StopBand = readonly Vec2[]
@@ -38,8 +41,8 @@ function keepSide(ring: readonly Vec2[], n: Vec2, c: number): Vec2[] {
 export const partsOnly = (faces?: readonly EdgeFace[]): readonly EdgeFace[] | undefined =>
   faces?.some((face) => face.parts) ? faces.map(({ outer, inner, parts }) => ({ outer, inner, ...(parts ? { parts } : {}) })) : undefined
 
-/** An edge's stops: along the whole of it, along parts of it, or none. */
-const runsOf = ({ stop, walls = [], parts = [] }: EdgeFace, length: number): readonly StopRun[] => (stop === undefined ? parts : [{ from: 0, to: length, stop, walls, meets: [] }])
+/** An edge's stops: as far as each face it stops at runs (EdgeFace.parts), along the whole of it, or none. */
+const runsOf = ({ stop, walls = [], parts }: EdgeFace, length: number): readonly StopRun[] => parts ?? (stop === undefined ? [] : [{ from: 0, to: length, stop, walls, meets: [] }])
 
 /**
  * The bands past each stopped edge of a roof drawn on `nodes` with `overhangs` (EdgeFace.stop, EdgeFace.parts), convex
@@ -79,6 +82,7 @@ export function stopBands(nodes: readonly Vec2[], overhangs: readonly number[], 
     return way * (p.x * q.z - p.z * q.x)
   }
   const convex = nodes.every((_, k) => turn(k) >= -1e-9)
+  const corner = (k: number) => turn(k) > CORNER
   const xs = nodes.map((p) => p.x)
   const zs = nodes.map((p) => p.z)
   // Further than anything of the roof reaches.
@@ -117,20 +121,22 @@ export function stopBands(nodes: readonly Vec2[], overhangs: readonly number[], 
     // v51: past an end of the walls short of the edge's own the eave stays; at the edge's own end the eave beside stops too.
     const [starts, ends] = [from <= ON_LINE, to >= length - ON_LINE]
     const start = dot(along, a)
+    const next = (i + 1) % count
     const run: Side[] = [...(starts ? [] : [[along, start + from] as const]), ...(ends ? [] : [[{ x: -along.x, z: -along.z }, -(start + to)] as const])]
     const at = (s: number, o: number): Vec2 => ({ x: a.x + along.x * s + out.x * o, z: a.z + along.z * s + out.z * o })
     const [s0, s1] = [starts ? 0 : from, ends ? length : to]
     if (stop < 0) add([at(s0, stop), at(s1, stop), at(s1, 0), at(s0, 0)])
     if (convex) {
-      // Outside a convex outline is outside one of its edges' lines.
-      add(within([outOf(i, Math.max(stop, 0)), ...run]))
-      nodes.forEach((__, k) => k !== i && add(within([outOf(i, stop), outOf(k, 0), ...run])))
+      // Outside a convex outline is outside one of its edges' lines. Where the outline runs straight on past the edge's
+      // end, or all but, there is no corner to go round: the side's eave goes on from there as it was.
+      const sides = [...run, ...(starts && !corner(i) ? [mitres[i]] : []), ...(ends && !corner(next) ? [against(mitres[next])] : [])]
+      add(within([outOf(i, Math.max(stop, 0)), ...sides]))
+      nodes.forEach((__, k) => k !== i && add(within([outOf(i, stop), outOf(k, 0), ...sides])))
       return
     }
     add(eave(i, Math.max(stop, 0), run))
-    const [previous, next] = [(i + count - 1) % count, (i + 1) % count]
-    if (starts && turn(i) > 1e-9) add(eave(previous, 0, [outOf(i, stop)]))
-    if (ends && turn(next) > 1e-9) add(eave(next, 0, [outOf(i, stop)]))
+    if (starts && corner(i)) add(eave((i + count - 1) % count, 0, [outOf(i, stop)]))
+    if (ends && corner(next)) add(eave(next, 0, [outOf(i, stop)]))
   }
   nodes.forEach((_, i) => {
     if (faces[i] && edges[i].length > 0) for (const run of runsOf(faces[i], edges[i].length)) stopEdge(i, run)
@@ -138,34 +144,57 @@ export function stopBands(nodes: readonly Vec2[], overhangs: readonly number[], 
   return bands
 }
 
-let warned = false
+/** An outline and the holes in it, as the clipper gives them, less a crumb of either. */
+const ringsOf = (polygon: readonly Vec2[][]): Vec2[][] => {
+  const [outer, ...holes] = polygon.map(cleaned)
+  return outer.length ? [outer, ...holes.filter((hole) => hole.length)] : []
+}
+
+/**
+ * An outline less the holes in it, in pieces with none: cut in two down the slope (`g`) through the middle of a hole, and
+ * so on till every hole is open. A face has one outline, so a wall standing clear of its edges would leave no mark on it.
+ */
+function opened([outer, ...holes]: readonly Vec2[][], g: Vec2): Vec2[][] {
+  if (!holes.length) return parted(outer)
+  const tan = Math.hypot(g.x, g.z)
+  const down = tan > 0 ? { x: g.x / tan, z: g.z / tan } : { x: 1, z: 0 }
+  const across = { x: -down.z, z: down.x }
+  const span = (n: Vec2, ring: readonly Vec2[]) => [Math.min(...ring.map((p) => p.x * n.x + p.z * n.z)), Math.max(...ring.map((p) => p.x * n.x + p.z * n.z))]
+  const [low, high] = span(across, holes[0])
+  const middle = (low + high) / 2
+  const [[d0, d1], [a0, a1]] = [span(down, outer), span(across, outer)]
+  const at = (d: number, a: number): Vec2 => ({ x: down.x * d + across.x * a, z: down.z * d + across.z * a })
+  const halves = [a0 - 1, a1 + 1].map((side) => [at(d0 - 1, side), at(d1 + 1, side), at(d1 + 1, middle), at(d0 - 1, middle)])
+  return halves.flatMap((half) =>
+    clipped([outer], [...holes, half], ({ onGrid, back }) => polygonClipping.difference([onGrid(outer)], ...[...holes, half].map((ring) => [onGrid(ring)])).map((polygon) => ringsOf(polygon.map(back))))
+      .filter((rings) => rings.length)
+      .flatMap((rings) => opened(rings, g)),
+  )
+}
 
 /**
  * The faces with the bands taken out, each on its own plane. A face the bands miss is the very face; one cut keeps its
- * winding; one cut in two is two faces; one wholly in a band is gone. Cut on the clipper's grid, every corner of the
- * faces put back where it was and the new ones shared bit for bit between faces; where the clipper gives up (corners a
- * hair apart), the faces stay as they were. When any face splits or goes, every face carries the plane it came from
- * (`plane`), so slopes are still told apart by where they came from (a butterfly's A and B, a dormer's face); unless
- * `tag` is false (a mansard drawn as its hip, whose faces carry no plane: pitchHandles reads that).
+ * winding and the outline it was cut from (`whole`); one cut in two, or with a hole cut in it, is several; one wholly in a
+ * band is gone. Cut on the clipper's grid, every corner of the faces put back where it was and the new ones shared bit for
+ * bit between faces; where the clipper gives up even so, the faces stay as they were. When any face splits or goes, every
+ * face carries the plane it came from (`plane`), so slopes are still told apart by where they came from (a butterfly's A and
+ * B, a dormer's face); unless `tag` is false (a mansard drawn as its hip, whose faces carry no plane: pitchHandles reads that).
  */
 export function clipFaces(faces: readonly SlopeFace[], bands: readonly StopBand[], tag = true): SlopeFace[] {
   if (bands.length === 0) return [...faces]
-  const { onGrid, back } = safeGrid(faces.map((face) => face.polygon), bands)
-  const cut: Polygon[] = bands.map((band) => [onGrid(band)])
+  const polygons = faces.map((face) => face.polygon)
   let pieces: (Vec2[][] | null)[]
   try {
-    pieces = faces.map((face): Vec2[][] | null => {
-      const area = signedArea(face.polygon)
-      const left = polygonClipping
-        .difference([onGrid(face.polygon)], ...cut.map((polygon) => [polygon]))
-        .map((polygon) => cleaned(back(polygon[0])))
-        .filter((piece) => piece.length)
-      if (Math.abs(left.reduce((sum, piece) => sum + Math.abs(signedArea(piece)), 0) - Math.abs(area)) < 1e-8) return null
-      return left.map((piece) => (Math.sign(signedArea(piece)) === Math.sign(area) ? piece : [...piece].reverse()))
+    pieces = clipped(polygons, bands, ({ onGrid, back }) =>
+      polygons.map((polygon) => polygonClipping.difference([onGrid(polygon)], ...bands.map((band) => [onGrid(band)])).map((rings) => ringsOf(rings.map(back)))),
+    ).map((left, i) => {
+      const area = signedArea(polygons[i])
+      const kept = left.filter((rings) => rings.length)
+      if (kept.length === 1 && kept[0].length === 1 && Math.abs(Math.abs(signedArea(kept[0][0])) - Math.abs(area)) < 1e-8) return null
+      return kept.flatMap((rings) => opened(rings, faces[i].g)).map((piece) => (Math.sign(signedArea(piece)) === Math.sign(area) ? piece : [...piece].reverse()))
     })
   } catch (error) {
-    if (!warned) console.warn('A roof could not be cut back to a taller wall; it is drawn uncut.', error)
-    warned = true
+    warnOnce('A roof could not be cut back to a taller wall; it is drawn uncut.', error)
     return [...faces]
   }
   if (pieces.every((left) => left === null)) return [...faces]
@@ -173,7 +202,7 @@ export function clipFaces(faces: readonly SlopeFace[], bands: readonly StopBand[
   return faces.flatMap((face, i) => {
     const plane = tag && changed && face.plane === undefined ? { plane: i } : {}
     const left = pieces[i]
-    return left === null ? [{ ...face, ...plane }] : left.map((polygon) => ({ ...face, polygon, ...plane }))
+    return left === null ? [{ ...face, ...plane }] : left.map((polygon) => ({ ...face, polygon, whole: face.whole ?? face.polygon, ...plane }))
   })
 }
 

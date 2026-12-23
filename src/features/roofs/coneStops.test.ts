@@ -122,6 +122,27 @@ describe('a cone roof at a taller wall (rule 15)', () => {
     expect(stays.filter((p) => past(p) && Math.hypot(p.x - at.x, p.z - at.z) > RADIUS + 0.01)).toEqual([])
   })
 
+  // What cuts it, the cone moved off round numbers and on: a wall by itself, two in an L, one that stops on the line through
+  // the tip, one standing wholly in the cone toward the tip, and a block with a wall running off it.
+  const CUTTERS: [string, Vec2, Ends[]][] = [
+    ['a wall by itself', { x: -2.2, z: 3 }, [[0, 0, 0, 6]]],
+    ['a wall by itself, off round numbers', { x: -2.1873, z: 3.0419 }, [[0, 0, 0, 6]]],
+    ['a wall ending level with the tip', { x: -2.2, z: 3 }, [[0, 3, 0, 6]]],
+    ['a short wall', { x: -2.2, z: 3 }, [[0, 2, 0, 4]]],
+    ['two walls in an L', { x: -2.2, z: 3 }, [[0, 0, 0, 6], [0, 6, 5, 6]]],
+    ['a wall inside it, toward the tip', { x: -2.2, z: 3 }, [[-3.6, 3.2, -2.9, 3.2]]],
+    ['a wall through the tip', { x: -2.2, z: 3 }, [[-2.2, 0, -2.2, 6]]],
+    ['a block and a wall off it', { x: -1.3, z: 3 }, [...BLOCK, [0, 2, -2, 2]]],
+  ]
+  it.each(CUTTERS.flatMap(([name, at, lines]) => [0, 0.297, Math.PI / 4].map((angle) => [`${name}, turned ${angle.toFixed(3)}`, at, lines, angle] as const)))('is one closed solid a cut can go through: %s', (_, at, lines, angle) => {
+    const doc = coneHouse(at, lines, { angle })
+    expect(roofFacesOf(doc, doc.roofs.r)![0].cuts).toBeDefined()
+    const [piece] = roofCutPieces(doc.roofs.r, meshOf(doc), levelTop(doc, 'ground'), [], [], roofFacesOf(doc, doc.roofs.r))
+    expect(openEdges(piece.solid)).toBe(0)
+    const { wrong } = readings(doc, at, angle)
+    expect(wrong).toEqual([])
+  })
+
   it('stays whole where no straight taller wall meets it, under a round one, and in a room that covers all of it', () => {
     const at = { x: -3.2, z: 3 }
     const same = (doc: HouseDoc) => expect(positions(doc)).toEqual(positions(bareOf(doc)))

@@ -23,19 +23,19 @@ export function columnsOf(mesh: BufferGeometry): (p: Vec2) => { top: number; und
   }
 }
 
-/** How many sides of the mesh's triangles have no other running back along them: none on a closed solid. */
+/**
+ * How many sides of the mesh's triangles the cutter would refuse (closedProblem in core/csg.ts): on a closed solid every
+ * one runs once each way, between corners it tells apart. A side used twice each way, or a face with no width, is not closed.
+ */
 export function openEdges(mesh: BufferGeometry): number {
   const position = mesh.getAttribute('position').array
-  const key = (v: number) => [0, 1, 2].map((k) => Math.round(position[v * 3 + k] * 2e5)).join()
+  const key = (v: number) => [0, 1, 2].map((k) => Math.round(position[v * 3 + k] * 1e5)).join()
   const sides = new Map<string, number>()
+  let flat = 0
   for (let v = 0; v < position.length / 3; v += 3) {
     const corners = [key(v), key(v + 1), key(v + 2)]
-    corners.forEach((from, k) => {
-      const to = corners[(k + 1) % 3]
-      if (from === to) return
-      const [name, way] = from < to ? [`${from}|${to}`, 1] : [`${to}|${from}`, -1]
-      sides.set(name, (sides.get(name) ?? 0) + way)
-    })
+    if (new Set(corners).size < 3) flat++
+    corners.forEach((from, k) => sides.set(`${from}|${corners[(k + 1) % 3]}`, (sides.get(`${from}|${corners[(k + 1) % 3]}`) ?? 0) + 1))
   }
-  return [...sides.values()].filter((left) => left !== 0).length
+  return flat + [...sides].filter(([side, count]) => count !== 1 || sides.get(side.split('|').reverse().join('|')) !== 1).length
 }

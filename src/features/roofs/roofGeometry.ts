@@ -4,16 +4,18 @@
 import polygonClipping, { type Pair, type Polygon } from 'polygon-clipping'
 import { BufferGeometry, ExtrudeGeometry, Float32BufferAttribute, Path, Shape, ShapeGeometry, ShapeUtils, Vector2, Vector3 } from 'three'
 import { ROOF_OVERHANG, ROOF_SLAB_DEFAULT, WALL_HEIGHT, WALL_THICKNESS } from '../../core/constants'
-import { cleaned, safeGrid } from '../../core/safeClip'
+import { cleaned, clipped } from '../../core/safeClip'
 import type { RoofShape, RoofStyle, Vec2 } from '../../core/types'
+import { warnOnce } from '../../core/warnOnce'
+import { coneCells, coneLeft } from './coneCells'
 import { gableEdgeSlot, gableFrame, gableOverhangs, type GableFrame } from './geometry'
 import { outlineRunUVs, uprightFaceUVs, type UprightPlace } from '../finishes/uv'
-import { isSimplePolygon, signedArea } from '../../core/geometry'
+import { isSimplePolygon } from '../../core/geometry'
 import { asBuilt, type EdgeFace } from './edgeSupports'
 import { bandCover, clipFaces, partsOnly, stopBands, type StopBand } from './stopBands'
 import { circleOf, faceMoves, faceOutline, flatOutline, isStraightRectangle, sampleOutline } from './outline'
 import { roundSlab } from '../floors/roundness'
-import { butterflyPieces, edgesBySlot, faceTop, hipFits, hipPieces, mansardPieces, shedPieces, type EndPiece, planeOf, type EndStrip, type PitchedBuild, type PitchedPieces, type SlopeFace } from './pitched'
+import { butterflyPieces, edgesBySlot, faceTop, hipFits, hipPieces, mansardPieces, shedPieces, type EndPiece, type EndStrip, type PitchedBuild, type PitchedPieces, type SlopeFace } from './pitched'
 
 /** the flat slab's thickness unless a roof says otherwise */
 export const FLAT_THICKNESS = ROOF_SLAB_DEFAULT
@@ -214,8 +216,8 @@ export function outlineFillGeometry(
 
 interface Triangle {
   corners: [Vector3, Vector3, Vector3]
-  /** the direction this face must point; its winding is fixed to match */
-  outward: Vector3
+  /** the direction this face must point; its winding is fixed to match. v51: none where the corners are in order already, which a sliver's own normal cannot tell */
+  outward?: Vector3
   group: number
   /** texture coordinates for a corner, given its position */
   uv: (p: Vector3) => [number, number]
@@ -530,22 +532,21 @@ function distinct(ring: readonly Vec2[]): Vec2[] {
   return kept
 }
 
-/** v51: a gable slope's eave cut square to the slope: the line p·out = at on the plan, its underside ending `back` short of it. */
-interface SquareEave {
-  out: Vec2
-  at: number
-  back: number
+/** A slope face with an underside on a plane of its own (GableStrip), not `drop` under its top, and shingles laid from elsewhere. */
+interface GableStrip extends SlopeFace {
+  under?: Pick<SlopeFace, 'h' | 'g'>
+  shingles: { from: Vector3; along: Vector3; down: Vector3 }
 }
 
-/** m: a corner of a cut slope this near its eave's line is on it */
-const ON_EAVE = 2e-4
+/** m: an upright side no higher than this is none: the cutter takes its top and its foot for one corner (WELD, core/csg.ts) */
+const FLAT_SIDE = 2e-5
 
 /**
  * One slope of a shed, butterfly or hip roof as a closed solid: its outline lifted to the slope's plane on top, the
  * same `drop` lower underneath, and upright sides round it. The shingle runs along the slope and down it, as a gable's.
- * v51: and a gable's slope a taller wall cuts part of, its eave past the wall (`eave`) as the gable's always is.
+ * v51: and a strip of a gable's slope (gableStrips), which may come down to nothing along a side.
  */
-function slopeSolid(face: SlopeFace, holes: readonly Vec2[][] = [], eave?: SquareEave): Triangle[] {
+function slopeSolid(face: SlopeFace | GableStrip, holes: readonly Vec2[][] = []): Triangle[] {
   let ring = distinct(face.polygon)
   if (ring.length < 3) return []
   const twiceArea = (r: readonly Vec2[]) => {
@@ -553,41 +554,45 @@ function slopeSolid(face: SlopeFace, holes: readonly Vec2[][] = [], eave?: Squar
     r.forEach((a, i) => (twice += a.x * r[(i + 1) % r.length].z - r[(i + 1) % r.length].x * a.z))
     return twice
   }
+  // The shingles start at the outline's first corner; v51: at the uncut one's, so a wall beside it does not move them.
+  const uncut = face.whole ? distinct(face.whole) : ring
+  const first = twiceArea(uncut) < 0 ? uncut[uncut.length - 1] : uncut[0]
   if (twiceArea(ring) < 0) ring = [...ring].reverse()
   // v17: a hole (where a dormer stands) runs the other way round, so the outside of each of its edges is its right too.
   const inner = holes.map(distinct).filter((hole) => hole.length >= 3).map((hole) => (twiceArea(hole) > 0 ? [...hole].reverse() : hole))
   const corners = [...ring, ...inner.flat()]
+  const { under, shingles } = 'shingles' in face ? face : {}
   const topOf = (p: Vec2) => new Vector3(p.x, faceTop(face, p), p.z)
   const bottomOf = (p: Vec2) => {
-    const under = eave && Math.abs(p.x * eave.out.x + p.z * eave.out.z - eave.at) <= ON_EAVE ? { x: p.x - eave.out.x * eave.back, z: p.z - eave.out.z * eave.back } : p
-    return new Vector3(under.x, faceTop(face, under) - face.drop, under.z)
+    if (!under) return new Vector3(p.x, faceTop(face, p) - face.drop, p.z)
+    const [top, foot] = [faceTop(face, p), under.h + under.g.x * p.x + under.g.z * p.z]
+    return new Vector3(p.x, top - foot <= FLAT_SIDE ? top : foot, p.z)
   }
   const tan = Math.hypot(face.g.x, face.g.z)
   const uphill = tan > 0 ? new Vector3(face.g.x / tan, 0, face.g.z / tan) : new Vector3(1, 0, 0)
   const cos = 1 / Math.sqrt(1 + tan * tan)
-  const alongV = new Vector3(-uphill.z, 0, uphill.x)
-  const downSlope = new Vector3(-uphill.x * cos, -tan * cos, -uphill.z * cos)
-  const origin = topOf(ring[0])
+  const alongV = shingles?.along ?? new Vector3(-uphill.z, 0, uphill.x)
+  const downSlope = shingles?.down ?? new Vector3(-uphill.x * cos, -tan * cos, -uphill.z * cos)
+  const origin = shingles?.from ?? topOf(first)
   const uv = (p: Vector3) => {
     const rel = p.clone().sub(origin)
     return [rel.dot(alongV) / SHINGLE_TILE, rel.dot(downSlope) / SHINGLE_TILE] as [number, number]
   }
-  const up = new Vector3(-face.g.x, 1, -face.g.z)
+  // Every triangle in the outline's own order, so each side of one runs back along the one beside it.
   const triangles: Triangle[] = []
   for (const [a, b, c] of ShapeUtils.triangulateShape(
     ring.map((p) => new Vector2(p.x, p.z)),
     inner.map((hole) => hole.map((p) => new Vector2(p.x, p.z))),
   )) {
-    triangles.push({ corners: [topOf(corners[a]), topOf(corners[b]), topOf(corners[c])], outward: up, group: GABLE_SLOPES, uv })
-    triangles.push({ corners: [bottomOf(corners[a]), bottomOf(corners[b]), bottomOf(corners[c])], outward: up.clone().negate(), group: GABLE_SLOPES, uv })
+    triangles.push({ corners: [topOf(corners[a]), topOf(corners[c]), topOf(corners[b])], group: GABLE_SLOPES, uv })
+    triangles.push({ corners: [bottomOf(corners[a]), bottomOf(corners[b]), bottomOf(corners[c])], group: GABLE_SLOPES, uv })
   }
   for (const loop of [ring, ...inner]) {
     loop.forEach((p, i) => {
       const q = loop[(i + 1) % loop.length]
-      // Counter-clockwise on x/z, the outside of an edge is its right.
-      const outward = new Vector3(q.z - p.z, 0, -(q.x - p.x))
       const [pt, qt, qb, pb] = [topOf(p), topOf(q), bottomOf(q), bottomOf(p)]
-      triangles.push({ corners: [pt, qt, qb], outward, group: GABLE_SLOPES, uv }, { corners: [pt, qb, pb], outward, group: GABLE_SLOPES, uv })
+      if (qt.y !== qb.y) triangles.push({ corners: [pt, qt, qb], group: GABLE_SLOPES, uv })
+      if (pt.y !== pb.y) triangles.push({ corners: [pt, qb, pb], group: GABLE_SLOPES, uv })
     })
   }
   return triangles
@@ -626,7 +631,10 @@ export function pitchedPiecesOf(drawnRoof: RoofShape, top = WALL_HEIGHT, faces?:
   // faces untagged (pitchHandles reads that); its own faces carry their planes already.
   const bands = stopBands(roof.nodes, roof.overhangs, faces)
   if (!pieces || bands.length === 0) return pieces
-  return { faces: clipFaces(pieces.faces, bands, style !== 'mansard'), ends: pieces.ends.map((end) => trimEnd(end, bands)) }
+  const cut = clipFaces(pieces.faces, bands, style !== 'mansard')
+  // A roof only ever stopped along whole edges keeps its shingles where v49 laid them, from the first corner of what is left.
+  const left = faces?.some((face) => face.parts) ? cut : cut.map((face) => ({ ...face, whole: undefined }))
+  return { faces: left, ends: pieces.ends.map((end) => trimEnd(end, bands)) }
 }
 
 /** v49: an end piece with what stands in the bands past a taller wall's face taken out (stopBands); else the very piece. */
@@ -650,29 +658,20 @@ function pitchedSolids(pieces: PitchedPieces, raised: readonly RaisedRun[] = [],
  */
 function holedSolids(face: SlopeFace, holes: readonly Vec2[][]): Triangle[][] {
   if (!holes.length) return [slopeSolid(face)]
-  const { onGrid, back } = safeGrid([face.polygon], holes)
-  const subject: Polygon = [onGrid(face.polygon)]
   try {
-    const touching = holes.filter((hole) => polygonClipping.intersection(subject, [onGrid(hole)]).length > 0)
-    if (!touching.length) return [slopeSolid(face)]
-    return polygonClipping
-      .difference(subject, ...touching.map((hole): Polygon => [onGrid(hole)]))
-      .map(([outer, ...inner]) => slopeSolid({ ...face, polygon: cleaned(back(outer)) }, inner.map((hole) => cleaned(back(hole)))))
+    return clipped([face.polygon], holes, ({ onGrid, back }) => {
+      const subject: Polygon = [onGrid(face.polygon)]
+      const touching = holes.filter((hole) => polygonClipping.intersection(subject, [onGrid(hole)]).length > 0)
+      if (!touching.length) return [slopeSolid(face)]
+      return polygonClipping
+        .difference(subject, ...touching.map((hole): Polygon => [onGrid(hole)]))
+        .map(([outer, ...inner]) => slopeSolid({ ...face, polygon: cleaned(back(outer)) }, inner.map((hole) => cleaned(back(hole)))))
+    })
   } catch (error) {
     // The clipper gave up on this slope: it is drawn whole, without the dormers' cut, rather than not at all.
     warnOnce('A roof slope could not be cut where its dormers stand; it is drawn whole', error)
     return [slopeSolid(face)]
   }
-}
-
-/** What the console has been told already, so a redraw does not say it again. */
-const warned = new Set<string>()
-
-/** Tells the console once about something drawn other than it should be (never a blank app). */
-export function warnOnce(message: string, error?: unknown): void {
-  if (warned.has(message)) return
-  warned.add(message)
-  console.warn(message, error)
 }
 
 /**
@@ -715,28 +714,52 @@ export function roofPlaneFaces(roof: RoofShape, top = WALL_HEIGHT, faces?: reado
 
 /**
  * A gable's slopes and ends as closed solids: as it always was, unless something is cut out of its slopes. v17: with
- * dormers' footprints taken out, its slopes are plane slabs with holes. v51 (SPEC v51 rule 14): so they are where a
- * taller wall takes part of an edge, their eaves past it cut square to the slope as ever.
+ * dormers' footprints taken out, its slopes are plane slabs with holes. v51 (SPEC v51 rule 14): where a taller wall
+ * takes part of an edge its slopes are cut in strips (gableStrips), the rest of them as they ever were.
  */
 function gableSolids(roof: RoofShape, build: RoofBuild & { top: number }, holes: readonly Vec2[][], faces?: readonly EdgeFace[]): { slopes: Triangle[][]; ends: GableEnd[] } {
   const whole = gablePieces(roof.nodes, roof.pitchDeg, roof.ridgeAlongFirstEdge, build)
   if (holes.length) return { slopes: gableSlopeFaces(roof, build.top, faces).flatMap((face) => holedSolids(face, holes)), ends: whole.ends }
   if (!faces?.some((face) => face.parts)) return whole
-  const eaves = squareEaves(roof, build.faces)
-  return { slopes: gableSlopeFaces(roof, build.top, faces).map((face, i) => slopeSolid(face, [], eaves[planeOf(face, i)])), ends: whole.ends }
+  const bands = stopBands(roof.nodes, roof.overhangs, partsOnly(faces))
+  return { slopes: clipFaces(gableStrips(roof, build.top, faces), bands).map((strip) => slopeSolid(strip)), ends: whole.ends }
 }
 
-/** The eaves of a gable's two slopes that are cut square to them: none for one stopped along a taller wall, cut plumb. */
-function squareEaves(roof: RoofShape, faces?: readonly EdgeFace[]): (SquareEave | undefined)[] {
-  const nodes = faceOutline(roof.nodes, faces)
+/**
+ * v51: a gable's two slopes, uncut, as gablePieces builds them, in strips along the ridge whose tops and undersides are
+ * planes, to be cut straight down: a slab square to its slope has a wedge past the ridge, under the square end of it, and
+ * another out to the eave, over that end; none where the eave is cut plumb (plumbEaves).
+ */
+function gableStrips(roof: RoofShape, top: number, faces?: readonly EdgeFace[]): GableStrip[] {
+  const on = builtFaces(roof, faces)
+  const nodes = faceOutline(roof.nodes, on)
   const frame = gableFrame(nodes, roof.pitchDeg, roof.ridgeAlongFirstEdge, 0)
-  const { eaves } = gableOverhangs(nodes, frame, roof.overhangs)
-  const plumb = plumbEaves(nodes, frame, faces)
-  return ([-1, 1] as const).map((s, side) => {
-    if (plumb[side]) return undefined
-    const out = { x: s * frame.across.x, z: s * frame.across.z }
-    const pitch = ((side === 0 ? roof.pitchDeg : roof.pitchDegB) * Math.PI) / 180
-    return { out, at: frame.centre.x * out.x + frame.centre.z * out.z + frame.halfAcross + reachFromOutline(eaves[side]), back: SLOPE_THICKNESS * Math.sin(pitch) }
+  const { centre, axis, across } = frame
+  const plumb = plumbEaves(nodes, frame, on)
+  const whole = gableSlopeFaces(roof, top, faces?.map(({ outer, inner, stop }) => ({ outer, inner, ...(stop === undefined ? {} : { stop }) })))
+  return whole.flatMap((slope, side): GableStrip[] => {
+    // Its corners: the two ends of its eave and of its ridge (gableSlopeFaces), and which way is down it on the plan.
+    const [eave, ridge] = side === 0 ? [[0, 3], [1, 2]] : [[1, 2], [0, 3]]
+    const [e0, e1, r0, r1] = [...eave, ...ridge].map((k) => slope.polygon[k])
+    const s = side === 0 ? -1 : 1
+    const out = { x: s * across.x, z: s * across.z }
+    const pitch = Math.atan(Math.hypot(slope.g.x, slope.g.z))
+    const back = SLOPE_THICKNESS * Math.sin(pitch)
+    const shingles = { from: new Vector3(centre.x, 0, centre.z), along: new Vector3(axis.x, 0, axis.z), down: new Vector3(out.x * Math.cos(pitch), -Math.sin(pitch), out.z * Math.cos(pitch)) }
+    const inward = (p: Vec2): Vec2 => ({ x: p.x - out.x * back, z: p.z - out.z * back })
+    /** The plane of an end square to the slope, through the line of its top corners. */
+    const square = (p: Vec2) => {
+      const g = { x: out.x / Math.tan(pitch), z: out.z / Math.tan(pitch) }
+      return { g, h: faceTop(slope, p) - g.x * p.x - g.z * p.z }
+    }
+    const strip = (polygon: Vec2[], more: Partial<GableStrip> = {}): GableStrip => ({ ...slope, polygon, shingles, ...more })
+    const foot = { g: slope.g, h: slope.h - slope.drop }
+    const [i0, i1] = plumb[side] ? [e0, e1] : [inward(e0), inward(e1)]
+    return [
+      strip([r0, i0, i1, r1]),
+      strip([inward(r0), r0, r1, inward(r1)], { ...square(r0), under: foot }),
+      ...(plumb[side] ? [] : [strip([i0, e0, e1, i1], { under: square(e0) })]),
+    ]
   })
 }
 
@@ -809,64 +832,49 @@ export function coneRoofGeometry(circle: { center: Vec2; radius: number }, pitch
 }
 
 /**
- * v51 (SPEC v51 rule 15): a cone with what taller walls take out of it gone, as one closed solid: each flat piece of its
- * slope cut on the plan, its underside the same outline level at the base, and an upright side where it is cut.
+ * v51 (SPEC v51 rule 15): a cone with what taller walls take out of it gone, as one closed solid: what is left of it on
+ * the plan (coneCells) raised to its slope, its underside the same tiles level at the base, and an upright side where it is cut.
  */
 function cutCone({ center, radius, base, height, ring, cuts }: ConeForm): Triangle[] {
   const around = Math.max(1, Math.round((2 * Math.PI * radius) / SHINGLE_TILE))
   const down = Math.hypot(radius, height) / SHINGLE_TILE
-  const pieces = ring.map((p, i): SlopeFace => {
-    // Its plane: level along the eave's chord, up to the tip.
-    const q = ring[(i + 1) % ring.length]
-    const middle = { x: (p.x + q.x) / 2, z: (p.z + q.z) / 2 }
-    const run = { x: center.x - middle.x, z: center.z - middle.z }
-    const rise = height / (run.x * run.x + run.z * run.z)
-    const g = { x: run.x * rise, z: run.z * rise }
-    return { polygon: [p, q, center], h: base - g.x * middle.x - g.z * middle.z, g, drop: 0, plane: i }
-  })
-  const triangles: Triangle[] = []
-  const name = (p: Vec2) => `${p.x},${p.z}`
-  const sides = new Map<string, { a: Vec2; b: Vec2 }>()
-  // One height for a corner the pieces share, to the last bit: read off each one's own plane, the solid is not quite shut.
-  const tops = new Map<string, number>()
-  const topAt = (face: SlopeFace, p: Vec2): number => {
-    const known = tops.get(name(p))
-    if (known === undefined) tops.set(name(p), Math.max(base, faceTop(face, p)))
-    return known ?? tops.get(name(p))!
-  }
-  const up = new Vector3(0, 1, 0)
-  for (const face of clipFaces(pieces, cuts)) {
-    const polygon = signedArea(face.polygon) < 0 ? [...face.polygon].reverse() : face.polygon
-    const i = face.plane!
-    const [p, q] = [ring[i], ring[(i + 1) % ring.length]]
+  const { points, tiles, edges } = coneCells(center, ring, coneLeft(ring, cuts))
+  /** How far a plan point lies over one of the cone's flat sides from the eave to the tip (0 to 1), and along the eave. */
+  const onSide = (side: number) => {
+    const [p, q] = [ring[side], ring[(side + 1) % ring.length]]
     const twice = (q.x - p.x) * (center.z - p.z) - (q.z - p.z) * (center.x - p.x)
-    // The shingles as on the whole cone: round it along the eave, up to the tip.
-    const uv = (corner: { x: number; z: number }): [number, number] => {
-      const toQ = ((corner.x - p.x) * (center.z - p.z) - (corner.z - p.z) * (center.x - p.x)) / twice
-      const toTip = ((q.x - p.x) * (corner.z - p.z) - (q.z - p.z) * (corner.x - p.x)) / twice
-      return [((i + toQ + toTip / 2) / ring.length) * around, down * (1 - toTip)]
+    return (one: { x: number; z: number }) => {
+      const up = ((q.x - p.x) * (one.z - p.z) - (q.z - p.z) * (one.x - p.x)) / twice
+      return { up, along: ((one.x - p.x) * (center.z - p.z) - (one.z - p.z) * (center.x - p.x)) / twice + up / 2 }
     }
-    const at = (corner: Vec2, y: number) => new Vector3(corner.x, y, corner.z)
-    for (const corners of ShapeUtils.triangulateShape(polygon.map((one) => new Vector2(one.x, one.z)), [])) {
-      const three = corners.map((k) => polygon[k]) as [Vec2, Vec2, Vec2]
-      triangles.push({ corners: three.map((one) => at(one, topAt(face, one))) as Triangle['corners'], outward: up, group: GABLE_SLOPES, uv })
-      triangles.push({ corners: three.map((one) => at(one, base)) as Triangle['corners'], outward: up.clone().negate(), group: GABLE_SLOPES, uv: () => [0, 0] })
-    }
-    // A side two pieces share is inside the cone; what is left is its eave, with nothing upright, and the cut.
-    polygon.forEach((a, k) => {
-      const b = polygon[(k + 1) % polygon.length]
-      if (!sides.delete(`${name(b)}|${name(a)}`)) sides.set(`${name(a)}|${name(b)}`, { a, b })
-    })
   }
-  for (const { a, b } of sides.values()) {
-    const [topA, topB] = [tops.get(name(a))!, tops.get(name(b))!]
-    const outward = new Vector3(b.z - a.z, 0, -(b.x - a.x))
-    const along = Math.hypot(b.x - a.x, b.z - a.z)
-    const uv = (p: Vector3): [number, number] => [Math.hypot(p.x - a.x, p.z - a.z) / SHINGLE_TILE, (p.y - base) / SHINGLE_TILE]
-    const [a0, b0, a1, b1] = [new Vector3(a.x, base, a.z), new Vector3(b.x, base, b.z), new Vector3(a.x, topA, a.z), new Vector3(b.x, topB, b.z)]
-    if (along <= SAME_SPOT) continue
-    if (topB - base > SAME_SPOT) triangles.push({ corners: [a0, b0, b1], outward, group: GABLE_SLOPES, uv })
-    if (topA - base > SAME_SPOT) triangles.push({ corners: [a0, b1, a1], outward, group: GABLE_SLOPES, uv })
+  const sides = ring.map((_, side) => onSide(side))
+  // One height for a corner the tiles share, to the last bit. One the cutter takes for the base's is the base's.
+  const tops = new Map<number, number>([[0, base + height]])
+  for (const { corners, side } of tiles)
+    for (const name of corners) {
+      if (tops.has(name)) continue
+      const top = base + height * sides[side](points[name]).up
+      tops.set(name, top - base <= FLAT_SIDE ? base : top)
+    }
+  const at = (name: number, y: number) => new Vector3(points[name].x, y, points[name].z)
+  const triangles: Triangle[] = []
+  for (const { corners: [a, b, c], side } of tiles) {
+    // The shingles as on the whole cone: round it along the eave, up to the tip.
+    const uv = (corner: Vector3): [number, number] => {
+      const { up: toTip, along } = sides[side](corner)
+      return [((side + along) / ring.length) * around, down * (1 - toTip)]
+    }
+    triangles.push({ corners: [at(a, tops.get(a)!), at(c, tops.get(c)!), at(b, tops.get(b)!)], group: GABLE_SLOPES, uv })
+    triangles.push({ corners: [at(a, base), at(b, base), at(c, base)], group: GABLE_SLOPES, uv: () => [0, 0] })
+  }
+  for (const [a, b] of edges) {
+    const p = points[a]
+    // The eave's own edges have nothing upright.
+    const [topA, topB] = [tops.get(a)!, tops.get(b)!]
+    const uv = (corner: Vector3): [number, number] => [Math.hypot(corner.x - p.x, corner.z - p.z) / SHINGLE_TILE, (corner.y - base) / SHINGLE_TILE]
+    if (topB > base) triangles.push({ corners: [at(a, base), at(b, topB), at(b, base)], group: GABLE_SLOPES, uv })
+    if (topA > base) triangles.push({ corners: [at(a, base), at(a, topA), at(b, topB)], group: GABLE_SLOPES, uv })
   }
   return triangles
 }
@@ -1025,7 +1033,7 @@ function buildGeometry(triangles: readonly Triangle[]): BufferGeometry {
   for (const triangle of triangles) {
     const [a, b, c] = triangle.corners
     const normal = b.clone().sub(a).cross(c.clone().sub(a))
-    const flip = normal.dot(triangle.outward) < 0
+    const flip = triangle.outward !== undefined && normal.dot(triangle.outward) < 0
     const ordered = flip ? [a, c, b] : [a, b, c]
     for (const corner of ordered) {
       positions.push(corner.x, corner.y, corner.z)

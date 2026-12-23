@@ -7,8 +7,11 @@ import type { Vec2 } from './types'
 
 /** the grid, per metre */
 export const GRID = 10000
-/** how close (m) two new corners are taken for one: so pieces that met along a line still meet exactly */
-const SAME = 1e-9
+/**
+ * How close (m) a new corner is taken for another, given or new: so pieces that met along a line still meet exactly, and
+ * no two corners of theirs are closer than the cutter tells apart (WELD, core/csg.ts).
+ */
+const SAME = 2e-5
 
 type Ring = readonly Vec2[]
 type Side = readonly [Vec2, Vec2]
@@ -34,11 +37,11 @@ function sineOf([a, b]: Side, [c, d]: Side): number {
  * on its line (rounded, it leans by up to half a cell, more where the two sides cross at a slant). Null when it is on no
  * one side of each, or they are all but parallel.
  */
-function exactly(p: Vec2, these: readonly Side[], those: readonly Side[]): Vec2 | null {
+function exactly(p: Vec2, these: readonly Side[], those: readonly Side[], cell: number): Vec2 | null {
   // The clipper's corner, on sides each off by up to half a cell, is off along them by up to that over the sine of the
   // angle they cross at. Sides closer than about 6 degrees do not say where (a corner never moves more than 2 mm).
   const nearest = (all: readonly Side[], but?: Side) => {
-    let [best, gap] = [undefined as Side | undefined, 1.5 / GRID]
+    let [best, gap] = [undefined as Side | undefined, 1.5 * cell]
     for (const side of all) {
       if (but && !(sineOf(side, but) >= 0.1)) continue
       const d = distanceTo(p, side)
@@ -56,11 +59,11 @@ function exactly(p: Vec2, these: readonly Side[], those: readonly Side[]): Vec2 
     x: s.x === 0 ? g[0].x : r.x === 0 ? f[0].x : f[0].x + r.x * t,
     z: s.z === 0 ? g[0].z : r.z === 0 ? f[0].z : f[0].z + r.z * t,
   }
-  return Math.hypot(q.x - p.x, q.z - p.z) <= 2 / GRID / sineOf(f, g) ? q : null
+  return Math.hypot(q.x - p.x, q.z - p.z) <= (2 * cell) / sineOf(f, g) ? q : null
 }
 
-/** m: a side this short, or a corner this little off a straight side, is the clipper's rounding, not the outline */
-const HAIR = 1e-6
+/** m: a corner this little off a straight side is the clipper's rounding, not the outline; a triangulation may turn it inside out */
+const HAIR = 2e-5
 
 /**
  * A cut piece (SafeGrid.back) without what the grid left on it: a corner on top of the last, one on the straight line
@@ -74,12 +77,28 @@ export function cleaned(points: readonly Vec2[]): Vec2[] {
     const [ab, bc] = [Math.hypot(b.x - a.x, b.z - a.z), Math.hypot(c.x - b.x, c.z - b.z)]
     const cross = (b.x - a.x) * (c.z - b.z) - (b.z - a.z) * (c.x - b.x)
     const back = (a.x - b.x) * (c.x - b.x) + (a.z - b.z) * (c.z - b.z) > 0
-    if (ab <= HAIR || Math.abs(cross) <= (back ? 1 / GRID : HAIR) * Math.max(ab, bc)) {
+    if (ab <= SAME || Math.abs(cross) <= (back ? 1 / GRID : HAIR) * Math.max(ab, bc)) {
       ring.splice(k, 1)
       k = Math.max(k - 1, 0)
     } else k++
   }
   return ring.length >= 3 && Math.abs(signedArea(ring)) > 1 / GRID / GRID ? ring : []
+}
+
+/**
+ * A cleaned piece in as many as it has where it is wider than a cell: parted at every corner that lies on a side across
+ * it. Two cuts a hair apart leave such a neck between them, and no triangulation closes it.
+ */
+export function parted(ring: readonly Vec2[]): Vec2[][] {
+  const count = ring.length
+  for (let k = 0; k < count; k++)
+    // From the corner round to a side across: at least a triangle either way.
+    for (let on = 2; on < count - 2; on++) {
+      if (distanceTo(ring[k], [ring[(k + on) % count], ring[(k + on + 1) % count]]) > 1 / GRID) continue
+      const from = (start: number, corners: number) => Array.from({ length: corners }, (_, i) => ring[(start + i) % count])
+      return [from(k, on + 1), from(k + on + 1, count - on)].map(cleaned).filter((piece) => piece.length).flatMap(parted)
+    }
+  return ring.length ? [[...ring]] : []
 }
 
 export interface SafeGrid {
@@ -89,38 +108,81 @@ export interface SafeGrid {
   back: (ring: readonly Pair[]) => Vec2[]
 }
 
+/** Corners looked up by where they are: the first put in no further than SAME off, across and along. */
+function cornersByPlace() {
+  const cells = new Map<string, Vec2[]>()
+  const cell = (n: number) => Math.floor(n / SAME)
+  return {
+    near: (p: Vec2): Vec2 | undefined => {
+      const [i, k] = [cell(p.x), cell(p.z)]
+      for (let di = -1; di <= 1; di++)
+        for (let dk = -1; dk <= 1; dk++) {
+          const found = cells.get(`${i + di},${k + dk}`)?.find((q) => Math.abs(q.x - p.x) <= SAME && Math.abs(q.z - p.z) <= SAME)
+          if (found) return found
+        }
+    },
+    put: (p: Vec2) => {
+      const key = `${cell(p.x)},${cell(p.z)}`
+      cells.set(key, [...(cells.get(key) ?? []), p])
+    },
+  }
+}
+
 /**
  * The grid for clipping `subjects` with `clips`; every ring handed to the clipper must be among them. A new corner lies
  * where a side of a subject crosses one of a clip, or two clips' sides cross inside a subject; with `clips` left out,
- * where any two sides do (an outline crossing itself, or three sets of rings one after another).
+ * where any two sides do (an outline crossing itself, or three sets of rings one after another). `per` and `shift`: its
+ * cells per metre, and how far of one it lies off whole ones (clipped).
  */
-export function safeGrid(subjects: readonly Ring[], clips?: readonly Ring[]): SafeGrid {
+export function safeGrid(subjects: readonly Ring[], clips?: readonly Ring[], per = GRID, shift = 0): SafeGrid {
   const given = [...subjects, ...(clips ?? [])]
   const all = given.flat()
   // The grid's origin a whole 100 m below everything cut: the clipper compares coordinates relative to their size, and
   // loses its way on crossings a hair off zero (a roof at the plan's origin, turned).
-  const [ox, oz] = [Math.floor(Math.min(...all.map((p) => p.x))) - 100, Math.floor(Math.min(...all.map((p) => p.z))) - 100]
-  const toGrid = (p: Vec2): Pair => [Math.round((p.x - ox) * GRID), Math.round((p.z - oz) * GRID)]
+  const [ox, oz] = [Math.floor(Math.min(...all.map((p) => p.x))) - 100 + shift / per, Math.floor(Math.min(...all.map((p) => p.z))) - 100 + shift / per]
+  const toGrid = (p: Vec2): Pair => [Math.round((p.x - ox) * per), Math.round((p.z - oz) * per)]
   const own = new Map<string, Vec2>()
+  const placed = cornersByPlace()
   for (const p of all) {
     const key = toGrid(p).join()
-    if (!own.has(key)) own.set(key, p)
+    if (own.has(key)) continue
+    own.set(key, p)
+    placed.put(p)
   }
   const these = sidesOf(subjects)
   const those = clips ? sidesOf(clips) : these
   // Where a subject's side crosses a clip's; else where two clips' do, inside the subject; else as the grid has it.
-  const corner = (p: Vec2): Vec2 => exactly(p, these, those) ?? (clips ? exactly(p, those, those) : null) ?? p
-  const made: Vec2[] = []
+  const corner = (p: Vec2): Vec2 => exactly(p, these, those, 1 / per) ?? (clips ? exactly(p, those, those, 1 / per) : null) ?? p
   const place = (pair: Pair): Vec2 => {
     const mine = own.get(pair.join())
     if (mine) return mine
-    const p = corner({ x: ox + pair[0] / GRID, z: oz + pair[1] / GRID })
-    const found = made.find((q) => Math.abs(q.x - p.x) <= SAME && Math.abs(q.z - p.z) <= SAME)
-    if (!found) made.push(p)
+    // A side running through a given corner crosses there a hair off the grid's own: it is that corner.
+    const p = corner({ x: ox + pair[0] / per, z: oz + pair[1] / per })
+    const found = placed.near(p)
+    if (!found) placed.put(p)
     return found ?? p
   }
   return {
     onGrid: (ring) => [...ring, ring[0]].map(toGrid),
     back: (ring) => ring.slice(0, -1).map(place),
   }
+}
+
+/** The grids `clipped` tries, cells per metre and how far off whole ones: rounded another way, the clipper finds its way again. */
+const TRIES: readonly (readonly [number, number])[] = [[GRID, 0], [GRID, 0.37], [GRID / 2, 0.21], [GRID / 5, 0.43]]
+
+/**
+ * `cut` done on the safe grid for `subjects` and `clips` (safeGrid). Now and then the clipper still gives up on it (a
+ * throw): then on the same grid shifted, then on coarser ones, up to half a millimetre; its last throw when all fail.
+ */
+export function clipped<T>(subjects: readonly Ring[], clips: readonly Ring[] | undefined, cut: (grid: SafeGrid) => T): T {
+  let gaveUp: unknown
+  for (const [per, shift] of TRIES) {
+    try {
+      return cut(safeGrid(subjects, clips, per, shift))
+    } catch (error) {
+      gaveUp = error
+    }
+  }
+  throw gaveUp
 }

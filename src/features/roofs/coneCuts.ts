@@ -3,16 +3,18 @@
 // tip is), and past a wall that closes none its eave there, as far as the wall runs. The roof over the low room stays.
 import polygonClipping from 'polygon-clipping'
 import { signedArea } from '../../core/geometry'
-import { safeGrid } from '../../core/safeClip'
+import { byList } from '../../core/byList'
+import { clipped } from '../../core/safeClip'
 import type { Vec2, Wall } from '../../core/types'
 import { faceToward } from '../../core/wallFaces'
-import { facesOf } from '../walls/rooms'
+import { warnOnce } from '../../core/warnOnce'
+import { facesOf, type Face } from '../walls/rooms'
 import type { ConeForm } from './roofGeometry'
 
-/** a cone with no more than this of its room left under it is drawn whole: it stands inside a room above, not beside one */
+/** no more than this of the round room under it is nothing: the cone stands inside a room above, not beside one */
 const LEFT = 0.01
-/** m: a wall this little into the eave does not meet it */
-const TOUCHES = 1e-3
+/** m: a wall this little into the eave does not meet it: a cut that shallow has no width between the eave's points */
+const TOUCHES = 0.01
 
 /** How far the nearest point of a convex ring lies from p; 0 inside it. */
 function distanceToRing(p: Vec2, ring: readonly Vec2[]): number {
@@ -50,20 +52,43 @@ function pastWall({ center, radius }: ConeForm, wall: Wall): Vec2[][] {
   return [[at(a, face), at(b, face), at(b, far), at(a, far)]]
 }
 
+/** The rooms a level's walls close, for all its cones and every read of them while the walls stay as they are. */
+const roomsOf = byList(facesOf)
+
 /**
- * The rings: `met`, the taller walls that meet the cone (coneAtWall), as built in `rings`, among all the taller walls;
- * `room`, the radius of the round room under it. None when they would leave nothing over it.
+ * The rings: `met`, the taller walls that meet the cone (coneAtWall), among all the taller `walls`; `built` gives walls'
+ * footprints as built; `room`, the radius of the round room under it. Where the rooms above would leave nothing over that
+ * room, the one holding most of it is the one the cone stands in (a terrace beside a block): it takes nothing, nor do the
+ * walls that close it alone. None when there is still nothing left.
  */
-export function coneCuts(form: ConeForm, room: number, met: readonly Wall[], rings: readonly (readonly Vec2[])[], walls: readonly Wall[]): Vec2[][] {
+export function coneCuts(form: ConeForm, room: number, met: readonly Wall[], built: (of: readonly Wall[]) => Vec2[][], walls: readonly Wall[]): Vec2[][] {
   if (!met.length) return []
   const { center, radius, ring } = form
   const under = ring.map((p) => ({ x: center.x + ((p.x - center.x) * room) / radius, z: center.z + ((p.z - center.z) * room) / radius }))
-  const rooms = facesOf(walls).filter((face) => face.walls.some(({ id }) => met.some((wall) => wall.id === id)))
-  const closing = new Set(rooms.flatMap((face) => face.walls.map(({ id }) => id)))
-  const past = met.filter((wall) => !closing.has(wall.id)).flatMap((wall) => pastWall(form, wall))
-  const taken = [...rings.map((one) => [...one]), ...rooms.map((face) => face.polygon)]
-  const { onGrid, back } = safeGrid([under, ...taken, ...past])
-  const eaves = past.flatMap((strip) => polygonClipping.difference([onGrid(strip)], [onGrid(under)]).map(([outer]) => back(outer)))
-  const left = polygonClipping.difference([onGrid(under)], ...taken.map((one) => [onGrid(one)])).map(([outer]) => Math.abs(signedArea(back(outer))))
-  return left.reduce((sum, area) => sum + area, 0) > LEFT * Math.abs(signedArea(under)) ? [...taken, ...eaves] : []
+  const closes = (face: Face, wall: Wall) => face.walls.some(({ id }) => id === wall.id)
+  const rooms = roomsOf(walls).filter((face) => met.some((wall) => closes(face, wall)))
+  const alone = met.filter((wall) => !rooms.some((face) => closes(face, wall)))
+  const past = alone.flatMap((wall) => pastWall(form, wall))
+  const footprints = new Map(met.map((wall) => [wall, built([wall])]))
+  try {
+    return clipped([under, ...[...footprints.values()].flat(), ...rooms.map((face) => face.polygon), ...past], undefined, ({ onGrid, back }) => {
+      /** How much of the round room is left without `rings`. */
+      const leftBy = (rings: readonly Vec2[][]) =>
+        rings.length ? polygonClipping.difference([onGrid(under)], ...rings.map((one) => [onGrid(one)])).reduce((sum, [outer]) => sum + Math.abs(signedArea(back(outer))), 0) : Infinity
+      const nothing = LEFT * Math.abs(signedArea(under))
+      const takenBy = (by: readonly Face[]) => [...met.filter((wall) => alone.includes(wall) || by.some((face) => closes(face, wall))).flatMap((wall) => footprints.get(wall)!), ...by.map((face) => face.polygon)]
+      let taken = takenBy(rooms)
+      if (leftBy(taken) <= nothing) {
+        const around = rooms.map((face) => ({ face, left: leftBy([face.polygon]) })).sort((a, b) => a.left - b.left)[0]?.face
+        taken = takenBy(rooms.filter((face) => face !== around))
+        if (leftBy(taken) <= nothing) return []
+      }
+      const eaves = past.flatMap((strip) => polygonClipping.difference([onGrid(strip)], [onGrid(under)]).map(([outer]) => back(outer)))
+      return [...taken, ...eaves]
+    })
+  } catch (error) {
+    // The clipper gave up on every grid: the cone whole, never a blank app.
+    warnOnce('A cone roof could not be cut at the walls it meets; it is drawn whole.', error)
+    return []
+  }
 }

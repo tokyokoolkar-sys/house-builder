@@ -123,9 +123,8 @@ describe('a roof edge taller walls cover in part (rule 14)', () => {
     expect(wrong).toEqual([])
 
     // Every solid of it is closed, for a cut.
-    // (With no overhang a hip's faces have corners along their creases that its triangles skip, wall or no wall.)
     const open = (d: HouseDoc) => roofCutPieces(d.roofs.r, meshOf(d), levelTop(d, 'ground'), raisedRuns(d, d.roofs.r), [], roofFacesOf(d, d.roofs.r)).reduce((sum, { solid }) => sum + openEdges(solid), 0)
-    expect(open(doc)).toBeLessThanOrEqual(open(bareOf(doc)))
+    expect([open(doc), open(bareOf(doc))]).toEqual([0, 0])
   })
 
   it.each([

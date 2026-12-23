@@ -156,7 +156,7 @@ function rafterBeams(doc: HouseDoc, roof: RoofShape, spacing: number, size: numb
       const a = i === 0 ? add(at(u0), scale(line.dir, insetOf(roof, at(u0), reaches))) : at(u0)
       const b = i + 2 === cuts.length ? add(at(u1), scale(line.dir, -insetOf(roof, at(u1), reaches))) : at(u1)
       if (Math.hypot(b.x - a.x, b.z - a.z) < EPS) continue
-      for (const [p, q] of piecesOutside(a, b, footprints)) beams.push(beamBetween(surface, p, q, size))
+      for (const [p, q] of piecesOutside(a, b, footprints)) beams.push(...beamBetween(surface, p, q, size))
     }
   }
   return beams
@@ -186,17 +186,18 @@ function ridgeBeams(doc: HouseDoc, roof: RoofShape, size: number, footprints: re
   const a = onRidge(-frame.halfAlong + ends[0])
   const b = onRidge(frame.halfAlong - ends[1])
   const surface = roofSurfaces(doc, roof)
-  return piecesOutside(a, b, footprints).map(([p, q]) => beamBetween(surface, p, q, size))
+  return piecesOutside(a, b, footprints).flatMap(([p, q]) => beamBetween(surface, p, q, size))
 }
 
-/** A beam whose top is just under the roof's underside at both its plan ends. */
-function beamBetween(surface: (p: Vec2) => RoofSurface | null, a: Vec2, b: Vec2, size: number): Beam {
-  const under = (p: Vec2) => surface(p)?.under ?? 0
-  return {
-    a: { x: a.x, y: under(a) - size, z: a.z },
-    b: { x: b.x, y: under(b) - size, z: b.z },
-    size,
-  }
+/** m: an end on the very line the roof ends on is read this far in from it */
+const INSIDE = 1e-3
+
+/** A beam whose top is just under the roof's underside at both its plan ends; none where no roof is over one. */
+function beamBetween(surface: (p: Vec2) => RoofSurface | null, a: Vec2, b: Vec2, size: number): Beam[] {
+  const inward = scale(unit(sub(b, a)), INSIDE)
+  const [atA, atB] = [surface(a) ?? surface(add(a, inward)), surface(b) ?? surface(sub(b, inward))]
+  if (!atA || !atB) return []
+  return [{ a: { x: a.x, y: atA.under - size, z: a.z }, b: { x: b.x, y: atB.under - size, z: b.z }, size }]
 }
 
 /**
