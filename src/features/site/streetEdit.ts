@@ -1,8 +1,8 @@
 // v23 (SPEC v23 X3): the Site card's Street and Wind rows. The rules are pure functions the tests call (the repo's tests
 // have no DOM to click); each press is one undo step.
 import { useHouse } from '../../core/store'
+import { STREET_STYLES, styleOf, withStyle } from '../../core/streetStyle'
 import type { Site, StreetContext, StreetSide, StreetStyle } from '../../core/types'
-import { HOUSE_STYLES, type HouseStyle } from '../street/houses/styles'
 
 /** The four sides in the order the card shows them, named as seen in Plan. */
 export const STREET_SIDE_LABELS: readonly { side: StreetSide; label: string }[] = [
@@ -81,23 +81,16 @@ export function setWind(bearing: number): void {
   })
 }
 
-/** v45 (SPEC v45 D1): the street styles in the order the card shows them, Mixed first. */
-export const STREET_STYLE_LABELS: readonly { style: StreetStyle; label: string }[] = [
-  { style: 'mixed', label: 'Mixed' },
-  ...(Object.keys(HOUSE_STYLES) as HouseStyle[]).map((style) => ({ style, label: HOUSE_STYLES[style].label })),
-]
+const STYLE_NAMES: Record<StreetStyle, string> = { suburb: 'Suburb', dutch: 'Dutch row', japanese: 'Japanese street', village: 'Village lane' }
+/** v53 (SPEC v53 rule 43): the kinds of street in the order the card shows them. */
+export const STREET_STYLE_LABELS: readonly { style: StreetStyle; label: string }[] = STREET_STYLES.map((style) => ({ style, label: STYLE_NAMES[style] }))
 
-/**
- * The street's style, as one "Street style" step; nothing without a context, or when it is already that style. Mixed is
- * stored as no style (as a street saved before v45 reads).
- */
+/** The street's style, as one "Street style" step; nothing without a context, or when it is already that style. */
 export function setStreetStyle(style: StreetStyle): void {
   const { doc, commit } = useHouse.getState()
   const context = doc.site.context
-  if (!context || (context.style ?? 'mixed') === style) return
-  const next: StreetContext = { ...context }
-  if (style === 'mixed') delete next.style
-  else next.style = style
+  if (!context || styleOf(context) === style) return
+  const next = withStyle(context, style)
   commit('Street style', (draft) => {
     draft.site = { ...draft.site, context: next }
   })

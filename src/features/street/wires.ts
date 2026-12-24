@@ -6,7 +6,7 @@ import type { WireLine } from '../site/wirePoles'
 import { add, Faces, mix, type Vec } from './neighbours/faces'
 import { Kit } from './neighbours/kit'
 import { planGeometry } from './neighbours/neighbourGeometry'
-import { POLE } from './streetParts'
+import { lamp, reach, TOWARDS } from './poles'
 
 const HIGH = 9.4
 /** the wires: how high they hang, how far towards the road from their poles, how thick, and how far they sag */
@@ -20,7 +20,6 @@ const WIRES = [
 const LOWER = 0.45
 const STEPS = 8
 
-const TOWARDS: Record<Facing, readonly [number, number]> = { 0: [0, 1], 90: [1, 0], 180: [0, -1], 270: [-1, 0] }
 const drop = (facing: Facing) => (facing % 180 === 0 ? 0 : LOWER)
 
 /** Every pole once, with the arms of each line it is in, its lamp, and a transformer on every other one. */
@@ -30,27 +29,20 @@ export function wirePoles(lines: readonly WireLine[]): Faces {
   for (const { facing, poles } of lines) {
     const [dx, dz] = TOWARDS[facing]
     poles.forEach(({ x, z }, i) => {
-      /** a box from `a` to `b` metres towards the road, `half` to either side */
-      const reach = (a: number, b: number, half: number, y0: number, y1: number, paint: 'dark' | 'trim') => {
-        const [ax, az, bx, bz] = [x + dx * a, z + dz * a, x + dx * b, z + dz * b]
-        const [hx, hz] = dx === 0 ? [half, 0] : [0, half]
-        kit.box(Math.min(ax, bx) - hx, y0, Math.min(az, bz) - hz, Math.max(ax, bx) + hx, y1, Math.max(az, bz) + hz, paint)
-      }
+      const at = { x, z, facing }
       const low = drop(facing)
-      for (const [y, from, to] of [[8.86, -0.12, 1.3], [8.16, -0.12, 1.1]] as const) reach(from, to, 0.04, y - low, y + 0.08 - low, 'dark')
+      for (const [y, from, to] of [[8.86, -0.12, 1.3], [8.16, -0.12, 1.1]] as const) reach(kit, at, from, to, 0.04, y - low, y + 0.08 - low, 'dark')
       // the wires on the arms rest on insulators, the thick cables under them on a bracket each
       for (const { high, out, thick } of WIRES) {
-        if (high > 8) reach(out - 0.03, out + 0.03, 0.03, high - 0.06 - low, high - 0.005 - low, 'trim')
-        else reach(0, out + 0.04, 0.025, high - 0.06 - low, high - thick / 2 - low, 'dark')
+        if (high > 8) reach(kit, at, out - 0.03, out + 0.03, 0.03, high - 0.06 - low, high - 0.005 - low, 'trim')
+        else reach(kit, at, 0, out + 0.04, 0.025, high - 0.06 - low, high - thick / 2 - low, 'dark')
       }
       const place = `${x.toFixed(2)} ${z.toFixed(2)}`
       if (stand.has(place)) return
       stand.add(place)
       kit.post(x, z, 0, HIGH, 0.15, 'roof0', 0.1)
       // the lamp hangs where every other street's does
-      const top = POLE.height - 0.12
-      reach(0.1, POLE.arm, 0.04, top, top + 0.08, 'dark')
-      reach(POLE.arm - POLE.head, POLE.arm, POLE.headWidth / 2, top - POLE.headHeight, top - 0.001, 'dark')
+      lamp(kit, at, 0.1, 'dark')
       // under the lower of the arms of a line that crosses here, over the cables
       if (i % 2 === 1) kit.post(x - dz * 0.32, z + dx * 0.32, 7, 7.6, 0.2, 'wall0', 0.2, true)
     })

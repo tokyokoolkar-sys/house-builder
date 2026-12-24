@@ -10,7 +10,7 @@ const noRaycast = () => null
 /** a shadow has no colour: one plain material casts for all but the plants */
 const CASTING = new MeshStandardMaterial()
 
-type Props = Pick<ThreeElements['mesh'], 'geometry' | 'material' | 'position' | 'rotation' | 'children'> & { isNew: boolean; traced?: boolean }
+type Props = Pick<ThreeElements['mesh'], 'geometry' | 'material' | 'position' | 'rotation' | 'children'> & { isNew: boolean }
 
 /** What bounced light meets in place of the houses it stands for (scene/gi/giSource `giMeshes`); no camera draws it. */
 export function StreetHull({ geometry }: Pick<Props, 'geometry'>) {
@@ -21,10 +21,10 @@ export function StreetHull({ geometry }: Pick<Props, 'geometry'>) {
   )
 }
 
-export function StreetMesh({ isNew, traced = false, children, ...mesh }: Props) {
+export function StreetMesh({ isNew, children, ...mesh }: Props) {
   return (
     <>
-      <mesh {...mesh} castShadow={!isNew} receiveShadow raycast={noRaycast} userData={traced ? {} : { [UNTRACED]: true }}>
+      <mesh {...mesh} castShadow={!isNew} receiveShadow raycast={noRaycast} userData={{ [UNTRACED]: true }}>
         {children}
       </mesh>
       {isNew ? <mesh {...mesh} material={mesh.material ?? CASTING} layers={STREET_LAYER} castShadow raycast={noRaycast} userData={{ [UNTRACED]: true }} /> : null}

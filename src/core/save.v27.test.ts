@@ -1,8 +1,9 @@
-// v45 (save v27, SPEC v45 D1): the street's style is saved with its context; Mixed is no style; a file before v27, or a
-// style not known, reads as Mixed, never refused.
+// v45 (save v27), v53 (save v34, SPEC v53 rule 43): the street's style is saved with its context, the suburb as no style;
+// the styles of older files each became one of today's, and one not known reads as the suburb, never refused.
 import { describe, expect, it } from 'vitest'
 import { emptyDoc } from './doc'
 import { docText, parseDoc } from './save'
+import { STREET_STYLES, styleOf } from './streetStyle'
 import type { HouseDoc, StreetContext } from './types'
 
 type Raw = Record<string, unknown>
@@ -19,36 +20,54 @@ function house(context: StreetContext): HouseDoc {
 }
 const contextOf = (value: Raw) => (value.site as Raw).context as Raw
 
-describe('save v27: the street style (SPEC v45 D1)', () => {
-  it('a new house is version 27, and a street style round-trips', () => {
-    expect(emptyDoc().version).toBe(33)
-    const value = raw(house({ streets: ['top'], seed: 3, wind: 225, style: 'nordic' }))
-    expect(value.version).toBe(33)
-    expect(contextOf(value).style).toBe('nordic')
-    expect(read(value).site.context).toEqual({ streets: ['top'], seed: 3, wind: 225, style: 'nordic' })
-    expect(raw(read(value))).toEqual(value)
-  })
+/** A street as a file of that version has it. */
+const file = (version: number, style?: unknown): Raw => {
+  const value = { ...raw(house({ streets: ['top', 'right'], seed: 5, wind: 90 })), version }
+  if (style !== undefined) contextOf(value).style = style
+  return value
+}
+const REST = { streets: ['top', 'right'], seed: 5, wind: 90 }
 
-  it('every style reads back', () => {
-    for (const style of ['modern', 'midCentury', 'nordic', 'tropical', 'japanese'] as const) {
-      expect(read(raw(house({ streets: ['left'], seed: 1, wind: 0, style }))).site.context?.style).toBe(style)
+describe('save v34: the kind of street (SPEC v53 rule 43)', () => {
+  it('a new house is version 34, and every kind round-trips, the suburb as no style', () => {
+    expect(emptyDoc().version).toBe(34)
+    for (const style of STREET_STYLES) {
+      const context = { ...REST, ...(style === 'suburb' ? {} : { style }) } as StreetContext
+      const value = raw(house(context))
+      expect(value.version).toBe(34)
+      expect(contextOf(value).style).toBe(style === 'suburb' ? undefined : style)
+      expect(read(value).site.context).toEqual(context)
+      expect(styleOf(read(value).site.context!)).toBe(style)
+      expect(raw(read(value))).toEqual(value)
     }
   })
 
-  it('Mixed, or a style not known, reads as no style; the rest of the street stays', () => {
-    for (const style of ['mixed', 'brutalist', 7, null]) {
-      const value = raw(house({ streets: ['top', 'right'], seed: 5, wind: 90 }))
-      contextOf(value).style = style
-      expect(read(value).site.context).toEqual({ streets: ['top', 'right'], seed: 5, wind: 90 })
+  it('a style written out as the suburb, one of before, or one not known, is the suburb; the rest of the street stays', () => {
+    for (const style of ['suburb', 'nordic', 'mixed', 'modern', 'brutalist', 'constructor', 7, null, ['village']]) expect(read(file(34, style)).site.context, String(style)).toEqual(REST)
+  })
+
+  it('in files v27 to v33 Japanese stays, Nordic becomes the village lane, and every other street the suburb', () => {
+    for (let version = 27; version <= 33; version += 1) {
+      const kind = (style?: unknown) => {
+        const back = read(file(version, style))
+        const now = styleOf(back.site.context!)
+        expect([back.version, back.site.context]).toEqual([34, { ...REST, ...(now === 'suburb' ? {} : { style: now }) }])
+        return now
+      }
+      expect(['japanese', 'nordic', 'modern', 'midCentury', 'tropical', 'mixed'].map(kind)).toEqual(['japanese', 'village', 'suburb', 'suburb', 'suburb', 'suburb'])
+      expect(kind()).toBe('suburb')
+      // names those versions did not have
+      for (const style of ['dutch', 'village', 'suburb', 'constructor', 7, null]) expect(kind(style)).toBe('suburb')
     }
   })
 
-  it('files v18 to v26 read as Mixed, even with a style in them', () => {
-    for (let version = 18; version <= 26; version++) {
-      const value = { ...raw(house({ streets: ['bottom'], seed: 8, wind: 45, style: 'modern' })), version }
-      const back = read(value)
-      expect(back.version).toBe(33)
-      expect(back.site.context).toEqual({ streets: ['bottom'], seed: 8, wind: 45 })
-    }
+  it('a street of files v18 to v26 is the suburb, even with a style in them', () => {
+    for (let version = 18; version <= 26; version += 1) for (const style of [undefined, 'japanese', 'nordic', 'village']) expect(read(file(version, style)).site.context).toEqual(REST)
+  })
+
+  it('keeps the hex switch beside a style', () => {
+    const value = file(33, 'nordic')
+    contextOf(value).hex = false
+    expect(read(value).site.context).toEqual({ ...REST, hex: false, style: 'village' })
   })
 })

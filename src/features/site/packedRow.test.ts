@@ -20,9 +20,9 @@ describe('a packed street', () => {
     for (const { street, name } of streets) {
       for (const run of runsOf(street)) {
         run.forEach((lot, i) => {
-          const sideways = trianglesOf(lot.neighbour!.house.glass).filter(([a, b, c]) => Math.max(a[0], b[0], c[0]) - Math.min(a[0], b[0], c[0]) < 1e-6)
+          const sideways = trianglesOf(lot.neighbour.house.glass).filter(([a, b, c]) => Math.max(a[0], b[0], c[0]) - Math.min(a[0], b[0], c[0]) < 1e-6)
           for (const side of [-1, 1] as const) {
-            const [x, z] = placed({ ...lot.neighbour!, facing: lot.facing }, side * (lot.w / 2 + 0.5), -5)
+            const [x, z] = placed({ ...lot.neighbour, facing: lot.facing }, side * (lot.w / 2 + 0.5), -5)
             const road = street.roads.some((r) => boxesNear(roadBox(r), { minX: x, maxX: x, minZ: z, maxZ: z }, 0))
             expect(sideways.some(([a]) => a[0] * side > lot.w / 2 - 0.5), `${name} ${i} ${side}`).toBe(road)
           }

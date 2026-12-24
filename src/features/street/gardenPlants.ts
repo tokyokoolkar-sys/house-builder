@@ -5,18 +5,16 @@ import type { PlantForm } from '../plants/grow'
 import { NATURAL_SIZES } from '../plants/naturalSizes'
 import { plantBody } from '../plants/plantBody'
 import { plantGeometry, STREET_WEIGHT } from '../plants/plantGeometry'
-import { TREE_SIZES, type GardenTree, type Street, type StreetLot } from '../site/street'
+import type { Street, StreetLot } from '../site/street'
 import { FRUIT_TREE, HEDGE, LAWN_TREE, TALL_TREE, type HousePlant } from './neighbours/neighbour'
 import { placed } from './neighbours/neighbourGeometry'
 
-type Kind = GardenTree['kind'] | HousePlant['kind'] | 'street-tree'
+type Kind = HousePlant['kind'] | 'street-tree'
 /**
  * the shapes each kind of plant has, some oftener than others; how high it grows; the widest it may be; how deep, of a
  * piece of hedge; and whether a street has so many of them that each is drawn in the fewest leaves
  */
 const KINDS: Record<Kind, { shapes: readonly PlantForm[]; high: number; across: number; deep?: number; many?: true }> = {
-  tree: { shapes: ['broad', 'broad', 'broad', 'stems', 'stems', 'spreading', 'conifer'], high: 6, across: TREE_SIZES.tree },
-  'small-tree': { shapes: ['broad', 'stems', 'stems', 'column'], high: 3, across: TREE_SIZES['small-tree'] },
   'street-tree': { shapes: ['broad'], high: 5.5, across: 2.9 },
   'garden-tree': { shapes: ['broad', 'stems'], high: 4, across: 2.8 },
   'lawn-tree': { shapes: ['broad', 'broad', 'broad', 'stems', 'conifer'], high: 6.5, across: LAWN_TREE },
@@ -68,9 +66,8 @@ function plantAt(kind: Kind, x: number, z: number, y = 0, facing: StreetLot['fac
 
 /** Every plant of the street, each from its own place: in the gardens, in the tubs, and the trees on the sidewalks. */
 export function gardenPlants(street: Pick<Street, 'lots' | 'trees'>): StreetPlant[] {
-  const gardens = street.lots.flatMap(({ trees, neighbour, facing }) => [
-    ...trees.map(({ kind, x, z }) => plantAt(kind, x, z)),
-    ...(neighbour?.house.plants ?? []).map((plant) => plantAt(plant.kind, ...placed({ ...neighbour!, facing }, plant.x, plant.z), plant.y, facing)),
-  ])
+  const gardens = street.lots.flatMap(({ neighbour, facing }) =>
+    neighbour.house.plants.map((plant) => plantAt(plant.kind, ...placed({ ...neighbour, facing }, plant.x, plant.z), plant.y, facing)),
+  )
   return [...gardens, ...street.trees.map(({ x, z }) => plantAt('street-tree', x, z))]
 }

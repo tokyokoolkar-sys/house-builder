@@ -3,6 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { emptyDoc } from '../../core/doc'
 import { useHouse } from '../../core/store'
+import type { StreetStyle } from '../../core/types'
 import { SiteOptions, StreetRows } from './SiteOptions'
 import {
   DEFAULT_WIND,
@@ -123,33 +124,49 @@ describe('the Site card shows the Street row', () => {
   })
 })
 
-describe('v45: the Street style and Neighbours rows (SPEC v45 D1, D2)', () => {
-  it('a style press is one "Street style" step; Mixed stores no style; nothing without a context or when unchanged', () => {
+describe('the Street style and Neighbours rows (SPEC v53 rules 43, 44)', () => {
+  it('a style press is one "Street style" step; the suburb is stored as no style; nothing without a context or when unchanged', () => {
     const steps = house().past.length
-    setStreetStyle('nordic')
+    setStreetStyle('village')
     expect(house().past.length).toBe(steps)
     pressStreet('top')
-    setStreetStyle('nordic')
-    expect(site().context?.style).toBe('nordic')
+    setStreetStyle('village')
+    expect(site().context?.style).toBe('village')
     expect(house().past.at(-1)?.label).toBe('Street style')
     const after = house().past.length
-    setStreetStyle('nordic')
+    setStreetStyle('village')
     expect(house().past.length).toBe(after)
-    setStreetStyle('mixed')
+    setStreetStyle('suburb')
     expect(site().context).not.toHaveProperty('style')
     house().undo()
-    expect(site().context?.style).toBe('nordic')
+    expect(site().context?.style).toBe('village')
   })
 
-  it('offers Mixed and the five styles; Mixed is pressed for a street with no style; Colour and Clay', () => {
-    expect(STREET_STYLE_LABELS.map((s) => s.label)).toEqual(['Mixed', 'Modern', 'Mid-century', 'Nordic barn', 'Tropical modern', 'Japanese minimal'])
-    let markup = renderToStaticMarkup(<StreetRows context={{ streets: ['right'], seed: 1, wind: 225 }} />)
+  it('a new street is a suburb, whatever the one before it was', () => {
+    pressStreet('top')
+    expect(site().context).not.toHaveProperty('style')
+    setStreetStyle('dutch')
+    pressStreet('right')
+    expect(site().context?.style).toBe('dutch')
+    pressStreet('top')
+    pressStreet('right')
+    expect(site().context).toBeUndefined()
+    pressStreet('left')
+    expect(site().context).not.toHaveProperty('style')
+  })
+
+  it('offers the four streets, the suburb pressed for one with no style; and Colour or Clay, Clay pressed at first', () => {
+    expect(STREET_STYLE_LABELS.map((s) => s.label)).toEqual(['Suburb', 'Dutch row', 'Japanese street', 'Village lane'])
+    const card = (style?: StreetStyle) => renderToStaticMarkup(<StreetRows context={{ streets: ['right'], seed: 1, wind: 225, ...(style ? { style } : {}) }} />)
+    const markup = card()
     expect(markup).toContain('Street style')
-    expect(markup).toContain('aria-pressed="true">Mixed</button>')
-    expect(markup).toContain('aria-pressed="true">Colour</button>')
-    expect(markup).toContain('aria-pressed="false">Clay</button>')
-    markup = renderToStaticMarkup(<StreetRows context={{ streets: ['right'], seed: 1, wind: 225, style: 'tropical' }} />)
-    expect(markup).toContain('aria-pressed="true">Tropical modern</button>')
+    expect(markup).toContain('aria-pressed="true">Suburb</button>')
+    expect(markup).toContain('aria-pressed="false">Colour</button>')
+    expect(markup).toContain('aria-pressed="true">Clay</button>')
+    for (const { style, label } of STREET_STYLE_LABELS) {
+      const pressed = STREET_STYLE_LABELS.filter((one) => card(style).includes(`aria-pressed="true">${one.label}</button>`))
+      expect(pressed.map((one) => one.label)).toEqual([label])
+    }
     expect(renderToStaticMarkup(<SiteOptions />)).not.toContain('Street style')
   })
 })

@@ -23,8 +23,8 @@ export const runsOf = ({ lots }: Street): StreetLot[][] => lots.reduce<StreetLot
 /** Every triangle of the houses on these lots, in plan. */
 export const inPlan = (lots: readonly StreetLot[]): Triangle[] =>
   lots.flatMap(({ neighbour, facing }) =>
-    everything(neighbour!.house).map((t) => t.map(([u, y, v]) => {
-      const [x, z] = placed({ ...neighbour!, facing }, u, v)
+    everything(neighbour.house).map((t) => t.map(([u, y, v]) => {
+      const [x, z] = placed({ ...neighbour, facing }, u, v)
       return [x, y, z]
     }) as unknown as Triangle),
   )

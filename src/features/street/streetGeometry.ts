@@ -1,7 +1,7 @@
 // v23 (SPEC v23 S1), v45 (SPEC v45 phase C): the street's meshes as plain geometry, pure so the tests can measure them.
 // The extent less the carriageways makes up to four blocks of land; along each block edge on a carriageway lie a kerb
 // and a sidewalk, the rest is grass (our lot excepted: the Diorama draws it). The carriageway lies KERB_HEIGHT down, and
-// a block corner at a junction rounds its kerb on KERB_RADIUS. The houses are drawn by houses/houseGeometry.
+// a block corner at a junction rounds its kerb on KERB_RADIUS. The houses are drawn by neighbours/neighbourGeometry.
 import { BufferGeometry, Color, Float32BufferAttribute, Vector3 } from 'three'
 import type { Lot } from '../../core/types'
 import type { Box, Road, Street } from '../site/street'

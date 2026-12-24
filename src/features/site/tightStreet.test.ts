@@ -15,7 +15,7 @@ describe('the houses of a tight street', () => {
   it('differ from the two before them', () => {
     for (const { street, name } of streets) {
       for (const run of runsOf(street)) {
-        const fronts = run.map(({ neighbour }) => neighbour!.house.worn.front)
+        const fronts = run.map(({ neighbour }) => neighbour.house.worn.front)
         fronts.forEach((front, i) => expect(fronts.slice(Math.max(0, i - 2), i), `${name} ${fronts}`).not.toContain(front))
       }
     }
@@ -104,10 +104,10 @@ describe('the wires', () => {
         // every house beyond the road's edge: those along it, and the end one of the other road's row
         const edges = new Map<string, readonly [readonly [number, number], readonly [number, number]]>()
         for (const { neighbour, facing } of street.lots) {
-          for (const triangle of trianglesOf(neighbour!.house.solid)) {
+          for (const triangle of trianglesOf(neighbour.house.solid)) {
             if (triangle.every(([, y]) => y < 4)) continue
             const flat = triangle.map(([u, y, v]) => {
-              const [x, z] = placed({ ...neighbour!, facing }, u, v)
+              const [x, z] = placed({ ...neighbour, facing }, u, v)
               return [+((level ? z : x) * sign - edge).toFixed(3), +y.toFixed(3)] as const
             })
             if (flat.every(([past]) => past < 0 || past > 2)) continue

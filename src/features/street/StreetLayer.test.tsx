@@ -1,11 +1,11 @@
-// The street in a real R3F scene (SPEC v23 S1, S2, v45 H7): drawn only with a context, as a few meshes, scenery, never
-// picked.
-import { CustomBlending, Mesh, OneFactor, Raycaster, Vector3, ZeroFactor, type MeshBasicMaterial, type MeshStandardMaterial, type Object3D } from 'three'
+// The street in a real R3F scene (SPEC v23 S1, S2, v53): drawn only with a context, as a few meshes and its plants,
+// scenery, never picked.
+import { Color, CustomBlending, Mesh, OneFactor, Raycaster, Vector3, ZeroFactor, type MeshBasicMaterial, type MeshStandardMaterial, type Object3D } from 'three'
 import { act } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { emptyDoc } from '../../core/doc'
 import { useHouse } from '../../core/store'
-import type { HouseDoc } from '../../core/types'
+import type { HouseDoc, StreetStyle } from '../../core/types'
 import { useClayStore } from '../../core/clay'
 import { useLookStore } from '../../core/look'
 import { useSunSettings } from '../../core/sunSettings'
@@ -13,12 +13,13 @@ import { useUI } from '../../core/ui'
 import { NO_MARK } from '../../scene/atmosphere/glow'
 import { UNTRACED } from '../../scene/gi/giSource'
 import { houseBounds } from '../../scene/sky/sunLight'
-import { STREET_LAYER } from '../../scene/sky/streetShadow'
+import { HULL_LAYER, STREET_LAYER } from '../../scene/sky/streetShadow'
 import { referenceHouses } from '../../dev/referenceHouses'
 import { stubCanvas } from '../finishes/canvasStub'
 import { isMesh, mountScene, type Rig } from '../walls/testRig'
 import { PLANT_MATERIAL } from '../plants/plantGeometry'
-import { CLAY, StreetLayer } from './StreetLayer'
+import { PALETTES } from './neighbours/paints'
+import { StreetLayer } from './StreetLayer'
 
 let rig: Rig | null = null
 
@@ -27,14 +28,14 @@ const inScenery = (object: Object3D): boolean => {
   return false
 }
 
-/** v52: the garden trees are drawn one by one, after everything else of the neighbours: how many differs by street. */
+/** v52: the plants are drawn one by one: how many differs by street. */
 const isTree = (m: Mesh) => m.material === PLANT_MATERIAL
 const treesOf = (meshes: Mesh[]) => meshes.filter(isTree)
 const built = (meshes: Mesh[]) => meshes.filter((m) => !isTree(m))
 
-async function open(withContext: boolean) {
+async function open(withContext: boolean, style?: StreetStyle) {
   const doc: HouseDoc = emptyDoc()
-  if (withContext) doc.site = { ...doc.site, context: { streets: ['top', 'left'], seed: 9, wind: 270 } }
+  if (withContext) doc.site = { ...doc.site, context: { streets: ['top', 'left'], seed: 9, wind: 270, ...(style ? { style } : {}) } }
   useHouse.getState().load(doc)
   rig = await mountScene(<StreetLayer />)
   return rig.find((o): o is Mesh => isMesh(o) && inScenery(o))
@@ -52,6 +53,7 @@ afterEach(async () => {
   rig = null
   vi.unstubAllGlobals()
   useLookStore.setState({ look: 'classic' })
+  useClayStore.setState({ clay: 'on' })
   useSunSettings.setState(sunAtStart)
 })
 
@@ -60,16 +62,14 @@ describe('StreetLayer', () => {
     expect(await open(false)).toHaveLength(0)
   })
 
-  it('draws the ground (4 bands), the carriageway, sidewalks, kerb, driveways, the houses in three meshes and the trees', async () => {
+  it('draws the ground (4 bands), the carriageway, sidewalks, kerb, driveways, the houses in two meshes, their poles and the plants', async () => {
     const meshes = await open(true)
     expect(built(meshes)).toHaveLength(11)
     expect(treesOf(meshes).length).toBeGreaterThan(5)
-    // the massing, the detail and the trees cast, the glass does not; of them only the massing is traced (SPEC v45 C10)
-    const [massing, detail, glass] = built(meshes).slice(-3)
-    expect(meshes.filter((m) => m.castShadow)).toEqual([massing, detail, ...treesOf(meshes)])
+    // in Classic they cast their own shadows; none is traced, which in the New look the hull is for them
+    expect(new Set(meshes.filter((m) => m.castShadow))).toEqual(new Set([...built(meshes).slice(-3), ...treesOf(meshes)]))
     expect(meshes.every((m) => m.receiveShadow)).toBe(true)
-    expect(massing.userData[UNTRACED]).toBeUndefined()
-    for (const m of [detail, glass, ...treesOf(meshes)]) expect(m.userData[UNTRACED]).toBe(true)
+    for (const m of meshes.filter((m) => m.castShadow)) expect(m.userData[UNTRACED]).toBe(true)
     // the ground and the road surfaces are traced
     for (const m of meshes.slice(0, 8)) expect(m.userData[UNTRACED]).toBeUndefined()
   })
@@ -89,18 +89,32 @@ describe('StreetLayer', () => {
     expect(houseBounds(group).isEmpty()).toBe(true)
   })
 
-  it('with Clay on, draws the massing and the detail in one clay colour, the glass and the trees as they are (SPEC v45 D2)', async () => {
-    useClayStore.setState({ clay: 'on' })
-    const meshes = await open(true)
-    const [massing, detail, glass] = built(meshes).slice(-3).map((m) => m.material as MeshStandardMaterial)
-    for (const m of [massing, detail]) {
-      expect(m.vertexColors).toBe(false)
-      expect(`#${m.color.getHexString()}`).toBe(CLAY)
-    }
-    expect(glass.vertexColors).toBe(true)
-    expect(PLANT_MATERIAL.vertexColors).toBe(true)
-    expect(treesOf(meshes).length).toBeGreaterThan(5)
-    useClayStore.setState({ clay: 'off' })
+  it('draws the tight street with its wires, which cast nothing, on poles higher than the lamps\' own', async () => {
+    // the poles are the last of what casts but the plants, and stand on the ground
+    const high = (meshes: Mesh[]) => built(meshes).filter((m) => m.castShadow)[2].geometry.boundingSphere!.center.y * 2
+    expect(high(await open(true))).toBeCloseTo(6)
+    await rig!.unmount()
+    const meshes = await open(true, 'japanese')
+    expect(high(meshes)).toBeCloseTo(9.4)
+    expect(built(meshes)).toHaveLength(12)
+    expect(built(meshes).filter((m) => m.castShadow)).toHaveLength(3)
+  })
+
+  it('paints the houses and the poles in clay, or with the two quiet tones let in, on the same shapes (SPEC v53 rules 10, 44)', async () => {
+    const houses = (await open(true)).filter((m) => m.castShadow && !isTree(m))
+    const shades = () => houses.map((m) => {
+      const at = m.geometry.getAttribute('color')
+      return new Set(Array.from({ length: at.count }, (_, i) => `#${new Color(at.getX(i), at.getY(i), at.getZ(i)).getHexString()}`))
+    })
+    const shapes = houses.map((m) => m.geometry)
+    const clay = shades()
+    clay.forEach((shown) => shown.forEach((shade) => expect(Object.values(PALETTES.clay)).toContain(shade)))
+    await act(async () => useClayStore.setState({ clay: 'off' }))
+    const colour = shades()
+    colour.forEach((shown) => shown.forEach((shade) => expect(Object.values(PALETTES.colour)).toContain(shade)))
+    expect(colour[0]).not.toEqual(clay[0])
+    expect(houses.map((m) => m.geometry)).toEqual(shapes)
+    for (const m of houses) expect((m.material as MeshStandardMaterial).vertexColors).toBe(true)
   })
 
   it('leaves the neighbours out of Elevation', async () => {
@@ -115,9 +129,13 @@ describe('StreetLayer', () => {
     useSunSettings.setState({ day: 172, hour: 15 })
     const meshes = await open(true)
     const casting = meshes.filter((m) => m.castShadow)
-    const [massing, , detail] = built(meshes).slice(8)
-    expect(casting.map((m) => m.geometry)).toEqual([massing.geometry, detail.geometry, ...treesOf(meshes).filter((m) => !m.castShadow).map((m) => m.geometry)])
+    // the houses' walls, their glass, the poles, and every plant
+    expect(casting.filter((m) => !isTree(m))).toHaveLength(3)
+    expect(casting.filter(isTree)).toHaveLength(treesOf(meshes).length / 2)
     expect(casting.length).toBeGreaterThan(7)
+    // bounced light meets the houses' hull, which no camera draws
+    const hulls = meshes.filter((m) => m.layers.mask === 1 << HULL_LAYER)
+    expect(hulls.map((m) => m.userData[UNTRACED])).toEqual([undefined])
     for (const m of casting) {
       // seen by the street's shadow camera alone, met by no probe
       expect(m.layers.mask).toBe(1 << STREET_LAYER)

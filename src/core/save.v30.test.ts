@@ -43,7 +43,7 @@ function house(follower: Partial<Follower> = {}): HouseDoc {
 
 describe('save v30: followers (SPEC v48 rule 1)', () => {
   it('a new house is v30, and writes no followers while it has none', () => {
-    expect(emptyDoc().version).toBe(33)
+    expect(emptyDoc().version).toBe(34)
     expect('followers' in raw(emptyDoc())).toBe(false)
     expect('followers' in raw({ ...emptyDoc(), followers: {} })).toBe(false)
   })

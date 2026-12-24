@@ -15,8 +15,8 @@ describe.each(['dutch', 'japanese', 'suburb', 'village'] as const)('a %s street'
         for (let i = 1; i < run.length; i += 1) {
           const [a, b] = [lotBox(run[i - 1]), lotBox(run[i])]
           expect(Math.min(Math.abs(a.maxX - b.minX), Math.abs(a.maxZ - b.minZ)), name).toBeLessThan(1e-9)
-          expect(run[i].neighbour!.house.worn.front, name).not.toBe(run[i - 1].neighbour!.house.worn.front)
-          expect(run[i].neighbour!.house.worn.wall, name).not.toBe(run[i - 1].neighbour!.house.worn.wall)
+          expect(run[i].neighbour.house.worn.front, name).not.toBe(run[i - 1].neighbour.house.worn.front)
+          expect(run[i].neighbour.house.worn.wall, name).not.toBe(run[i - 1].neighbour.house.worn.wall)
         }
       }
     }
@@ -28,8 +28,8 @@ describe.each(['dutch', 'japanese', 'suburb', 'village'] as const)('a %s street'
       for (let i = 1; i < runs.length; i += 1) {
         const [a, b] = [runs[i - 1][runs[i - 1].length - 1], runs[i][0]]
         if (a.side !== b.side || a.far !== b.far) continue
-        expect(b.neighbour!.house.worn.front, name).not.toBe(a.neighbour!.house.worn.front)
-        expect(b.neighbour!.house.worn.wall, name).not.toBe(a.neighbour!.house.worn.wall)
+        expect(b.neighbour.house.worn.front, name).not.toBe(a.neighbour.house.worn.front)
+        expect(b.neighbour.house.worn.wall, name).not.toBe(a.neighbour.house.worn.wall)
       }
     }
   })
@@ -57,7 +57,7 @@ describe.each(['dutch', 'japanese', 'suburb', 'village'] as const)('a %s street'
       const all = [...street.paved, ...street.lots.flatMap(({ drive }) => drive ?? [])]
       all.forEach((a, i) => all.slice(i + 1).forEach((b) => expect(boxesNear(a, b, -1e-6), name).toBe(false)))
       // in the village only a farm has one
-      const driven = street.lots.filter(({ drive }) => drive).map(({ neighbour }) => neighbour!.house.worn.front)
+      const driven = street.lots.filter(({ drive }) => drive).map(({ neighbour }) => neighbour.house.worn.front)
       if (style === 'village') expect(driven.every((front) => front === 'farm'), name).toBe(true)
       else if (style !== 'suburb') expect(driven).toEqual([])
     }
@@ -81,7 +81,7 @@ describe.each(['dutch', 'japanese', 'suburb', 'village'] as const)('a %s street'
   })
 
   it('is the same street for the same seed, and another for another', () => {
-    const make = (seed: number) => streetContext(LOTS[0], { streets: ['top'], seed, wind: 0, style }).lots.map((lot) => lot.neighbour!.house.worn)
+    const make = (seed: number) => streetContext(LOTS[0], { streets: ['top'], seed, wind: 0, style }).lots.map((lot) => lot.neighbour.house.worn)
     expect(make(3)).toEqual(make(3))
     expect(make(3)).not.toEqual(make(4))
   })

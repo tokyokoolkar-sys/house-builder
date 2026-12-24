@@ -20,14 +20,13 @@ import { speckleTexture } from '../../scene/textures'
 import { groundPieces, holedGeometry, type Pit, pitsOf } from '../floors/groundPits'
 import { PLANT_MATERIAL } from '../plants/plantGeometry'
 import { type Street as StreetModel, streetContext } from '../site/street'
-import { houseGeometry, type PlacedHouse } from './houses/houseGeometry'
 import { bandGeometry, groundAround, KERB_HEIGHT, streetSurfaces, type Surfaces } from './streetGeometry'
-import { lampHeads, lampLight, litGround, litWindows } from './streetNight'
+import { lampHeads, lampLight, litGround } from './streetNight'
 import { gardenPlants } from './gardenPlants'
 import { litNeighbours, neighbourGeometry, paint, planGeometry, type PlacedNeighbour } from './neighbours/neighbourGeometry'
-import { PALETTES, type Palette } from './neighbours/paints'
+import { PALETTES } from './neighbours/paints'
+import { lightPoles } from './poles'
 import { StreetHull, StreetMesh } from './StreetMesh'
-import { streetParts } from './streetParts'
 import { wireGeometry, wirePoles } from './wires'
 import { requestStreetTextures, STREET_MAPS, streetMapColour, useStreetTextures, type StreetMapKind } from './streetTextures'
 import { catalogNodes, HEX_MARK, initNodeSlots } from '../catalog/nodeSlots'
@@ -142,55 +141,21 @@ function useSurfaceMaterials(isNew: boolean, hex: boolean) {
   return materials
 }
 
-/** v45 (SPEC v45 D2): the one colour Clay draws the houses, their boundaries and the poles in (v23's neighbours') */
-export const CLAY = '#d9cfc0'
-
-const housesOf = (street: StreetModel): PlacedHouse[] => street.lots.flatMap((lot) => (lot.house ? [{ parts: lot.house.parts, x: lot.roomX, z: lot.roomZ, facing: lot.facing }] : []))
+const neighboursOf = (street: StreetModel): PlacedNeighbour[] => street.lots.map(({ neighbour, seed, facing }) => ({ ...neighbour, seed, facing }))
 
 /**
- * v45 (SPEC v45 H6, H7, C7, C8, D2): the neighbour houses, the boundaries and the light poles in three meshes: the
- * massing (traced by Bounced light), the detail (boundaries and poles included) and the glass (neither traced); the
- * garden trees one by one, not traced (v52: each is grown, and one behind the camera is not drawn). With Clay on, the massing and the detail wear one clay colour.
+ * v53 (SPEC v53 rules 9 to 11, 26): the houses and the poles, painted in clay or in its two quiet tones, and the plants
+ * one by one (v52: each is grown, and one behind the camera is not drawn). Bounced light meets the houses' hull alone.
  */
 function Neighbours({ street, isNew }: { street: StreetModel; isNew: boolean }) {
-  const clay = useClay() === 'on'
-  const geometry = useMemo(
-    () =>
-      houseGeometry([
-        ...housesOf(street),
-        { parts: streetParts(street), x: 0, z: 0, facing: 0 as const },
-      ]),
+  const palette = useClay() === 'on' ? PALETTES.clay : PALETTES.colour
+  const made = useMemo(
+    () => ({ ...neighbourGeometry(neighboursOf(street)), poles: planGeometry(street.wires.length > 0 ? wirePoles(street.wires) : lightPoles(street.lights)) }),
     [street],
   )
-  useEffect(() => () => Object.values(geometry).forEach((g) => g.dispose()), [geometry])
-  const trees = useMemo(() => gardenPlants(street), [street])
-  return (
-    <>
-      <StreetMesh geometry={geometry.massing} isNew={isNew} traced>
-        {clay ? <meshStandardMaterial key="clay" color={CLAY} roughness={0.9} /> : <meshStandardMaterial key="colour" vertexColors roughness={0.88} />}
-      </StreetMesh>
-      <StreetMesh geometry={geometry.detail} isNew={isNew}>
-        {clay ? <meshStandardMaterial key="clay" color={CLAY} roughness={0.9} /> : <meshStandardMaterial key="colour" vertexColors roughness={0.8} />}
-      </StreetMesh>
-      <mesh geometry={geometry.glass} receiveShadow raycast={noRaycast} userData={{ [UNTRACED]: true }}>
-        <meshStandardMaterial vertexColors roughness={0.2} metalness={0.1} />
-      </mesh>
-      {trees.map(({ geometry, x, y, z, turn }) => (
-        <StreetMesh key={`${x} ${z}`} geometry={geometry} position={[x, y, z]} rotation={[0, turn, 0]} material={PLANT_MATERIAL} isNew={isNew} />
-      ))}
-    </>
-  )
-}
-
-const neighboursOf = (street: StreetModel): PlacedNeighbour[] =>
-  street.lots.flatMap(({ neighbour, seed, facing }) => (neighbour ? [{ ...neighbour, seed, facing }] : []))
-
-/** v53 (SPEC v53 rules 9 to 11): the houses of the four country streets, painted in clay or in its two quiet tones. */
-function Neighbourhood({ street, isNew }: { street: StreetModel; isNew: boolean }) {
-  const palette = useClay() === 'on' ? PALETTES.clay : PALETTES.colour
-  const made = useMemo(() => neighbourGeometry(neighboursOf(street)), [street])
   useEffect(() => () => Object.values(made).forEach((g) => g.dispose()), [made])
   useMemo(() => Object.values(made).forEach((g) => paint(g, palette)), [made, palette])
+  const plants = useMemo(() => gardenPlants(street), [street])
   return (
     <>
       <StreetMesh geometry={made.solid} isNew={isNew}>
@@ -200,28 +165,30 @@ function Neighbourhood({ street, isNew }: { street: StreetModel; isNew: boolean 
         <meshStandardMaterial vertexColors roughness={0.2} metalness={0.1} />
       </StreetMesh>
       {isNew ? <StreetHull geometry={made.hull} /> : null}
-      {street.wires.length > 0 ? <Wires lines={street.wires} palette={palette} isNew={isNew} /> : null}
+      <StreetMesh geometry={made.poles} isNew={isNew}>
+        <meshStandardMaterial vertexColors roughness={0.88} />
+      </StreetMesh>
+      {street.wires.length > 0 ? <Wires lines={street.wires} colour={palette.dark} /> : null}
+      {plants.map(({ geometry, x, y, z, turn }) => (
+        <StreetMesh key={`${x} ${z}`} geometry={geometry} position={[x, y, z]} rotation={[0, turn, 0]} material={PLANT_MATERIAL} isNew={isNew} />
+      ))}
     </>
   )
 }
 
-/** v53 (SPEC v53 rules 26 and 27): the tight street's poles and what hangs from one to the next. */
-function Wires({ lines, palette, isNew }: { lines: StreetModel['wires']; palette: Palette; isNew: boolean }) {
-  const made = useMemo(() => ({ poles: planGeometry(wirePoles(lines)), ...wireGeometry(lines) }), [lines])
+/** v53 (SPEC v53 rule 27): what hangs from one of the tight street's poles to the next. */
+function Wires({ lines, colour }: { lines: StreetModel['wires']; colour: string }) {
+  const made = useMemo(() => wireGeometry(lines), [lines])
   useEffect(() => () => Object.values(made).forEach((g) => g.dispose()), [made])
-  useMemo(() => paint(made.poles, palette), [made, palette])
   // A wire is thinner than a point of the shadow's map, where it would leave a row of dots: it casts none.
   const common = { raycast: noRaycast, userData: { [UNTRACED]: true } }
   return (
     <>
-      <StreetMesh geometry={made.poles} isNew={isNew}>
-        <meshStandardMaterial vertexColors roughness={0.88} />
-      </StreetMesh>
       <mesh geometry={made.cables} {...common}>
-        <meshStandardMaterial color={palette.dark} roughness={0.88} />
+        <meshStandardMaterial color={colour} roughness={0.88} />
       </mesh>
       <lineSegments geometry={made.threads} {...common}>
-        <meshStandardMaterial color={palette.dark} roughness={0.88} />
+        <meshStandardMaterial color={colour} roughness={0.88} />
       </lineSegments>
     </>
   )
@@ -249,7 +216,7 @@ function StreetNight({ street, lot, surfaces }: { street: StreetModel; lot: Lot;
     const light = lampLight(street)
     const { carriage, sidewalk, kerb, grass, driveways } = surfaces
     return {
-      windows: litWindows(housesOf(street)) ?? litNeighbours(neighboursOf(street)),
+      windows: litNeighbours(neighboursOf(street)),
       heads: lampHeads(street),
       map: light?.map,
       ground: light && litGround([carriage, sidewalk, kerb, ...grass], light),
@@ -334,9 +301,7 @@ function Street({ lot, context }: { lot: Lot; context: StreetContext }) {
       <mesh geometry={surfaces.sidewalk} material={materials.sidewalk} receiveShadow raycast={noRaycast} />
       <mesh geometry={surfaces.kerb} material={materials.kerb} receiveShadow raycast={noRaycast} />
       <mesh geometry={surfaces.driveways} material={materials.driveway} receiveShadow raycast={noRaycast} />
-      {elevation ? null : <Neighbours street={street} isNew={isNew} />}
-      {elevation || street.lots.every((lot) => !lot.neighbour) ? null : <Neighbourhood street={street} isNew={isNew} />}
-      {isNew ? <StreetNight street={street} lot={lot} surfaces={surfaces} /> : null}
+      {elevation ? null : <Neighbours street={street} isNew={isNew} />}      {isNew ? <StreetNight street={street} lot={lot} surfaces={surfaces} /> : null}
     </>
   )
 }
