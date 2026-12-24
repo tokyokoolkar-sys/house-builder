@@ -5,6 +5,7 @@ import { validateBounds, type MeshBVH } from 'three-mesh-bvh'
 import { describe, expect, it, vi } from 'vitest'
 import { DEFAULT_GLASS } from '../../core/constants'
 import { glassMaterial } from '../../features/glass/glassMaterial'
+import { drawWithOutline } from '../highlight/outlineAhead'
 import { REASSIGNED_BY_VIEW } from '../sky/LightPool'
 import { noteSky } from '../sky/sunLight'
 // @ts-expect-error three ships no types for RenderObject; the test calls its own key function, unchanged.
@@ -822,6 +823,30 @@ describe('the GlassHost (v35 P1)', () => {
     system.frame()
     expect(refreshed).toBe(70)
     expect(system.lampData).toBe((system as unknown as { lamps: { array: Float32Array } }).lamps.array)
+    system.dispose()
+  })
+
+  it('has both outlines make theirs again too, unseen, after every batch and only then', () => {
+    const scene = new Scene()
+    const meshes = Array.from({ length: 70 }, () => new Mesh(new BoxGeometry()))
+    for (const mesh of meshes) mesh.frustumCulled = false
+    scene.add(...meshes)
+    const outlines = { soft: { selectedObjects: [] }, strong: { selectedObjects: [] } }
+    /** how many of the next pictures have an outline in them */
+    const drawn = () => {
+      let count = 0
+      for (let i = 0; i < 4; i++) drawWithOutline(outlines, scene, new PerspectiveCamera(), () => (count += outlines.soft.selectedObjects.length + outlines.strong.selectedObjects.length))
+      return count
+    }
+    drawn()
+    const system = new DDGISystem(stubRenderer() as never, scene, { content: () => null })
+    system.setEnabled(true)
+    ;(system as unknown as { phase: string }).phase = 'on'
+    system.queueRefresh(meshes)
+    for (const expected of [2, 2, 0]) {
+      system.frame()
+      expect(drawn()).toBe(expected)
+    }
     system.dispose()
   })
 

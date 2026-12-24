@@ -1,0 +1,56 @@
+// The first time something lit up under the pointer, three made all the outline draws with in that one frame: nine
+// shaders, its pictures, and render data for every mesh in the scene. That stopped the picture for 50 to 150 ms. So
+// each outline is drawn before it is needed, at no strength, when nobody sees it wait: with the first pictures, as the
+// page comes to rest (EffectsGPU), and while Bounced light makes the meshes' render data again, a batch a picture.
+import { Frustum, Matrix4, type Camera, type InstancedMesh, type Material, type Mesh, type Object3D } from 'three'
+import { uniform } from 'three/tsl'
+
+type Which = 'soft' | 'strong'
+
+const STRENGTH = { soft: 5, strong: 3 }
+/** how strongly each outline shows: 0 while it is drawn ahead */
+export const OUTLINE_SHOWN = { soft: uniform(STRENGTH.soft), strong: uniform(STRENGTH.strong) }
+
+/**
+ * One drawn mesh of each sort that three outlines with a shader or a pipeline of its own: plain, one of many copies, and
+ * either of them mirrored. (A material that moves its corners would be another sort; the app has none.)
+ */
+export function oneOfEachSort(scene: Object3D, camera: Camera): Mesh[] {
+  const view = new Frustum().setFromProjectionMatrix(
+    new Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse),
+    camera.coordinateSystem,
+    camera.reversedDepth,
+  )
+  const sorts = new Map<string, Mesh>()
+  scene.traverseVisible((object) => {
+    const mesh = object as Mesh & Partial<InstancedMesh>
+    if (!mesh.isMesh || !mesh.layers.test(camera.layers)) return
+    const sort = `${mesh.isInstancedMesh ?? false} ${mesh.matrixWorld.determinant() < 0}`
+    if (sorts.has(sort) || !([mesh.material].flat() as Material[]).some((material) => material.visible)) return
+    if (!mesh.frustumCulled || view.intersectsObject(mesh)) sorts.set(sort, mesh)
+  })
+  return [...sorts.values()]
+}
+
+/** which outlines wait to be drawn once unseen, in turn; for the page, as there is one canvas */
+const waiting = new Set<Which>()
+
+/** Both are drawn unseen once more, one a picture; asked at every picture, they take turns. */
+export function outlinesAgain(): void {
+  waiting.add('soft').add('strong')
+}
+
+/** Draws the picture by `render`, with the next outline that waits in it, unseen. */
+export function drawWithOutline(outlines: Record<Which, { selectedObjects: Object3D[] }>, scene: Object3D, camera: Camera, render: () => void): void {
+  const [which] = waiting
+  const showing = which && outlines[which].selectedObjects.length > 0
+  const meshes = which && !showing ? oneOfEachSort(scene, camera) : []
+  // One that shows something is being drawn already. With nothing in the picture yet, it waits for one that has.
+  if (showing || meshes.length) waiting.delete(which)
+  if (!meshes.length) return render()
+  outlines[which].selectedObjects = meshes
+  OUTLINE_SHOWN[which].value = 0
+  render()
+  outlines[which].selectedObjects = []
+  OUTLINE_SHOWN[which].value = STRENGTH[which]
+}
