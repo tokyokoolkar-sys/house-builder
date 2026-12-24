@@ -8,6 +8,7 @@ import { lotOf } from '../../core/lot'
 import { lotFloor } from '../../core/minLot'
 import { showBrief } from '../sitediagram/briefStore'
 import { useHouse } from '../../core/store'
+import { styleOf } from '../../core/streetStyle'
 import type { StreetContext } from '../../core/types'
 import { NumberField, OptionButton, OptionGroup } from '../../hud/controls'
 import { setLotSize, stepLotSide } from './lotEdit'
@@ -120,10 +121,10 @@ export function StreetRows({ context }: { context: StreetContext | undefined }) 
       </OptionGroup>
       {context && (
         <>
-          {/* v45 (SPEC v45 D1, D2): the neighbours' style, saved with the street; their colour or clay, this browser's */}
+          {/* v45, v53 (SPEC v53 rule 20): the kind of street, saved with it; the neighbours in colour or clay, this browser's */}
           <OptionGroup label="Street style">
             {STREET_STYLE_LABELS.map(({ style, label }) => (
-              <OptionButton key={style} selected={(context.style ?? 'mixed') === style} onClick={() => setStreetStyle(style)}>
+              <OptionButton key={style} selected={styleOf(context) === style} onClick={() => setStreetStyle(style)}>
                 {label}
               </OptionButton>
             ))}

@@ -2,7 +2,7 @@
 // material classes when no system is on and the live system's when one is (a system still leaving must not write its
 // "before" over the next one's), a compile ahead left over from an earlier turning on must not start a switch, what a
 // compile draws with is freed only after it, and meshes queued to be made again are never dropped.
-import { BoxGeometry, Mesh, MeshStandardMaterial, PerspectiveCamera, Scene, type Material } from 'three'
+import { BoxGeometry, DirectionalLight, Mesh, MeshStandardMaterial, PerspectiveCamera, Scene, type Material } from 'three'
 import { float } from 'three/tsl'
 import type { NodeBuilder } from 'three/webgpu'
 import { describe, expect, it, vi } from 'vitest'
@@ -301,6 +301,21 @@ describe('the compile ahead', () => {
     expect(inside(system).copies).toBeNull()
     expect(maps).toHaveBeenCalledTimes(1)
     expect(material).toHaveBeenCalledTimes(1)
+  })
+
+  it('a light taken away during a compile is let go once more as it ends (it may have made its shadow map again)', async () => {
+    const { system, scene, finishAll, warmUp } = compilingSetup()
+    const [kept, left] = [new DirectionalLight(), new DirectionalLight()]
+    scene.add(kept, left)
+    const [ofKept, ofLeft] = [kept, left].map((light) => vi.spyOn(light, 'dispose'))
+    system.setEnabled(true)
+    await warmUp()
+    scene.remove(left)
+    system.dispose()
+    expect(ofLeft).not.toHaveBeenCalled()
+    await finishAll()
+    expect(ofLeft).toHaveBeenCalledTimes(1)
+    expect(ofKept).not.toHaveBeenCalled()
   })
 
   it('Off during a compile: the leave ends, and the copies go once the compile has', async () => {

@@ -1,70 +1,18 @@
-// v51 (SPEC v51 rule 7): the street at night, in the New look: most of the neighbours' windows lit, the light poles'
-// heads, and their light on the ground. No light of the scene's own, so nothing here costs more than its few triangles. Pure, so the tests can read it.
-import { BufferGeometry, Color, DataTexture, DataUtils, Float32BufferAttribute, HalfFloatType, LinearFilter, RGBAFormat } from 'three'
+// v51 (SPEC v51 rule 7): the street at night, in the New look: the light poles' heads, and their light on the ground (the
+// neighbours' windows: litNeighbours). No light of the scene's own, so nothing here costs more than its few triangles.
+// Pure, so the tests can read it.
+import { BufferGeometry, DataTexture, DataUtils, Float32BufferAttribute, HalfFloatType, LinearFilter, RGBAFormat } from 'three'
 import type { Box, Street, StreetLight } from '../site/street'
-import type { Part } from './houses/parts'
-import { houseGeometry, type PlacedHouse } from './houses/houseGeometry'
-import { POLE } from './streetParts'
+import { POLE, TOWARDS } from './poles'
 
-/** this share of the neighbours' rooms has its light on */
-const LIT_SHARE = 0.7
-/** panes within one of these cells (metres) are one room's, and lit or dark together */
-const ROOM = { across: 4, up: 2.9 } as const
-/** warm white and a little yellower: no two rooms have quite the same lamp */
-const WINDOWS = [new Color('#ffbe78'), new Color('#ffcf96'), new Color('#ffb062')] as const
 /** how far a pole's light is drawn on the ground, metres */
 export const POOL_RADIUS = 11
 /** the lamp's height over the ground */
 const LAMP_AT = POLE.height - 0.12 - POLE.headHeight
 
-/** 0 to 1 from three whole numbers, always the same for the same three. */
-function chance(a: number, b: number, c: number): number {
-  const v = Math.sin(a * 127.1 + b * 311.7 + c * 74.7) * 43758.5453
-  return v - Math.floor(v)
-}
-
-const middle = (part: Part): [number, number, number] => {
-  const points = part.type === 'box' ? [part.min, part.max] : part.points
-  const sum = [0, 1, 2].map((k) => points.reduce((total, p) => total + p[k], 0) / points.length)
-  return [sum[0], sum[1], sum[2]]
-}
-
-/** The panes with a light behind them: a glass railing has no room behind it, and no house is mostly dark. */
-export function litPanes(house: PlacedHouse, number: number): Part[] {
-  const panes = house.parts.filter((part) => part.kind === 'glass' && !part.open)
-  const lit = panes.filter((part) => {
-    const [x, y, z] = middle(part)
-    return chance(number * 31 + Math.floor(y / ROOM.up), Math.floor(x / ROOM.across), Math.floor(z / ROOM.across)) < LIT_SHARE
-  })
-  return lit.length * 2 < panes.length ? panes : lit
-}
-
-/** The lit windows of every neighbour, each room's in its own warm white; null when there are none. */
-export function litWindows(houses: readonly PlacedHouse[]): BufferGeometry | null {
-  const lit = houses.map((house, i) => ({ ...house, parts: litPanes(house, i) }))
-  const geometry = houseGeometry(lit).glass
-  const position = geometry.getAttribute('position')
-  if (position.count === 0) {
-    geometry.dispose()
-    return null
-  }
-  const colors = new Float32Array(position.count * 3)
-  // A pane's triangles are written together, so its first corner tells its room.
-  for (let i = 0; i < position.count; i += 1) {
-    const at = i - (i % 3)
-    const [x, y, z] = [position.getX(at), position.getY(at), position.getZ(at)].map((v) => Math.floor(v / 3))
-    const color = WINDOWS[Math.floor(chance(x, y, z) * WINDOWS.length)]
-    const strength = 0.65 + 0.5 * chance(z, x, y)
-    colors.set([color.r * strength, color.g * strength, color.b * strength], i * 3)
-  }
-  geometry.setAttribute('color', new Float32BufferAttribute(colors, 3))
-  return geometry
-}
-
-const TOWARDS_ROAD = { 0: [0, 1], 90: [1, 0], 180: [0, -1], 270: [-1, 0] } as const
 /** Where a pole's lamp hangs, in plan: the middle of its head. */
 export function lampAt({ x, z, facing }: StreetLight): [number, number] {
-  const [dx, dz] = TOWARDS_ROAD[facing]
+  const [dx, dz] = TOWARDS[facing]
   const out = POLE.arm - POLE.head / 2
   return [x + dx * out, z + dz * out]
 }
@@ -75,7 +23,7 @@ export function lampHeads(street: Street): BufferGeometry | null {
   const positions: number[] = []
   for (const light of street.lights) {
     const [x, z] = lampAt(light)
-    const along = TOWARDS_ROAD[light.facing][0] !== 0
+    const along = TOWARDS[light.facing][0] !== 0
     const [w, d] = along ? [POLE.head / 2 - 0.02, POLE.headWidth / 2 + 0.01] : [POLE.headWidth / 2 + 0.01, POLE.head / 2 - 0.02]
     const [y0, y1] = [LAMP_AT - 0.03, LAMP_AT + 0.02]
     const c = [[-w, -d], [w, -d], [w, d], [-w, d]]

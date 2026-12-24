@@ -174,13 +174,13 @@ import type {
   Step3,
   StreetContext,
   StreetSide,
-  StreetStyle,
   Vec2,
   Void,
   Wall,
   WallFinish,
   FacadeWrap,
 } from './types'
+import { savedStyle, withStyle } from './streetStyle'
 import { useUI } from './ui'
 import { assertNoVirtual } from './virtual'
 import { WALL_THICKNESS_MAX, WALL_THICKNESS_MIN } from './wallFaces'
@@ -1457,12 +1457,10 @@ function readSite(value: unknown, version: number): Site {
 const STREET_SIDES: readonly StreetSide[] = ['top', 'right', 'bottom', 'left']
 const SEED_MAX = 2 ** 31 - 1
 
-const STREET_STYLES: readonly StreetStyle[] = ['mixed', 'modern', 'midCentury', 'nordic', 'tropical', 'japanese']
-
 /**
  * v23 (save v18): the site's street context, or undefined when there is none or it is not one (SPEC v23 X1). A bad
  * context is dropped, never refused: the street is a backdrop, and the house and the rest of the site still load.
- * v45 (save v27): its style, read from v27 only; Mixed is not written (absent), and one not known is dropped (Mixed).
+ * v45 (save v27), v53 (save v34): its style (savedStyle).
  */
 function streetContextOf(value: unknown, version: number): StreetContext | undefined {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) return undefined
@@ -1472,10 +1470,9 @@ function streetContextOf(value: unknown, version: number): StreetContext | undef
   if (new Set(streets).size !== streets.length) return undefined
   if (typeof seed !== 'number' || !Number.isFinite(seed) || typeof wind !== 'number' || !Number.isFinite(wind)) return undefined
   const context: StreetContext = { streets: [...streets], seed: pulledIn(Math.round(seed), 0, SEED_MAX), wind: normalDeg(wind) }
-  if (version >= 27 && STREET_STYLES.includes(style as StreetStyle) && style !== 'mixed') context.style = style as StreetStyle
   // v47 (save v29, SPEC v47 rule 2): stored only while off
   if (version >= 29 && hex === false) context.hex = false
-  return context
+  return withStyle(context, savedStyle(style, version))
 }
 
 function customColors(value: unknown): string[] {
@@ -1549,9 +1546,10 @@ function readDocFields(doc: Fields): HouseDoc {
     version !== 30 &&
     version !== 31 &&
     version !== 32 &&
-    version !== 33
+    version !== 33 &&
+    version !== 34
   )
-    fail('version', '1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32 or 33')
+    fail('version', '1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33 or 34')
   // v19: the lot first, so that whatever is clamped to it reads the house's own (SPEC v19 rule 4).
   const savedLot = lot(doc.lot, version)
   const savedSite = readSite(doc.site, version)
@@ -1608,7 +1606,8 @@ function readDocFields(doc: Fields): HouseDoc {
     // v40 (save v25): catalog textures; v42 (save v26): railings linked to an edge; v45 (save v27): the street's style; v46 (save v28): Smooth points, Smooth blend, Roundness;
     // v47 (save v29): hex tiling; v48 (save v30): followers; v49 (save v31): roofs and floors that follow a room;
     // v50 (save v32): shapes the knife made on a drawn floor or a roof; v52 (save v33): plants' shapes and seeds, hedges.
-    version: 33,
+    // v53 (save v34): the four kinds of street.
+    version: 34,
     levels: docLevels,
     site: savedSite,
     walls,

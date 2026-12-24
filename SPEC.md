@@ -1994,6 +1994,8 @@ Building, in phases with tests and a reviewer: a procedural house module (five s
 
 Right when: the intent record's checks (DECISIONS "v45 round 3").
 
+Since v53 the neighbours are other houses. What it replaced here: phase B whole, the lots' widths in A3, A4 to A8, what a lot holds in A10, C7, the boundaries and the lights' colour in C8, the houses' massing in C10, D1, D2 and phase E. A light now moves along by up to 5 m (A9; v53 rules 34 and 42 say from what), and the Japanese street has none of its own (v53 rule 26). The roads, the rows, the ground and its surfaces are still these.
+
 Settled in round 4: the grass strip goes (the reserve is 10 m) and every house keeps a driveway. Settled in round 5 (DECISIONS): the kerb radius stays 4 m (Q14 said 6 m; a 6 m kerb leaves 0.2 m of sidewalk at our lot's corner, 4 m leaves 1.0 m), and the kerb is plain concrete, unpainted.
 
 ### Phase B: the house module (`src/features/street/houses/`)
@@ -2410,7 +2412,7 @@ The one speed limit is 33.3 ms a frame on the 40-room house at 2560 x 1440. A pa
 4. The Sun card starts with four buttons: Noon, Golden hour, Overcast, Night. Each keeps the day and the place. Noon is 12:00. Golden hour is the evening quarter-hour nearest the sun at 8 degrees, or noon on a day it never climbs that high. Night is the first quarter-hour after dusk with the sun 12 degrees down, or midnight where it never sinks that far; picked, Night is drawn as night in either case. Overcast keeps the hour; picked in the dark, it goes to noon.
 5. Overcast is weather: grey sky without blue, almost no shadow, flat light; after dusk a dark grey sky with no stars and no moon shadow, the lamps and windows lit as on any night. It stays while the time or the day is moved; Noon, Golden hour and Night clear it. A time moved by hand lets go of the mood; a day or a place changed while one is picked works its hour out again.
 6. The browser remembers the last mood and the weather, and opens with them. Nothing of it is in the house or its save (still v32), and it reaches neither Classic nor the reference renders.
-7. Night comes with the sun's height, eased over dusk, whether by the button or the slider: a full moon at a set angle with soft shadows (the sun's own light, so there is never a second one casting; the neighbours' flat ground shadows are laid out for the moon too), a deep blue sky with stars, the street lamps lit with a flat pool of light on the ground under each (drawn like the flat shadows: no light of its own, so it lights no wall), and most of the neighbours' windows lit, the same ones each time.
+7. Night comes with the sun's height, eased over dusk, whether by the button or the slider: a full moon at a set angle with soft shadows (the sun's own light, so there is never a second one casting; since v53 the neighbours cast by it too), a deep blue sky with stars, the street lamps lit with a flat pool of light on the ground under each (drawn on the ground: no light of its own, so it lights no wall), and most of the neighbours' windows lit, the same ones each time.
 8. At night a room with a roof, ceiling or floor over it and no lamp of its own has a soft warm light. It shares the pool of 8 lights with the lamps, nearest the viewer first, and reaches no farther than its room's far corner. Like the lamps' light it is not stopped by walls within that reach. Nothing is added to the house, and a lamp placed there takes its place.
 
 ### Glow and haze (phase 3), New only
@@ -2449,6 +2451,79 @@ Built in five phases on branch v51, each with its tests and a reviewer's pass (D
 - **Rule 15:** the rooms the taller walls close are cut out with them; past a wall standing alone only the eave goes. A round wall cuts nothing, nor does one under 1 cm into the eave. Where those rooms would leave nothing of the cone, the one holding most of it (a terrace it stands on) takes nothing.
 - **Rule 16:** such a wall counts only when it was made taller than its level, and where it clears the roof along its whole stretch; a roof lowered onto ordinary walls is drawn as before. A room closed by such walls alone cuts a cone only where those the cone reaches stand higher than it does over that room.
 
+## v53: Four country streets (the user's answers, 2026-12-23 and 2026-12-24; DECISIONS "v53 round 1")
+
+Four kinds of street take the place of v45's five styles: the packed Dutch row, the tight Japanese street, the American suburb and the village lane. The whole neighbourhood is of one kind.
+
+### Real sun shadows (phase 1), New only
+
+1. The neighbours' houses, garden walls, lamps and trees cast the sun's own shadow: on the ground, on each other, and on our lot and house. At night it is the moon's; under cloud it is as faint as our own house's. The painted shadows of v45 phase E are gone.
+2. Our own house's shadow stays what it is: its own map, its own size and fit, drawn when it was. A spot lies in the darker of the two shadows, so nothing is darkened twice.
+3. The street's shadow is drawn again only when the street or the sun changes, whatever is done to the house; and ours is not drawn again for the street.
+4. In Walk the sunbeams indoors stop where a neighbour shades the room.
+5. Classic keeps its one shadow for everything, and Plan and Elevation draw Classic.
+6. The street's shadow map is 4096 a side, 2048 on a device used by touch alone, and the same without a street.
+
+### The houses (phase 2)
+
+7. A house stands in its lot's own frame: x across the frontage from its middle, z 0 on the lot's front edge and falling towards the back, y 0 on the ground. It is made from its kind, its lot's width and depth, its seed, what is beside it, and the house before it in the row. The same five give the same house.
+8. Two houses side by side never have the same front or the same wall colour, nor have the two that stand either side of our lot, or of a crossing road, in one row.
+9. Windows and doors are set back in real openings, with a frame, bars and a sill; behind some a blind hangs part of the way down.
+10. Each part of a house has a paint's name. Clay gives the paints near tones of clay, five for the walls; Colour lets two quiet tones in. The switch changes the colours and no shape.
+11. Bounced light meets a plain hull, the walls and roofs without their openings and trims, which is never drawn. A house is at most 4000 triangles as drawn (5000 in the village, with its walls and fences) and 60 as hull; a test reports the largest.
+12. At night windows are lit a room at a time.
+13. Nothing of a house or its garden reaches outside its lot.
+
+### The packed row (phase 2)
+
+14. The houses stand shoulder to shoulder, 4.4 to 6.6 m wide and up to 11 m deep, and fill their run from end to end, so no gap is left and the last one ends at our lot (1 cm inside its own, so its wall never lies in one plane with ours). A run of 8 to 8.8 m holds two houses of half its width each; a shorter one stays grass.
+15. Five fronts: step, neck, bell and spout gables, and a cornice under a steep roof with dormers; two or three storeys over a plinth, the door at one end of the front, up to six steps.
+16. An end wall beside a road has windows. One against our lot, another house or the end of the map is plain.
+17. The back has a door and windows on every floor, and some houses a low room behind them. The gardens are walled, with a small tree or shrubs; the wall stands beside our lot too, 1 cm inside its own.
+18. No driveways: a paved strip 1.25 m deep runs along the fronts, with the steps and here and there a planted tub on it.
+19. Trees stand on the sidewalk about every 17 m on both sides, clear of the lamps, of crossing roads and of our own lot's front.
+
+### The tight street (phase 3), Japanese
+
+22. Small detached houses almost touching, on lots 7 to 9.2 m wide that fill their run from end to end. Where a run cannot be cut so, its lots are 6.1 m or more; a run under 12.4 m is one lot, and one wider than 9.2 m has a paved parking place at least 2.6 m wide beside the house. A house's walls stand 55 to 75 cm inside its share of the lot. At the sides its eaves reach out 42 cm at most, gutters 9 cm more and an air conditioner 31 cm, so nothing reaches the lot's side.
+23. Five kinds, each either way round: two storeys with a balcony under a gable roof; three storeys with a flat roof and an open bay for the car below (on 7 m or more); a low front room with the house behind it under one slope; the older kind with a hipped roof and a tiled skirt between its floors; three narrow storeys, gable to the street, with a balcony on each upper floor. A storey is 2.75 m, a house up to 10.5 m deep. A house is never of the kind of either of the two before it in its run.
+24. The kinds with a bay and with three narrow storeys stand 0.85 to 1.2 m back from the street, the ground before them paved; the others 1.6 to 2.6 m behind a block wall 0.7 to 1.1 m high that is open at the door, on some with a shrub behind it, the first 0.7 m and the way to the door paved. Pots stand by some doors.
+25. The side walls have small windows, facing our lot too, and an air conditioner. A block wall runs along the lot's sides and back, 1 cm inside its own lot beside ours; behind the house is a garden with a small tree, shrubs or both, on some a shed. On a lot under 13 m deep the house stands as near the street as its kind may and gives up depth, never less than 1 m of ground behind it; tree, shed and shrubs are left out where they have no room.
+26. Wire poles 9.4 m high stand along the far side of every road, about every 21 m, each where two lots meet; where two roads' lines cross one pole serves both. The lamps hang on them, as high and as bright as the other streets', and there are no other lamps and no trees on the sidewalks. No pole stands on our side of a road.
+27. The wires hang over the sidewalk, never over a lot, at least half a metre from every house, the end houses of a crossing road's row too, and clear of every pole, arm and transformer. They cast no shadow (they are thinner than a point of the shadow's map); their poles do. However far off, a wire is a line at least a pixel wide.
+
+### The suburb (phase 4), American
+
+28. Lots 16 to 26 m wide that fill their run from end to end, most of them 17.5 to 21 m. A run too short for two is one wide lot; one between 26 and 32 m is two of 13 to 16 m. The narrowest is 8 m.
+29. A house stands about a third of the lot's depth back from the street, 9 m at most and 2.5 m at least, its garage too, with 1.5 m of ground or more behind it and 0.95 m or more on each side (1.25 m on lots of 14 m or more). A shallow lot gives up lawn first, then depth of house.
+30. Five kinds: colonial (two storeys, a window over a window, five or three across, a portico or boards round the door, a gable or a hipped roof); ranch (one long low storey, a wide picture window, stone along its foot, its garage coming forward under a gable of its own where the lot is deep enough for that, else in the long front itself); cape (one storey under a steep roof with two or three gabled dormers, on some a porch); craftsman (low and broad, wide eaves on brackets, a porch on tapered columns); farmhouse (two tall storeys, a porch across the whole front, on most a gable in the middle). The last two are nothing without their porch, so they need 4.8 m before them. A house is never of the kind of either of the two before it in its row.
+31. A garage for two cars or for one stands at either end of the house, a step behind its front, on some colonials before it; on some deep lots behind a craftsman or a farmhouse, at the end of a longer drive. A house too narrow for one has none. The drive leads straight from its door to the street, as wide as the door; a way leads from the front door to the street or to the drive, and a mailbox stands where they meet the street. No drive or way lies on another.
+32. All four sides are for looking at: windows in the side walls, none where the garage's roof stands before one; behind, a wide glass door with a deck where the garden is deep enough and steps where it is not. A chimney goes up the end wall away from the garage, standing out past the edge of the roof; on a ranch it sits on the ridge.
+33. Lawns are open: no fence or hedge before a house. Low shrubs grow along the front; a tree or two stand on the lawn and taller ones behind, their crowns inside the lot, clear of the house and at most 0.4 m into each other; a crown may hang over a way, its trunk stands clear of it. Some back gardens have a board fence round them, 6 cm inside the lot.
+34. No trees on the sidewalks. The lamps are the other streets', and none stands in the mouth of a drive or a way: it moves up to 5 m along the road, enough to pass a drive for two cars, but not to within 3 m of another lamp.
+
+### The village lane (phase 5), countryside
+
+35. Lots mostly 10 to 19 m wide that fill their run from end to end; a run too short for that is one lot of 8 m or more. The houses are narrow and long, 5.4 to 6.2 m from front to back, under steep roofs (44 to 50 degrees) with hardly any overhang. Everything stands square to the lane.
+36. Five kinds, each either way round: cottage (its long side to the lane, low eaves, one to four dormers in the roof, on some a lower part at one end); gable (its end to the lane, two storeys, the door in its side, on some a lower part behind); wing (a long house with a steep gable coming forward at one end); pair (two homes under one roof, two doors, a chimney between them; on lots of 12.4 m or more); farm (a house and a barn; on lots at least 13 m wide and 18 m deep). The first three fit every lot. A house is never of the kind of either of the two before it in its row.
+37. A house stands 1.2 to 4.6 m back from the lane; two gable houses in five stand right on it, 0.15 m from the sidewalk. At least 1.2 m of ground is behind it, and at the sides at least 0.35 m, 1.75 m where the way to a side door goes.
+38. Windows are small and well apart, those below no narrower than those above. An end wall with a chimney has none, or a few off its middle, where the flue goes up; only a gable to the lane has one small window at the top of it. The side of a farmhouse towards a barn beside it is blank. Chimneys are tall and stand on the ridge at its ends, 0.46 m in from the end wall. A door to the lane has a flat stone hood, a small roof, or a stone porch with a gable where there is room for one; none reaches the windows over it or the gable beside it. Every home has a door to the garden too, in the lower part where that stands behind. At night two homes under one roof share no room's light.
+39. A barn stands beside the house with its gable to the lane, or behind it with its long side to the lane. It is stone, or boards on a stone foot, and nearly blank: tall double doors, narrow slits in the stone, a loft door in the gable to the lane. The drive leads straight from the lane to those doors.
+40. Along the lane runs a dry stone wall 0.95 m high (three lots in five) or a clipped hedge 1.1 m high, grown as the house's own hedges are and from lot to lot in one, with no gap of half a metre or more left in it, open where a way or a drive goes in and where a house stands on the lane. Some ways have a wooden gate, standing open, hung where the wall or the hedge ends, and some drives a field gate. On a side beside a crossing road a post-and-rail fence goes on to the back. Between gardens there is nothing, but for the fence round an orchard.
+41. Behind some houses is an orchard: four to nine small fruit trees in rows, fenced, with a gap to go in. Others have a tall tree or two, and in front there are low shrubs and here and there a small tree. Crowns keep to the lot and clear of the house, and trunks clear of the ways.
+42. No trees on the sidewalks. The lamps are the other streets', and none stands before a drive or a gate.
+
+### The Site card and the save (last phase)
+
+20. With a street, "Street style" shows Suburb, Dutch row, Japanese street and Village lane; a press is one "Street style" undo step. "Neighbours" shows Colour and Clay, a setting of this browser and never of the house. Everyone starts in Clay, whatever they had chosen among v45's colours (it is kept under a key of its own, `house-builder:street-clay`); Colour gives the two quiet tones. The poles of the lamps are painted with the houses.
+21. Save v34 keeps the kind of street, the suburb as no style. Of a file from v27 to v33 a Japanese street stays one, Nordic becomes the village lane, and every other style, Mixed and none among them, the suburb; a street older than that, or of a style not known, is a suburb, never refused. The rest of the house reads as it did. A new street starts as the suburb.
+
+### Not in v53
+
+More countries; any change to the road or the sidewalk; rooms inside the neighbours' houses.
+
+Right when: the user says the streets look like the pictures they approved; our own house's shadow is as it was; the 40-room house with its garden and two full streets stays within 33.3 ms a frame at 2560 x 1440 with Bounced light on, in Walk and while the time is dragged too; no edit of the house draws the street's shadow again or builds the street again; every older house opens; Classic, New and both renderers; the usual checks pass.
+
 ## v52: Grown plants (the user's answers, 2026-12-23; DECISIONS "v52 round 1")
 
 Every plant is grown: a trunk, limbs and twigs from a seed, then the leaves on them. It takes the place of v19's blobs for the garden's plants and for the street's.
@@ -2479,7 +2554,7 @@ Every plant is grown: a trunk, limbs and twigs from a seed, then the leaves on t
 
 ### The street (phase 4)
 
-16. The street's garden trees are grown too, in the half weight, their places as v45 has them. A tree's place chooses its shape, which of eight plants of that shape it is, and which of four ways it is turned, so the same street is the same every time and no tree reaches past the square it was given. They are grown once and kept while the page is open. Each is drawn on its own, so one behind the camera costs nothing.
+16. The street's garden trees are grown too, in the half weight, their places as v45 has them (since v53 as each lot's house has them). A tree's place chooses its shape, which of eight plants of that shape it is, and which of four ways it is turned, so the same street is the same every time and no tree reaches past the square it was given. They are grown once and kept while the page is open. Each is drawn on its own, so one behind the camera costs nothing.
 
 ### Not in v52
 

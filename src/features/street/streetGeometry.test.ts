@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { type BufferGeometry, Color, Vector3 } from 'three'
 import type { StreetSide } from '../../core/types'
-import { KERB_WIDTH, streetContext } from '../site/street'
+import { boxesNear, KERB_WIDTH, roadBox, streetContext } from '../site/street'
 import {
   bandGeometry,
   blocksOf,
@@ -82,6 +82,27 @@ describe('the street surfaces (SPEC v45 C1..C3)', () => {
     expect(faces).toBeGreaterThan(0)
   })
 
+  it('closes the paving against the sidewalk, so no grass shows under its edge', () => {
+    const lot = { w: 24, d: 24 }
+    for (const style of ['dutch', 'japanese'] as const) {
+      const street = streetContext(lot, { streets: ['top', 'right'], seed: 4, wind: 0, style })
+      const { driveways } = streetSurfaces(lot, street)
+      const [p, n] = [driveways.getAttribute('position'), driveways.getAttribute('normal')]
+      let long = 0
+      for (let i = 0; i < p.count; i += 6) {
+        if (Math.abs(n.getY(i)) > 1e-6) continue
+        const at = [0, 1, 2, 3, 4, 5].map((k) => new Vector3().fromBufferAttribute(p, i + k))
+        const [x, z] = [at.map((v) => v.x), at.map((v) => v.z)].map((v) => Math.max(...v) - Math.min(...v))
+        long += Math.max(x, z)
+        // it faces the road it lies on
+        const front = at.reduce((sum, v) => sum.add(v), new Vector3()).divideScalar(6).add(new Vector3(n.getX(i), 0, n.getZ(i)).multiplyScalar(0.1))
+        expect(street.roads.some((r) => boxesNear(roadBox(r), { minX: front.x, maxX: front.x, minZ: front.z, maxZ: front.z }, 0))).toBe(true)
+      }
+      const paved = street.lots.reduce((sum, { w }) => sum + w, 0)
+      expect(long).toBeGreaterThanOrEqual(paved - 1e-3)
+    }
+  })
+
   it('leaves the kerb and the driveways plain concrete, one colour throughout, junction arcs included', () => {
     const concrete = new Color(CONCRETE_COLOUR)
     for (const streets of [['top'], ['top', 'right']] as StreetSide[][]) {
@@ -146,7 +167,8 @@ describe('the street surfaces (SPEC v45 C1..C3)', () => {
     const s = streetSurfaces(lot, streetContext(lot, { streets: ['top', 'right'], seed: 4, wind: 0 }))
     for (const g of [s.carriage, s.sidewalk, s.driveways]) {
       const n = g.getAttribute('normal')
-      for (let i = 0; i < n.count; i++) expect(n.getY(i)).toBeCloseTo(1, 9)
+      // but a driveway's edge along the sidewalk, which is level
+      for (let i = 0; i < n.count; i++) if (g !== s.driveways || n.getY(i) !== 0) expect(n.getY(i)).toBeCloseTo(1, 9)
       expect(g.getAttribute('uv').count).toBe(g.getAttribute('position').count)
     }
     // the carriageway's uv is its plan position

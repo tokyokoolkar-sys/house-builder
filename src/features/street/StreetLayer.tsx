@@ -14,19 +14,20 @@ import { useUI } from '../../core/ui'
 import { useView } from '../../core/view'
 import { ADDED, MARKED, NO_MARK } from '../../scene/atmosphere/glow'
 import { UNTRACED } from '../../scene/gi/giSource'
-import { lampShare, moonShare, TO_MOON } from '../../scene/sky/nightLight'
-import { SUN_GONE } from '../../scene/sky/sunLight'
+import { lampShare } from '../../scene/sky/nightLight'
 import { BANDS } from '../../scene/groundBands'
 import { speckleTexture } from '../../scene/textures'
 import { groundPieces, holedGeometry, type Pit, pitsOf } from '../floors/groundPits'
 import { PLANT_MATERIAL } from '../plants/plantGeometry'
 import { type Street as StreetModel, streetContext } from '../site/street'
-import { houseGeometry, type PlacedHouse } from './houses/houseGeometry'
-import { flatShadowGeometry, flatShadows, MOON_DARKNESS, shadowOpacity } from './groundShadows'
 import { bandGeometry, groundAround, KERB_HEIGHT, streetSurfaces, type Surfaces } from './streetGeometry'
-import { lampHeads, lampLight, litGround, litWindows } from './streetNight'
+import { lampHeads, lampLight, litGround } from './streetNight'
 import { gardenPlants } from './gardenPlants'
-import { streetParts } from './streetParts'
+import { litNeighbours, neighbourGeometry, paint, planGeometry, type PlacedNeighbour } from './neighbours/neighbourGeometry'
+import { PALETTES } from './neighbours/paints'
+import { lightPoles } from './poles'
+import { StreetHull, StreetMesh } from './StreetMesh'
+import { wireGeometry, wirePoles } from './wires'
 import { requestStreetTextures, STREET_MAPS, streetMapColour, useStreetTextures, type StreetMapKind } from './streetTextures'
 import { catalogNodes, HEX_MARK, initNodeSlots } from '../catalog/nodeSlots'
 import { HEX_TURN, hexBeforeCompile, variedBeforeCompile } from '../textures/hexGL'
@@ -140,70 +141,56 @@ function useSurfaceMaterials(isNew: boolean, hex: boolean) {
   return materials
 }
 
-/** v45 (SPEC v45 D2): the one colour Clay draws the houses, their boundaries and the poles in (v23's neighbours') */
-export const CLAY = '#d9cfc0'
-
-const housesOf = (street: StreetModel): PlacedHouse[] => street.lots.flatMap((lot) => (lot.house ? [{ parts: lot.house.parts, x: lot.roomX, z: lot.roomZ, facing: lot.facing }] : []))
+const neighboursOf = (street: StreetModel): PlacedNeighbour[] => street.lots.map(({ neighbour, seed, facing }) => ({ ...neighbour, seed, facing }))
 
 /**
- * v45 (SPEC v45 H6, H7, C7, C8, D2): the neighbour houses, the boundaries and the light poles in three meshes: the
- * massing (traced by Bounced light), the detail (boundaries and poles included) and the glass (neither traced); the
- * garden trees one by one, not traced (v52: each is grown, and one behind the camera is not drawn). With Clay on, the massing and the detail wear one clay colour. In the New look
- * the massing and the detail cast no real shadow (`cast` off): their flat ground shadows stand for it (SPEC v45 E1).
+ * v53 (SPEC v53 rules 9 to 11, 26): the houses and the poles, painted in clay or in its two quiet tones, and the plants
+ * one by one (v52: each is grown, and one behind the camera is not drawn). Bounced light meets the houses' hull alone.
  */
-function Neighbours({ street, cast }: { street: StreetModel; cast: boolean }) {
-  const clay = useClay() === 'on'
-  const geometry = useMemo(
-    () =>
-      houseGeometry([
-        ...housesOf(street),
-        { parts: streetParts(street), x: 0, z: 0, facing: 0 as const },
-      ]),
+function Neighbours({ street, isNew }: { street: StreetModel; isNew: boolean }) {
+  const palette = useClay() === 'on' ? PALETTES.clay : PALETTES.colour
+  const made = useMemo(
+    () => ({ ...neighbourGeometry(neighboursOf(street)), poles: planGeometry(street.wires.length > 0 ? wirePoles(street.wires) : lightPoles(street.lights)) }),
     [street],
   )
-  useEffect(() => () => Object.values(geometry).forEach((g) => g.dispose()), [geometry])
-  const trees = useMemo(() => gardenPlants(street), [street])
+  useEffect(() => () => Object.values(made).forEach((g) => g.dispose()), [made])
+  useMemo(() => Object.values(made).forEach((g) => paint(g, palette)), [made, palette])
+  const plants = useMemo(() => gardenPlants(street), [street])
   return (
     <>
-      <mesh geometry={geometry.massing} castShadow={cast} receiveShadow raycast={noRaycast}>
-        {clay ? <meshStandardMaterial key="clay" color={CLAY} roughness={0.9} /> : <meshStandardMaterial key="colour" vertexColors roughness={0.88} />}
-      </mesh>
-      <mesh geometry={geometry.detail} castShadow={cast} receiveShadow raycast={noRaycast} userData={{ [UNTRACED]: true }}>
-        {clay ? <meshStandardMaterial key="clay" color={CLAY} roughness={0.9} /> : <meshStandardMaterial key="colour" vertexColors roughness={0.8} />}
-      </mesh>
-      <mesh geometry={geometry.glass} receiveShadow raycast={noRaycast} userData={{ [UNTRACED]: true }}>
+      <StreetMesh geometry={made.solid} isNew={isNew}>
+        <meshStandardMaterial vertexColors roughness={0.88} />
+      </StreetMesh>
+      <StreetMesh geometry={made.glass} isNew={isNew}>
         <meshStandardMaterial vertexColors roughness={0.2} metalness={0.1} />
-      </mesh>
-      {trees.map(({ geometry, x, z, turn }) => (
-        <mesh key={`${x} ${z}`} geometry={geometry} position={[x, 0, z]} rotation={[0, turn, 0]} material={PLANT_MATERIAL} castShadow receiveShadow raycast={noRaycast} userData={{ [UNTRACED]: true }} />
+      </StreetMesh>
+      {isNew ? <StreetHull geometry={made.hull} /> : null}
+      <StreetMesh geometry={made.poles} isNew={isNew}>
+        <meshStandardMaterial vertexColors roughness={0.88} />
+      </StreetMesh>
+      {street.wires.length > 0 ? <Wires lines={street.wires} colour={palette.dark} /> : null}
+      {plants.map(({ geometry, x, y, z, turn }) => (
+        <StreetMesh key={`${x} ${z}`} geometry={geometry} position={[x, y, z]} rotation={[0, turn, 0]} material={PLANT_MATERIAL} isNew={isNew} />
       ))}
     </>
   )
 }
 
-/**
- * v45 (SPEC v45 E1..E6): the neighbours' shadows on the ground, New look only: one see-through black mesh, built again
- * only when the street or the sun changes (never on an edit of the house). v51: at night they are the moon's, which
- * stands still; under cloud there are none.
- */
-function NeighbourShadows({ street, lot }: { street: StreetModel; lot: Lot }) {
-  const latitude = useView((v) => v.site.latitude)
-  const north = useView((v) => v.site.north)
-  const { elevation, toSun, overcast } = useSkyNow({ latitude, north })
-  const moon = elevation <= SUN_GONE
-  const opacity = overcast ? 0 : moon ? MOON_DARKNESS * moonShare(elevation) : shadowOpacity(elevation)
-  const up = opacity > 0
-  // By its values: the moon's stay the same from dusk to dawn, and are not built again.
-  const [x, y, z] = moon ? TO_MOON.toArray() : toSun
-  const geometry = useMemo(() => (up ? flatShadowGeometry(flatShadows(street, lot, [x, y, z])) : null), [street, lot, x, y, z, up])
-  useEffect(() => () => geometry?.dispose(), [geometry])
-  if (!geometry) return null
+/** v53 (SPEC v53 rule 27): what hangs from one of the tight street's poles to the next. */
+function Wires({ lines, colour }: { lines: StreetModel['wires']; colour: string }) {
+  const made = useMemo(() => wireGeometry(lines), [lines])
+  useEffect(() => () => Object.values(made).forEach((g) => g.dispose()), [made])
+  // A wire is thinner than a point of the shadow's map, where it would leave a row of dots: it casts none.
+  const common = { raycast: noRaycast, userData: { [UNTRACED]: true } }
   return (
-    // drawn first of the see-through things (it lies on the ground under them all): not by distance, which three takes
-    // from its bounds' centre and would put it before or after the house's glass as the camera moves
-    <mesh geometry={geometry} renderOrder={-1} raycast={noRaycast} userData={{ [UNTRACED]: true }}>
-      <meshBasicMaterial color="#000000" transparent opacity={opacity} depthWrite={false} polygonOffset polygonOffsetFactor={-2} polygonOffsetUnits={-2} />
-    </mesh>
+    <>
+      <mesh geometry={made.cables} {...common}>
+        <meshStandardMaterial color={colour} roughness={0.88} />
+      </mesh>
+      <lineSegments geometry={made.threads} {...common}>
+        <meshStandardMaterial color={colour} roughness={0.88} />
+      </lineSegments>
+    </>
   )
 }
 
@@ -229,7 +216,7 @@ function StreetNight({ street, lot, surfaces }: { street: StreetModel; lot: Lot;
     const light = lampLight(street)
     const { carriage, sidewalk, kerb, grass, driveways } = surfaces
     return {
-      windows: litWindows(housesOf(street)),
+      windows: litNeighbours(neighboursOf(street)),
       heads: lampHeads(street),
       map: light?.map,
       ground: light && litGround([carriage, sidewalk, kerb, ...grass], light),
@@ -252,7 +239,9 @@ function StreetNight({ street, lot, surfaces }: { street: StreetModel; lot: Lot;
   useEffect(() => () => lawn?.dispose(), [lawn])
   if (!parts) return null
   const common = { raycast: noRaycast, userData: { [UNTRACED]: true } }
-  const over = { polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, depthWrite: false } as const
+  // The lit panes are copies of the drawn ones, so one step of depth puts them in front. Never by their slope as well: seen
+  // from the side or far off, that carries them past the blind a centimetre before them.
+  const over = { polygonOffset: true, polygonOffsetFactor: 0, polygonOffsetUnits: -1, depthWrite: false } as const
   return (
     <>
       {/* After the panes they are added to, which the solid things' own order does not promise. */}
@@ -312,8 +301,7 @@ function Street({ lot, context }: { lot: Lot; context: StreetContext }) {
       <mesh geometry={surfaces.sidewalk} material={materials.sidewalk} receiveShadow raycast={noRaycast} />
       <mesh geometry={surfaces.kerb} material={materials.kerb} receiveShadow raycast={noRaycast} />
       <mesh geometry={surfaces.driveways} material={materials.driveway} receiveShadow raycast={noRaycast} />
-      {isNew ? <NeighbourShadows street={street} lot={lot} /> : null}
-      {elevation ? null : <Neighbours street={street} cast={!isNew} />}
+      {elevation ? null : <Neighbours street={street} isNew={isNew} />}
       {isNew ? <StreetNight street={street} lot={lot} surfaces={surfaces} /> : null}
     </>
   )
@@ -327,11 +315,11 @@ export function StreetLayer() {
   // only when the context or the lot changes, SPEC v23 S1) must not follow it
   const streets = useView((v) => v.site?.context?.streets.join(',') ?? '')
   const seed = useView((v) => v.site?.context?.seed ?? 0)
-  const wind = useView((v) => v.site?.context?.wind ?? 0)
   const style = useView((v) => v.site?.context?.style)
+  // The wind moves nothing here, so another one never builds the street, or draws its shadow, again (SPEC v53 rule 3).
   const context = useMemo(
-    (): StreetContext | undefined => (streets ? { streets: streets.split(',') as StreetSide[], seed, wind, ...(style ? { style } : {}) } : undefined),
-    [streets, seed, wind, style],
+    (): StreetContext | undefined => (streets ? { streets: streets.split(',') as StreetSide[], seed, wind: 0, ...(style ? { style } : {}) } : undefined),
+    [streets, seed, style],
   )
   if (!context) return null
   return (

@@ -824,8 +824,8 @@ export interface Site {
   context?: StreetContext
 }
 
-/** v45: the neighbour houses' style: one for the whole street, or a mix */
-export type StreetStyle = 'mixed' | 'modern' | 'midCentury' | 'nordic' | 'tropical' | 'japanese'
+/** v53: the kind of street the neighbours stand on, one for the whole of it */
+export type StreetStyle = 'suburb' | 'dutch' | 'japanese' | 'village'
 
 /** v23: a lot side as seen in Plan: top = -z, right = +x, bottom = +z, left = -x. Never compass names (the site has a north). */
 export type StreetSide = 'top' | 'right' | 'bottom' | 'left'
@@ -838,7 +838,7 @@ export interface StreetContext {
   seed: number
   /** the TRUE COMPASS bearing the wind comes FROM, degrees [0, 360); turned onto the plan by the site's north */
   wind: number
-  /** v45 (save v27): the neighbours' style, one for the whole street or mixed; absent = mixed */
+  /** v45 (save v27), v53 (save v34): the kind of street; absent = the suburb (core/streetStyle) */
   style?: StreetStyle
   /** v47 (save v29, SPEC v47 rule 1): the street's asphalt and plain concrete hex-tiled; absent = on */
   hex?: false
@@ -851,7 +851,7 @@ export interface Lot {
 }
 
 export interface HouseDoc {
-  version: 33 // v18: furniture; v19: the lot; v21: glass, the site; v22: room names; v23: the street context; v24: glass blocks, glass floors, hanging walls; v25: fixed glass, stair going; v34: glass thickness; v36: pattern facades, screens; v38: wraps round corners; v39: curved voids; v40: catalog textures; v42 (save v26): railings linked to an edge; v45 (save v27): the street's style; v46 (save v28): Smooth points, Smooth blend, Roundness; v47 (save v29): hex tiling; v48 (save v30): followers; v49 (save v31): roofs and floors that follow a room; v50 (save v32): shapes on floors and roofs; v52 (save v33): plants' shapes and seeds
+  version: 34 // v18: furniture; v19: the lot; v21: glass, the site; v22: room names; v23: the street context; v24: glass blocks, glass floors, hanging walls; v25: fixed glass, stair going; v34: glass thickness; v36: pattern facades, screens; v38: wraps round corners; v39: curved voids; v40: catalog textures; v42 (save v26): railings linked to an edge; v45 (save v27): the street's style; v46 (save v28): Smooth points, Smooth blend, Roundness; v47 (save v29): hex tiling; v48 (save v30): followers; v49 (save v31): roofs and floors that follow a room; v50 (save v32): shapes on floors and roofs; v52 (save v33): plants' shapes and seeds; v53 (save v34): the four kinds of street
   /** ground first; never empty, and levels[0].id is GROUND_LEVEL_ID */
   levels: Level[]
   walls: Record<Id, Wall>

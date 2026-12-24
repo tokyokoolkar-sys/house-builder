@@ -1,4 +1,4 @@
-// Seeded randomness shared by the generated street (features/site/street), its houses (features/street/houses) and the
+// Seeded randomness shared by the generated street (features/site/street), its houses (features/street/neighbours) and the
 // grown plants (features/plants).
 
 /** mulberry32: a small, fast generator of numbers in [0, 1), the same sequence for the same seed. */

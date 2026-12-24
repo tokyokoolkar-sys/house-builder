@@ -45,7 +45,7 @@ describe("the environment map's ground and veil", () => {
     let drawn: Scene | undefined
     const fromScene = vi.spyOn(generator.prototype as PMREMGenerator, 'fromScene').mockImplementation((scene) => {
       drawn = scene
-      return {} as never
+      return { texture: {} } as never
     })
     const builder = create({} as WebGLRenderer)
     const sky = skyLight(60, false)

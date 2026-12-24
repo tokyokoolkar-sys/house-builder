@@ -15,7 +15,9 @@ import { createDomes, createSunMark, RADIUS, type DomeState } from './domes'
 import { LightPool } from './LightPool'
 import { cloudDay, cloudSky, fillLight, mainLight, nightShare } from './nightLight'
 import { useKeptShadow } from './shadowKeeper'
-import { ENV_INTENSITY, ENV_INTENSITY_WALK, fitShadow, houseBounds, noteSky, skyLight, sunFade, type Bounds } from './sunLight'
+import { createStreetLight } from './streetShadow'
+import './streetShadowGL'
+import { aimShadow, ENV_INTENSITY, ENV_INTENSITY_WALK, fitShadow, houseBounds, noteSky, SHADOW_EDGE, skyLight, sunFade, type Bounds } from './sunLight'
 
 /** at most five rebuilds a second while the sun moves */
 const ENV_INTERVAL_MS = 200
@@ -43,6 +45,8 @@ export interface SkyBox {
 export interface SkyKit {
   createSky: () => SkyBox
   createEnvironmentBuilder: (gl: WebGLRenderer) => EnvironmentBuilder
+  /** v53: has the sun take the street's shadow too, before anything is drawn; without it the street's light stands in the scene */
+  joinStreet?: (sun: DirectionalLight, street: DirectionalLight) => void
 }
 
 const WEBGL_SKY: SkyKit = {
@@ -177,22 +181,20 @@ export function SunSky({ content, kit = WEBGL_SKY }: { content: RefObject<Group 
   const fit = useMemo(() => fitShadow(bounds, main.toward), [bounds, main])
   const light = useRef<DirectionalLight>(null)
   useLayoutEffect(() => {
-    const sun = light.current
-    if (!sun) return
-    sun.position.copy(fit.position)
-    // The target is not in the scene, so its matrix is brought up to date here.
-    sun.target.position.copy(fit.target)
-    sun.target.updateMatrixWorld()
-    const camera = sun.shadow.camera
-    Object.assign(camera, { left: fit.left, right: fit.right, top: fit.top, bottom: fit.bottom, near: fit.near, far: fit.far })
-    camera.updateProjectionMatrix()
+    if (light.current) aimShadow(light.current, fit)
   }, [fit])
 
-  useKeptShadow(light, stirred)
+  const street = useMemo(() => createStreetLight(), [])
+  useEffect(() => () => street.dispose(), [street])
+  const { joinStreet } = kit
+  useLayoutEffect(() => {
+    if (light.current) joinStreet?.(light.current, street)
+  }, [joinStreet, street])
+  useKeptShadow(light, stirred, street)
   useEffect(() => {
-    Object.assign(SUNLIT, { sun: light.current, house: content })
-    return () => void Object.assign(SUNLIT, { sun: null, house: null })
-  }, [content])
+    Object.assign(SUNLIT, { sun: light.current, street, house: content })
+    return () => void Object.assign(SUNLIT, { sun: null, street: null, house: null })
+  }, [content, street])
 
   const fill = useMemo(() => fillLight(elevation, walking, overcast), [elevation, walking, overcast])
   return (
@@ -209,10 +211,12 @@ export function SunSky({ content, kit = WEBGL_SKY }: { content: RefObject<Group 
         intensity={main.intensity}
         castShadow
         shadow-mapSize={[2048, 2048]}
-        shadow-radius={5}
-        shadow-bias={-0.0004}
-        shadow-normalBias={0.03}
+        shadow-radius={SHADOW_EDGE.radius}
+        shadow-bias={SHADOW_EDGE.bias}
+        shadow-normalBias={SHADOW_EDGE.normalBias}
       />
+      {/* v53: after the sun, which WebGL's lighting counts on (streetShadowGL.ts). */}
+      {joinStreet ? null : <primitive object={street} />}
       {/* v21: the fixtures' lights, a fixed pool made once with New's lighting (SPEC v21 L5). */}
       <LightPool />
     </>

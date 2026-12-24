@@ -79,8 +79,8 @@ describe('the lighting', () => {
     expect(scene.environment).toBe(built.at(-1)!.texture)
     expect(scene.environmentIntensity).toBe(ENV_INTENSITY)
     expect(scene.background).toBeNull()
-    expect(lights().sun).toHaveLength(1)
-    expect(lights().sun[0].castShadow).toBe(true)
+    // v53: the sun, then the light that holds the street's shadow and gives none
+    expect(lights().sun.map((light) => [light.castShadow, light.intensity > 0])).toEqual([[true, true], [true, false]])
 
     await setLook('classic')
     expect(scene.environment).toBeNull()

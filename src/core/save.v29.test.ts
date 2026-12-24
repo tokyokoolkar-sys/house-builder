@@ -34,12 +34,12 @@ const textureOf = (doc: HouseDoc) => doc.walls.w.finish.left.texture
 
 describe('save v29: hex tiling (SPEC v47 rule 2)', () => {
   it('a new house is v29', () => {
-    expect(emptyDoc().version).toBe(33)
+    expect(emptyDoc().version).toBe(34)
   })
 
   it.each([true, false])('a texture with hex %s round-trips', (hex) => {
     const back = read(raw(house(hex)))
-    expect(back.version).toBe(33)
+    expect(back.version).toBe(34)
     expect(textureOf(back)).toEqual({ id: 'cracked_concrete', scale: 1, turn: 0, hex })
   })
 

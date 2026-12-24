@@ -1,50 +1,42 @@
-// v51: the street at night (SPEC v51 rule 7): most windows lit, the lamps, and their light on the ground.
+// v51: the street at night (SPEC v51 rule 7): the lamps, and their light on the ground (the windows:
+// neighbours/neighbourGeometry.test.ts).
 import { DataUtils } from 'three'
 import { describe, expect, it } from 'vitest'
 import { emptyDoc } from '../../core/doc'
 import { lotOf } from '../../core/lot'
 import { streetContext } from '../site/street'
-import type { PlacedHouse } from './houses/houseGeometry'
 import { KERB_HEIGHT, streetSurfaces } from './streetGeometry'
-import { lampAt, lampHeads, lampLight, litGround, litPanes, litWindows, POOL_RADIUS, poolLight } from './streetNight'
-import { POLE } from './streetParts'
+import { trianglesOf } from './neighbours/testFaces'
+import { lightPoles, POLE } from './poles'
+import { lampAt, lampHeads, lampLight, litGround, POOL_RADIUS, poolLight } from './streetNight'
 
 const doc = emptyDoc()
 const street = streetContext(lotOf(doc), { streets: ['top', 'left'], seed: 9, wind: 270 })!
-const houses: PlacedHouse[] = street.lots.flatMap((lot) => (lot.house ? [{ parts: lot.house.parts, x: lot.roomX, z: lot.roomZ, facing: lot.facing }] : []))
-const panes = (house: PlacedHouse) => house.parts.filter((part) => part.kind === 'glass' && !part.open)
-
-describe("the neighbours' windows at night", () => {
-  it('has houses to look at, with glass that is no window among them', () => {
-    expect(houses.length).toBeGreaterThan(5)
-  })
-
-  it('lights at least half of every house and not every pane of the street, the same ones each time', () => {
-    houses.forEach((house, i) => expect(litPanes(house, i).length * 2, `house ${i}`).toBeGreaterThanOrEqual(panes(house).length))
-    const lit = houses.reduce((sum, house, i) => sum + litPanes(house, i).length, 0)
-    const all = houses.reduce((sum, house) => sum + panes(house).length, 0)
-    expect(lit / all).toBeGreaterThan(0.55)
-    expect(lit).toBeLessThan(all)
-    houses.forEach((house, i) => expect(litPanes(house, i)).toEqual(litPanes(house, i)))
-  })
-
-  it('never lights a glass railing', () => {
-    const railing = { type: 'box', min: [0, 3, 0], max: [4, 4, 0.05], paint: 'glass', kind: 'glass', open: true } as const
-    expect(litPanes({ parts: [railing], x: 0, z: 0, facing: 0 }, 0)).toEqual([])
-  })
-
-  it('is a warm mesh, or none with no house', () => {
-    const geometry = litWindows(houses)!
-    const color = geometry.getAttribute('color')
-    expect(color.count).toBe(geometry.getAttribute('position').count)
-    for (let i = 0; i < color.count; i += 1) expect(color.getX(i)).toBeGreaterThan(color.getZ(i))
-    expect(litWindows([])).toBeNull()
-  })
-})
 
 describe('the street lamps', () => {
   it('has lamps to look at', () => {
     expect(street.lights.length).toBeGreaterThan(0)
+  })
+
+  it('hang under the arms of poles that stand on the ground, each arm out towards its road (SPEC v45 C8)', () => {
+    for (const facing of [0, 90, 180, 270] as const) {
+      const light = { x: 5, z: -3, facing }
+      const corners = trianglesOf(lightPoles([light])).flat()
+      expect(Math.min(...corners.map(([, y]) => y))).toBe(0)
+      expect(Math.max(...corners.map(([, y]) => y))).toBe(POLE.height)
+      const [x, z] = lampAt(light)
+      const out = [Math.sign(x - light.x), Math.sign(z - light.z)]
+      expect(out).toEqual({ 0: [0, 1], 90: [1, 0], 180: [0, -1], 270: [-1, 0] }[facing])
+      // how far the faces go each way from the pole's middle: out to the arm's end, and no farther back than the pole
+      const along = corners.map(([a, , b]) => (a - light.x) * out[0] + (b - light.z) * out[1])
+      expect(Math.max(...along)).toBeCloseTo(POLE.arm)
+      expect(Math.min(...along)).toBeCloseTo(-POLE.side / 2)
+      // the head lies round the lamp, over it
+      const head = corners.filter(([, y]) => y > POLE.height - 0.3 && y < POLE.height - 0.13)
+      expect(head.length).toBeGreaterThan(0)
+      for (const [a, , b] of head) expect(Math.max(Math.abs(a - x), Math.abs(b - z))).toBeLessThanOrEqual(POLE.head / 2 + 1e-9)
+    }
+    expect(lightPoles([]).count).toBe(0)
   })
 
   it('glow at the end of their arms', () => {
