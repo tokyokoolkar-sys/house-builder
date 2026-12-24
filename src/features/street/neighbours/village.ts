@@ -39,17 +39,13 @@ const ATTIC = 8
 /** the middle of a hedge along the lane */
 const HEDGEROW = -0.4
 
-/** A clipped hedge along the lane from x `a` to `b`, in pieces that grow into each other; none where not even a short one goes in. */
+/** A clipped hedge along the lane from x `a` to `b`: pieces of one length, evenly spread and grown into each other. */
 function hedge(plants: HousePlant[], a: number, b: number): void {
-  const { long, short } = HEDGE
+  const [kind, size] = b - a >= HEDGE.long ? (['hedge', HEDGE.long] as const) : (['short-hedge', HEDGE.short] as const)
   const into = 0.2
-  let x = a
-  for (; b - x >= long - 1e-9; x += long - into) plants.push({ kind: 'hedge', x: x + long / 2, y: 0, z: HEDGEROW })
-  // what is left at the end, back over the last piece
-  const left = x > a ? b - x - into : b - a
-  if (left < 0.03 || b - a < short) return
-  if (left > short - (x > a ? into : 0) && b - a >= long) plants.push({ kind: 'hedge', x: b - long / 2, y: 0, z: HEDGEROW })
-  else for (let end = b; end > (x > a ? x + into : a) + 0.03; end -= short - into) plants.push({ kind: 'short-hedge', x: Math.max(a, end - short) + short / 2, y: 0, z: HEDGEROW })
+  // a hair more than whole pieces is no piece more: no two are ever in one place
+  const n = Math.max(1, Math.ceil((b - a - into - 0.03) / (size - into)))
+  for (let i = 0; i < n; i += 1) plants.push({ kind, x: n === 1 ? (a + b) / 2 : a + size / 2 + ((b - a - size) * i) / (n - 1), y: 0, z: HEDGEROW })
 }
 
 export const village: HouseBuilder = ({ w: lotW, d, seed, right: beyondRight, left: beyondLeft, before }): NeighbourHouse => {
@@ -107,11 +103,12 @@ export const village: HouseBuilder = ({ w: lotW, d, seed, right: beyondRight, le
   }
 
   /** a lower part against an end or the back of the house, with a roof of its own under the house's */
-  const lean = (p: Plan, axis: 'x' | 'z', free: 1 | -1, windowed: Side) => {
+  const lean = (p: Plan, axis: 'x' | 'z', free: 1 | -1, windowed: Side, doored = false) => {
     const eaves = FLOOR + 2.25
     const body = new Body(kit, p, [0, eaves], wall)
     const { l } = body.faces[windowed]
-    casement(body, windowed, l / 2, FLOOR + 0.95, 0.8, 0.85, 6)
+    casement(body, windowed, doored ? l * 0.72 : l / 2, FLOOR + 0.95, 0.8, 0.85, 6)
+    if (doored) entrance(body, windowed, l * 0.28, 6)
     const across = axis === 'x' ? p.z1 - p.z0 : p.x1 - p.x0
     const ends = gable(across, eaves, pitch)
     const end: Side = axis === 'z' ? 'back' : free > 0 ? 'right' : 'left'
@@ -134,7 +131,7 @@ export const village: HouseBuilder = ({ w: lotW, d, seed, right: beyondRight, le
     homes: 1 | 2
     /** the gable that comes forward at its right end or its left one */
     wing?: { wide: number; ahead: number; way: 1 | -1 }
-    /** the end the drive or a lower part is at */
+    /** the end a barn or a lower part is at */
     blankEnd?: 1 | -1
   }
   /** a house with its long side to the lane */
@@ -158,7 +155,7 @@ export const village: HouseBuilder = ({ w: lotW, d, seed, right: beyondRight, le
     const small = Math.min(1.1, bay - 0.85)
     // over a door: a stone, a little roof, or a porch, whichever goes under the eaves
     const lift = eaves - OVER * t
-    const over = r.pick((['flat', 'flat', 'lean', 'gable', 'porch', 'porch'] as const).filter((k) => (k === 'lean' ? lift > 2.78 : k === 'gable' ? lift > 3.2 : k === 'porch' ? lift > 3.75 && z1 <= -PORCH.out - 1.1 && bay > (homes === 2 ? 2.3 : 2.05) : true)))
+    const over = r.pick((['flat', 'flat', 'lean', 'gable', 'porch', 'porch', 'porch'] as const).filter((k) => (k === 'lean' ? lift > 2.78 : k === 'gable' ? lift > 3.2 : k === 'porch' ? lift > 3.75 && z1 <= -PORCH.out - 1.1 && bay > (homes === 2 ? 2.3 : 2.22) : true)))
     for (let i = 0; i < n; i += 1) {
       const room = homes === 2 ? (i < n / 2 ? 0 : 4) : Math.min(1, i)
       const [x, enters] = [x0 + at(i), entries.includes(i)]
@@ -187,11 +184,14 @@ export const village: HouseBuilder = ({ w: lotW, d, seed, right: beyondRight, le
       const way = side === 'left' ? -1 : 1
       return way !== blankEnd && (side === 'left' ? x0 + edge : edge - x1) >= 1
     })
+    // of two homes the right one has rooms of its own
+    const [own, attic] = [(x: number) => (homes === 2 && x > w / 2 ? 4 : 0), (x: number) => (homes === 2 && x > w / 2 ? ATTIC + 1 : ATTIC)]
     for (const side of ends) {
       const off = r.pick([-1, 1]) * 1.15
-      if (low) casement(body, side, deep / 2 + off, FLOOR + STOREY + 0.35, 0.75, 0.9, ATTIC, { head: undefined })
-      else if (r.chance(0.7)) above(body, side, deep / 2 + off, 2)
-      if (r.chance(0.5)) below(body, side, deep / 2 + off, 0, 0.85)
+      const at = side === 'left' ? 0 : w
+      if (low) casement(body, side, deep / 2 + off, FLOOR + STOREY + 0.35, 0.75, 0.9, attic(at), { head: undefined })
+      else if (r.chance(0.7)) above(body, side, deep / 2 + off, 2 + own(at), 0.8)
+      if (r.chance(0.5)) below(body, side, deep / 2 + off, own(at), 0.95)
     }
 
     // the back: a door to the garden for each home, and small windows
@@ -199,7 +199,8 @@ export const village: HouseBuilder = ({ w: lotW, d, seed, right: beyondRight, le
     const rear = (i: number) => (w * (i + 0.5)) / m
     const out = homes === 2 ? [r.pick([0, (m >> 1) - 1]), m - 1] : [r.pick([0, m - 1])]
     for (let i = 0; i < m; i += 1) {
-      const room = homes === 2 && i < m / 2 ? 5 : 1
+      // this side goes from the right end to the left one
+      const room = 1 + own(w - rear(i))
       if (out.includes(i)) entrance(body, 'back', rear(i), room)
       else below(body, 'back', rear(i), room, 1)
       if (!low && (i % 2 === 0 || r.chance(0.5))) above(body, 'back', rear(i), room + 2)
@@ -219,8 +220,9 @@ export const village: HouseBuilder = ({ w: lotW, d, seed, right: beyondRight, le
       const half = (c1 - c0) / 2
       below(fore, 'front', half, 0, wide > 3.7 ? 1.6 : 1.2)
       const high = low ? FLOOR + STOREY + 0.55 : FLOOR + STOREY + 0.65
-      casement(fore, 'front', half, high, 1, 1, 2)
-      if (!low) casement(fore, 'front', half, TWO + 0.6, 0.36, 0.62, ATTIC, { cols: 1, rows: 1, blind: 0 })
+      // no stone over one up in the gable: on a narrow one it would reach into the slopes
+      casement(fore, 'front', half, high, 1, 1, 2, low ? { head: undefined } : {})
+      if (!low) casement(fore, 'front', half, TWO + 0.6, 0.36, 0.62, ATTIC, { cols: 1, rows: 1, blind: 0, head: undefined })
       fore.close({ front: gable(2 * half, eaves, pitch) }, ['back'])
       kit.crossGable(c0, c1, z1, p.z1, eaves, pitch, { ...cover, verge: VERGE })
       kit.shell({ ...p, z0: z1 - half }, eaves, 'z', (c0 + c1) / 2, eaves + half * t, wall, roof)
@@ -244,7 +246,7 @@ export const village: HouseBuilder = ({ w: lotW, d, seed, right: beyondRight, le
     const behind = onCourse(0.3, deep / 2, OVER, t, COURSE)
     const spots = Array.from({ length: n }, (_, i) => at(i)).filter((u) => !wing || (wing.way > 0 ? u1 - u : u - u0) > 1.35)
     const some = spots.filter(() => r.chance(0.72)).slice(0, 4)
-    for (const u of some.length > 0 || wing ? some : spots.slice(0, 1)) kit.dormer(x0 + u, z1 - behind, 1.24, 1.16, middle, top, t, ATTIC, { wall, roof, trim: TRIM, gabled: true, window: { frame: TRIM, cols: 2, rows: 2, sill: TRIM, blind: blind() } })
+    for (const u of some.length > 0 || wing ? some : spots.slice(0, 1)) kit.dormer(x0 + u, z1 - behind, 1.24, 1.16, middle, top, t, attic(u), { wall, roof, trim: TRIM, gabled: true, window: { frame: TRIM, cols: 2, rows: 2, sill: TRIM, blind: blind() } })
   }
 
   const deepest = d - NEAREST - BEHIND
@@ -288,7 +290,7 @@ export const village: HouseBuilder = ({ w: lotW, d, seed, right: beyondRight, le
     }
     if (tail > 0) {
       const inset = r.range(0.35, 0.7)
-      lean({ x0: x0 + inset, x1: x1 - inset, z0: plan.z0 - tail, z1: plan.z0 }, 'z', -1, 'back')
+      lean({ x0: x0 + inset, x1: x1 - inset, z0: plan.z0 - tail, z1: plan.z0 }, 'z', -1, 'back', true)
       casement(body, 'back', wide / 2, FLOOR + 2.25 + (wide / 2 - inset) * t + 0.75, 0.6, 0.7, ATTIC, { head: undefined })
     } else {
       entrance(body, 'back', wide * 0.28, 1)
@@ -314,7 +316,7 @@ export const village: HouseBuilder = ({ w: lotW, d, seed, right: beyondRight, le
     const room = beside ? lotW - 0.45 - 0.5 - bw - 0.9 : lotW - 0.4 - 2.3 - DRIVE / 2 - 0.45
     const w = Math.min(room, r.range(7.4, 8.8))
     const outer = -s * (edge - 0.42) + s * r.range(0, Math.min(0.8, room - w))
-    long({ x0: Math.min(outer, outer + s * w), x1: Math.max(outer, outer + s * w), z1, deep, low, homes: 1 })
+    long({ x0: Math.min(outer, outer + s * w), x1: Math.max(outer, outer + s * w), z1, deep, low, homes: 1, blankEnd: beside ? s : undefined })
     const bz1 = beside ? z1 - r.range(3.6, 5) : -d + 0.45 + 5.2
     const bl = Math.min(lotW - 1, r.range(8.5, 10.5))
     const p: Plan = beside ? { x0: centre - bw / 2, x1: centre + bw / 2, z0: Math.max(-d + 0.4, bz1 - r.range(7.4, 9)), z1: bz1 } : { x0: s > 0 ? edge - 0.5 - bl : -edge + 0.5, x1: s > 0 ? edge - 0.5 : -edge + 0.5 + bl, z0: -d + 0.45, z1: bz1 }
@@ -353,20 +355,24 @@ export const village: HouseBuilder = ({ w: lotW, d, seed, right: beyondRight, le
 
   // along the lane a dry stone wall or a hedge, open where a way goes in and where the house itself stands
   const stone = r.chance(0.6)
+  const runs: { x0: number; x1: number }[] = []
   let from = -edge
   for (const { x0, x1 } of [...gaps.sort((a, b) => a.x0 - b.x0), { x0: edge, x1: edge }]) {
-    if (x0 - from >= 0.5) {
+    if (x0 - from >= HEDGE.short) {
+      runs.push({ x0: from, x1: x0 })
       if (stone) stoneWall(kit, r, from, x0)
       // into the one next door, or there would be a slit between the two
       else hedge(plants, from === -edge && beyondLeft === 'house' ? from - 0.1 : from, x0 === edge && beyondRight === 'house' ? x0 + 0.1 : x0)
     }
     from = Math.max(from, x1)
   }
-  // a wooden gate stands open in some ways
+  // a wooden gate stands open in some ways, hung where the wall or the hedge ends, on the outer side if it can
   if (r.chance(0.5)) {
     for (const p of paved) {
       if (p.z1 - p.z0 < 1.9) continue
-      const side = p.x0 + p.x1 > 0 ? 1 : -1
+      const outer = p.x0 + p.x1 > 0 ? 1 : -1
+      const side = [outer, -outer].find((s) => runs.some((run) => Math.abs(s > 0 ? run.x0 - p.x1 - GAP : run.x1 - p.x0 + GAP) < 1e-6))
+      if (side === undefined) continue
       const x = side > 0 ? p.x1 + GAP / 2 : p.x0 - GAP / 2
       const leafed = { x0: x - 0.06, x1: x + 0.06, z0: -0.46 - 0.05 - WAY, z1: 0 }
       if (!things.every((q) => apart(leafed, q, 0.02))) continue

@@ -36,6 +36,8 @@ describe('the street\'s garden trees (SPEC v52 rule 16)', () => {
       gardenPlants({ lots: [lot], trees: [] }).forEach(({ geometry, turn }, i) => {
         const size = geometry.boundingBox!.clone().applyMatrix4(new Matrix4().makeRotationY(turn)).getSize(new Vector3())
         const kind = plants[i].kind
+        // there are very many of these: few leaves, and large ones
+        expect(geometry.index!.count / 3, kind).toBeLessThan(kind === 'short-hedge' ? 4500 : 8000)
         if (kind === 'fruit-tree') return expect(Math.max(size.x, size.z)).toBeLessThanOrEqual(FRUIT_TREE + 1e-4)
         const [along, deep] = facing % 180 === 0 ? [size.x, size.z] : [size.z, size.x]
         const long = kind === 'hedge' ? HEDGE.long : HEDGE.short

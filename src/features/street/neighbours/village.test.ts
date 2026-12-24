@@ -36,6 +36,8 @@ const painted = (house: House, paint: Paint) => boxesOf(house).filter((_, k) => 
 const kinds = (kind: string) => houses.flatMap((house, i) => (house.worn.front === kind ? [{ house, i, site: sites[i] }] : []))
 /** many more, for what only one house in a hundred has */
 const many = Array.from({ length: 900 }, (_, i): HouseSite => ({ ...sites[i % sites.length], w: 8 + (i % 23) * 0.5, d: i % 5 ? 18 + (i % 13) : 10 + (i % 7), seed: 11 + i * 104729 }))
+// a porch of these three would only just miss the gable beside it, or not
+many.push(...[[16, 10], [12.1, 36], [16.4, 229]].map(([w, seed]): HouseSite => ({ w, d: 24, seed, left: 'house', right: 'house', before: null })))
 const manyHouses = many.map(village)
 const each = (check: (house: House, site: HouseSite, name: string) => void) =>
   manyHouses.forEach((house, i) => check(house, many[i], `${house.worn.front}, seed ${many[i].seed}, ${many[i].w} by ${many[i].d}`))
@@ -75,9 +77,11 @@ describe('the village lane', () => {
     each((house, _, name) => {
       const panes = panesOf(house)
       for (const { u, y } of panes) expect(u[1] - u[0] <= 1.61 && y[1] - y[0] <= 1.2, name).toBe(true)
-      const front = (low: number, high: number) => panes.filter((p) => p.axis === 2 && p.way > 0 && p.y[0] > low && p.y[0] < high && p.u[1] - p.u[0] > 0.65).map((p) => p.u[1] - p.u[0])
-      const [below, above] = [front(0.9, 1), front(3.1, 3.25)]
-      if (above.length > 0 && below.length > 0) expect(Math.max(...above), name).toBeLessThanOrEqual(Math.max(...below) + 1e-9)
+      for (const [axis, way] of [[2, 1], [2, -1], [0, 1], [0, -1]] as const) {
+        const wide = (low: number, high: number) => panes.filter((p) => p.axis === axis && p.way === way && p.y[0] > low && p.y[0] < high && p.u[1] - p.u[0] > 0.65).map((p) => p.u[1] - p.u[0])
+        const [below, above] = [wide(0.9, 1), wide(3.1, 3.25)]
+        if (above.length > 0 && below.length > 0) expect(Math.max(...above), `${name}: ${axis} ${way}`).toBeLessThanOrEqual(Math.max(...below) + 1e-9)
+      }
     })
   })
 
@@ -88,8 +92,8 @@ describe('the village lane', () => {
       const panes = panesOf(house)
       for (const { axis, way, at, u, y } of panes) {
         for (const p of [u[0] - 0.05, (u[0] + u[1]) / 2, u[1] + 0.05]) for (const v of [y[0] - 0.15, y[1]]) expect(covered(axis === 0 ? [at + way * 0.25, v, p] : [p, v, at + way * 0.25]), `${name}: ${axis} ${way} ${p} ${v}`).toBe(false)
-        // from an arm's length before the glass nothing is between, but for its own bars and sill
-        for (const p of [u[0] + 0.1, u[1] - 0.1]) for (const v of [y[0] + 0.1, y[1] - 0.12]) expect(look(axis === 0 ? [at + way * 0.9, v, p] : [p, v, at + way * 0.9], axis === 0 ? [-way, 0, 0] : [0, 0, -way]), `${name}: before a window at ${p} ${v}`).toBeGreaterThan(0.75)
+        // from an arm's length before the glass nothing is between, but for its own bars and sill, nor before the sill
+        for (const p of [u[0] + 0.1, (u[0] + u[1]) / 2, u[1] - 0.1]) for (const v of [y[0] - 0.04, y[0] + 0.1, y[1] - 0.12]) expect(look(axis === 0 ? [at + way * 0.9, v, p] : [p, v, at + way * 0.9], axis === 0 ? [-way, 0, 0] : [0, 0, -way]), `${name}: before a window at ${p} ${v}`).toBeGreaterThan(v < y[0] ? 0.65 : 0.75)
       }
       // a pane in a door is in the door's own frame
       apartFromEachOther(panes.filter(({ y }) => y[1] - y[0] > 0.6 || y[0] > 2), name)
@@ -135,7 +139,7 @@ describe('the village lane', () => {
       for (let x = -w / 2 + 0.03; x < w / 2; x += 0.1) {
         const there = standing.some(([a, b]) => x >= a - 1e-9 && x <= b + 1e-9)
         if (gaps.some(([a, b]) => x > a && x < b)) expect(there, `${name}: closed at ${x}`).toBe(false)
-        else if (!gaps.some(([a, b]) => x > a - 0.95 && x < b + 0.95)) expect(there, `${name}: open at ${x}`).toBe(true)
+        else if (!gaps.some(([a, b]) => x > a - 0.65 && x < b + 0.65)) expect(there, `${name}: open at ${x}`).toBe(true)
       }
       for (const [a, b] of hedges) {
         expect(a, name).toBeGreaterThanOrEqual(-w / 2 - (site.left === 'house' ? 0.101 : 1e-9))
@@ -145,7 +149,7 @@ describe('the village lane', () => {
       const row = [...hedges].sort((a, b) => a[0] - b[0])
       row.slice(1).forEach(([a], k) => {
         const apart = a - row[k][1]
-        expect(apart <= -0.19 || gaps.some(([p, q]) => p > row[k][1] - 1e-9 && q < a + 1e-9), `${name}: ${apart}`).toBe(true)
+        expect(apart <= -0.165 || gaps.some(([p, q]) => p > row[k][1] - 1e-9 && q < a + 1e-9), `${name}: ${apart}`).toBe(true)
       })
     })
     expect(stone).toBeGreaterThan(400)
@@ -238,7 +242,141 @@ describe('the village lane', () => {
     })
   })
 
-  it('has a stone porch before some doors, off the lane and clear of the one next to it, and a gate standing open in some ways', () => {
+  it('is narrow from front to back, or from side to side where its end is to the lane', () => {
+    each((house, { d }, name) => {
+      if (d < 18) return
+      const { min, max } = house.hull.bounds()!
+      const kind = house.worn.front
+      const through = kind === 'gable' ? max[0] - min[0] : max[2] - min[2]
+      // a wing's gable comes 0.5 to 1.5 m forward; at a farm the barn is in this too
+      if (kind !== 'farm') expect(through >= (kind === 'wing' ? 5.9 : 5.4) - 1e-9 && through <= (kind === 'wing' ? 7.7 : 6.2) + 1e-9, `${name}: ${through}`).toBe(true)
+    })
+  })
+
+  it('has one to four dormers in a low roof, each over a door or a window and a little way up the roof', () => {
+    const counts = new Set<number>()
+    each((house, _, name) => {
+      if (house.worn.front !== 'cottage') return
+      const front = house.hull.bounds()!.max[2]
+      const panes = panesOf(house).filter(({ axis, way }) => axis === 2 && way > 0)
+      const dormers = panes.filter(({ at, y }) => at < front - 0.15 && y[0] > 2.5)
+      const bays = [...panes.filter(({ at, y }) => at > front - 0.15 && y[0] < 1.5).map(({ middle }) => middle), ...house.paved.map(({ x0, x1 }) => (x0 + x1) / 2)]
+      expect(dormers.length >= 1 && dormers.length <= 4, `${name}: ${dormers.length} dormers`).toBe(true)
+      for (const { at, middle } of dormers) {
+        expect(Math.min(...bays.map((u) => Math.abs(u - middle))), name).toBeLessThan(0.02)
+        // its wall, which its window is set back in
+        expect(front - at, name).toBeGreaterThan(0.25)
+      }
+      counts.add(dormers.length)
+    })
+    expect(counts).toEqual(new Set([1, 2, 3, 4]))
+  })
+
+  it('has a lower part at the end of some cottages and behind some houses that stand with their end to the lane', () => {
+    for (const kind of ['cottage', 'gable']) {
+      const all = manyHouses.filter((house) => house.worn.front === kind)
+      const more = all.filter((house) => house.hull.count > Math.min(...all.map((h) => h.hull.count)))
+      expect(more.length / all.length, kind).toBeGreaterThan(0.15)
+      expect(more.length / all.length, kind).toBeLessThan(0.75)
+    }
+  })
+
+  it('has its chimneys on the ridge near its ends, high over the roof, and one more between two homes', () => {
+    each((house, _, name) => {
+      const kind = house.worn.front
+      if (kind === 'farm') return
+      const hull = trianglesOf(house.hull).flat()
+      const ridge = Math.max(...hull.map((p) => p[1]))
+      const along = kind === 'gable' ? 2 : 0
+      const line = hull.filter((p) => p[1] > ridge - 1e-6).map((p) => p[along])
+      const [a, b] = [Math.min(...line), Math.max(...line)]
+      const shafts = painted(house, house.worn.wall as Paint).filter((box) => box[1][1] > ridge + 0.5 && box[1][1] - box[1][0] > 0.6 && box[along][1] - box[along][0] > 0.3)
+      const middles = [...new Set(shafts.map((box) => Math.round(((box[along][0] + box[along][1]) / 2) * 100) / 100))]
+      expect(middles.length, name).toBeGreaterThanOrEqual(kind === 'pair' ? 3 : 1)
+      for (const at of middles) expect(Math.min(Math.abs(at - a - 0.46), Math.abs(at - b + 0.46), kind === 'pair' ? Math.abs(at - (a + b) / 2) : 9), `${name}: a chimney at ${at} of ${a} to ${b}`).toBeLessThan(0.011)
+    })
+  })
+
+  it('has a window in some of its ends, and none in the end of a farmhouse towards the barn beside it', () => {
+    const windowed = manyHouses.filter((house) => ['cottage', 'pair', 'wing'].includes(house.worn.front) && panesOf(house).some(({ axis }) => axis === 0))
+    expect(windowed.length).toBeGreaterThan(200)
+    let beside = 0
+    each((house, { d }, name) => {
+      if (!house.drive || Math.abs(house.drive.z0 - (-d + 0.45 + 5.2)) < 1e-6) return
+      beside += 1
+      const barn = Math.sign(house.drive.x0 + house.drive.x1)
+      expect(panesOf(house).filter(({ axis, way }) => axis === 0 && way === barn).length, name).toBe(0)
+    })
+    expect(beside).toBeGreaterThan(15)
+  })
+
+  it('has every stone over a window inside its wall, also up in a gable', () => {
+    each((house, _, name) => {
+      const inside = insideOf(trianglesOf(house.hull))
+      for (const [x, y, z] of painted(house, 'trim')) {
+        if (z[1] - z[0] > 1e-9 || Math.abs(y[1] - y[0] - 0.15) > 1e-9 || y[0] < 2.5) continue
+        const deep = inside([(x[0] + x[1]) / 2, y[0], z[0] - 0.2]) ? -0.2 : 0.2
+        for (const at of [x[0], x[1]]) expect(inside([at, y[1], z[0] + deep]), `${name}: at ${at} ${y[1]} ${z[0]}`).toBe(true)
+      }
+    })
+  })
+
+  it('has a barn of stone with slits, or of boards, and a loft door where its gable is to the lane; a field gate at some', () => {
+    const seen = { stone: 0, boards: 0, lofts: 0, gates: 0, farms: 0 }
+    each((house, { d }, name) => {
+      if (!house.drive) return
+      seen.farms += 1
+      const { x0, x1, z0 } = house.drive
+      const wood = painted(house, 'wood')
+      const strips = wood.filter(([x, y, z]) => Math.abs(z[1] - z0 - 0.022) < 1e-6 && z[1] - z[0] < 1e-9 && Math.abs(x[1] - x[0] - 0.05) < 1e-6 && Math.abs(y[0] - 0.42) < 1e-6)
+      const slits = painted(house, 'dark').filter(([, y]) => Math.abs(y[1] - y[0] - 0.8) < 1e-6)
+      expect(strips.length > 3 !== slits.length > 3, `${name}: ${strips.length} strips, ${slits.length} slits`).toBe(true)
+      seen[slits.length > 3 ? 'stone' : 'boards'] += 1
+      const lofts = (['door0', 'door1', 'door2'] as const).flatMap((paint) => painted(house, paint)).filter(([x, y, z]) => y[0] > 3.5 && y[1] < 5 && Math.abs(z[1] - z0 + 0.12) < 1e-6 && x[0] > x0 && x[1] < x1)
+      expect(lofts.length > 0, `${name}: a loft door`).toBe(Math.abs(z0 - (-d + 0.45 + 5.2)) > 1e-6)
+      if (wood.some(([x, , z]) => Math.abs(z[1] - z[0] - 2.995) < 1e-6 && x[1] - x[0] < 0.1)) seen.gates += 1
+    })
+    expect(Math.min(seen.stone, seen.boards) / seen.farms).toBeGreaterThan(0.3)
+    expect(seen.gates / seen.farms).toBeGreaterThan(0.4)
+    expect(seen.gates / seen.farms).toBeLessThan(0.8)
+  })
+
+  it('hangs a gate where a wall or a hedge ends, never alone', () => {
+    each((house, _, name) => {
+      const ends = [...wallsOf(house), ...hedgesOf(house)].flat()
+      const posts = painted(house, 'wood').filter(([x, y, z]) => Math.abs(z[1] + 0.405) < 1e-6 && z[1] - z[0] < 1e-9 && Math.abs(x[1] - x[0] - 0.11) < 1e-6 && y[0] < 1e-9)
+      for (const [x] of posts) expect(Math.min(...ends.map((end) => Math.abs(end - (x[0] + x[1]) / 2))), name).toBeLessThan(0.17)
+    })
+  })
+
+  it('has a door to the garden for every home, with a step before it', () => {
+    each((house, _, name) => {
+      const steps = painted(house, 'path').filter(([x, y, z]) => y[1] - y[0] < 1e-9 && y[0] > 0.05 && Math.abs(x[1] - x[0] - 1.36) < 1e-6 && Math.abs(z[1] - z[0] - 0.45) < 1e-6)
+      const behind = steps.filter(([, , z]) => !house.paved.some((p) => Math.abs(p.z0 - z[1]) < 1e-6))
+      expect(new Set(behind.map(([x]) => x[0])).size, name).toBe(house.worn.front === 'pair' ? 2 : 1)
+    })
+  })
+
+  it('has rooms that light one by one, and in a pair no room that both homes share', () => {
+    each((house, _, name) => {
+      const panes = panesOf(house).map(({ axis, way, at, middle }, k) => ({ x: axis === 2 ? middle : at + way, room: house.glass.rooms[2 * k] }))
+      expect(new Set(panes.map(({ room }) => room)).size, name).toBeGreaterThanOrEqual(3)
+      if (house.worn.front !== 'pair') return
+      const { min, max } = house.hull.bounds()!
+      const party = (min[0] + max[0]) / 2
+      // the middle one of an odd number at the back is in the left home
+      const roomsOf = (side: 1 | -1) => new Set(panes.filter(({ x }) => (x - party) * side > 0.1).map(({ room }) => room))
+      const shared = [...roomsOf(1)].filter((room) => roomsOf(-1).has(room))
+      expect(shared, name).toEqual([])
+    })
+  })
+
+  it('has trees and shrubs in most gardens, of every kind there is', () => {
+    const having = (kind: string) => manyHouses.filter(({ plants }) => plants.some((p) => p.kind === kind)).length / manyHouses.length
+    for (const [kind, least] of [['bed-shrub', 0.4], ['garden-tree', 0.2], ['tall-tree', 0.15], ['lawn-tree', 0.2]] as const) expect(having(kind), kind).toBeGreaterThan(least)
+  })
+
+  it('has a stone porch before some doors, off the lane and clear of the one next to it and of the gable beside it, and a gate standing open in some ways', () => {
     let [porches, gates] = [0, 0]
     each((house, _, name) => {
       const floors = painted(house, 'path').filter(([x, y, z]) => y[1] - y[0] < 1e-6 && y[0] > 0.05 && Math.abs(x[1] - x[0] - (2 * PORCH.half - 0.6)) < 1e-6 && Math.abs(z[1] - z[0] - (PORCH.out - 0.02)) < 1e-6)
@@ -247,9 +385,11 @@ describe('the village lane', () => {
       // under its own small roof, which reaches 0.1 m farther than its walls
       middles.slice(1).forEach((x, k) => expect(x - middles[k], `${name}: two porches`).toBeGreaterThan(2 * (PORCH.half + 0.1)))
       for (const [, , z] of floors) expect(z[1], `${name}: a porch on the lane`).toBeLessThan(-1.05)
+      const inside = insideOf(trianglesOf(house.hull))
+      for (const [x, , z] of floors) for (const s of [-1, 1]) expect(inside([(x[0] + x[1]) / 2 + s * (PORCH.half + 0.1), 1, z[0] + 0.3]), `${name}: a porch in a wall`).toBe(false)
       if (painted(house, 'wood').some(([x, y, z]) => y[0] > 0.1 && y[1] < 1.2 && x[1] - x[0] < 1e-6 && z[1] < -0.5 && z[1] > -0.53 && z[1] - z[0] > 0.9)) gates += 1
     })
-    expect(porches).toBeGreaterThan(30)
+    expect(porches).toBeGreaterThan(25)
     expect(gates).toBeGreaterThan(180)
   })
 })

@@ -28,7 +28,7 @@ export const boxesOf = ({ solid }: NeighbourHouse): [number, number][][] =>
 /** how far each plant that stands on the ground reaches from its middle across, how high it is, and how far it reaches to the lane if not as far: of a tree, its trunk */
 const REACH: Record<Exclude<HousePlant['kind'], 'pot' | 'tub-shrub'>, readonly [number, number, number?]> = {
   shrub: [0.69, 1.3], 'front-shrub': [0.59, 2.4], 'bed-shrub': [0.49, 0.94], 'garden-tree': [0.15, 1.5], 'lawn-tree': [0.2, 1.7], 'tall-tree': [0.25, 1.9],
-  'fruit-tree': [0.2, 1], hedge: [0.79, 1.1, 0.29], 'short-hedge': [0.39, 1.1, 0.29],
+  'fruit-tree': [0.2, 1], hedge: [0.79, 1.1, 0.29], 'short-hedge': [0.24, 1.1, 0.29],
 }
 
 /** An upright pane: which way it looks, where its plane is, and its extent along the wall and up. */

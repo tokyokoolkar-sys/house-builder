@@ -1,5 +1,6 @@
 // v53: what holds for every one of the country streets round the lot (SPEC v53 rules 7, 8 and 13).
 import { describe, expect, it } from 'vitest'
+import { gardenPlants } from '../street/gardenPlants'
 import { flickers } from '../street/neighbours/testFaces'
 import { boxesNear, roadBox, streetContext, type Box } from './street'
 import { inPlan, lotBox, LOTS, runsOf, streetsOf } from './testStreet'
@@ -68,6 +69,14 @@ describe.each(['dutch', 'japanese', 'suburb', 'village'] as const)('a %s street'
       if (style === 'suburb' || style === 'village') for (const { x, z } of street.lights) expect(ways.some((w) => boxesNear(w, { minX: x, maxX: x, minZ: z, maxZ: z }, 0.45)), name).toBe(false)
       const far = street.roads.reduce((sum, r) => sum + Math.hypot(r.x1 - r.x0, r.z1 - r.z0), 0)
       if (style !== 'japanese') expect(far / street.lights.length, name).toBeLessThan(35)
+    }
+  })
+
+  it('has no two plants in one place, which would be one plant to what draws them', () => {
+    for (const { street, name } of streets) {
+      const places = gardenPlants(street).map(({ x, z }) => `${x} ${z}`)
+      expect(places.length, name).toBeGreaterThan(5)
+      expect(new Set(places).size, name).toBe(places.length)
     }
   })
 

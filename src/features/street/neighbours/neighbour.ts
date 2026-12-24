@@ -30,7 +30,7 @@ export const TALL_TREE = 5.8
 /** and of the fruit trees of a village's orchards */
 export const FRUIT_TREE = 3
 /** the pieces a hedge along a lane is planted in: how long each is, how deep and how high */
-export const HEDGE = { long: 1.6, short: 0.8, deep: 0.6, high: 1.1 } as const
+export const HEDGE = { long: 1.6, short: 0.5, deep: 0.6, high: 1.1 } as const
 
 export interface HousePlant {
   kind: 'garden-tree' | 'lawn-tree' | 'tall-tree' | 'fruit-tree' | 'shrub' | 'front-shrub' | 'bed-shrub' | 'tub-shrub' | 'pot' | 'hedge' | 'short-hedge'

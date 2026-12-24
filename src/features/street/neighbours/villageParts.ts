@@ -96,14 +96,14 @@ export function leanHood(kit: Kit, x: number, z: number, y: number, roof: Paint)
   }
 }
 
-/** A small roof over a front door with its gable to the lane, on two brackets. Returns how high it stands. */
+/** A small roof over a front door with its gable to the lane, on two brackets, all of it under the sill of a window upstairs. Returns how high it stands. */
 export function gableHood(kit: Kit, x: number, z: number, y: number, roof: Paint): number {
-  const [half, out] = [0.8, 0.7]
+  const [half, out, pitch] = [0.8, 0.7, 34]
   const face = kit.face([x - half, z + out], [x + half, z + out])
   kit.box(x - half, y, z, x + half, y + 0.09, z + out, TRIM)
-  kit.wall(face, gable(2 * half, y + 0.09, 42), [], TRIM)
+  kit.wall(face, gable(2 * half, y + 0.09, pitch), [], TRIM)
   for (const k of [-0.62, 0.62]) bracket(kit, kit.face([x - half, z], [x + half, z]), half + k, y, 0.5, TRIM)
-  return kit.gableRoof(x - half, x + half, z, z + out, y + 0.09, 42, 'z', { roof, trim: TRIM, over: 0.1, verge: [0, 0.07], thick: 0.06, course: 0.22, gutter: false })
+  return kit.gableRoof(x - half, x + half, z, z + out, y + 0.09, pitch, 'z', { roof, trim: TRIM, over: 0.1, verge: [0, 0.07], thick: 0.06, course: 0.22, gutter: false })
 }
 
 /** how wide a stone porch is, and how far it comes out */
