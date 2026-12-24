@@ -38,7 +38,11 @@ export function wirePoles(lines: readonly WireLine[]): Faces {
       }
       const low = drop(facing)
       for (const [y, from, to] of [[8.86, -0.12, 1.3], [8.16, -0.12, 1.1]] as const) reach(from, to, 0.04, y - low, y + 0.08 - low, 'dark')
-      for (const { high, out } of WIRES) if (high > 8) reach(out - 0.03, out + 0.03, 0.03, high - 0.06 - low, high - 0.005 - low, 'trim')
+      // the wires on the arms rest on insulators, the thick cables under them on a bracket each
+      for (const { high, out, thick } of WIRES) {
+        if (high > 8) reach(out - 0.03, out + 0.03, 0.03, high - 0.06 - low, high - 0.005 - low, 'trim')
+        else reach(0, out + 0.04, 0.025, high - 0.06 - low, high - thick / 2 - low, 'dark')
+      }
       const place = `${x.toFixed(2)} ${z.toFixed(2)}`
       if (stand.has(place)) return
       stand.add(place)

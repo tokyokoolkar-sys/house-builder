@@ -129,6 +129,25 @@ describe('the wires', () => {
     }
   })
 
+  it('and each rests on something at every pole', () => {
+    for (const { street, name } of streets) {
+      const parts = trianglesOf(wirePoles(street.wires)).map((t) => [0, 1, 2].map((k) => [Math.min(t[0][k], t[1][k], t[2][k]), Math.max(t[0][k], t[1][k], t[2][k])]))
+      for (const line of street.wires) {
+        const along = line.side === 'top' || line.side === 'bottom' ? 0 : 2
+        const spots = trianglesOf(wires([line])).flat()
+        for (const { x, z } of line.poles) {
+          const near = parts.filter(([u, , v]) => Math.hypot(u[0] - x, v[0] - z) < 2)
+          const here = [...new Map(spots.filter((spot) => Math.abs(spot[along] - (along === 0 ? x : z)) < 1e-6).map((spot) => [spot.map((v) => v.toFixed(3)).join(' '), spot])).values()]
+          expect(here.length, name).toBe(7 * 3)
+          for (const [a, y, b] of here) {
+            const under = near.some(([u, h, v]) => u[0] <= a && u[1] >= a && v[0] <= b && v[1] >= b && h[1] - h[0] < 1e-6 && y - h[1] < 0.045 && y - h[1] > -0.01)
+            expect(under, `${name} ${line.side}, a wire at ${y.toFixed(2)}`).toBe(true)
+          }
+        }
+      }
+    }
+  })
+
   it('and the arms pass clear of the transformers, and the wires of the poles', () => {
     for (const { street, name } of streets) {
       const drawn = wirePoles(street.wires)
