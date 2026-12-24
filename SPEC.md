@@ -1994,6 +1994,8 @@ Building, in phases with tests and a reviewer: a procedural house module (five s
 
 Right when: the intent record's checks (DECISIONS "v45 round 3").
 
+Since v53 the neighbours are other houses. What it replaced here: phase B whole, the lots' widths in A3, A4 to A8, C7, the boundaries in C8, the houses' massing in C10, D1, D2 and phase E. The roads, the rows, the lamps, the ground and its surfaces are still these.
+
 Settled in round 4: the grass strip goes (the reserve is 10 m) and every house keeps a driveway. Settled in round 5 (DECISIONS): the kerb radius stays 4 m (Q14 said 6 m; a 6 m kerb leaves 0.2 m of sidewalk at our lot's corner, 4 m leaves 1.0 m), and the kerb is plain concrete, unpainted.
 
 ### Phase B: the house module (`src/features/street/houses/`)
@@ -2513,8 +2515,8 @@ Four kinds of street take the place of v45's five styles: the packed Dutch row, 
 
 ### The Site card and the save (last phase)
 
-20. "Street style" shows the four streets. The neighbours start in Clay for everyone, and Colour gives the two quiet tones.
-21. A saved Japanese street stays one, Nordic becomes the village lane, and every other style, Mixed and none among them, the suburb. A new street starts as the suburb.
+20. With a street, "Street style" shows Suburb, Dutch row, Japanese street and Village lane; a press is one "Street style" undo step. "Neighbours" shows Colour and Clay, a setting of this browser and never of the house. Everyone starts in Clay, whatever they had chosen among v45's colours (it is kept under a key of its own, `house-builder:street-clay`); Colour gives the two quiet tones. The poles of the lamps are painted with the houses.
+21. Save v34 keeps the kind of street, the suburb as no style. Of a file from v27 to v33 a Japanese street stays one, Nordic becomes the village lane, and every other style, Mixed and none among them, the suburb; a street older than that, or of a style not known, is a suburb, never refused. The rest of the house reads as it did. A new street starts as the suburb.
 
 ### Not in v53
 
@@ -2552,7 +2554,7 @@ Every plant is grown: a trunk, limbs and twigs from a seed, then the leaves on t
 
 ### The street (phase 4)
 
-16. The street's garden trees are grown too, in the half weight, their places as v45 has them. A tree's place chooses its shape, which of eight plants of that shape it is, and which of four ways it is turned, so the same street is the same every time and no tree reaches past the square it was given. They are grown once and kept while the page is open. Each is drawn on its own, so one behind the camera costs nothing.
+16. The street's garden trees are grown too, in the half weight, their places as v45 has them (since v53 as each lot's house has them). A tree's place chooses its shape, which of eight plants of that shape it is, and which of four ways it is turned, so the same street is the same every time and no tree reaches past the square it was given. They are grown once and kept while the page is open. Each is drawn on its own, so one behind the camera costs nothing.
 
 ### Not in v52
 

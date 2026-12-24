@@ -100,7 +100,7 @@ describe('StreetLayer', () => {
     expect(built(meshes).filter((m) => m.castShadow)).toHaveLength(3)
   })
 
-  it('paints the houses and the poles in clay, or with the two quiet tones let in, on the same shapes (SPEC v53 rules 10, 44)', async () => {
+  it('paints the houses and the poles in clay, or with the two quiet tones let in, on the same shapes (SPEC v53 rules 10, 20)', async () => {
     const houses = (await open(true)).filter((m) => m.castShadow && !isTree(m))
     const shades = () => houses.map((m) => {
       const at = m.geometry.getAttribute('color')

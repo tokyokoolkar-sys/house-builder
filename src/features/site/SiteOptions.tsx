@@ -121,7 +121,7 @@ export function StreetRows({ context }: { context: StreetContext | undefined }) 
       </OptionGroup>
       {context && (
         <>
-          {/* v45, v53 (SPEC v53 rules 43, 44): the kind of street, saved with it; the neighbours in colour or clay, this browser's */}
+          {/* v45, v53 (SPEC v53 rule 20): the kind of street, saved with it; the neighbours in colour or clay, this browser's */}
           <OptionGroup label="Street style">
             {STREET_STYLE_LABELS.map(({ style, label }) => (
               <OptionButton key={style} selected={styleOf(context) === style} onClick={() => setStreetStyle(style)}>

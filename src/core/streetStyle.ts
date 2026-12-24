@@ -1,4 +1,4 @@
-// v53 (SPEC v53 rule 43): the kinds of street, and which one a street is of.
+// v53 (SPEC v53 rules 20, 21): the kinds of street, and which one a street is of.
 import type { StreetContext, StreetStyle } from './types'
 
 /** In the order the Site card shows them. The first is what a new street is, and is saved as no style. */

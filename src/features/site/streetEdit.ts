@@ -82,7 +82,7 @@ export function setWind(bearing: number): void {
 }
 
 const STYLE_NAMES: Record<StreetStyle, string> = { suburb: 'Suburb', dutch: 'Dutch row', japanese: 'Japanese street', village: 'Village lane' }
-/** v53 (SPEC v53 rule 43): the kinds of street in the order the card shows them. */
+/** v53 (SPEC v53 rule 20): the kinds of street in the order the card shows them. */
 export const STREET_STYLE_LABELS: readonly { style: StreetStyle; label: string }[] = STREET_STYLES.map((style) => ({ style, label: STYLE_NAMES[style] }))
 
 /** The street's style, as one "Street style" step; nothing without a context, or when it is already that style. */

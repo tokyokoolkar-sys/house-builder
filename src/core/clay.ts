@@ -1,4 +1,4 @@
-// v45 (SPEC v45 D2), v53 (SPEC v53 rule 44): the neighbour houses drawn in plain clay, or with two quiet tones let in.
+// v45 (SPEC v45 D2), v53 (SPEC v53 rule 20): the neighbour houses drawn in plain clay, or with two quiet tones let in.
 // A setting in this browser, under its own key and never in the house file, On (clay) unless turned off, as the photo
 // textures' setting (core/photo).
 import { create } from 'zustand'

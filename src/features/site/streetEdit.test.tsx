@@ -124,7 +124,7 @@ describe('the Site card shows the Street row', () => {
   })
 })
 
-describe('the Street style and Neighbours rows (SPEC v53 rules 43, 44)', () => {
+describe('the Street style and Neighbours rows (SPEC v53 rule 20)', () => {
   it('a style press is one "Street style" step; the suburb is stored as no style; nothing without a context or when unchanged', () => {
     const steps = house().past.length
     setStreetStyle('village')

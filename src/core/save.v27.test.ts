@@ -1,4 +1,4 @@
-// v45 (save v27), v53 (save v34, SPEC v53 rule 43): the street's style is saved with its context, the suburb as no style;
+// v45 (save v27), v53 (save v34, SPEC v53 rule 21): the street's style is saved with its context, the suburb as no style;
 // the styles of older files each became one of today's, and one not known reads as the suburb, never refused.
 import { describe, expect, it } from 'vitest'
 import { emptyDoc } from './doc'
@@ -28,7 +28,7 @@ const file = (version: number, style?: unknown): Raw => {
 }
 const REST = { streets: ['top', 'right'], seed: 5, wind: 90 }
 
-describe('save v34: the kind of street (SPEC v53 rule 43)', () => {
+describe('save v34: the kind of street (SPEC v53 rule 21)', () => {
   it('a new house is version 34, and every kind round-trips, the suburb as no style', () => {
     expect(emptyDoc().version).toBe(34)
     for (const style of STREET_STYLES) {

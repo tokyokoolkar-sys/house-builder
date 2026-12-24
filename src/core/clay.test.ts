@@ -1,4 +1,4 @@
-// v45 (SPEC v45 D2), v53 (SPEC v53 rule 44): the Clay setting starts from what this browser stored, else On.
+// v45 (SPEC v45 D2), v53 (SPEC v53 rule 20): the Clay setting starts from what this browser stored, else On.
 import { describe, expect, it } from 'vitest'
 import { CLAY_KEY, startingClay } from './clay'
 
