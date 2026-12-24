@@ -4,7 +4,7 @@ import { seededRandom } from '../../../core/random'
 import { dutch, rowWidths, STRIP } from './dutch'
 import type { Vec } from './faces'
 import type { Beside, HouseSite, NeighbourHouse } from './neighbour'
-import { firstMet, trianglesOf } from './testFaces'
+import { looker, trianglesOf } from './testFaces'
 import { describeHouse } from './testHouse'
 
 const ENDS: readonly (readonly [Beside, Beside])[] = [['house', 'house'], ['road', 'house'], ['house', 'road'], ['ours', 'house'], ['house', 'ours'], ['open', 'house']]
@@ -42,16 +42,16 @@ describe('the packed row', () => {
   it('is closed: nothing is seen through its front, its back or its sides', () => {
     each((site, { solid, glass }, i) => {
       if (i % 3 !== 0) return
-      const triangles = [...trianglesOf(solid), ...trianglesOf(glass)]
+      const firstMet = looker([...trianglesOf(solid), ...trianglesOf(glass)])
       const wall = solid.bounds()!
       const [x0, x1] = [-site.w / 2 + 0.13, site.w / 2 - 0.13]
       for (let y = 0.07; y < 7; y += 0.31) {
         for (let k = 0; k <= 12; k += 1) {
           const x = x0 + ((x1 - x0) * k) / 12
-          expect(firstMet(triangles, [x, y, 5], [0, 0, -1]), `house ${i} front ${x} ${y}`).toBeLessThan(5 + STRIP + 0.2)
-          expect(firstMet(triangles, [x, y, -site.d - 5], [0, 0, 1]), `house ${i} back ${x} ${y}`).toBeLessThan(5 + site.d - STRIP - 4)
+          expect(firstMet([x, y, 5], [0, 0, -1]), `house ${i} front ${x} ${y}`).toBeLessThan(5 + STRIP + 0.2)
+          expect(firstMet([x, y, -site.d - 5], [0, 0, 1]), `house ${i} back ${x} ${y}`).toBeLessThan(5 + site.d - STRIP - 4)
           const z = -STRIP - 0.05 - ((Math.min(11, site.d - STRIP - 1.5) - 0.1) * k) / 12
-          for (const side of [-1, 1]) expect(firstMet(triangles, [side * 9, y, z], [-side, 0, 0] as Vec), `house ${i} side ${side} ${y} ${z}`).toBeLessThan(9 - site.w / 2 + 0.3)
+          for (const side of [-1, 1]) expect(firstMet([side * 9, y, z], [-side, 0, 0] as Vec), `house ${i} side ${side} ${y} ${z}`).toBeLessThan(9 - site.w / 2 + 0.3)
         }
       }
       expect(wall.max[1]).toBeGreaterThan(7)
@@ -61,11 +61,11 @@ describe('the packed row', () => {
   it('hides its roof behind its gable, seen from straight in front', () => {
     each((site, { solid, glass, worn }, i) => {
       if (worn.front === 'cornice' || i > 30) return
-      const triangles = [...trianglesOf(solid), ...trianglesOf(glass)]
+      const firstMet = looker([...trianglesOf(solid), ...trianglesOf(glass)])
       for (let k = 1; k < 16; k += 1) {
         const x = (site.w - 0.3) * (k / 16 - 0.5)
         for (let y = 7; y < 15; y += 0.17) {
-          const met = firstMet(triangles, [x, y, 5], [0, 0, -1])
+          const met = firstMet([x, y, 5], [0, 0, -1])
           // the wall, the gable, or the chimney far behind it; never the roof's first course just behind the gable
           expect(met > 5 + STRIP + 0.2 && met < 5 + STRIP + 1, `house ${i} ${worn.front} ${x} ${y}`).toBe(false)
         }

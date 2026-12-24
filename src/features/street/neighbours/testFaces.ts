@@ -94,8 +94,20 @@ function met(flat: Float64Array, [ox, oy, oz]: Vec, [wx, wy, wz]: Vec): { facing
   return { facing, away }
 }
 
-/** How far along `way` from `from` the first triangle facing the looker is met; Infinity for none. */
-export const firstMet = (triangles: readonly Triangle[], from: Vec, way: Vec): number => met(flatten(triangles), from, way).facing
+/** Looks at triangles: how far along `way` from `from` the first one facing the looker is met; Infinity for none. */
+export function looker(triangles: readonly Triangle[]): (from: Vec, way: Vec) => number {
+  const flat = flatten(triangles)
+  return (from, way) => met(flat, from, way).facing
+}
+
+/** Whether a point is inside a closed body: straight up from there its first face is met from behind. */
+export function insideOf(triangles: readonly Triangle[]): (at: Vec) => boolean {
+  const flat = flatten(triangles)
+  return (at) => {
+    const { facing, away } = met(flat, at, [0, 1, 0])
+    return away < facing
+  }
+}
 
 /**
  * Where a house is seen into: from each eye to a spot in every `step`th triangle, the first face met must be turned to the

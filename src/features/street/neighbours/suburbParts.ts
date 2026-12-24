@@ -23,7 +23,7 @@ export function garageDoor(kit: Kit, body: Body, side: Side, u: number, w: numbe
   const n = Math.round(w / 0.62)
   for (let i = 0; i < n; i += 1) {
     const [a, b] = [u + (w * i) / n + 0.07, u + (w * (i + 1)) / n - 0.07]
-    kit.boxOn(face, a, b, v + 3 * panel + 0.13, v + 4 * panel - 0.13, -0.11, -0.1, 'glass', SIDES.all, kit.glass)
+    kit.boxOn(face, a, b, v + 3 * panel + 0.13, v + 4 * panel - 0.13, -0.11, -0.1, 'glass', front, kit.glass)
     if (raised) for (let k = 0; k < 3; k += 1) kit.boxOn(face, a, b, v + k * panel + 0.1, v + (k + 1) * panel - 0.1, -0.11, -0.095, TRIM)
   }
   // a centimetre off the opening, whose edges they would lie in one plane with

@@ -89,8 +89,8 @@ export const suburb: HouseBuilder = ({ w: lotW, d, seed, before }): NeighbourHou
   }
 
   // the garage beside the house: before its front on some, else a step behind it
-  const forward = kind === 'colonial' && !away && gw > 0 && r.chance(0.5)
-  const gz1 = forward ? z1 + Math.min(r.range(0.5, 1.4), setback - 2) : away ? -d + 0.8 + GARAGE.deep : z1 - r.range(0.9, 1.6)
+  const forward = kind === 'colonial' && !away && gw > 0 && setback >= NEAREST + 0.5 && r.chance(0.5)
+  const gz1 = forward ? z1 + Math.min(r.range(0.5, 1.4), setback - NEAREST) : away ? -d + 0.8 + GARAGE.deep : z1 - r.range(0.9, 1.6)
   // its back never nearly in line with the house's, where the edges of the two roofs would lie in one plane
   const back0 = Math.max(gz1 - GARAGE.deep, -d + 0.8)
   const gz0 = !away && Math.abs(back0 - z0) < 0.6 ? z0 + 0.6 : back0
@@ -129,7 +129,8 @@ export const suburb: HouseBuilder = ({ w: lotW, d, seed, before }): NeighbourHou
   const flanks = (body: Body, base: number, floor: number, wide = 0.9, high = 1.4, spots: readonly number[] = [deep * 0.22, deep * 0.78]) => {
     for (const side of ['left', 'right'] as const) {
       for (const back of spots) {
-        if ((side === 'right') === gRight && against(z1 - back) > base + 0.6) continue
+        // the roof rises towards its ridge: as high as it comes anywhere along the sill
+        if ((side === 'right') === gRight && Math.max(...[-1, 0, 1].map((k) => against(z1 - back + k * (wide / 2 + 0.1)))) > base + 0.6) continue
         sash(body, side, side === 'left' ? deep - back : back, base, wide, high, back < deep / 2 ? floor : floor + 1)
       }
     }
@@ -263,21 +264,26 @@ export const suburb: HouseBuilder = ({ w: lotW, d, seed, before }): NeighbourHou
     stoop(plan.x0 + enter, 0.88, 1.2, base)
     const rise = tan(pitch)
     const ends = gable(deep, eaves, pitch)
-    body.close({ left: ends, right: ends })
-    top = kit.gableRoof(plan.x0, plan.x1, z0, z1, eaves, pitch, 'x', { roof, trim: TRIM, over, verge: [over, over], gutters: gw === 0 ? undefined : gRight ? [plan.x0 - over, g0 - over - GUTTER] : [g1 + over + GUTTER, plan.x1 + over] })
-    kit.shell(plan, eaves, 'x', middle, eaves + (deep / 2) * rise, wall, roof)
+    // on a shallow lot nothing comes forward: the garage's door is in the long front itself
+    const ahead = Math.min(r.range(1.2, 2.4), setback - NEAREST)
+    const wing: Plan | null = gw > 0 && ahead >= 0.9 ? { x0: g0, x1: g1, z0: z1, z1: z1 + ahead } : null
     if (gw > 0) {
-      const wing: Plan = { x0: g0, x1: g1, z0: z1, z1: z1 + Math.min(r.range(1.2, 2.4), setback - 1.7) }
-      const low = new Body(kit, wing, [0, eaves], wall)
-      const dw = gw > 5 ? 4.9 : 2.6
-      garageDoor(kit, low, 'front', (gw - dw) / 2, dw, r.chance(0.5))
-      door = { x: (g0 + g1) / 2, w: dw, z: wing.z1 }
-      stone(low.faces.front, 0, gw, [(gw - dw) / 2 - 0.17, (gw + dw) / 2 + 0.17])
-      low.close({ front: gable(gw, eaves, pitch) }, ['back'])
-      kit.crossGable(g0, g1, z1, wing.z1, eaves, pitch, { roof, trim: TRIM, over, verge: 0.4 })
-      kit.shell({ ...wing, z0: z1 - gw / 2 }, eaves, 'z', door.x, eaves + (gw / 2) * rise, wall, roof)
-      footprints.push({ x0: g0 - 0.7, x1: g1 + 0.7, z0: z1, z1: wing.z1 + 0.5 })
+      const low = wing ? new Body(kit, wing, [0, eaves], wall) : body
+      const [u0, dw] = [wing ? 0 : g0 - plan.x0, gw > 5 ? 4.9 : 2.6]
+      const side = (gw - dw) / 2
+      garageDoor(kit, low, 'front', u0 + side, dw, r.chance(0.5))
+      door = { x: (g0 + g1) / 2, w: dw, z: wing?.z1 ?? z1 }
+      stone(low.faces.front, u0, u0 + gw, [u0 + side - 0.17, u0 + side + dw + 0.17])
+      if (wing) {
+        low.close({ front: gable(gw, eaves, pitch) }, ['back'])
+        kit.crossGable(g0, g1, z1, wing.z1, eaves, pitch, { roof, trim: TRIM, over, verge: 0.4 })
+        kit.shell({ ...wing, z0: z1 - gw / 2 }, eaves, 'z', door.x, eaves + (gw / 2) * rise, wall, roof)
+        footprints.push({ x0: g0 - 0.7, x1: g1 + 0.7, z0: z1, z1: wing.z1 + 0.5 })
+      }
     }
+    body.close({ left: ends, right: ends })
+    top = kit.gableRoof(plan.x0, plan.x1, z0, z1, eaves, pitch, 'x', { roof, trim: TRIM, over, verge: [over, over], gutters: !wing ? undefined : gRight ? [plan.x0 - over, g0 - over - GUTTER] : [g1 + over + GUTTER, plan.x1 + over] })
+    kit.shell(plan, eaves, 'x', middle, eaves + (deep / 2) * rise, wall, roof)
   } else if (kind === 'cape') {
     // one storey under a steep roof with dormers
     const covered = setback >= PORCH_LEAST && r.chance(0.55)
@@ -424,7 +430,13 @@ export const suburb: HouseBuilder = ({ w: lotW, d, seed, before }): NeighbourHou
 
   // the chimney: up the outside of the end wall away from the garage, or on a ranch broad and low on the ridge
   if (ranch) kit.chimney(m0 + from(2.2, 1.5) + 0.75, middle, FLOOR + 2.4, top + 0.6, 1.5, 0.75, 'accent1', 0)
-  else kit.chimney(gRight ? m0 - 0.1 : m1 + 0.1, middle, 0, top + 0.75, 0.9, 1.15, 'accent1', r.pick([1, 2]))
+  else {
+    // out past the edge of the roof, whose boards and gutter end against its sides
+    const [out, into, way] = [kind === 'craftsman' ? 0.8 : 0.55, 0.35, gRight ? -1 : 1]
+    const x = (gRight ? m0 : m1) + (way * (out - into)) / 2
+    kit.chimney(x, middle, 0, top + 0.75, out + into, 1.15, 'accent1', r.pick([1, 2]))
+    footprints.push({ x0: x - out, x1: x + out, z0: middle - 0.7, z1: middle + 0.7 })
+  }
 
   // the drive, the way to the door from the street or from the drive, and a mailbox where they meet the street
   const drive: Rect | undefined = door ? { x0: door.x - door.w / 2 - 0.25, x1: door.x + door.w / 2 + 0.25, z0: door.z, z1: 0 } : undefined

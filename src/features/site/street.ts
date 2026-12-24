@@ -120,6 +120,8 @@ export const BACK_MARGIN = 1.5
 export const LIGHT_SPACING = 25
 /** how many metres a pole may move along to keep out of a driveway's mouth: past one for two cars */
 export const LIGHT_SHIFT = 5
+/** two poles are never nearer to each other than this, at a corner */
+const LIGHT_APART = 3
 /** a pole stands this far inside the reserve's edge */
 export const LIGHT_INSET = 0.25
 /** the clearance kept between a garden tree and the house, the driveway and the other trees */
@@ -627,13 +629,18 @@ function lights(roads: readonly Road[], lots: readonly StreetLot[], extent: Box)
           return reach <= LIGHT_INSET + 0.5 && along > lo - 0.5 && along < hi + 0.5
         })
       }
+      // right beside a lamp of the road that crosses here
+      const beside = (along: number) => {
+        const [x, z] = at(along)
+        return out.some((lamp) => Math.hypot(lamp.x - x, lamp.z - z) < LIGHT_APART)
+      }
       // left out, never moved out, when its own spot is in another road's reserve
       if (inOtherRoad(s)) continue
       let found: number | null = null
       for (let i = 0; i <= 2 * LIGHT_SHIFT; i++) {
         // the nearest first: 0, 1, -1, 2, -2 and so on
         const along = s + (i % 2 === 1 ? (i + 1) / 2 : -i / 2)
-        if (along < from || along > to || inOtherRoad(along) || blocked(along)) continue
+        if (along < from || along > to || inOtherRoad(along) || blocked(along) || beside(along)) continue
         found = along
         break
       }

@@ -5,7 +5,7 @@ import { japanese, tightWidths } from './japanese'
 import type { Beside, HouseSite } from './neighbour'
 import { cross, sub } from './faces'
 import { PAINTS, type Paint } from './paints'
-import { firstMet, trianglesOf } from './testFaces'
+import { looker, trianglesOf } from './testFaces'
 import { boxesOf, describeHouse, everything } from './testHouse'
 
 const ENDS: readonly (readonly [Beside, Beside])[] = [['house', 'house'], ['road', 'house'], ['house', 'road'], ['ours', 'house'], ['house', 'ours'], ['open', 'house']]
@@ -55,7 +55,7 @@ describe('the tight street', () => {
   it('hangs its air conditioners on walls', () => {
     let some = 0
     houses.forEach((house, i) => {
-      const all = everything(house)
+      const firstMet = looker(everything(house))
       // each one's fan: a dark plate a centimetre thick, turned to the side
       trianglesOf(house.solid).forEach((t, k) => {
         const [low, high] = [0, 1, 2].map((n) => [Math.min(t[0][n], t[1][n], t[2][n]), Math.max(t[0][n], t[1][n], t[2][n])]).reduce<[number[], number[]]>(([a, b], [x, y]) => [[...a, x], [...b, y]], [[], []])
@@ -64,7 +64,7 @@ describe('the tight street', () => {
         // its other face lies against the air conditioner
         if (way !== Math.sign(low[0])) return
         some += 1
-        const back = firstMet(all, [low[0] - way * 0.05, low[1] + 0.21, low[2] + 0.13], [-way, 0, 0])
+        const back = firstMet([low[0] - way * 0.05, low[1] + 0.21, low[2] + 0.13], [-way, 0, 0])
         expect(back, `${house.worn.front} ${sites[i].seed}`).toBeLessThan(0.3)
       })
     })
@@ -92,12 +92,12 @@ describe('the tight street', () => {
   it('closes the boards of a one-slope roof at its top', () => {
     houses.forEach((house, i) => {
       if (house.worn.front !== 'step') return
-      const all = everything(house)
+      const firstMet = looker(everything(house))
       const roof = boxesOf(house).filter(([, y]) => y[1] > 6)
       const top = Math.max(...roof.map(([, y]) => y[1]))
       const back = Math.min(...roof.map(([, , z]) => z[0]))
       for (const x of [Math.min(...roof.map(([u]) => u[0])) + 0.02, Math.max(...roof.map(([u]) => u[1])) - 0.02]) {
-        expect(firstMet(all, [x, top - 0.015, back - 2], [0, 0, 1]), `seed ${sites[i].seed}`).toBeCloseTo(2, 6)
+        expect(firstMet([x, top - 0.015, back - 2], [0, 0, 1]), `seed ${sites[i].seed}`).toBeCloseTo(2, 6)
       }
     })
   })
