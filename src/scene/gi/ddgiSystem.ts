@@ -64,7 +64,7 @@ import {
 } from 'three-mesh-bvh/webgpu'
 import { surfaceAlbedo } from './albedo'
 import { isWithin, sweepAfter } from '../afterCompile'
-import { outlinesAgain } from '../highlight/outlineAhead'
+import { outlinesLost } from '../highlight/outlineAhead'
 import { REASSIGNED_BY_VIEW } from '../sky/LightPool'
 import { skyOf } from '../sky/sunLight'
 import { houseBounds } from '../sky/sunLight'
@@ -1785,7 +1785,7 @@ export class DDGISystem implements GlassHost {
     const batch = this.refreshing.splice(0, SWITCH_BATCH)
     for (const mesh of batch) refreshMesh(mesh)
     // The outlines draw with render data of their own, which went too.
-    if (batch.length) outlinesAgain()
+    if (batch.length) outlinesLost()
     return batch.length
   }
 

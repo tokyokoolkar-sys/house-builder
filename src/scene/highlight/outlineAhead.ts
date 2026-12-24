@@ -2,6 +2,8 @@
 // shaders, its pictures, and render data for every mesh in the scene. That stopped the picture for 50 to 150 ms. So
 // each outline is drawn before it is needed, at no strength, when nobody sees it wait: with the first pictures, as the
 // page comes to rest (EffectsGPU), and while Bounced light makes the meshes' render data again, a batch a picture.
+// Another camera (Plan, Elevation) comes with outlines of its own, and those wait for the rest: made during the switch,
+// they would be one more long picture in it.
 import { Frustum, Matrix4, type Camera, type InstancedMesh, type Material, type Mesh, type Object3D } from 'three'
 import { uniform } from 'three/tsl'
 
@@ -26,7 +28,7 @@ export function oneOfEachSort(scene: Object3D, camera: Camera): Mesh[] {
     const mesh = object as Mesh & Partial<InstancedMesh>
     if (!mesh.isMesh || !mesh.layers.test(camera.layers)) return
     const sort = `${mesh.isInstancedMesh ?? false} ${mesh.matrixWorld.determinant() < 0}`
-    if (sorts.has(sort) || !([mesh.material].flat() as Material[]).some((material) => material.visible)) return
+    if (sorts.has(sort) || !([mesh.material].flat() as (Material | null)[]).some((material) => material?.visible)) return
     if (!mesh.frustumCulled || view.intersectsObject(mesh)) sorts.set(sort, mesh)
   })
   return [...sorts.values()]
@@ -34,10 +36,24 @@ export function oneOfEachSort(scene: Object3D, camera: Camera): Mesh[] {
 
 /** which outlines wait to be drawn once unseen, in turn; for the page, as there is one canvas */
 const waiting = new Set<Which>()
+/** the outlines came with another camera, and nothing is made for them before the page rests */
+let holding = false
 
 /** Both are drawn unseen once more, one a picture; asked at every picture, they take turns. */
 export function outlinesAgain(): void {
+  holding = false
   waiting.add('soft').add('strong')
+}
+
+/** Other outlines took the place of the ones before: they wait until outlinesAgain is asked for. */
+export function outlinesReplaced(): void {
+  holding = true
+  waiting.clear()
+}
+
+/** Meshes lost their render data, and with it what the outlines had made for them. */
+export function outlinesLost(): void {
+  if (!holding) outlinesAgain()
 }
 
 /** Draws the picture by `render`, with the next outline that waits in it, unseen. */
@@ -50,7 +66,10 @@ export function drawWithOutline(outlines: Record<Which, { selectedObjects: Objec
   if (!meshes.length) return render()
   outlines[which].selectedObjects = meshes
   OUTLINE_SHOWN[which].value = 0
-  render()
-  outlines[which].selectedObjects = []
-  OUTLINE_SHOWN[which].value = STRENGTH[which]
+  try {
+    render()
+  } finally {
+    outlines[which].selectedObjects = []
+    OUTLINE_SHOWN[which].value = STRENGTH[which]
+  }
 }

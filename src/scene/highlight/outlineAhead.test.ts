@@ -1,6 +1,6 @@
 import { BoxGeometry, InstancedMesh, LineSegments, Matrix4, Mesh, MeshBasicMaterial, PerspectiveCamera, Scene } from 'three'
 import { describe, expect, it } from 'vitest'
-import { oneOfEachSort } from './outlineAhead'
+import { drawWithOutline, oneOfEachSort, OUTLINE_SHOWN, outlinesAgain } from './outlineAhead'
 
 const box = new BoxGeometry()
 const paint = new MeshBasicMaterial()
@@ -47,9 +47,34 @@ describe('one mesh of each sort the outline draws in its own way', () => {
     expect(seen(hidden, group, mesh(500), new LineSegments(box, paint), unseen, elsewhere)).toEqual([])
   })
 
+  it('passes over a mesh with no paint', () => {
+    const [bare, empty, plain] = [mesh(), mesh(), mesh()]
+    bare.material = null as never
+    empty.material = [] as never
+    expect(seen(bare, empty, plain)).toEqual([plain])
+  })
+
   it('takes a mesh that three draws wherever the camera looks', () => {
     const everywhere = mesh(500)
     everywhere.frustumCulled = false
     expect(seen(everywhere)).toEqual([everywhere])
+  })
+})
+
+describe('drawing an outline unseen', () => {
+  it('gives the outline back as it was when the picture fails', () => {
+    const scene = new Scene()
+    const wall = mesh()
+    wall.frustumCulled = false
+    scene.add(wall)
+    const outlines = { soft: { selectedObjects: [] }, strong: { selectedObjects: [] } }
+    outlinesAgain()
+    const fails = () => {
+      expect(OUTLINE_SHOWN.soft.value).toBe(0)
+      throw new Error('lost')
+    }
+    expect(() => drawWithOutline(outlines, scene, new PerspectiveCamera(), fails)).toThrow('lost')
+    expect(OUTLINE_SHOWN.soft.value).toBe(5)
+    expect(outlines.soft.selectedObjects).toEqual([])
   })
 })

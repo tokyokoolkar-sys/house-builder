@@ -6,7 +6,7 @@
 // Like Effects.tsx, the tone mapping leaves linear colour, and the glow and the grain are blended in linear colour;
 // sRGB is encoded once, at the very end.
 import { useFrame, useThree } from '@react-three/fiber'
-import { useEffect, useLayoutEffect, useMemo, useRef } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Color, LinearSRGBColorSpace, MathUtils, NeutralToneMapping, NoToneMapping, SRGBColorSpace, Vector3, type Object3D, type PerspectiveCamera } from 'three'
 import { bloom } from 'three/examples/jsm/tsl/display/BloomNode.js'
 import { dof } from 'three/examples/jsm/tsl/display/DepthOfFieldNode.js'
@@ -23,7 +23,7 @@ import { useHaze } from './atmosphere/haze'
 import { HAZE, hazed } from './atmosphere/hazeGPU'
 import { softLightGrain } from './grainGPU'
 import { HoverTracker } from './highlight/HoverTracker'
-import { drawWithOutline, OUTLINE_SHOWN, outlinesAgain } from './highlight/outlineAhead'
+import { drawWithOutline, OUTLINE_SHOWN, outlinesAgain, outlinesReplaced } from './highlight/outlineAhead'
 import { OutlineSelection, type OutlineTarget } from './highlight/OutlineSelection'
 import { GRAIN } from './occlusion'
 import { occlusionNode } from './occlusionGPU'
@@ -85,11 +85,14 @@ export function EffectsGPU() {
     [outlines],
   )
   // Each is drawn once unseen before it is needed (outlineAhead.ts): with the first pictures, which wait for shaders as
-  // it is, and as the page comes to rest, when nothing moves, for what has changed since.
+  // it is, and as the page comes to rest, when nothing moves, for what has changed since. Those of another camera wait
+  // for that rest.
+  const [first] = useState(outlines)
   useEffect(() => {
-    outlinesAgain()
+    if (outlines === first) outlinesAgain()
+    else outlinesReplaced()
     return useRest.subscribe(({ resting }) => resting && outlinesAgain())
-  }, [outlines])
+  }, [outlines, first])
   const targets = useMemo(() => ({ soft: outlineTarget(outlines.soft), strong: outlineTarget(outlines.strong) }), [outlines])
 
   // Rebuilt when the blur or the look is switched, as Effects.tsx rebuilds its composer.

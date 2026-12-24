@@ -1,13 +1,13 @@
 // What the look changes in the WebGPU effects (SPEC v50 rules 2 to 4), as Effects.test.tsx has it for WebGL.
 import { act } from 'react'
-import { Mesh, type Object3D } from 'three'
+import { Mesh, OrthographicCamera, type Object3D } from 'three'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useAtmosphereStore } from '../core/atmosphere'
 import { useLookStore } from '../core/look'
 import { useSunSettings } from '../core/sunSettings'
 import { useUI } from '../core/ui'
 import { mountRig, type RigRoot } from './camera/rigHarness'
-import { OUTLINE_SHOWN, outlinesAgain } from './highlight/outlineAhead'
+import { OUTLINE_SHOWN, outlinesLost } from './highlight/outlineAhead'
 import { stir, useRest } from './rest'
 
 // There is no GPU here: the pipeline draws nothing, and what the occlusion and the grain are asked for is noted.
@@ -196,11 +196,30 @@ describe('the WebGPU effects', () => {
       await draw(3)
       pictures.length = 0
       for (let batch = 0; batch < 4; batch++) {
-        outlinesAgain()
+        outlinesLost()
         await draw()
       }
       await draw(3)
       expect(busy().map(({ shown }) => (shown[0] === 0 ? 'soft' : 'strong'))).toEqual(['soft', 'strong', 'soft', 'strong', 'soft'])
+    })
+
+    it('but those of another camera only once the page rests, so that the switch is no longer for them', async () => {
+      rig.state().scene.add(box())
+      await draw()
+      pictures.length = 0
+      await act(async () => rig.state().set({ camera: new OrthographicCamera() as never }))
+      expect(outlines).toHaveLength(4)
+      await draw(3)
+      outlinesLost()
+      await draw(3)
+      expect(busy()).toEqual([])
+      await act(async () => useRest.setState({ resting: true }))
+      await draw(3)
+      expect(busy().map(({ shown }) => shown)).toEqual([[0, STRONG], [SOFT, 0]])
+      pictures.length = 0
+      outlinesLost()
+      await draw(3)
+      expect(busy()).toHaveLength(2)
     })
 
     it('but not one that is showing something, which it goes on showing', async () => {
