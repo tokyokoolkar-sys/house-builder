@@ -117,8 +117,9 @@
 - v51 (seen while checking, older, v17): in Walk every room with a level anywhere above its own has a flat ceiling at the walls' top, a low wing under its own pitched roof too, so "Open to roof" and its beams do not show in there.
 - v51 (third review, older): on a butterfly roof that is not square, a rafter beside a corner can run on past the wall under the eave (up to 1 m seen); beside a taller wall it ends at the wall's face now, as it should everywhere.
 - v52: the plants' lighter weights for phones and tablets are not tried on one.
-- v53 (seen while timing, older, v50): in Walk by day the outdoors is washed out and bluish: the sky keeps its strength there so that rooms are light enough (`skyLight`, `WALK_SKY`). Told to the user.
+- v53 (seen while timing, older, v50): in Walk by day the outdoors is washed out and bluish: the sky keeps its strength there so that rooms are light enough (`skyLight`, `WALK_SKY`). Put to the user.
 - v53: the streets are not tried on a phone or a tablet.
+- v53 (seen while timing, older): the first touch of the house after loading stops the picture once for 45 to 150 ms, while the hover outline's shaders are built.
 - v52: with Traced glass on, a plant shows in a window as its plain hull, not its leaves.
 - v52: in a garden of more than 48 different plants, the body of one that was still drawn when the memo let go of it stays on the graphics card after it is deleted, until the browser clears up by itself.
 - v52: a tree copied from another house, where another just like it stood, pastes as that same tree twice before the next one grows anew.
