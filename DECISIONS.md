@@ -1514,6 +1514,21 @@ Taken from the approved pictures without asking again:
 - Seen in Walk, a winter morning, the packed row across the road: at 8:24 the strip of sun that clears the roofs comes into the room and nothing else; at 8:00 nothing; without the street the full beam at both.
 - **Shadows drawn plainly** (`plainShadow.ts`): three draws a wall into a shadow map once for each of its six materials and reads every picture on the way, 2,424 draws for the 1,009 things that cast in the 40-room house. While a map is drawn every solid caster wears one plain material: 1,009 draws, 3.4 ms of script in place of 5.8. Glass, cut-out pictures and moved surfaces keep their own. The picture is the same: from two views, no pixel of 3.7 million differs by more than 12 of 255 (nor do two pictures of one kind). WebGL draws its shadows as before.
 
+## v53 phase 4 as built: the American suburb (2026-12-24)
+The user on the Japanese street's pictures: "Looks right". This street is shown the same way before the village lane begins.
+- The style is `suburb`, a new name: no old style is to become it alone, it takes in several. No button gives it yet.
+- A run of 24 m, the commonest one past a crossing road, is one lot and not two of 12: a suburb is wide or it is not one. The house on it is no wider for it, its lawn is.
+- The ranch's garage wing and the farmhouse's middle gable are cross gables (`kit.crossGable`): a gable out of the slope of the main roof, with its eaves and pitch, so the two meet in true valleys. The main roof's gutter stops where the wing begins.
+- Roofs that come down low over a porch end higher than those that do not: at the usual 2.6 m of wall the eaves hung through the porch's ceiling.
+- Some back gardens got a board fence. The approved picture had none; without it every garden ran into the next. The user is told so with the pictures.
+- The largest of 48,000 houses is 3,981 triangles (a farmhouse with its porch rail and a fenced garden), the average about 2,500; the hull at most 30. The bars of a porch rail are three-sided and the fence's rail is one long board, which is what keeps it under 4,000.
+- A lamp may move 5 m along the road in place of 3: a drive for two cars is wider than the 3 m let it pass, and one lamp in sixty was left out, on a short road one of three. No other street's lamps changed by it.
+- The houses either side of our own lot, or of a crossing road, are never alike now, in all the country streets. With two houses to a run it showed here first: a cape, our lot, a cape.
+- The Dutch and the Japanese houses are what they were, number for number (250 of each compared with the commit before).
+- Found while building by the tests that every kind of house goes through, over some 900 houses: open undersides of brackets and tops of columns seen from above, eaves with no end where a wing begins, a fence's end in one plane with a window's sill, garage and house backs in one plane, dormer faces in one plane with a course of the roof. Seen in the pictures and by no test: the flat hood over a cape's door stood through the gutter above it. A cape has none now, its eaves shelter the door.
+- The test that looks into the houses took 80 seconds and ran out of time at that; it works on plain numbers now and takes 10, with every look it had.
+- Seen in the page: New on WebGPU by day, at golden hour and at night, each kind from close by, along the street, from above, from the gardens and beside our lot; WebGL by day; Plan. Not timed yet: all four streets are timed together at the end.
+
 ## v53 phase 3 as built: the tight Japanese street (2026-12-24)
 The user on the packed row's pictures: "Looks right". This street is shown the same way before the American suburb begins.
 - The street has the style `japanese`, the name of one of the five old styles: a saved Japanese street is meant to become this one, so it needs no other name. On this branch the old Japanese house is left in Mixed alone, until the five go.

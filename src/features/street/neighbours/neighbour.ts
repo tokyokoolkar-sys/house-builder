@@ -24,8 +24,12 @@ export interface HouseSite {
   before: Worn | null
 }
 
+/** how wide the crowns of a suburb's trees may be */
+export const LAWN_TREE = 4.6
+export const TALL_TREE = 5.8
+
 export interface HousePlant {
-  kind: 'garden-tree' | 'shrub' | 'front-shrub' | 'tub-shrub' | 'pot'
+  kind: 'garden-tree' | 'lawn-tree' | 'tall-tree' | 'shrub' | 'front-shrub' | 'bed-shrub' | 'tub-shrub' | 'pot'
   x: number
   y: number
   z: number
@@ -47,8 +51,10 @@ export interface NeighbourHouse {
   /** what bounced light meets in its place; never drawn */
   hull: Faces
   plants: HousePlant[]
-  /** the paved ground of its lot */
+  /** the paved ground of its lot, all but its driveway */
   paved: Rect[]
+  /** where a car drives in from the street */
+  drive?: Rect
 }
 
 export type HouseBuilder = (site: HouseSite) => NeighbourHouse

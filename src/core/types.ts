@@ -825,7 +825,7 @@ export interface Site {
 }
 
 /** v45: the neighbour houses' style: one for the whole street, or a mix */
-export type StreetStyle = 'mixed' | 'modern' | 'midCentury' | 'nordic' | 'tropical' | 'japanese' | 'dutch'
+export type StreetStyle = 'mixed' | 'modern' | 'midCentury' | 'nordic' | 'tropical' | 'japanese' | 'dutch' | 'suburb'
 
 /** v23: a lot side as seen in Plan: top = -z, right = +x, bottom = +z, left = -x. Never compass names (the site has a north). */
 export type StreetSide = 'top' | 'right' | 'bottom' | 'left'

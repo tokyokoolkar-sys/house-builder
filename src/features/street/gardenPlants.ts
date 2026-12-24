@@ -6,7 +6,7 @@ import { NATURAL_SIZES } from '../plants/naturalSizes'
 import { plantBody } from '../plants/plantBody'
 import { plantGeometry, STREET_WEIGHT } from '../plants/plantGeometry'
 import { TREE_SIZES, type GardenTree, type Street } from '../site/street'
-import type { HousePlant } from './neighbours/neighbour'
+import { LAWN_TREE, TALL_TREE, type HousePlant } from './neighbours/neighbour'
 import { placed } from './neighbours/neighbourGeometry'
 
 type Kind = GardenTree['kind'] | HousePlant['kind'] | 'street-tree'
@@ -16,7 +16,10 @@ const KINDS: Record<Kind, { shapes: readonly PlantShape[]; high: number; across:
   'small-tree': { shapes: ['broad', 'stems', 'stems', 'column'], high: 3, across: TREE_SIZES['small-tree'] },
   'street-tree': { shapes: ['broad'], high: 5.5, across: 2.9 },
   'garden-tree': { shapes: ['broad', 'stems'], high: 4, across: 2.8 },
+  'lawn-tree': { shapes: ['broad', 'broad', 'broad', 'stems', 'conifer'], high: 6.5, across: LAWN_TREE },
+  'tall-tree': { shapes: ['broad', 'broad', 'conifer', 'stems'], high: 8.6, across: TALL_TREE },
   shrub: { shapes: ['loose', 'loose', 'flowering'], high: 1.3, across: 1.4 },
+  'bed-shrub': { shapes: ['loose', 'clipped', 'loose', 'flowering'], high: 0.95, across: 1 },
   'front-shrub': { shapes: ['stems', 'column', 'stems'], high: 2.4, across: 1.2 },
   'tub-shrub': { shapes: ['loose', 'clipped'], high: 0.8, across: 0.8 },
   pot: { shapes: ['loose', 'clipped', 'grass'], high: 0.5, across: 0.42 },

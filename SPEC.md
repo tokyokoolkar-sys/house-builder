@@ -2465,7 +2465,7 @@ Four kinds of street take the place of v45's five styles: the packed Dutch row, 
 ### The houses (phase 2)
 
 7. A house stands in its lot's own frame: x across the frontage from its middle, z 0 on the lot's front edge and falling towards the back, y 0 on the ground. It is made from its kind, its lot's width and depth, its seed, what is beside it, and the house before it in the row. The same five give the same house.
-8. Two houses side by side never have the same front or the same wall colour.
+8. Two houses side by side never have the same front or the same wall colour, nor have the two that stand either side of our lot, or of a crossing road, in one row.
 9. Windows and doors are set back in real openings, with a frame, bars and a sill; behind some a blind hangs part of the way down.
 10. Each part of a house has a paint's name. Clay gives the paints near tones of clay, five for the walls; Colour lets two quiet tones in. The switch changes the colours and no shape.
 11. Bounced light meets a plain hull, the walls and roofs without their openings and trims, which is never drawn. A house is at most 4000 triangles as drawn and 60 as hull; a test reports the largest.
@@ -2490,7 +2490,17 @@ Four kinds of street take the place of v45's five styles: the packed Dutch row, 
 26. Wire poles 9.4 m high stand along the far side of every road, about every 21 m, each where two lots meet; where two roads' lines cross one pole serves both. The lamps hang on them, as high and as bright as the other streets', and there are no other lamps and no trees on the sidewalks. No pole stands on our side of a road.
 27. The wires hang over the sidewalk, never over a lot, at least half a metre from every house, the end houses of a crossing road's row too, and clear of every pole, arm and transformer. They cast no shadow (they are thinner than a point of the shadow's map); their poles do. However far off, a wire is a line at least a pixel wide.
 
-The other two are written here as each is built.
+### The suburb (phase 4), American
+
+28. Lots 16 to 26 m wide that fill their run from end to end, most of them 17.5 to 21 m. A run too short for two is one wide lot; one between 26 and 32 m is two of 13 to 16 m. The narrowest is 8 m.
+29. A house stands about a third of the lot's depth back from the street, 9 m at most and 2.5 m at least, with 1.5 m of ground or more behind it and 0.95 m or more on each side (1.25 m on lots of 14 m or more). A shallow lot gives up lawn first, then depth of house.
+30. Five kinds: colonial (two storeys, a window over a window, five or three across, a portico or boards round the door, a gable or a hipped roof); ranch (one long low storey, a wide picture window, stone along its foot, its garage coming forward under a gable of its own); cape (one storey under a steep roof with two or three gabled dormers, on some a porch); craftsman (low and broad, wide eaves on brackets, a porch on tapered columns); farmhouse (two tall storeys, a porch across the whole front, on most a gable in the middle). The last two are nothing without their porch, so they need 4.8 m before them. A house is never of the kind of either of the two before it in its row.
+31. A garage for two cars or for one stands at either end of the house, a step behind its front, on some colonials before it; on some deep lots behind a craftsman or a farmhouse, at the end of a longer drive. A house too narrow for one has none. The drive leads straight from its door to the street, as wide as the door; a way leads from the front door to the street or to the drive, and a mailbox stands where they meet the street. No drive or way lies on another.
+32. All four sides are for looking at: windows in the side walls, none where the garage's roof stands before one; behind, a wide glass door with a deck where the garden is deep enough and steps where it is not. A chimney goes up the end wall away from the garage, on a ranch it sits on the ridge.
+33. Lawns are open: no fence or hedge before a house. Low shrubs grow along the front; a tree or two stand on the lawn and taller ones behind, their crowns inside the lot and clear of the house, of the ways and of each other. Some back gardens have a board fence round them, 6 cm inside the lot.
+34. No trees on the sidewalks. The lamps are the other streets', and none stands in the mouth of a drive or a way: it moves up to 5 m along the road, enough to pass a drive for two cars.
+
+The village lane is written here when it is built.
 
 ### The Site card and the save (last phase)
 

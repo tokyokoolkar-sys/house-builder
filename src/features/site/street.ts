@@ -9,7 +9,8 @@ import { randomTools, type Random } from '../street/houses/parts'
 import { HOUSE_STYLES, type HouseStyle, type RoofFamily } from '../street/houses/styles'
 import { dutch, rowWidths } from '../street/neighbours/dutch'
 import { japanese, tightWidths } from '../street/neighbours/japanese'
-import type { Beside, HouseBuilder, NeighbourHouse, Worn } from '../street/neighbours/neighbour'
+import type { Beside, HouseBuilder, NeighbourHouse, Rect, Worn } from '../street/neighbours/neighbour'
+import { lawnWidths, suburb } from '../street/neighbours/suburb'
 import { wireLamps, wireLines, type WireLine } from './wirePoles'
 
 export { seededRandom }
@@ -117,8 +118,8 @@ export const SETBACK_MAX = 6
 export const SIDE_MARGIN = 1
 export const BACK_MARGIN = 1.5
 export const LIGHT_SPACING = 25
-/** how far a pole may move along to keep out of a driveway's mouth */
-export const LIGHT_SHIFT = 3
+/** how many metres a pole may move along to keep out of a driveway's mouth: past one for two cars */
+export const LIGHT_SHIFT = 5
 /** a pole stands this far inside the reserve's edge */
 export const LIGHT_INSET = 0.25
 /** the clearance kept between a garden tree and the house, the driveway and the other trees */
@@ -323,13 +324,14 @@ interface Country {
 const COUNTRIES: Partial<Record<NonNullable<StreetContext['style']>, Country>> = {
   dutch: { widths: rowWidths, build: dutch, trees: 17 },
   japanese: { widths: tightWidths, build: japanese, wired: true },
+  suburb: { widths: lawnWidths, build: suburb },
 }
 
 /** The spec for one lot (rule A5), given the lot before it in the run. */
 function specFor(r: Random, street: StreetContext['style'], room: Room, before: HouseSpec | null, seed: number): HouseSpec {
   const prevRoof = before?.roof ?? null
   let style: HouseStyle
-  if (!street || street === 'mixed' || street === 'dutch') {
+  if (!street || street === 'mixed' || street === 'dutch' || street === 'suburb') {
     const styles = Object.keys(HOUSE_STYLES) as HouseStyle[]
     const withRoof = styles.filter((s) => familiesBut(s, prevRoof).length > 0)
     const fitting = withRoof.filter((s) => room.w >= HOUSE_STYLES[s].least.w - 1e-9 && room.d >= HOUSE_STYLES[s].least.d - 1e-9)
@@ -382,10 +384,13 @@ export function streetContext(lot: Lot, context: StreetContext): Street {
   const country = context.style && COUNTRIES[context.style]
   for (const row of rows(lot, extent, streets, roads)) {
     const rowKey = SIDES.indexOf(row.side) * 2 + (row.far ? 1 : 0)
+    // the last house laid along the row: those on both sides of our lot, or of a road, differ too
+    let worn: Worn | null = null
     for (const run of row.runs) {
       const cutRandom = seededRandom(mixSeed(context.seed, rowKey, Math.round(run[0] * 10)))
       if (country) {
-        lots.push(...countryLots(country, lot, roads, context.seed, row, rowKey, run, cutRandom))
+        lots.push(...countryLots(country, lot, roads, context.seed, row, rowKey, run, cutRandom, worn))
+        worn = lots[lots.length - 1].neighbour?.house.worn ?? null
         continue
       }
       const pieces = cutRun(run, cutRandom)
@@ -400,16 +405,21 @@ export function streetContext(lot: Lot, context: StreetContext): Street {
   }
   const wires = country?.wired ? wireLines(roads.map((r) => ({ side: r.side, box: roadBox(r), joints: jointsAlong(lots, r.side) })), extent) : []
   const poles = wires.length > 0 ? wireLamps(wires) : lights(roads, lots, extent)
-  const paved = lots.flatMap(({ neighbour, facing, cx, cz, d }) => neighbour?.house.paved.map((r) => planBox({ cx, cz, facing }, r.x0, r.x1, r.z0 + d / 2, r.z1 + d / 2)) ?? [])
+  const paved = lots.flatMap(pavedOn)
   return { roads, lots, lights: poles, paved, trees: country?.trees ? sidewalkTrees(country.trees, lot, roads, poles, extent) : [], wires, extent }
 }
+
+/** A rectangle of a house's own frame, whose z is 0 on its lot's front edge, in plan. */
+const housePlan = (lot: { cx: number; cz: number; facing: Facing; d: number }, { x0, x1, z0, z1 }: Rect): Box => planBox(lot, x0, x1, z0 + lot.d / 2, z1 + lot.d / 2)
+
+const pavedOn = (lot: StreetLot): Box[] => lot.neighbour?.house.paved.map((r) => housePlan(lot, r)) ?? []
 
 /** Where the lots on the far side of a road meet, and where their runs end, along the road. */
 const jointsAlong = (lots: readonly StreetLot[], side: StreetSide): number[] =>
   lots.filter((lot) => lot.far && lot.side === side).flatMap(({ cx, cz, w }) => [-w / 2, w / 2].map((half) => (across(side) ? cx : cz) + half))
 
-/** v53: a run's lots in one of the four country streets, each with its house. */
-function countryLots(country: Country, ours: Lot, roads: readonly Road[], seed: number, row: Row, rowKey: number, run: readonly [number, number], random: () => number): StreetLot[] {
+/** v53: a run's lots in one of the four country streets, each with its house; `worn` is what the house before the run wears. */
+function countryLots(country: Country, ours: Lot, roads: readonly Road[], seed: number, row: Row, rowKey: number, run: readonly [number, number], random: () => number, worn: Worn | null): StreetLot[] {
   const widths = country.widths(run[1] - run[0], random)
   const d = row.depth[1] - row.depth[0]
   const deep = (row.depth[0] + row.depth[1]) / 2
@@ -425,16 +435,16 @@ function countryLots(country: Country, ours: Lot, roads: readonly Road[], seed: 
   // whether the run goes left to right for one who looks at its fronts from the street
   const forward = row.facing === 0 || row.facing === 270
   let from = run[0]
-  let before: Worn | null = null
+  let before = worn
   return widths.map((w, index) => {
     const to = index === widths.length - 1 ? run[1] : from + w
     const [cx, cz] = at((from + to) / 2, deep)
     const lotSeed = mixSeed(seed, rowKey, Math.round(run[0] * 10), index)
     const [start, end] = [index === 0 ? ends[0] : 'house', index === widths.length - 1 ? ends[1] : 'house'] as const
     const house = country.build({ w: to - from, d, seed: lotSeed, left: forward ? start : end, right: forward ? end : start, before })
-    const frame = { cx, cz, facing: row.facing }
+    const frame = { cx, cz, facing: row.facing, d }
     const [x, z] = toPlan(frame, 0, d / 2)
-    const lot: StreetLot = { side: row.side, far: row.far, index, ...frame, w: to - from, d, seed: lotSeed, setback: 0, room: { w: 0, d: 0 }, roomX: cx, roomZ: cz, spec: null, house: null, drive: null, trees: [], boundary: null, neighbour: { house, x, z } }
+    const lot: StreetLot = { side: row.side, far: row.far, index, ...frame, w: to - from, seed: lotSeed, setback: 0, room: { w: 0, d: 0 }, roomX: cx, roomZ: cz, spec: null, house: null, drive: house.drive ? housePlan(frame, house.drive) : null, trees: [], boundary: null, neighbour: { house, x, z } }
     from = to
     before = house.worn
     return lot
@@ -591,7 +601,8 @@ function boundaryOf(
  */
 function lights(roads: readonly Road[], lots: readonly StreetLot[], extent: Box): StreetLight[] {
   const out: StreetLight[] = []
-  const drives = lots.flatMap((l) => (l.drive ? [l.drive] : []))
+  // where there is a lawn beside the drive, the way to the door is kept free too
+  const drives = lots.flatMap((l) => (l.drive ? [l.drive, ...pavedOn(l)] : []))
   for (const r of roads) {
     const box = roadBox(r)
     const horizontal = r.z0 === r.z1
@@ -619,8 +630,9 @@ function lights(roads: readonly Road[], lots: readonly StreetLot[], extent: Box)
       // left out, never moved out, when its own spot is in another road's reserve
       if (inOtherRoad(s)) continue
       let found: number | null = null
-      for (const shift of [0, 1, -1, 2, -2, 3, -3]) {
-        const along = s + shift * (LIGHT_SHIFT / 3)
+      for (let i = 0; i <= 2 * LIGHT_SHIFT; i++) {
+        // the nearest first: 0, 1, -1, 2, -2 and so on
+        const along = s + (i % 2 === 1 ? (i + 1) / 2 : -i / 2)
         if (along < from || along > to || inOtherRoad(along) || blocked(along)) continue
         found = along
         break

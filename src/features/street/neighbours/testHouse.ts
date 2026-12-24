@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest'
 import { seededRandom } from '../../../core/random'
 import type { Vec } from './faces'
-import type { HouseBuilder, HouseSite, NeighbourHouse } from './neighbour'
+import type { HouseBuilder, HousePlant, HouseSite, NeighbourHouse } from './neighbour'
 import { flickers, seenInto, trianglesOf, type Triangle } from './testFaces'
 
 export interface Kinds {
@@ -11,8 +11,10 @@ export interface Kinds {
   sites: readonly HouseSite[]
   /** every front the kind of street has */
   fronts: readonly string[]
+  /** its gardens are walled all round; not so where lawns run into each other */
+  walled?: boolean
   /** places to look at a house from, beside those round about it: between houses, under a balcony */
-  eyes?: (site: HouseSite) => Vec[]
+  eyes?: (site: HouseSite, house: NeighbourHouse) => Vec[]
 }
 
 export const everything = ({ solid, glass }: NeighbourHouse): Triangle[] => [...trianglesOf(solid), ...trianglesOf(glass)]
@@ -21,10 +23,12 @@ export const everything = ({ solid, glass }: NeighbourHouse): Triangle[] => [...
 export const boxesOf = ({ solid }: NeighbourHouse): [number, number][][] =>
   trianglesOf(solid).map((t) => [0, 1, 2].map((k): [number, number] => [Math.min(t[0][k], t[1][k], t[2][k]), Math.max(t[0][k], t[1][k], t[2][k])]))
 
-/** how far each plant that stands on the ground reaches from its middle, and how high it is */
-const REACH = { shrub: [0.69, 1.3], 'front-shrub': [0.59, 2.4], 'garden-tree': [0.15, 1.5] } as const
+/** how far each plant that stands on the ground reaches from its middle, and how high it is: of a tree, its trunk */
+const REACH: Record<Exclude<HousePlant['kind'], 'pot' | 'tub-shrub'>, readonly [number, number]> = {
+  shrub: [0.69, 1.3], 'front-shrub': [0.59, 2.4], 'bed-shrub': [0.49, 0.94], 'garden-tree': [0.15, 1.5], 'lawn-tree': [0.2, 1.7], 'tall-tree': [0.25, 1.9],
+}
 
-export function describeHouse({ name, build, sites, fronts, eyes = () => [] }: Kinds): NeighbourHouse[] {
+export function describeHouse({ name, build, sites, fronts, walled = true, eyes = () => [] }: Kinds): NeighbourHouse[] {
   const houses = sites.map(build)
   const each = (check: (site: HouseSite, house: NeighbourHouse, label: string, i: number) => void) =>
     sites.forEach((site, i) => check(site, houses[i], `${houses[i].worn.front}, seed ${site.seed}, ${site.w} by ${site.d}`, i))
@@ -45,7 +49,8 @@ export function describeHouse({ name, build, sites, fronts, eyes = () => [] }: K
     })
 
     it('stays on its lot, its garden, its paving and its steps with it', () => {
-      each((site, { solid, glass, hull, plants, paved }, label) => {
+      each((site, { solid, glass, hull, plants, paved: ground, drive }, label) => {
+        const paved = drive ? [...ground, drive] : ground
         for (const { min, max } of [solid.bounds()!, glass.bounds()!, hull.bounds()!]) {
           expect(min[0], label).toBeGreaterThanOrEqual(-site.w / 2 - 1e-9)
           expect(max[0], label).toBeLessThanOrEqual(site.w / 2 + 1e-9)
@@ -67,7 +72,7 @@ export function describeHouse({ name, build, sites, fronts, eyes = () => [] }: K
       })
     })
 
-    it('has walls round its garden however shallow, and no plant in its steps or walls', () => {
+    it(`has ${walled ? 'walls round its garden however shallow, and ' : ''}no plant in its steps or walls`, () => {
       const shallow = sites.map((site, i) => ({ ...site, d: 9 + (i % 12) * 0.7 }))
       for (const site of [...sites, ...shallow]) {
         const house = build(site)
@@ -79,6 +84,7 @@ export function describeHouse({ name, build, sites, fronts, eyes = () => [] }: K
           const at = [[x - far, x + far], [0.05, high], [z - far, z + far]]
           expect(boxes.filter((box) => box.every(([low, top], k) => top > at[k][0] && low < at[k][1])).length, `${label}: ${kind}`).toBe(0)
         }
+        if (!walled) continue
         const [min, max] = [0, 2].map((k) => boxes.filter((box) => box[1][1] > 1 && box[2][0] < -site.d + 0.05).reduce((edge, box) => (k ? Math.max(edge, box[0][1]) : Math.min(edge, box[0][0])), 0))
         expect([min, max].map(Math.abs).every((edge) => edge > site.w / 2 - 0.02), label).toBe(true)
       }
@@ -88,7 +94,7 @@ export function describeHouse({ name, build, sites, fronts, eyes = () => [] }: K
       each((site, house, label, i) => {
         const { d } = site
         const about: Vec[] = [[2.53, 1.6, 11], [-3.04, 1.7, 5], [-14, 19, 16], [10, 24, -d - 12], [-6, 9, -d - 6], [0.63, 3.2, -d - 1], [13, 12, 3], [0.41, 0.3, 4]]
-        const into = seenInto(everything(house), [...about, ...eyes(site)], 9, seededRandom(i))
+        const into = seenInto(everything(house), [...about, ...eyes(site, house)], 9, seededRandom(i))
         expect(into.slice(0, 3), `${label}, ${into.length} spots`).toEqual([])
       })
     }, 90000)

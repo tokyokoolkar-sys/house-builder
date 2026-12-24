@@ -208,7 +208,8 @@ export class Kit {
   slope(p0: Vec, p1: Vec, q1: Vec, q0: Vec, paint: Paint, verge: Paint, course = COURSE): void {
     const along = sub(p1, p0)
     const board = 0.04 / Math.hypot(...along)
-    const inwards = (a: Vec, b: Vec) => mix(a, b, board)
+    // no wider at the top where the upper edge is the longer one
+    const inwards = (a: Vec, b: Vec) => mix(a, b, Math.min(board, 0.04 / Math.max(1e-9, Math.hypot(...sub(b, a)))))
     for (const [p, q, pIn, qIn, way] of [[p0, q0, inwards(p0, p1), inwards(q0, q1), -1], [p1, q1, inwards(p1, p0), inwards(q1, q0), 1]] as const) {
       const [P, Q, PIn, QIn] = [p, q, pIn, qIn].map((v) => add(v, UP, LIFT))
       const out: Vec = [along[0] * way, along[1] * way, along[2] * way]
@@ -237,9 +238,10 @@ export class Kit {
 
   /**
    * A gable roof over a rectangle whose walls end at `y`, its ridge along `axis`: `over` past the eaves, `verge` past its
-   * low end and its high end along the ridge. Returns how high its ridge stands.
+   * low end and its high end along the ridge. `gutters` is where the edge towards +z (or +x) has its gutter, all along unless
+   * said. Returns how high its ridge stands.
    */
-  gableRoof(x0: number, x1: number, z0: number, z1: number, y: number, pitch: number, axis: 'x' | 'z', look: { roof: Paint; trim: Paint; over?: number; verge?: readonly [number, number]; thick?: number; course?: number; gutter?: boolean }): number {
+  gableRoof(x0: number, x1: number, z0: number, z1: number, y: number, pitch: number, axis: 'x' | 'z', look: { roof: Paint; trim: Paint; over?: number; verge?: readonly [number, number]; thick?: number; course?: number; gutter?: boolean; gutters?: readonly [number, number] }): number {
     const { roof, trim, over = 0.35, verge = [0.2, 0.2], thick = 0.14, course = COURSE, gutter = true } = look
     const t = tan(pitch)
     const [a0, a1, b0, b1] = axis === 'x' ? [x0 - verge[0], x1 + verge[1], z0, z1] : [z0 - verge[0], z1 + verge[1], x0, x1]
@@ -254,7 +256,8 @@ export class Kit {
       const [w0, w1] = [a0 + verge[0], a1 - verge[1]]
       if (over > 0) this.solid.quad(at(w0, eave, b), at(w1, eave, b), at(w1, y, mid + s * half), at(w0, y, mid + s * half), trim, DOWN)
       if (gutter) {
-        const [p, q] = [at(a0, eave + thick - 0.09, Math.min(b, b + s * GUTTER)), at(a1, eave + thick + 0.01, Math.max(b, b + s * GUTTER))]
+        const [g0, g1] = (s > 0 && look.gutters) || [a0, a1]
+        const [p, q] = [at(g0, eave + thick - 0.09, Math.min(b, b + s * GUTTER)), at(g1, eave + thick + 0.01, Math.max(b, b + s * GUTTER))]
         this.box(p[0], p[1], p[2], q[0], q[1], q[2], trim)
       }
     }
@@ -267,6 +270,40 @@ export class Kit {
     }
     const [p, q] = [at(a0 + 0.01, ridge + thick - 0.02, mid - 0.1), at(a1 - 0.01, ridge + thick + 0.06, mid + 0.1)]
     this.box(p[0], p[1], p[2], q[0], q[1], q[2], roof)
+    return ridge + thick
+  }
+
+  /**
+   * A gable that looks to the street out of the front slope of a roof whose ridge goes along x, with the same eaves at `y`,
+   * pitch and `over`: its walls stand at x0, x1 and `front`, that roof's front wall at `wall`, and the two roofs meet in a
+   * valley on each side. Between its own that roof has no gutter. Returns how high its ridge stands.
+   */
+  crossGable(x0: number, x1: number, wall: number, front: number, y: number, pitch: number, look: { roof: Paint; trim: Paint; over: number; verge: number; thick?: number; course?: number }): number {
+    const { roof, trim, over, verge, thick = 0.14, course = COURSE } = look
+    const t = tan(pitch)
+    const [half, mid] = [(x1 - x0) / 2, (x0 + x1) / 2]
+    const [ridge, eave] = [y + half * t, y - over * t]
+    const [edge, corner] = [front + verge, wall + over]
+    // it goes on so far past the valley, under the other roof
+    const under = 0.25
+    for (const s of [-1, 1]) {
+      const [x, side] = [mid + s * (half + over), mid + s * half]
+      this.slope([x, eave + thick, edge], [x, eave + thick, Math.min(corner, edge - 0.1)], [mid, ridge + thick, wall - half - under], [mid, ridge + thick, edge], roof, trim, course)
+      if (edge > corner) {
+        this.solid.quad([x, eave, corner], [x, eave, edge], [x, eave + thick, edge], [x, eave + thick, corner], trim, [s, 0, 0])
+        this.box(Math.min(x, x + s * GUTTER), eave + thick - 0.09, corner, Math.max(x, x + s * GUTTER), eave + thick + 0.01, edge, trim)
+      }
+      // from that roof's own eaves on, whose board closes it there
+      if (front > corner) this.solid.quad([x, eave, corner], [x, eave, front], [side, y, front], [side, y, corner], trim, DOWN)
+      // short of those eaves its own come down only as far as that roof's underside
+      const foot = (z: number, up = 0): Vec => {
+        const out = Math.min(over, z - wall)
+        return [mid + s * (half + out), y - out * t + up, z]
+      }
+      this.solid.quad(foot(edge), [mid, ridge, edge], [mid, ridge + thick, edge], foot(edge, thick), trim, [0, 0, 1])
+      this.solid.quad(foot(edge), [mid, ridge, edge], [mid, ridge, front], foot(front), trim, DOWN)
+    }
+    this.box(mid - 0.1, ridge + thick - 0.02, wall - half - 2 * under, mid + 0.1, ridge + thick + 0.06, edge - 0.01, roof)
     return ridge + thick
   }
 
@@ -518,6 +555,12 @@ export class Body {
 
   door(side: Side, u: number, v: number, w: number, h: number, room: number, look: DoorLook): void {
     this.kit.door(this.faces[side], this.holes[side], u, v, w, h, room, look)
+  }
+
+  /** A plain opening for what is built into it by other hands: the face it is in. */
+  open(side: Side, u: number, v: number, w: number, h: number): Face {
+    this.holes[side].push([[u, v], [u + w, v], [u + w, v + h], [u, v + h]])
+    return this.faces[side]
   }
 
   /** The walls, each a rectangle or, with `tops`, whatever stands on it: the outline from its top right corner to its top left one. */

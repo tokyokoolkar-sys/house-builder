@@ -4,7 +4,7 @@ import { flickers } from '../street/neighbours/testFaces'
 import { boxesNear, roadBox, streetContext, type Box } from './street'
 import { inPlan, lotBox, LOTS, runsOf, streetsOf } from './testStreet'
 
-describe.each(['dutch', 'japanese'] as const)('a %s street', (style) => {
+describe.each(['dutch', 'japanese', 'suburb'] as const)('a %s street', (style) => {
   const streets = streetsOf(style)
 
   it('has a house on every lot, the lots side by side, and no two alike beside each other', () => {
@@ -17,6 +17,18 @@ describe.each(['dutch', 'japanese'] as const)('a %s street', (style) => {
           expect(run[i].neighbour!.house.worn.front, name).not.toBe(run[i - 1].neighbour!.house.worn.front)
           expect(run[i].neighbour!.house.worn.wall, name).not.toBe(run[i - 1].neighbour!.house.worn.wall)
         }
+      }
+    }
+  })
+
+  it('has no two alike on the two sides of our lot, or of a road that crosses', () => {
+    for (const { street, name } of streets) {
+      const runs = runsOf(street)
+      for (let i = 1; i < runs.length; i += 1) {
+        const [a, b] = [runs[i - 1][runs[i - 1].length - 1], runs[i][0]]
+        if (a.side !== b.side || a.far !== b.far) continue
+        expect(b.neighbour!.house.worn.front, name).not.toBe(a.neighbour!.house.worn.front)
+        expect(b.neighbour!.house.worn.wall, name).not.toBe(a.neighbour!.house.worn.wall)
       }
     }
   })
@@ -38,10 +50,21 @@ describe.each(['dutch', 'japanese'] as const)('a %s street', (style) => {
     }
   }, 60000)
 
-  it('is paved before its houses and has no driveway', () => {
-    for (const { street } of streets) {
+  it('is paved before its houses, and nowhere twice', () => {
+    for (const { street, name } of streets) {
       expect(street.paved.length).toBeGreaterThanOrEqual(street.lots.length)
-      expect(street.lots.every((lot) => lot.drive === null)).toBe(true)
+      const all = [...street.paved, ...street.lots.flatMap(({ drive }) => drive ?? [])]
+      all.forEach((a, i) => all.slice(i + 1).forEach((b) => expect(boxesNear(a, b, -1e-6), name).toBe(false)))
+      if (style !== 'suburb') expect(street.lots.every((lot) => lot.drive === null)).toBe(true)
+    }
+  })
+
+  it('has a lamp in no mouth of a drive or of a path, and is lit all along', () => {
+    for (const { street, name } of streets) {
+      const ways = [...street.paved, ...street.lots.flatMap(({ drive }) => drive ?? [])]
+      if (style === 'suburb') for (const { x, z } of street.lights) expect(ways.some((w) => boxesNear(w, { minX: x, maxX: x, minZ: z, maxZ: z }, 0.45)), name).toBe(false)
+      const far = street.roads.reduce((sum, r) => sum + Math.hypot(r.x1 - r.x0, r.z1 - r.z0), 0)
+      if (style !== 'japanese') expect(far / street.lights.length, name).toBeLessThan(35)
     }
   })
 
