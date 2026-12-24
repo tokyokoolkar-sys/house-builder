@@ -4,7 +4,7 @@ import { flickers } from '../street/neighbours/testFaces'
 import { boxesNear, roadBox, streetContext, type Box } from './street'
 import { inPlan, lotBox, LOTS, runsOf, streetsOf } from './testStreet'
 
-describe.each(['dutch', 'japanese', 'suburb'] as const)('a %s street', (style) => {
+describe.each(['dutch', 'japanese', 'suburb', 'village'] as const)('a %s street', (style) => {
   const streets = streetsOf(style)
 
   it('has a house on every lot, the lots side by side, and no two alike beside each other', () => {
@@ -55,14 +55,17 @@ describe.each(['dutch', 'japanese', 'suburb'] as const)('a %s street', (style) =
       expect(street.paved.length).toBeGreaterThanOrEqual(street.lots.length)
       const all = [...street.paved, ...street.lots.flatMap(({ drive }) => drive ?? [])]
       all.forEach((a, i) => all.slice(i + 1).forEach((b) => expect(boxesNear(a, b, -1e-6), name).toBe(false)))
-      if (style !== 'suburb') expect(street.lots.every((lot) => lot.drive === null)).toBe(true)
+      // in the village only a farm has one
+      const driven = street.lots.filter(({ drive }) => drive).map(({ neighbour }) => neighbour!.house.worn.front)
+      if (style === 'village') expect(driven.every((front) => front === 'farm'), name).toBe(true)
+      else if (style !== 'suburb') expect(driven).toEqual([])
     }
   })
 
   it('has a lamp in no mouth of a drive or of a path, and is lit all along', () => {
     for (const { street, name } of streets) {
       const ways = [...street.paved, ...street.lots.flatMap(({ drive }) => drive ?? [])]
-      if (style === 'suburb') for (const { x, z } of street.lights) expect(ways.some((w) => boxesNear(w, { minX: x, maxX: x, minZ: z, maxZ: z }, 0.45)), name).toBe(false)
+      if (style === 'suburb' || style === 'village') for (const { x, z } of street.lights) expect(ways.some((w) => boxesNear(w, { minX: x, maxX: x, minZ: z, maxZ: z }, 0.45)), name).toBe(false)
       const far = street.roads.reduce((sum, r) => sum + Math.hypot(r.x1 - r.x0, r.z1 - r.z0), 0)
       if (style !== 'japanese') expect(far / street.lights.length, name).toBeLessThan(35)
     }

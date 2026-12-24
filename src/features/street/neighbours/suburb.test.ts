@@ -6,7 +6,7 @@ import { PAINTS, type Paint } from './paints'
 import { lawnWidths, suburb } from './suburb'
 import type { Vec } from './faces'
 import { insideOf, looker, trianglesOf } from './testFaces'
-import { boxesOf, describeHouse, everything } from './testHouse'
+import { apartFromEachOther, boxesOf, clearWays, describeHouse, everything, neverOfTheTwoBefore, panesOf } from './testHouse'
 
 const ENDS: readonly (readonly [Beside, Beside])[] = [['house', 'house'], ['road', 'house'], ['house', 'road'], ['ours', 'house'], ['house', 'ours'], ['open', 'house']]
 const WIDTHS = [17, 19.4, 24, 16.2, 21, 13.2, 25.8, 10.4, 8, 15]
@@ -28,22 +28,6 @@ const houses = describeHouse({
 const label = (i: number) => `${houses[i].worn.front}, seed ${sites[i].seed}, ${sites[i].w} by ${sites[i].d}`
 const painted = (i: number, paint: Paint) => boxesOf(houses[i]).filter((_, k) => PAINTS[houses[i].solid.paints[k]] === paint)
 
-/** Every upright pane of a house: which way it looks, where its plane is, and its extent along the wall and up. */
-const panesOf = ({ glass }: (typeof houses)[number]) => {
-  const panes: { axis: 0 | 2; way: 1 | -1; at: number; u: [number, number]; y: [number, number]; middle: number }[] = []
-  const triangles = trianglesOf(glass)
-  for (let k = 0; k < triangles.length; k += 2) {
-    const corners = [...triangles[k], ...triangles[k + 1]]
-    const over = (n: 0 | 1 | 2): [number, number] => [Math.min(...corners.map((c) => c[n])), Math.max(...corners.map((c) => c[n]))]
-    const axis = over(0)[1] - over(0)[0] < 1e-6 ? 0 : 2
-    const [a, b, c] = triangles[k]
-    const [p, q] = [[b[0] - a[0], b[1] - a[1], b[2] - a[2]], [c[0] - a[0], c[1] - a[1], c[2] - a[2]]]
-    const out = axis === 0 ? p[1] * q[2] - p[2] * q[1] : p[0] * q[1] - p[1] * q[0]
-    const u = over(axis === 0 ? 2 : 0)
-    panes.push({ axis, way: out > 0 ? 1 : -1, at: over(axis)[0], u, y: over(1), middle: (u[0] + u[1]) / 2 })
-  }
-  return panes
-}
 /** The chimney that goes up an end wall: which end, its outer face, its middle along z and how high it is; none on a ranch. */
 const chimneyOf = (i: number) => {
   const { min, max } = houses[i].hull.bounds()!
@@ -97,24 +81,11 @@ describe('the suburb', () => {
     }
   })
 
-  it('is of none of the kinds of the two houses before it', () => {
-    const row: string[] = []
-    let before: HouseSite['before'] = null
-    for (let i = 0; i < 80; i += 1) {
-      before = suburb({ ...sites[i % sites.length], seed: i * 104729, before }).worn
-      expect(row.slice(-2), `house ${i}`).not.toContain(before.front)
-      row.push(before.front)
-    }
-  })
+  it('is of none of the kinds of the two houses before it', () => neverOfTheTwoBefore(suburb, sites))
 
   it('has nothing standing in its drive or in the way to its door, and a mailbox beside them', () => {
     houses.forEach((house, i) => {
-      const boxes = boxesOf(house)
-      for (const way of [...house.paved, ...(house.drive ? [house.drive] : [])]) {
-        // but for the boards round the door they end at
-        const inside = boxes.filter(([x, y, z]) => y[0] < 1.9 && y[1] > 0.05 && x[1] > way.x0 + 0.01 && x[0] < way.x1 - 0.01 && z[1] > way.z0 + 0.1 && z[0] < way.z1 - 0.01)
-        expect(inside.length, label(i)).toBe(0)
-      }
+      clearWays(house, label(i))
       expect(painted(i, 'wood').some(([, y, z]) => y[0] < 1e-6 && Math.abs(y[1] - 1) < 1e-6 && z[0] > -0.5), label(i)).toBe(true)
     })
   })
@@ -152,12 +123,7 @@ describe('the suburb', () => {
           for (const v of [y[0] - 0.22, y[1]]) expect(covered(axis === 0 ? [at + way * 0.25, v, p] : [p, v, at + way * 0.25]), `${name}: ${axis} ${way} ${p} ${v}`).toBe(false)
         }
       }
-      panes.forEach((a, k) => {
-        for (const b of panes.slice(k + 1)) {
-          if (a.axis !== b.axis || a.way !== b.way || Math.abs(a.at - b.at) > 0.05) continue
-          expect(Math.max(a.u[0] - b.u[1], b.u[0] - a.u[1], a.y[0] - b.y[1], b.y[0] - a.y[1]), name).toBeGreaterThan(0.25)
-        }
-      })
+      apartFromEachOther(panes, name)
     })
   })
 

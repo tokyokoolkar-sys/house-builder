@@ -11,6 +11,7 @@ import { dutch, rowWidths } from '../street/neighbours/dutch'
 import { japanese, tightWidths } from '../street/neighbours/japanese'
 import type { Beside, HouseBuilder, NeighbourHouse, Rect, Worn } from '../street/neighbours/neighbour'
 import { lawnWidths, suburb } from '../street/neighbours/suburb'
+import { laneWidths, village } from '../street/neighbours/village'
 import { wireLamps, wireLines, type WireLine } from './wirePoles'
 
 export { seededRandom }
@@ -322,18 +323,21 @@ interface Country {
   trees?: number
   /** its lamps hang on wire poles */
   wired?: boolean
+  /** its ways go in through gates, which are kept free of lamps on every lot, with a drive or without */
+  gated?: boolean
 }
 const COUNTRIES: Partial<Record<NonNullable<StreetContext['style']>, Country>> = {
   dutch: { widths: rowWidths, build: dutch, trees: 17 },
   japanese: { widths: tightWidths, build: japanese, wired: true },
   suburb: { widths: lawnWidths, build: suburb },
+  village: { widths: laneWidths, build: village, gated: true },
 }
 
 /** The spec for one lot (rule A5), given the lot before it in the run. */
 function specFor(r: Random, street: StreetContext['style'], room: Room, before: HouseSpec | null, seed: number): HouseSpec {
   const prevRoof = before?.roof ?? null
   let style: HouseStyle
-  if (!street || street === 'mixed' || street === 'dutch' || street === 'suburb') {
+  if (!street || street === 'mixed' || street === 'dutch' || street === 'suburb' || street === 'village') {
     const styles = Object.keys(HOUSE_STYLES) as HouseStyle[]
     const withRoof = styles.filter((s) => familiesBut(s, prevRoof).length > 0)
     const fitting = withRoof.filter((s) => room.w >= HOUSE_STYLES[s].least.w - 1e-9 && room.d >= HOUSE_STYLES[s].least.d - 1e-9)
@@ -406,7 +410,7 @@ export function streetContext(lot: Lot, context: StreetContext): Street {
     }
   }
   const wires = country?.wired ? wireLines(roads.map((r) => ({ side: r.side, box: roadBox(r), joints: jointsAlong(lots, r.side) })), extent) : []
-  const poles = wires.length > 0 ? wireLamps(wires) : lights(roads, lots, extent)
+  const poles = wires.length > 0 ? wireLamps(wires) : lights(roads, lots, extent, country?.gated)
   const paved = lots.flatMap(pavedOn)
   return { roads, lots, lights: poles, paved, trees: country?.trees ? sidewalkTrees(country.trees, lot, roads, poles, extent) : [], wires, extent }
 }
@@ -601,10 +605,10 @@ function boundaryOf(
  * the reserve's edge. One inside another road's reserve is left out; one before a driveway's mouth moves along up to
  * LIGHT_SHIFT m, else is left out.
  */
-function lights(roads: readonly Road[], lots: readonly StreetLot[], extent: Box): StreetLight[] {
+function lights(roads: readonly Road[], lots: readonly StreetLot[], extent: Box, gated = false): StreetLight[] {
   const out: StreetLight[] = []
   // where there is a lawn beside the drive, the way to the door is kept free too
-  const drives = lots.flatMap((l) => (l.drive ? [l.drive, ...pavedOn(l)] : []))
+  const drives = lots.flatMap((l) => (l.drive ? [l.drive, ...pavedOn(l)] : gated ? pavedOn(l) : []))
   for (const r of roads) {
     const box = roadBox(r)
     const horizontal = r.z0 === r.z1

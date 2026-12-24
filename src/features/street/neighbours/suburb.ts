@@ -1,10 +1,11 @@
 // v53 (SPEC v53 rules 28 to 34): one house of the American suburb: standing free on a wide lawn, of five kinds, with a garage
 // at the end of its drive, trees on the grass and a garden behind.
 import { randomTools, seededRandom } from '../../../core/random'
-import { Body, coursesIn, GUTTER, Kit, tan, type Plan, type Side, type Spot, type WindowLook } from './kit'
+import { Body, gable, GUTTER, Kit, onCourse, tan, type Plan, type Side, type WindowLook } from './kit'
 import { lotWidths } from './lotWidths'
 import { LAWN_TREE, TALL_TREE, type HouseBuilder, type HousePlant, type NeighbourHouse, type Rect } from './neighbour'
 import { ACCENTS, DOORS, ROOFS, WALLS, type Paint } from './paints'
+import { offWays, treePlanter } from './planting'
 import { band, bayMiddle, bracket, fence, garageDoor, mailbox, porch, SHUTTER, shutters, type PorchLook, type PorchPlan } from './suburbParts'
 
 const STOREY = 2.75
@@ -27,16 +28,7 @@ const GARAGE = { one: 3.7, two: 5.8, deep: 6.2, eaves: 2.6, pitch: 28 } as const
 const BLINDS = [0.18, 0.31, 0.42, 0.58] as const
 const TRIM: Paint = 'trim'
 
-/** a gable's outline over a wall: its right corner, its ridge, its left one */
-const gable = (l: number, y: number, pitch: number): Spot[] => [[l, y], [l / 2, y + (l / 2) * tan(pitch)], [0, y]]
 const upTo = (a: number, b: number) => Array.from({ length: b - a + 1 }, (_, i) => a + i)
-const apart = (a: Rect, b: Rect, gap = 0) => a.x1 + gap <= b.x0 || b.x1 + gap <= a.x0 || a.z1 + gap <= b.z0 || b.z1 + gap <= a.z0
-
-/** How far behind the front a dormer stands so that its face is halfway up a course of the roof, `back` or a little more. */
-function onCourse(back: number, run: number, over: number, t: number): number {
-  const step = (run + over) / coursesIn((run + over) * Math.hypot(1, t))
-  return (Math.ceil((back + over) / step) + 0.5) * step - over
-}
 
 export const suburb: HouseBuilder = ({ w: lotW, d, seed, before }): NeighbourHouse => {
   const r = randomTools(seededRandom(seed))
@@ -449,31 +441,15 @@ export const suburb: HouseBuilder = ({ w: lotW, d, seed, before }): NeighbourHou
   mailbox(kit, drive ? (gRight ? drive.x0 - 0.3 : drive.x1 + 0.3) : entry.x + half + 0.3, -0.4, leaf)
 
   const ground = [...paved, ...(drive ? [drive] : [])]
-  const off = (x: number, z: number, gap: number) => ground.every((p) => x < p.x0 - gap || x > p.x1 + gap || z < p.z0 - gap || z > p.z1 + gap)
   // low shrubs along the front
   for (const bed of beds) {
     for (let x = bed.x0 + r.range(0, 0.3); x <= bed.x1; x += r.range(0.98, 1.35)) {
-      if (Math.abs(x - entry.x) > bed.clear && off(x, bed.z, 0.55) && r.chance(0.88)) plants.push({ kind: 'bed-shrub', x, y: 0, z: bed.z })
+      if (Math.abs(x - entry.x) > bed.clear && offWays(ground, x, bed.z, 0.55) && r.chance(0.88)) plants.push({ kind: 'bed-shrub', x, y: 0, z: bed.z })
     }
   }
 
   // trees where their crowns are clear of the house and of each other: on the lawn, and taller ones behind
-  const crowns: Rect[] = []
-  const tree = (kind: 'lawn-tree' | 'tall-tree' | 'garden-tree', wide: number, far: number, near: number): boolean => {
-    const reach = wide / 2
-    const [x, z] = [lotW / 2 - reach - 0.05, [far + reach + 0.05, near - reach - 0.05]]
-    if (x < 0 || z[1] < z[0]) return false
-    for (let i = 0; i < 24; i += 1) {
-      const at = { x: r.range(-x, x), z: r.range(z[0], z[1]) }
-      const crown: Rect = { x0: at.x - reach, x1: at.x + reach, z0: at.z - reach, z1: at.z + reach }
-      if (!off(at.x, at.z, 0.45) || footprints.some((f) => !apart(crown, f)) || crowns.some((c) => !apart(crown, c, -0.4))) continue
-      if (plants.some((p) => Math.hypot(p.x - at.x, p.z - at.z) < 0.9)) continue
-      crowns.push(crown)
-      plants.push({ kind, ...at, y: 0 })
-      return true
-    }
-    return false
-  }
+  const tree = treePlanter(r, { w: lotW, ways: ground, taken: footprints, plants })
   if (r.chance(0.9) && !tree('lawn-tree', LAWN_TREE, z1, 0)) tree('garden-tree', 2.8, z1, 0)
   if (lotW > 15 && r.chance(0.4)) tree('lawn-tree', LAWN_TREE, z1, 0)
   if (r.chance(0.7) && !tree('tall-tree', TALL_TREE, -d, z0)) tree('lawn-tree', LAWN_TREE, -d, z0)

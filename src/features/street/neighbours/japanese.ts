@@ -1,7 +1,7 @@
 // v53 (SPEC v53 rules 22 to 25): one house of the tight Japanese street: small and detached, almost touching the next, of
 // five kinds, with a low wall and a shrub before it and a small walled garden behind.
 import { randomTools, seededRandom } from '../../../core/random'
-import { Body, Kit, tan, type Plan, type Spot, type WindowLook } from './kit'
+import { Body, gable, Kit, tan, type Plan, type WindowLook } from './kit'
 import { lotWidths } from './lotWidths'
 import type { HouseBuilder, HousePlant, NeighbourHouse, Rect } from './neighbour'
 import { ACCENTS, DOORS, ROOFS, WALLS, type Paint } from './paints'
@@ -95,8 +95,6 @@ export const japanese: HouseBuilder = ({ w: lotW, d, seed, left, right, before }
     const at = x + way * 0.3
     kit.box(Math.min(at, at + way * 0.01), y + 0.1, z + 0.08, Math.max(at, at + way * 0.01), y + 0.48, z + 0.5, 'dark')
   }
-  /** a gable's outline over a wall: its right corner, its ridge, its left one */
-  const gable = (l: number, y: number, pitch: number): Spot[] => [[l, y], [l / 2, y + (l / 2) * tan(pitch)], [0, y]]
   const trim: Paint = 'trim'
   const paved: Rect[] = [{ x0: -lotW / 2, x1: lotW / 2, z0: near ? z1 : -STRIP, z1: 0 }]
 

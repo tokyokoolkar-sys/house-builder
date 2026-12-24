@@ -55,6 +55,15 @@ const LIFT = 0.035
 /** how many courses lie on a slope so long */
 export const coursesIn = (long: number, course = COURSE): number => Math.max(1, Math.round(long / course))
 
+/** How far behind the front a dormer stands so that its face is halfway up a course of the roof, `back` or a little more. */
+export function onCourse(back: number, run: number, over: number, t: number, course = COURSE): number {
+  const step = (run + over) / coursesIn((run + over) * Math.hypot(1, t), course)
+  return (Math.ceil((back + over) / step) + 0.5) * step - over
+}
+
+/** A gable's outline over a wall `l` long that ends at `y`: its right corner, its ridge, its left one. */
+export const gable = (l: number, y: number, pitch: number): Spot[] => [[l, y], [l / 2, y + (l / 2) * tan(pitch)], [0, y]]
+
 /** how far a gutter stands out from the roof's edge */
 export const GUTTER = 0.09
 
@@ -294,7 +303,12 @@ export class Kit {
         this.box(Math.min(x, x + s * GUTTER), eave + thick - 0.09, corner, Math.max(x, x + s * GUTTER), eave + thick + 0.01, edge, trim)
       }
       // from that roof's own eaves on, whose board closes it there
-      if (front > corner) this.solid.quad([x, eave, corner], [x, eave, front], [side, y, front], [side, y, corner], trim, DOWN)
+      if (front > corner) {
+        this.solid.quad([x, eave, corner], [x, eave, front], [side, y, front], [side, y, corner], trim, DOWN)
+        // under a steep roof that is over the top of that board before it reaches the wall: closed between the two
+        const board = eave + thick + LIFT
+        if (board < y) this.solid.quad([side, board, corner], [side, y, corner], [side + (s * (y - board)) / t, board, corner], [side + (s * (y - board)) / t, board, corner], trim, [0, 0, 1])
+      }
       // short of those eaves its own come down only as far as that roof's underside
       const foot = (z: number, up = 0): Vec => {
         const out = Math.min(over, z - wall)

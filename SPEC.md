@@ -2468,7 +2468,7 @@ Four kinds of street take the place of v45's five styles: the packed Dutch row, 
 8. Two houses side by side never have the same front or the same wall colour, nor have the two that stand either side of our lot, or of a crossing road, in one row.
 9. Windows and doors are set back in real openings, with a frame, bars and a sill; behind some a blind hangs part of the way down.
 10. Each part of a house has a paint's name. Clay gives the paints near tones of clay, five for the walls; Colour lets two quiet tones in. The switch changes the colours and no shape.
-11. Bounced light meets a plain hull, the walls and roofs without their openings and trims, which is never drawn. A house is at most 4000 triangles as drawn and 60 as hull; a test reports the largest.
+11. Bounced light meets a plain hull, the walls and roofs without their openings and trims, which is never drawn. A house is at most 4000 triangles as drawn (5000 in the village, with its walls and fences) and 60 as hull; a test reports the largest.
 12. At night windows are lit a room at a time.
 13. Nothing of a house or its garden reaches outside its lot.
 
@@ -2500,7 +2500,16 @@ Four kinds of street take the place of v45's five styles: the packed Dutch row, 
 33. Lawns are open: no fence or hedge before a house. Low shrubs grow along the front; a tree or two stand on the lawn and taller ones behind, their crowns inside the lot, clear of the house and at most 0.4 m into each other; a crown may hang over a way, its trunk stands clear of it. Some back gardens have a board fence round them, 6 cm inside the lot.
 34. No trees on the sidewalks. The lamps are the other streets', and none stands in the mouth of a drive or a way: it moves up to 5 m along the road, enough to pass a drive for two cars, but not to within 3 m of another lamp.
 
-The village lane is written here when it is built.
+### The village lane (phase 5), countryside
+
+35. Lots mostly 10 to 19 m wide that fill their run from end to end; a run too short for that is one lot of 8 m or more. The houses are narrow and long, 5.4 to 6.2 m from front to back, under steep roofs (44 to 50 degrees) with hardly any overhang. Everything stands square to the lane.
+36. Five kinds, each either way round: cottage (its long side to the lane, low eaves, one to four dormers in the roof, on some a lower part at one end); gable (its end to the lane, two storeys, the door in its side, on some a lower part behind); wing (a long house with a steep gable coming forward at one end); pair (two homes under one roof, two doors, a chimney between them; on lots of 12.4 m or more); farm (a house and a barn; on lots at least 13 m wide and 18 m deep). The first three fit every lot. A house is never of the kind of either of the two before it in its row.
+37. A house stands 1.2 to 4.6 m back from the lane; two gable houses in five stand right on it, 0.15 m from the sidewalk. At least 1.2 m of ground is behind it, and at the sides at least 0.35 m, 1.75 m where the way to a side door goes.
+38. Windows are small and well apart, those below no narrower than those above. An end wall with a chimney has none, or a few off its middle, where the flue goes up. Chimneys are tall and stand on the ridge at its ends, 0.46 m in from the end wall. A door to the lane has a flat stone hood, a small roof, or a stone porch with a gable where there is room for one.
+39. A barn stands beside the house with its gable to the lane, or behind it with its long side to the lane. It is stone, or boards on a stone foot, and nearly blank: tall double doors, narrow slits in the stone, a loft door in the gable to the lane. The drive leads straight from the lane to those doors.
+40. Along the lane runs a dry stone wall 0.95 m high (three lots in five) or a clipped hedge 1.1 m high, grown as the house's own hedges are and from lot to lot in one, open where a way or a drive goes in and where a house stands on the lane. Some ways have a wooden gate, standing open, and some drives a field gate. On a side beside a crossing road a post-and-rail fence goes on to the back. Between gardens there is nothing, but for the fence round an orchard.
+41. Behind some houses is an orchard: four to nine small fruit trees in rows, fenced, with a gap to go in. Others have a tall tree or two, and in front there are low shrubs and here and there a small tree. Crowns keep to the lot and clear of the house, and trunks clear of the ways.
+42. No trees on the sidewalks. The lamps are the other streets', and none stands before a drive or a gate.
 
 ### The Site card and the save (last phase)
 
