@@ -2,6 +2,7 @@
 import { act } from 'react'
 import { Mesh, OrthographicCamera, type Object3D } from 'three'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { Node, OperatorNode } from 'three/webgpu'
 import { useAtmosphereStore } from '../core/atmosphere'
 import { useLookStore } from '../core/look'
 import { useSunSettings } from '../core/sunSettings'
@@ -16,6 +17,8 @@ const occlusions: { walking: boolean | null; live: boolean }[] = []
 /** the outlines, soft before strong each time they are made, and what each held and how strongly it showed in every picture */
 const outlines: { selectedObjects: Object3D[] }[] = []
 const pictures: { held: Object3D[][]; shown: number[] }[] = []
+/** what each pipeline draws */
+const drawn: Node[] = []
 vi.mock('three/examples/jsm/tsl/display/OutlineNode.js', async (original) => {
   const real = await original<typeof import('three/examples/jsm/tsl/display/OutlineNode.js')>()
   return {
@@ -31,6 +34,9 @@ vi.mock('three/webgpu', async (original) => ({
   ...(await original<object>()),
   RenderPipeline: class {
     outputColorTransform = true
+    constructor(_: unknown, output: Node) {
+      drawn.push(output)
+    }
     render() {
       pictures.push({ held: outlines.slice(-2).map((one) => [...one.selectedObjects]), shown: [OUTLINE_SHOWN.soft.value, OUTLINE_SHOWN.strong.value] })
     }
@@ -94,6 +100,7 @@ beforeEach(async () => {
   glows.length = 0
   rays.length = 0
   outlines.length = 0
+  drawn.length = 0
   pictures.length = 0
   // The first draw's compile waits for frames, which Node has none of.
   vi.stubGlobal('requestAnimationFrame', () => 0)
@@ -180,7 +187,22 @@ describe('the WebGPU effects', () => {
       expect(outlines.map((one) => one.selectedObjects)).toEqual([[], []])
     })
 
-    it('and again each time the page comes to rest, for what has changed since', async () => {
+    it('and at that strength: each shows as strongly in the picture as its own setting says', () => {
+      const all = (node: Node) => {
+        const found = new Set<Node>()
+        node.traverse((one) => void found.add(one))
+        return [...found]
+      }
+      const scaledBy = (strength: unknown) => all(drawn.at(-1)!).filter((node) => (node as OperatorNode).op === '*' && (node as OperatorNode).bNode === strength)
+      for (const [mine, strength] of [OUTLINE_SHOWN.soft, OUTLINE_SHOWN.strong].entries()) {
+        const [scaled, ...more] = scaledBy(strength)
+        expect(more).toHaveLength(0)
+        const within = all((scaled as OperatorNode).aNode)
+        expect(outlines.map((one) => within.includes(one as unknown as Node))).toEqual([mine === 0, mine === 1])
+      }
+    })
+
+    it('and again each time the page comes to rest, not as it wakes, for what has changed since', async () => {
       rig.state().scene.add(box())
       await draw(3)
       pictures.length = 0
@@ -189,6 +211,10 @@ describe('the WebGPU effects', () => {
       await act(async () => useRest.setState({ resting: true }))
       await draw(4)
       expect(busy().map(({ shown }) => shown)).toEqual([[0, STRONG], [SOFT, 0]])
+      pictures.length = 0
+      await act(async () => stir())
+      await draw(3)
+      expect(busy()).toEqual([])
     })
 
     it('and in turn while Bounced light makes the meshes again, a batch a picture', async () => {
@@ -228,6 +254,9 @@ describe('the WebGPU effects', () => {
       outlines[1].selectedObjects = [picked]
       expect(await draw()).toEqual({ held: [[wall], [picked]], shown: [0, STRONG] })
       expect(await draw()).toEqual({ held: [[], [picked]], shown: [SOFT, STRONG] })
+      // That one has all it draws with, and needs no turn once it lets go.
+      outlines[1].selectedObjects = []
+      expect(await draw()).toEqual({ held: [[], []], shown: [SOFT, STRONG] })
     })
   })
 

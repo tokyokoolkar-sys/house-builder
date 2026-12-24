@@ -826,9 +826,9 @@ describe('the GlassHost (v35 P1)', () => {
     system.dispose()
   })
 
-  it('has both outlines make theirs again too, unseen, after every batch and only then', () => {
+  it.each(['on', 'being turned on'])('has both outlines make theirs again too, unseen, after every batch and only then, while %s', (when) => {
     const scene = new Scene()
-    const meshes = Array.from({ length: 70 }, () => new Mesh(new BoxGeometry()))
+    const meshes = Array.from({ length: 70 }, () => new Mesh(new BoxGeometry(), new MeshStandardMaterial()))
     for (const mesh of meshes) mesh.frustumCulled = false
     scene.add(...meshes)
     const outlines = { soft: { selectedObjects: [] }, strong: { selectedObjects: [] } }
@@ -841,10 +841,14 @@ describe('the GlassHost (v35 P1)', () => {
     drawn()
     const system = new DDGISystem(stubRenderer() as never, scene, { content: () => null })
     system.setEnabled(true)
-    ;(system as unknown as { phase: string }).phase = 'on'
-    system.queueRefresh(meshes)
+    const inner = system as unknown as { phase: string; startSwitch(): void; advanceSwitch(): void }
+    if (when === 'on') {
+      inner.phase = 'on'
+      system.queueRefresh(meshes)
+    } else inner.startSwitch()
     for (const expected of [2, 2, 0]) {
-      system.frame()
+      if (when === 'on') system.frame()
+      else inner.advanceSwitch()
       expect(drawn()).toBe(expected)
     }
     system.dispose()
