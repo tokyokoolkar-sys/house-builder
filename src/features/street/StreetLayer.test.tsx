@@ -5,7 +5,7 @@ import { act } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { emptyDoc } from '../../core/doc'
 import { useHouse } from '../../core/store'
-import type { HouseDoc, StreetStyle } from '../../core/types'
+import type { HouseDoc, StreetContext, StreetStyle } from '../../core/types'
 import { useClayStore } from '../../core/clay'
 import { useLookStore } from '../../core/look'
 import { useSunSettings } from '../../core/sunSettings'
@@ -27,6 +27,9 @@ const inScenery = (object: Object3D): boolean => {
   for (let at: Object3D | null = object; at; at = at.parent) if (at.userData.scenery) return true
   return false
 }
+
+/** Everything of the street that is drawn, its wires' lines too, which are no mesh. */
+const isDrawn = (o: Object3D): o is Mesh => 'geometry' in o && inScenery(o)
 
 /** v52: the plants are drawn one by one: how many differs by street. */
 const isTree = (m: Mesh) => m.material === PLANT_MATERIAL
@@ -75,13 +78,20 @@ describe('StreetLayer', () => {
   })
 
   it('is never hit by a ray, and stays out of the shadow fit', async () => {
-    const meshes = await open(true)
-    const ray = new Raycaster(new Vector3(-30, 50, -30), new Vector3(0, -1, 0))
-    for (const mesh of meshes) {
+    await open(true, 'japanese')
+    // everything that could be hit, the tight street's wires among it, from over its own middle
+    const all = rig!.find(isDrawn)
+    expect(all.filter((o) => !isMesh(o))).toHaveLength(1)
+    for (const mesh of all) {
+      mesh.geometry.computeBoundingSphere()
+      const at = mesh.geometry.boundingSphere!.center.clone().add(mesh.position)
+      const ray = new Raycaster(at.clone().setY(50), new Vector3(0, -1, 0))
+      ray.params.Line.threshold = 40
       const hits: never[] = []
       mesh.raycast(ray, hits)
       expect(hits).toHaveLength(0)
     }
+    const meshes = all.filter(isMesh)
     // the layer's group is the scenery mark houseBounds skips
     const group = meshes[0].parent!
     expect(group.userData.scenery).toBe(true)
@@ -100,8 +110,11 @@ describe('StreetLayer', () => {
     expect(built(meshes).filter((m) => m.castShadow)).toHaveLength(3)
   })
 
-  it('paints the houses and the poles in clay, or with the two quiet tones let in, on the same shapes (SPEC v53 rules 10, 20)', async () => {
-    const houses = (await open(true)).filter((m) => m.castShadow && !isTree(m))
+  it('paints the houses, the poles and the wires in clay, or with the two quiet tones let in, on the same shapes (SPEC v53 rules 10, 20)', async () => {
+    // the tight street, whose poles are of paints that differ between the two
+    const meshes = await open(true, 'japanese')
+    const houses = meshes.filter((m) => m.castShadow && !isTree(m))
+    const wires = () => rig!.find(isDrawn).filter((o) => !o.castShadow && !o.receiveShadow).map((o) => `#${(o.material as MeshStandardMaterial).color.getHexString()}`)
     const shades = () => houses.map((m) => {
       const at = m.geometry.getAttribute('color')
       return new Set(Array.from({ length: at.count }, (_, i) => `#${new Color(at.getX(i), at.getY(i), at.getZ(i)).getHexString()}`))
@@ -109,12 +122,42 @@ describe('StreetLayer', () => {
     const shapes = houses.map((m) => m.geometry)
     const clay = shades()
     clay.forEach((shown) => shown.forEach((shade) => expect(Object.values(PALETTES.clay)).toContain(shade)))
+    expect(wires()).toEqual([PALETTES.clay.dark, PALETTES.clay.dark])
     await act(async () => useClayStore.setState({ clay: 'off' }))
     const colour = shades()
     colour.forEach((shown) => shown.forEach((shade) => expect(Object.values(PALETTES.colour)).toContain(shade)))
+    expect(wires()).toEqual([PALETTES.colour.dark, PALETTES.colour.dark])
+    // the walls, and the poles; the glass is one of the paints both have alike
     expect(colour[0]).not.toEqual(clay[0])
+    expect(colour[2]).not.toEqual(clay[2])
     expect(houses.map((m) => m.geometry)).toEqual(shapes)
     for (const m of houses) expect((m.material as MeshStandardMaterial).vertexColors).toBe(true)
+  })
+
+  it('draws another street when its kind or its seed changes, letting go of the old one, and the same one at another wind (SPEC v53 rule 3)', async () => {
+    useLookStore.setState({ look: 'new' })
+    useSunSettings.setState({ day: 172, hour: 0 })
+    await open(true)
+    const drawn = () => rig!.find(isDrawn).map((o) => o.geometry)
+    // the plants are grown once and kept; the ground is our lot's
+    const ofStreet = () => rig!.find(isDrawn).filter((o) => !isTree(o)).slice(4).map((o) => o.geometry)
+    const press = (change: Partial<StreetContext>) =>
+      act(async () => useHouse.getState().commit('Site', (draft) => void Object.assign(draft.site.context!, change)))
+    const before = drawn()
+    await press({ wind: 90 })
+    expect(useHouse.getState().doc.site.context!.wind).toBe(90)
+    expect(drawn()).toEqual(before)
+    for (const change of [{ style: 'dutch' }, { seed: 10 }] as const) {
+      const old = ofStreet()
+      const gone = new Set<unknown>()
+      old.forEach((geometry) => geometry.addEventListener('dispose', () => gone.add(geometry)))
+      await press(change)
+      const now = ofStreet()
+      // the houses, their glass, hull and poles, and at night the lit panes, the lamps and their light
+      expect(now.length).toBeGreaterThan(11)
+      expect(now.filter((geometry) => old.includes(geometry)), JSON.stringify(change)).toEqual([])
+      expect(old.filter((geometry) => !gone.has(geometry)), JSON.stringify(change)).toEqual([])
+    }
   })
 
   it('leaves the neighbours out of Elevation', async () => {

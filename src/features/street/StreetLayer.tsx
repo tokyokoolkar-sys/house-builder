@@ -301,7 +301,8 @@ function Street({ lot, context }: { lot: Lot; context: StreetContext }) {
       <mesh geometry={surfaces.sidewalk} material={materials.sidewalk} receiveShadow raycast={noRaycast} />
       <mesh geometry={surfaces.kerb} material={materials.kerb} receiveShadow raycast={noRaycast} />
       <mesh geometry={surfaces.driveways} material={materials.driveway} receiveShadow raycast={noRaycast} />
-      {elevation ? null : <Neighbours street={street} isNew={isNew} />}      {isNew ? <StreetNight street={street} lot={lot} surfaces={surfaces} /> : null}
+      {elevation ? null : <Neighbours street={street} isNew={isNew} />}
+      {isNew ? <StreetNight street={street} lot={lot} surfaces={surfaces} /> : null}
     </>
   )
 }
@@ -314,11 +315,11 @@ export function StreetLayer() {
   // only when the context or the lot changes, SPEC v23 S1) must not follow it
   const streets = useView((v) => v.site?.context?.streets.join(',') ?? '')
   const seed = useView((v) => v.site?.context?.seed ?? 0)
-  const wind = useView((v) => v.site?.context?.wind ?? 0)
   const style = useView((v) => v.site?.context?.style)
+  // The wind moves nothing here, so another one never builds the street, or draws its shadow, again (SPEC v53 rule 3).
   const context = useMemo(
-    (): StreetContext | undefined => (streets ? { streets: streets.split(',') as StreetSide[], seed, wind, ...(style ? { style } : {}) } : undefined),
-    [streets, seed, wind, style],
+    (): StreetContext | undefined => (streets ? { streets: streets.split(',') as StreetSide[], seed, wind: 0, ...(style ? { style } : {}) } : undefined),
+    [streets, seed, style],
   )
   if (!context) return null
   return (
