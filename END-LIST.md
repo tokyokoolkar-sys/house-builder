@@ -120,7 +120,8 @@
 - v53 (seen while timing, older, v50): in Walk by day the outdoors is washed out and bluish: the sky keeps its strength there so that rooms are light enough (`skyLight`, `WALK_SKY`). Put to the user.
 - v53: the streets are not tried on a phone or a tablet.
 - While Time is dragged, a rare stray frame goes over 33.3 ms (live before v53 as well as with its streets); the cause is not found.
-- The first click after a rest has a frame of 66 to 77 ms with nothing built in it (older than v53, on a shared card); not looked into.
+- The first click after a rest has a frame of 66 to 114 ms with nothing built in it (older than v53); not looked into.
+- Coming back from Plan to Orbit stops the picture for 1.3 to 1.5 s the first time in a visit, and at some of the later times (else about 0.2 s); going to Plan the first time about 0.4 s. In the live v53 as well, 40-room house, New look, Bounced light on; seen while timing the first touch, the cause not looked for.
 - v52: with Traced glass on, a plant shows in a window as its plain hull, not its leaves.
 - v52: in a garden of more than 48 different plants, the body of one that was still drawn when the memo let go of it stays on the graphics card after it is deleted, until the browser clears up by itself.
 - v52: a tree copied from another house, where another just like it stood, pastes as that same tree twice before the next one grows anew.
