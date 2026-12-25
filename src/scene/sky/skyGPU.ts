@@ -62,6 +62,7 @@ function createGpuEnvironmentBuilder(renderer: WebGPURenderer): EnvironmentBuild
 }
 
 export const WEBGPU_SKY: SkyKit = {
+  bounces: true,
   createSky: () => {
     const mesh = stillSky()
     return {

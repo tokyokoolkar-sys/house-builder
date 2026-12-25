@@ -10,9 +10,12 @@ import type { Camera, Group, Scene } from 'three'
 import type { WebGPURenderer } from 'three/webgpu'
 import { useBounceStore } from '../../core/bounce'
 import { currentLook, onLookChange } from '../../core/look'
+import { useHouse } from '../../core/store'
 import { tracedGlassActs, useTracedGlassStore } from '../../core/tracedGlass'
+import { houseView } from '../../core/view'
 import { setShapeCompiler } from '../../features/catalog/catalogWarm'
 import { stir, useRest } from '../rest'
+import { probesInRooms } from '../sky/indoors'
 import { DDGISystem, type DDGIHook } from './ddgiSystem'
 import { TracedGlassSystem, type TracedGlassHook } from './glass/tracedGlassSystem'
 import { trackInput } from './inputHold'
@@ -95,6 +98,7 @@ export function DDGI({ content }: { content: RefObject<Group | null> }) {
       content: () => content.current,
       camera: () => getState().camera as Camera,
       inputHeld: input.held,
+      rooms: (layout, into) => probesInRooms(houseView(useHouse.getState().doc), layout, into),
     })
     // The system follows the stores, both ways, whatever React does. Leaving New (Plan, Elevation, Classic) or turning
     // the setting off turns the probes off in the same moment, before the next frame draws: React unmounts this view a

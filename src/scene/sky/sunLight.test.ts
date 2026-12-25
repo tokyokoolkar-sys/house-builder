@@ -2,7 +2,7 @@
 import { BoxGeometry, Color, Group, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, OrthographicCamera, Vector3 } from 'three'
 import { describe, expect, it } from 'vitest'
 import { SKY } from '../Lights'
-import { ENV_INTENSITY, FILL_DAY, FILL_DAY_WALK, FILL_NIGHT, fillStrength, fitShadow, houseBounds, SHADOW_MARGIN, SHADOW_MIN, skyLight, SUN_STRENGTH, sunColor, sunFade, sunIntensity } from './sunLight'
+import { ENV_INTENSITY, FILL_DAY, FILL_DAY_ROOM, FILL_NIGHT, fillStrength, fitShadow, houseBounds, ROOM_SKY, SHADOW_MARGIN, SHADOW_MIN, skyLight, SUN_STRENGTH, sunColor, sunFade, sunIntensity } from './sunLight'
 
 /** A camera set as DirectionalLightShadow sets it: at the light, looking at the target, with the fitted box. */
 function cameraFor(fit: ReturnType<typeof fitShadow>): OrthographicCamera {
@@ -86,14 +86,15 @@ describe('the sun light', () => {
     expect(low.b / low.r).toBeLessThan(high.b / high.r)
   })
 
-  it("keeps v21's fill at night, outdoors and in, and all of it indoors by day", () => {
-    expect(fillStrength(30, false)).toBe(FILL_DAY)
-    expect(fillStrength(30, true)).toBe(FILL_DAY_WALK)
-    for (const walking of [false, true]) {
-      expect(fillStrength(-30, walking)).toBe(FILL_NIGHT)
-      expect(fillStrength(-90, walking)).toBe(FILL_NIGHT)
+  it("keeps v21's fill at night, outdoors and in, and all of it in a room by day", () => {
+    expect(fillStrength(30, 0)).toBe(FILL_DAY)
+    expect(fillStrength(30, 1)).toBe(FILL_DAY_ROOM)
+    expect(fillStrength(30, 0.5)).toBeCloseTo((FILL_DAY + FILL_DAY_ROOM) / 2, 9)
+    for (const room of [0, 1]) {
+      expect(fillStrength(-30, room)).toBe(FILL_NIGHT)
+      expect(fillStrength(-90, room)).toBe(FILL_NIGHT)
     }
-    expect(FILL_DAY_WALK).toBe(1.35)
+    expect(FILL_DAY_ROOM).toBe(1.35)
     expect(FILL_NIGHT).toBeCloseTo(1.35 * 0.3, 9)
   })
 })
@@ -113,7 +114,7 @@ const SKY_ON_A_WALL: [number, number, number, number][] = [
 
 describe("the sky's light (SPEC v50 rules 1 and 4)", () => {
   it('stays about the same on a shaded wall from morning to a midsummer noon, seen from outside', () => {
-    const greens = SKY_ON_A_WALL.map(([elevation, , green]) => green * skyLight(elevation, false).g)
+    const greens = SKY_ON_A_WALL.map(([elevation, , green]) => green * skyLight(elevation).g)
     expect(Math.max(...greens) / Math.min(...greens)).toBeLessThan(2)
     // Untouched it grows more than seven times.
     expect(SKY_ON_A_WALL.at(-1)![2] / SKY_ON_A_WALL[0][2]).toBeGreaterThan(7)
@@ -131,7 +132,7 @@ describe("the sky's light (SPEC v50 rules 1 and 4)", () => {
       ]
     }
     for (const [elevation, ...sky] of SKY_ON_A_WALL.filter(([height]) => height >= 40)) {
-      const now = on(elevation, sky, sunIntensity(elevation), skyLight(elevation, false), fillStrength(elevation, false))
+      const now = on(elevation, sky, sunIntensity(elevation), skyLight(elevation), fillStrength(elevation, 0))
       // v21's: a sun of 2.5, the whole sky and a fill of 1.35.
       const before = on(elevation, sky, (sunIntensity(elevation) * 2.5) / SUN_STRENGTH, new Color(1, 1, 1), 1.35)
       expect(now[2] / now[0]).toBeLessThan((before[2] / before[0]) * 0.69)
@@ -141,17 +142,17 @@ describe("the sky's light (SPEC v50 rules 1 and 4)", () => {
   })
 
   it('is whole and untinted at a low sun and at night, seen from outside', () => {
-    for (const elevation of [18.5, 5, 0, -40]) expect(skyLight(elevation, false).toArray()).toEqual([1, 1, 1])
+    for (const elevation of [18.5, 5, 0, -40]) expect(skyLight(elevation).toArray()).toEqual([1, 1, 1])
     // It changes without a jump where the share begins.
-    skyLight(18.6, false)
+    skyLight(18.6)
       .toArray()
       .forEach((c) => expect(c).toBeCloseTo(1, 1))
   })
 
   it('gives a room in Walk no less light than before, and less blue', () => {
-    for (const [elevation, r, g, b] of SKY_ON_A_WALL) {
+    for (const [, r, g, b] of SKY_ON_A_WALL) {
       const seen = (red: number, green: number, blue: number) => 0.2126 * red + 0.7152 * green + 0.0722 * blue
-      const light = skyLight(elevation, true)
+      const light = ROOM_SKY
       expect(seen(r * light.r, g * light.g, b * light.b)).toBeGreaterThan(seen(r, g, b) * 0.99)
       expect((b * light.b) / (r * light.r)).toBeLessThan((b / r) * 0.65)
     }

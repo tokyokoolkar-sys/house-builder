@@ -81,15 +81,18 @@ describe("the street's light (SPEC v53 rule 2)", () => {
 })
 
 describe("the environment map (SPEC v50 rule 1)", () => {
-  it('says what its sky was multiplied by, for those who look at the sky through it, and that Walk has its own', async () => {
+  it('says what its sky was multiplied by, for those who look at the sky through it, and what a room in Walk takes in its place', async () => {
     await settle()
     const outside = skyOf(rig.state().scene.environment)!
     expect(outside.walking).toBe(false)
+    expect(outside.rooms).toBe(outside.light)
     await act(async () => useUI.setState({ cameraMode: 'walk' }))
     await settle()
     const inside = skyOf(rig.state().scene.environment)!
     expect(inside.walking).toBe(true)
-    expect(inside.light.toArray()).not.toEqual(outside.light.toArray())
+    // Nobody stands anywhere yet: the outdoors' sky is Orbit's.
+    expect(inside.light.toArray()).toEqual(outside.light.toArray())
+    expect(inside.rooms.toArray()).not.toEqual(outside.rooms.toArray())
   })
 
   it('is let go of when another takes its place, and kept when it was drawn over', async () => {

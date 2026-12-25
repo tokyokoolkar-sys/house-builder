@@ -5,7 +5,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { GRASS } from '../Lights'
 import { createEnvironmentBuilder, createGround, NIGHT_GROUND } from './environment'
 import { WEBGPU_SKY } from './skyGPU'
-import { skyLight } from './sunLight'
+import { ROOM_SKY, skyLight } from './sunLight'
 
 const colour = (mesh: Mesh) => (mesh.material as MeshBasicMaterial).color
 
@@ -14,7 +14,7 @@ describe("the environment map's ground and veil", () => {
     const ground = createGround()
     const [lawn, veil] = ground.meshes
     const grass = new Color(GRASS)
-    for (const sky of [skyLight(10, false), skyLight(40, false), skyLight(78, false), skyLight(40, true)])
+    for (const sky of [skyLight(10), skyLight(40), skyLight(78), ROOM_SKY])
       for (const daylight of [0, 0.5, 1]) {
         ground.set(daylight, sky)
         const seen = colour(lawn).clone().multiply(colour(veil))
@@ -48,7 +48,7 @@ describe("the environment map's ground and veil", () => {
       return { texture: {} } as never
     })
     const builder = create({} as WebGLRenderer)
-    const sky = skyLight(60, false)
+    const sky = skyLight(60)
     builder.build(new Vector3(0, 1, 0), 1, sky, { night: 0, overcast: false, cloudDay: 1 })
     const veil = (drawn!.children as Mesh[]).filter((mesh) => (mesh.material as MeshBasicMaterial | undefined)?.blending === MultiplyBlending)
     expect(veil).toHaveLength(1)
