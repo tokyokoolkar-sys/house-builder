@@ -46,32 +46,32 @@ describe("the probes' trace kernel", () => {
 })
 
 describe("the sky a probe takes (v54)", () => {
-  const maps = { irradiance: small(), distance: small() } as unknown as ProbeMaps
+  const maps = { irradiance: small(), distance: small(), rooms: new StorageBufferAttribute(new Float32Array(4), 1) } as unknown as ProbeMaps
   const wgsl = computeWgsl(blendKernel(maps, small(), volumeUniforms()))
 
-  it("is a room's where little of the sky is seen, and the map's own by an outdoor wall or in a corner of two", () => {
+  it("is a room's among a room's probes and the map's own out of doors, whatever a wall lets through from the other side", () => {
     // The shader's own words, run as JavaScript, for one channel.
     const body = /fn ddgi_skyFor\([^{]*\{([\s\S]*?)\n {2,}\}/.exec(wgsl)![1]
     const smoothstep = (low: number, high: number, x: number) => {
       const t = Math.min(1, Math.max(0, (x - low) / (high - low)))
       return t * t * (3 - 2 * t)
     }
-    const run = new Function('openSky', 'roomSky', 'vec3f', 'mix', 'smoothstep', body) as (openSky: number, roomSky: number, ...of: unknown[]) => number
-    const skyFor = (openSky: number, roomSky: number) => run(openSky, roomSky, (x: number) => x, (a: number, b: number, t: number) => a + (b - a) * t, smoothstep)
-    // The whole sky is 1, a wall leaves half of it and a corner a quarter; a room sees a few hundredths.
-    for (const outdoors of [1, 0.5, 0.25]) expect(skyFor(outdoors, 3)).toBe(1)
-    for (const room of [0, 0.03, 0.1]) expect(skyFor(room, 3)).toBe(3)
+    const run = new Function('inRoom', 'roomSky', 'vec3f', 'mix', 'smoothstep', body) as (inRoom: number, roomSky: number, ...of: unknown[]) => number
+    const skyFor = (inRoom: number, roomSky: number) => run(inRoom, roomSky, (x: number) => x, (a: number, b: number, t: number) => a + (b - a) * t, smoothstep)
+    for (const outdoors of [0, 0.1, 0.25]) expect(skyFor(outdoors, 3)).toBe(1)
+    for (const room of [0.75, 0.9, 1]) expect(skyFor(room, 3)).toBe(3)
     // Every view but Walk: nothing changes anywhere.
-    for (const any of [0, 0.15, 1]) expect(skyFor(any, 1)).toBe(1)
+    for (const any of [0, 0.5, 1]) expect(skyFor(any, 1)).toBe(1)
   })
 
-  it("counts a ray that met nothing by how high it left, the whole sky as 1, and gives the room's sky to those rays alone", () => {
-    expect(wgsl).toMatch(/openSky \+= select\( 0\.0, 6\.0 \* up \* up, ray\.w > 1e\+26 \);/)
-    expect(wgsl).toMatch(/ray\.xyz \* select\( vec3f\( 1\.0 \), sky, ray\.w > 1e\+26 \)/)
-    // 6 y squared over the sphere's upper half: a mean of 1.
-    let mean = 0
-    for (let i = 0; i < 10000; i++) mean += (6 * Math.max(0, 1 - (2 * i + 1) / 10000) ** 2) / 10000
-    expect(mean).toBeCloseTo(1, 3)
+  it("is given to the rays that met nothing but the sky: not to a hit, nor under the horizon, where the map has its lawn", () => {
+    expect(wgsl).toMatch(/ray\.xyz \* select\( vec3f\( 1\.0 \), sky, ray\.w > 1e\+26 && \w+\[ r \]\.w > 0\.0 \)/)
+    expect(wgsl).toMatch(/let lawn = hit\.x > 1e\+26 && direction\.y < 0\.0;/)
+    expect(wgsl).toMatch(/= vec4f\( direction, select\( hit\.y, 0\.0, lawn \) \);/)
+  })
+
+  it('is passed on as the plan has it, not blended: a roof laid counts at once', () => {
+    expect(wgsl).toMatch(/return vec4f\( next\.xy, inRoom, 1\.0 \);/)
   })
 
   it("holds a hit's distance and the sky's part of its light in one number, and leaves a miss and a back face as they are", async () => {

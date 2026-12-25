@@ -1052,10 +1052,13 @@ export interface DDGISources {
   camera?: () => Camera | null
   /** a pressed pointer or a repeating key: an edit seen now may be a drag, so it waits for the scene to settle */
   inputHeld?: () => boolean
+  /** v54: writes which probes of this layout stand in a room (1) and which out of doors (0); absent = none does */
+  rooms?: (layout: ProbeLayout, into: Float32Array) => void
 }
 
 const noCamera = () => null
 const notHeld = () => false
+const noRooms = () => {}
 
 /** A material the probes light: three's standard and physical materials, unless it has an environment of its own. */
 function takesProbes(material: Material): boolean {
@@ -1290,7 +1293,7 @@ export class DDGISystem implements GlassHost {
     private readonly scene: Scene,
     content: DDGISources | (() => Object3D | null),
   ) {
-    this.sources = { camera: noCamera, inputHeld: notHeld, ...(typeof content === 'function' ? { content } : content) }
+    this.sources = { camera: noCamera, inputHeld: notHeld, rooms: noRooms, ...(typeof content === 'function' ? { content } : content) }
     this.applyLayout(this.layout)
   }
 
@@ -1471,7 +1474,7 @@ export class DDGISystem implements GlassHost {
   }
 
   setSources(sources: DDGISources) {
-    this.sources = { camera: noCamera, inputHeld: notHeld, ...sources }
+    this.sources = { camera: noCamera, inputHeld: notHeld, rooms: noRooms, ...sources }
   }
 
   get probes(): number {
@@ -2287,6 +2290,7 @@ export class DDGISystem implements GlassHost {
     if (sky) {
       this.uniforms.skyTint.value.set(sky.light.r, sky.light.g, sky.light.b)
       this.uniforms.roomSky.value.set(sky.rooms.r / sky.light.r, sky.rooms.g / sky.light.g, sky.rooms.b / sky.light.b)
+      this.uniforms.rayRoomSky.value.copy(this.uniforms.roomSky.value)
       if (this.lastWalking !== null && this.lastWalking !== sky.walking) {
         this.lightStep()
         this.catchUp()
@@ -2439,6 +2443,7 @@ export class DDGISystem implements GlassHost {
       this.goLive(bvh, proxy, panes !== null)
       const moved = !sameLayout(layout, this.layout)
       if (moved) this.applyLayout(layout)
+      if (traced) this.markRooms()
       this.lastBvhBlockMs = Math.max(this.lastProxyMs + repaintMs, bvh.longestSlice + (performance.now() - surfacesStart))
       this.bvhBuilds++
       this.lastBvhMs = performance.now() - start
@@ -2608,6 +2613,12 @@ export class DDGISystem implements GlassHost {
   private glassSource(bvh: GIBVH): string {
     const panes = this.liveGlass?.proxy?.panes ?? []
     return `${surfaceSignature(bvh.objects as Object3D[], this.layers)}|${paneSignature(panes.map((pane) => pane.material))}`
+  }
+
+  /** v54: which probes stand in a room, as the house's plan has it: asked again whenever its walls or roofs are traced anew. */
+  private markRooms() {
+    this.sources.rooms(this.layout, this.maps.rooms.array as Float32Array)
+    this.maps.rooms.needsUpdate = true
   }
 
   private applyLayout(layout: ProbeLayout) {

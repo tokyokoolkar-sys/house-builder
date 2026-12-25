@@ -146,8 +146,8 @@ export function SunSky({ content, kit = WEBGL_SKY }: { content: RefObject<Group 
   const { elevation, overcast } = now
   const toSun = useMemo(() => new Vector3(...now.toSun), [now])
   const over = useMemo((): DomeState => ({ night: nightShare(elevation), overcast, cloudDay: cloudDay(elevation) }), [elevation, overcast])
-  // v54: a room's light and the outdoors' are two. Bounced light tells its probes' places apart, so the map stays the
-  // outdoors'; without it nothing in the scene can, and the light goes with the walker.
+  // v54: a room's light and the outdoors' are two. Bounced light knows which of its probes are in a room, so the map
+  // stays the outdoors'; without it nothing in the scene does, and the light goes with the walker.
   const bounced = useBounce() === 'on' && kit.bounces === true
   const indoors = useIndoors(walking)
   const room = roomShare(elevation, walking, indoors)

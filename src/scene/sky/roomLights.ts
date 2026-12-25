@@ -39,7 +39,7 @@ export function hasCover(doc: HouseDoc, room: Room, level: Id): boolean {
 const lowered = (doc: HouseDoc, level: Id, at: Vec2): number =>
   Math.min(0, ...Object.values(doc.roofs).filter((roof) => roof.levelId === level && roof.baseOffset < 0 && pointInPolygon(at, sampleOutline(roof.nodes, roof.bulges))).map((roof) => roof.baseOffset))
 
-const size = (room: Room) => Math.abs(signedArea(room.polygon))
+export const size = (room: Room) => Math.abs(signedArea(room.polygon))
 /** The smallest room the point is in: a room may lie inside another. */
 export const roomOf = (at: Vec2, rooms: readonly Room[]): Room | undefined =>
   rooms.filter((room) => pointInPolygon(at, room.polygon)).sort((a, b) => size(a) - size(b))[0]

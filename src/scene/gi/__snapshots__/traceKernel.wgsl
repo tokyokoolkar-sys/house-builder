@@ -52,55 +52,55 @@ struct ObjectRecord {
 
 
 // uniforms
-@binding( 9 ) @group( 1 ) var nodeUniform20_sampler : sampler;
-@binding( 10 ) @group( 1 ) var nodeUniform20 : texture_cube<f32>;
+@binding( 9 ) @group( 0 ) var nodeUniform20_sampler : sampler;
+@binding( 10 ) @group( 0 ) var nodeUniform20 : texture_cube<f32>;
 
 struct bvh_objectsStruct {
 	value : array< ObjectRecord >
 };
-@binding( 1 ) @group( 1 )
+@binding( 1 ) @group( 0 )
 var<storage, read> bvh_objects : bvh_objectsStruct;
 
 struct bvh_nodesStruct {
 	value : array< BVHNode >
 };
-@binding( 2 ) @group( 1 )
+@binding( 2 ) @group( 0 )
 var<storage, read> bvh_nodes : bvh_nodesStruct;
 
 struct bvh_geometryStruct {
 	value : array< u32 >
 };
-@binding( 3 ) @group( 1 )
+@binding( 3 ) @group( 0 )
 var<storage, read> bvh_geometry : bvh_geometryStruct;
 
 struct nodeUniform15Struct {
 	value : array< vec4<f32> >
 };
-@binding( 4 ) @group( 1 )
+@binding( 4 ) @group( 0 )
 var<storage, read> nodeUniform15 : nodeUniform15Struct;
 
 struct nodeUniform16Struct {
 	value : array< vec4<f32> >
 };
-@binding( 5 ) @group( 1 )
+@binding( 5 ) @group( 0 )
 var<storage, read> nodeUniform16 : nodeUniform16Struct;
 
 struct nodeUniform17Struct {
 	value : array< vec4<f32> >
 };
-@binding( 6 ) @group( 1 )
+@binding( 6 ) @group( 0 )
 var<storage, read> nodeUniform17 : nodeUniform17Struct;
 
 struct nodeUniform18Struct {
 	value : array< vec4<f32> >
 };
-@binding( 7 ) @group( 1 )
+@binding( 7 ) @group( 0 )
 var<storage, read> nodeUniform18 : nodeUniform18Struct;
 
 struct nodeUniform19Struct {
 	value : array< vec4<f32> >
 };
-@binding( 8 ) @group( 1 )
+@binding( 8 ) @group( 0 )
 var<storage, read_write> nodeUniform19 : nodeUniform19Struct;
 
 struct objectStruct {
@@ -115,19 +115,14 @@ struct objectStruct {
 	nodeUniform8 : vec3<f32>,
 	nodeUniform9 : vec3<f32>,
 	nodeUniform10 : u32,
+	nodeUniform11 : vec3<f32>,
 	nodeUniform21 : mat3x3<f32>,
 	nodeUniform22 : f32,
 	nodeUniform23 : f32,
 	nodeUniform24 : u32
 };
-@binding( 0 ) @group( 1 )
-var<uniform> object : objectStruct;
-
-struct renderStruct {
-	nodeUniform11 : vec3<f32>
-};
 @binding( 0 ) @group( 0 )
-var<uniform> render : renderStruct;
+var<uniform> object : objectStruct;
 
 // vars
 var<private> bvh_rayScalar : f32;
@@ -726,8 +721,8 @@ fn ddgi_lampLight( point: vec3f, normal: vec3f, lampCount: u32 ) -> vec3f {
       }
       return light;
     }
-fn ddgi_skyFor( openSky: f32, roomSky: vec3f ) -> vec3f {
-    return mix( roomSky, vec3f( 1.0 ), smoothstep( 0.1, 0.25, openSky ) );
+fn ddgi_skyFor( inRoom: f32, roomSky: vec3f ) -> vec3f {
+    return mix( vec3f( 1.0 ), roomSky, smoothstep( 0.25, 0.75, inRoom ) );
   }
 fn ddgi_fetchDistance( probe: u32, texel: vec2u ) -> vec4f {
       let at = ddgi_tileOrigin( probe, 18u ) + ddgi_texelSource( texel, 16u );
@@ -864,7 +859,7 @@ fn main( @builtin( global_invocation_id ) globalId : vec3<u32>,
 		let nodeConst2 = ddgi_rayDirection( nodeConst0.y, nodeConst1, object.nodeUniform7 );
 		bvh_rayScalar = 1.0;
 		bvh_rayScalarAnyHit = 1.0;
-		nodeVar0 = ddgi_trace( nodeConst0.x, nodeConst2, object.nodeUniform3, object.nodeUniform4, object.nodeUniform0, object.nodeUniform8, object.nodeUniform9, object.nodeUniform10, render.nodeUniform11 );
+		nodeVar0 = ddgi_trace( nodeConst0.x, nodeConst2, object.nodeUniform3, object.nodeUniform4, object.nodeUniform0, object.nodeUniform8, object.nodeUniform9, object.nodeUniform10, object.nodeUniform11 );
 
 		if ( ( nodeVar0.w > 1e26 ) ) {
 

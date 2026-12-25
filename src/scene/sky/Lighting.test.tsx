@@ -12,8 +12,11 @@ import { docWith } from '../../features/walls/testDocs'
 import { mountRig, type RigRoot } from '../camera/rigHarness'
 import { HEMI_INTENSITY } from '../Lights'
 import { START_WALK, useWalk } from '../walk/walkStore'
+import { createEnvironmentBuilder } from './environment'
 import { Lighting } from './Lighting'
-import { ENV_INTENSITY, ENV_INTENSITY_ROOM, ROOM_SKY } from './sunLight'
+import { WEBGPU_SKY } from './skyGPU'
+import { ENV_INTENSITY, ENV_INTENSITY_ROOM, ROOM_SKY, skyOf } from './sunLight'
+import { SunSky } from './SunSky'
 
 // The test renderer draws nothing, so PMREM cannot run: a stand-in map, counted.
 const built: WebGLRenderTarget[] = []
@@ -159,6 +162,20 @@ describe('the lighting', () => {
       useBounceStore.setState({ bounce: 'on' })
       const outside = await walkAt(10)
       expect((await walkAt(0)).sky).not.toEqual(outside.sky)
+    })
+
+    it("leaves the map the outdoors' where Bounced light runs, whose probes know the rooms: only the reflections follow the walker", async () => {
+      await rig.unmount()
+      rig = await mountRig(<SunSky content={createRef<Group>()} kit={{ ...WEBGPU_SKY, createEnvironmentBuilder }} />)
+      useBounceStore.setState({ bounce: 'on' })
+      const outside = await walkAt(10)
+      const inside = await walkAt(0)
+      expect(inside.sky).toEqual(outside.sky)
+      expect(skyOf(rig.state().scene.environment)!.rooms.toArray()).toEqual(ROOM_SKY.toArray())
+      expect([outside.strength, inside.strength]).toEqual([ENV_INTENSITY, ENV_INTENSITY_ROOM])
+      await act(async () => useBounceStore.setState({ bounce: 'off' }))
+      await later()
+      now().sky.forEach((c, i) => expect(c).toBeCloseTo(ROOM_SKY.toArray()[i], 9))
     })
   })
 
