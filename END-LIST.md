@@ -117,7 +117,8 @@
 - v51 (seen while checking, older, v17): in Walk every room with a level anywhere above its own has a flat ceiling at the walls' top, a low wing under its own pitched roof too, so "Open to roof" and its beams do not show in there.
 - v51 (third review, older): on a butterfly roof that is not square, a rafter beside a corner can run on past the wall under the eave (up to 1 m seen); beside a taller wall it ends at the wall's face now, as it should everywhere.
 - v52: the plants' lighter weights for phones and tablets are not tried on one.
-- v53 (seen while timing, older, v50): in Walk by day the outdoors is washed out and bluish: the sky keeps its strength there so that rooms are light enough (`skyLight`, `WALK_SKY`). Put to the user.
+- v54: in Walk with Bounced light off, and in WebGL, the light goes with the walker, so from a room the outdoors through the window is still the bright, bluish one, and from outdoors the rooms look darker. Nothing in the scene knows there what is indoors.
+- v54: with Bounced light on, rooms in Walk are dimmer for the moment the probes warm up after opening.
 - v53: the streets are not tried on a phone or a tablet.
 - While Time is dragged, a rare stray frame goes over 33.3 ms (live before v53 as well as with its streets); the cause is not found.
 - The first click after a rest has a frame of 66 to 114 ms with nothing built in it (older than v53); not looked into.
