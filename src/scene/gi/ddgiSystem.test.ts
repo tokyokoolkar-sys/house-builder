@@ -63,10 +63,10 @@ describe('the sun blend', () => {
 })
 
 describe("the sky's light (SPEC v50 rule 1)", () => {
-  it("catches up at once when Walk comes or goes, not when the sun gives a new map, and passes the skies on", () => {
+  it("catches up at once when Walk comes or goes with another sky, not when the sun gives a new map, and passes the skies on", () => {
     const scene = new Scene()
     const system = new DDGISystem(stubRenderer() as never, scene, { content: () => null })
-    const s = system as unknown as { clock: number; fastStart: number; uniforms: Record<'skyTint' | 'roomSky' | 'rayRoomSky', { value: Vector3 }> }
+    const s = system as unknown as { clock: number; fastStart: number; uniforms: Record<'skyTint' | 'roomSky' , { value: Vector3 }> }
     system.setEnabled(true)
     const show = (walking: boolean, light: Color, rooms = light) => {
       scene.environment = new Texture()
@@ -82,10 +82,11 @@ describe("the sky's light (SPEC v50 rule 1)", () => {
     expect(show(true, new Color(0.6, 0.5, 0.5), new Color(1.2, 1, 0.7))).toBe(true)
     expect(s.uniforms.skyTint.value.toArray()).toEqual([0.6, 0.5, 0.5])
     expect(s.uniforms.roomSky.value.toArray()).toEqual([2, 2, 1.4])
-    expect(s.uniforms.rayRoomSky.value.toArray()).toEqual([2, 2, 1.4])
     expect(show(true, new Color(0.6, 0.5, 0.5), new Color(1.2, 1, 0.7))).toBe(false)
     expect(show(false, new Color(0.6, 0.6, 0.5))).toBe(true)
     expect(s.uniforms.roomSky.value.toArray()).toEqual([1, 1, 1])
+    // Walk's rooms alone: the probes keep nothing of that.
+    expect(show(true, new Color(0.6, 0.6, 0.5), new Color(1.2, 1, 0.7))).toBe(false)
     system.dispose()
   })
 })
