@@ -7,7 +7,7 @@ import { MeshBasicNodeMaterial, StorageBufferAttribute, StorageTexture } from 't
 import { describe, expect, it } from 'vitest'
 import { GIBVH } from './ddgiSystem'
 import { volumeIrradiance, type DDGIVolume } from './DDGIVolume'
-import { blendKernel, lampBuffer, traceKernel, volumeUniforms, type ProbeMaps } from './ddgiKernels'
+import { blendKernel, copyKernel, lampBuffer, traceKernel, volumeUniforms, type ProbeMaps } from './ddgiKernels'
 import { computeWgsl, fragmentWgsl } from './glass/shaderTestKit'
 import { runWgsl, type Given } from './glass/wgslRunner'
 
@@ -48,40 +48,62 @@ describe("the probes' trace kernel", () => {
 const ROOM_SKY = [3, 2, 0.7]
 /** a light of this strength in each channel, and how bright the sky's part of it is */
 const grey = (light: number, sky: number) => [light, light, light, sky]
+const bright = ([r, g, b]: number[]) => 0.2126 * r + 0.7152 * g + 0.0722 * b
 const close = (got: number[], wanted: number[], within = 1e-5) => got.forEach((x, i) => expect(Math.abs(x - wanted[i]), `${got} for ${wanted}`).toBeLessThan(within))
 
 describe("the blend of a probe's rays (v54)", () => {
   const maps = { irradiance: small(), distance: small(), rooms: new StorageBufferAttribute(new Float32Array(4), 1) } as unknown as ProbeMaps
   const wgsl = computeWgsl(blendKernel(maps, small(), volumeUniforms()))
   const named = (words: RegExp) => words.exec(wgsl)![1]
-  const [LIGHT, DIRECTIONS] = [named(/let ray = (WorkgroupArray_\d+)\[ r \];/), named(/dot\( texelDirection, (WorkgroupArray_\d+)\[ r \]/)]
+  /** a ray as the trace leaves it: its light and its fourth number, and how far up it goes */
+  interface Ray {
+    light: number[]
+    packed: number
+    up?: number
+  }
+  /** the fourth number of a hit 2 m away */
+  const hitOf = (fromSky: number) => 2 * 256 + 0.99 * fromSky
+  const MISS = 1e27
 
-  /** the light the first probe keeps from these rays, all from straight ahead, when it had none before */
-  function kept(rays: { light: number[]; distance: number; fromSky: number }[], sky = [1, 1, 1]) {
+  /** the light the first probe keeps from these rays, all as good as straight ahead, when it had `before`, of which it keeps `h` */
+  function kept(rays: Ray[], sky = [1, 1, 1], before = [0, 0, 0, 0], h = 0) {
     const given: Given = Object.fromEntries([...wgsl.matchAll(/var<workgroup> (\w+)/g)].map((of) => [of[1], Array<number>(256).fill(0)]))
-    given[LIGHT] = rays.map((ray) => [...ray.light, ray.distance])
-    given[DIRECTIONS] = rays.map((ray) => [0, 0, 1, ray.fromSky])
+    given[named(/let ray = (\w+)\.value\[ probe/)] = { value: rays.map((ray) => [...ray.light, ray.packed]) }
+    given.ddgi_rayDirection = (ray: bigint) => [0, rays[Number(ray)].up ?? 0, 1]
     given.ddgi_octDecode = () => [0, 0, 1]
     given.ddgi_finite4 = () => true
-    given[named(/let previous = (\w+)\.value\[ ddgi_slotIrradiance/)] = { value: [[0, 0, 0, 0]] }
+    given[named(/let previous = (\w+)\.value\[ ddgi_slotIrradiance/)] = { value: [before] }
     given.ddgi_slotIrradiance = () => 0n
-    const run = runWgsl(wgsl, given)
-    for (let local = 0n; local < 256n; local++) run('ddgi_quarterIrradiance', local, BigInt(rays.length), sky)
-    return run<number[]>('ddgi_blendIrradiance', 0n, 0)
+    const [run, count] = [runWgsl(wgsl, given), BigInt(rays.length)]
+    for (let local = 0n; local < 256n; local++) run('ddgi_loadRays', local, count, count, 0)
+    for (let local = 0n; local < 256n; local++) run('ddgi_quarterIrradiance', local, count, sky)
+    return run<number[]>('ddgi_blendIrradiance', 0n, h)
   }
 
   it("keeps the rays' mean light, and beside it how bright the part is that began as the sky's, over all its rays", () => {
     // Four rays, one for each quarter of the workgroup's threads: each must count once.
-    const rays = [0.1, 0.5, 0.9, 0.3].map((fromSky, i) => ({ light: [i + 1, i + 1, i + 1], distance: 2, fromSky }))
+    const rays = [0.1, 0.5, 0.9, 0.3].map((fromSky, i) => ({ light: [i + 1, i + 1, i + 1], packed: hitOf(fromSky) }))
     close(kept(rays), grey((1 + 2 + 3 + 4) / 4, (0.1 * 1 + 0.5 * 2 + 0.9 * 3 + 0.3 * 4) / 4))
   })
 
   it("gives a room's sky to the rays that met nothing but the sky: not to a hit, nor under the horizon, where the map has its lawn", () => {
-    const [seen, lawn, hit] = [{ distance: 1e27, fromSky: 1 }, { distance: 1e27, fromSky: 0 }, { distance: 2, fromSky: 1 }].map((of) => ({ light: [1, 1, 1], ...of }))
-    close(kept([seen], ROOM_SKY), [...ROOM_SKY, 0.2126 * 3 + 0.7152 * 2 + 0.0722 * 0.7])
-    close(kept([lawn], ROOM_SKY), grey(1, 0))
-    close(kept([hit], ROOM_SKY), grey(1, 1))
-    expect(wgsl).toMatch(/let lawn = hit\.x > 1e\+26 && direction\.y < 0\.0;/)
+    const light = [1, 1, 1]
+    close(kept([{ light, packed: MISS, up: 0.5 }], ROOM_SKY), [...ROOM_SKY, bright(ROOM_SKY)])
+    close(kept([{ light, packed: MISS, up: -0.5 }], ROOM_SKY), grey(1, 0))
+    for (const up of [0.5, -0.5]) close(kept([{ light, packed: hitOf(1), up }], ROOM_SKY), grey(1, 1))
+  })
+
+  it("lets the sky's part settle over the frames as the light itself does", () => {
+    close(kept([{ light: [1, 1, 1], packed: hitOf(1) }], [1, 1, 1], [3, 5, 7, 2], 0.75), [2.5, 4, 5.5, 1.75])
+  })
+
+  it('hands all four numbers of both maps on to the textures the surfaces read', () => {
+    for (const [which, name] of [['irradiance', 'Irradiance'], ['distance', 'Distance']] as const) {
+      const text = computeWgsl(copyKernel(which, { ...maps, irradianceTexture: new StorageTexture(4, 4), distanceTexture: new StorageTexture(4, 4) } as ProbeMaps, volumeUniforms()))
+      const [, buffer, width] = /return (\w+)\.value\[ source\.y \* (\d+)u/.exec(text)!
+      const run = runWgsl(text, { [buffer]: { value: Array(2 * Number(width)).fill([1, 2, 3, 4]) } })
+      expect(run(`ddgi_copy${name}`, BigInt(width) + 1n, 1n)).toEqual([1, 2, 3, 4])
+    }
   })
 
   it('asks for the room of the probe itself, and passes it on as the plan has it, not blended: a roof laid counts at once', () => {
@@ -112,6 +134,30 @@ describe("the blend of a probe's rays (v54)", () => {
       }
     expect(unpack('ddgi_unpackHit', 1e27)).toEqual([1e27, 1])
     expect(unpack('ddgi_unpackHit', -0.8)).toEqual([-0.8, 0])
+  })
+
+  it("keeps beside a ray's hit how much of what leaves it began as the sky's: all, none, or half where the sun gives as much", async () => {
+    const trace = (await traceWgsl()).replace(/bvh_RaycastFirstHit\([^&]*&hit \);/, 'hit = found;')
+    const surfaces = trace.match(/let surface = (\w+)\.value/)![1]
+    const unpack = runWgsl(wgsl)
+    /** a grey floor 4 m under an outdoor probe, in this light and this much sun: how much leaves it, and the sky's part */
+    const leaves = (light: number[], sun: number) => {
+      const run = runWgsl(trace, {
+        found: { didHit: true, objectIndex: 0n, side: 1, dist: 4, normal: [0, 1, 0] },
+        [surfaces]: { value: [[0.5, 0.5, 0.5, 0]] },
+        Ray: () => 0,
+        bvh_RaycastAnyHit: () => false,
+        ddgi_lampLight: () => [0, 0, 0],
+        ddgi_sampleIrradiance: () => light,
+        ddgi_sampleDistance: () => [100, 1e4, 0, 1],
+        ddgi_fetchDistance: () => [100, 1e4, 0, 1],
+      })
+      const [red, , , packed] = run<number[]>('ddgi_trace', 0n, [0, -1, 0], [0, 4, 0], [1, 1, 1], [2, 2, 2], [0, 1, 0], [sun, sun, sun], 0n, ROOM_SKY)
+      return [red, ...unpack<number[]>('ddgi_unpackHit', packed)]
+    }
+    close(leaves(grey(1, 1), 0), [0.5, 4, 1])
+    close(leaves(grey(1, 0), 0), [0.5, 4, 0])
+    close(leaves(grey(1, 1), Math.PI), [1, 4, 0.5])
   })
 })
 
@@ -178,6 +224,12 @@ describe('the sky a point takes (v54)', () => {
     expect(r).toBeCloseTo(0.5 * (1 + (ROOM_SKY[0] - 1) / 2), 5)
   })
 
+  it('is wholly the one or the other unless a quarter to three quarters of its light comes from rooms', async () => {
+    const run = runWgsl(await traceWgsl())
+    const red = [0, 0.25, 0.4, 0.75, 1].map((inRoom) => run<number[]>('ddgi_skyFor', inRoom, ROOM_SKY)[0])
+    close(red, [1, 1, 1 + 0.216 * 2, 3, 3])
+  })
+
   it("is the same to a ray's hit as to a surface there", async () => {
     const wgsl = await traceWgsl()
     for (const rooms of [ALL.map(() => 0), ALL.map(() => 1), but(0), but(1), ALL.map((i) => i % 2)]) {
@@ -193,8 +245,13 @@ describe('the sky a point takes (v54)', () => {
     const run = runWgsl(await traceWgsl())
     const withSky = (of: number[], times: number[]) => run<number[]>('ddgi_withSky', of, times)
     close(withSky([0.4, 0.5, 0.2, 0.1], [1, 1, 1]), [0.4, 0.5, 0.2, 0.1])
-    close(withSky(grey(1, 1), ROOM_SKY), [...ROOM_SKY, 0.2126 * 3 + 0.7152 * 2 + 0.0722 * 0.7])
+    close(withSky(grey(1, 1), ROOM_SKY), [...ROOM_SKY, bright(ROOM_SKY)])
     close(withSky(grey(1, 0), ROOM_SKY), grey(1, 0))
+    // A blue light, and one said to have more of the sky than it is bright: both are all sky.
+    const blue = [0.1, 0.2, 0.9]
+    const under = blue.map((x, i) => x * ROOM_SKY[i])
+    close(withSky([...blue, bright(blue)], ROOM_SKY), [...under, bright(under)])
+    close(withSky([...blue, 1.5 * bright(blue)], ROOM_SKY).slice(0, 3), under)
     expect(withSky([0, 0, 0, 0], ROOM_SKY).every(Number.isFinite)).toBe(true)
   })
 })

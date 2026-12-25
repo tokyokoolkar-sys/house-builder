@@ -1,7 +1,8 @@
 // Test helper: runs the functions of a generated WGSL text on numbers, so a test can ask a shader what it answers rather
 // than how it is spelt. It knows what our own shaders use: numbers, vectors, let/var, if, for, calls. Whole numbers (1u) are
-// bigints, so they divide as the card's do. Everything else a shader reads (textures, uniforms, workgroup arrays) the
-// test gives by name; a function given by name stands in for the shader's own.
+// bigints, so they divide as the card's do, but never wrap round. Everything else a shader reads (textures, uniforms,
+// workgroup arrays) the test gives by name; a function given by name stands in for the shader's own. What it does not know
+// it throws at (matrices, a name declared again inside a block); it does not check types, which is the browser's to do.
 
 type Value = number | bigint | boolean | Value[] | { [field: string]: Value }
 type Scope = Map<string, Value>
@@ -63,22 +64,27 @@ const LEVELS: Record<string, Two>[] = [
 ]
 const both = (of: Two, a: Value, b: Value): Value => {
   const wide = Array.isArray(a) ? a : b
+  if (Array.isArray(wide) && Array.isArray(wide[0])) throw new Error('WGSL: no matrices here')
   if (Array.isArray(wide)) return wide.map((_, i) => both(of, Array.isArray(a) ? a[i] : a, Array.isArray(b) ? b[i] : b))
   // A bare 1 is either kind of number.
   if (typeof a === 'bigint' && typeof b === 'number') return of(a as never, BigInt(b) as never)
   if (typeof a === 'number' && typeof b === 'bigint') return of(BigInt(a) as never, b as never)
   return of(a as never, b as never)
 }
+const channel = (name: string) => 'xyzwrgba'.indexOf(name) % 4
 const part = (of: Value, name: string): Value => {
   if (!Array.isArray(of)) return (of as { [field: string]: Value })[name]
-  const at = [...name].map((c) => of['xyzwrgba'.indexOf(c) % 4])
+  const at = [...name].map((c) => of[channel(c)])
   return at.length === 1 ? at[0] : at
 }
 
 /** The functions of this WGSL, each called by its name with what it takes; `given` holds what the shader reads. */
 export function runWgsl(wgsl: string, given: Given = {}) {
-  const words = wgsl.replace(/\/\/.*|\/\*[\s\S]*?\*\//g, '').match(/\d[\w.]*(?:(?<=[eE])[+-]\d+)?[fu]?|[A-Za-z_]\w*|[-+*/%]=|[=!<>]=|>>|&&|\|\||->|\S/g) ?? []
+  const words: string[] = wgsl.replace(/\/\/.*|\/\*[\s\S]*?\*\//g, '').match(/\d[\w.]*(?:(?<=[eE])[+-]\d+)?[fu]?|[A-Za-z_]\w*|[-+*/%]=|[=!<>]=|>>|&&|\|\||->|\S/g) ?? []
+  for (const [name, own] of Object.entries(given)) if (typeof own === 'function' && !words.includes(name)) throw new Error(`WGSL: ${name} is given but never called`)
   let at = 0
+  /** the names each open block has declared so far */
+  const open: string[][] = []
   const eat = (word: string) => (words[at] === word ? (at++, true) : false)
   const need = (word: string) => {
     if (!eat(word)) throw new Error(`WGSL: ${word} expected, not ${words.slice(at - 4, at + 4).join(' ')}`)
@@ -141,6 +147,7 @@ export function runWgsl(wgsl: string, given: Given = {}) {
     let left = expression(level + 1)
     for (let op = LEVELS[level][words[at]]; op; op = LEVELS[level][words[at]]) {
       const [a, does] = [left, op]
+      if (/^[/%]$/.test(words[at]) && /^\d+$/.test(words[at - 1]) && /^\d+$/.test(words[at + 1])) throw new Error('WGSL: two bare whole numbers divided')
       at++
       const b = expression(level + 1)
       left = (scope) => both(does, a(scope), b(scope))
@@ -172,9 +179,9 @@ export function runWgsl(wgsl: string, given: Given = {}) {
       const put = (into: Value, [key, ...rest]: (string | number)[]): Value => {
         if (key === undefined) return does ? both(does, into, to(scope)) : to(scope)
         if (!Array.isArray(into)) return { ...(into as object), [key]: put((into as { [f: string]: Value })[key], rest) }
-        const slot = typeof key === 'number' ? key : 'xyzw'.indexOf(key)
-        // A given array (workgroup memory) is written in place, so that the test sees it.
-        const next = home ? into : [...into]
+        const slot = typeof key === 'number' ? key : channel(key)
+        // A given array (workgroup memory) is written in place, so that the test sees it; a vector in it is a new one.
+        const next = home && typeof key === 'number' ? into : [...into]
         next[slot] = put(into[slot], rest)
         return next
       }
@@ -186,23 +193,46 @@ export function runWgsl(wgsl: string, given: Given = {}) {
   }
   const declaration = (): Do => {
     const name = words[at++]
-    if (eat(':')) type()
-    const to = eat('=') ? expression() : () => [0, 0, 0, 0]
-    return (scope) => (scope.set(name, to(scope)), undefined)
-  }
-  const simple = () => (eat('let') || eat('var') || eat('const') ? declaration() : assignment())
-  const block = (): Do => {
-    need('{')
-    const lines: Do[] = []
-    while (!eat('}')) lines.push(statement())
+    const kind = eat(':') ? words[at] : ''
+    if (kind) type()
+    const none: Value = /^(f32|bool)$/.test(kind) ? 0 : /^[iu]32$/.test(kind) ? 0n : [0, 0, 0, 0]
+    // `let n = 7;` is a whole number.
+    const bare = words[at] === '=' && words[at + 2] === ';' && /^\d+$/.test(words[at + 1]) && kind !== 'f32'
+    const value: Run = eat('=') ? expression() : () => none
+    const to: Run = bare ? (scope) => whole(value(scope)) : value
+    open.at(-1)!.push(name)
     return (scope) => {
-      for (const line of lines) {
-        const end = line(scope)
-        if (end) return end
-      }
+      if (scope.has(name)) throw new Error(`WGSL: ${name} is declared twice`)
+      scope.set(name, to(scope))
       return undefined
     }
   }
+  const simple = () => (eat('let') || eat('var') || eat('const') ? declaration() : assignment())
+  /** what `read` reads, whose names are gone when it ends */
+  const within = (read: () => Do): Do => {
+    const own: string[] = []
+    open.push(own)
+    const does = read()
+    open.pop()
+    return (scope) => {
+      const end = does(scope)
+      for (const name of own) scope.delete(name)
+      return end
+    }
+  }
+  const block = (): Do =>
+    within(() => {
+      need('{')
+      const lines: Do[] = []
+      while (!eat('}')) lines.push(statement())
+      return (scope) => {
+        for (const line of lines) {
+          const end = line(scope)
+          if (end) return end
+        }
+        return undefined
+      }
+    })
   const statement = (): Do => {
     if (words[at] === '{') return block()
     if (eat(';')) return () => undefined
@@ -211,24 +241,25 @@ export function runWgsl(wgsl: string, given: Given = {}) {
       const other: Do = eat('else') ? (words[at] === 'if' ? statement() : block()) : () => undefined
       return (scope) => (test(scope) ? then(scope) : other(scope))
     }
-    if (eat('for')) {
-      need('(')
-      const first = simple()
-      need(';')
-      const test = expression()
-      need(';')
-      const step = assignment()
-      need(')')
-      const body = block()
-      return (scope) => {
-        for (first(scope); test(scope); step(scope)) {
-          const end = body(scope)
-          if (end === 'break') break
-          if (typeof end === 'object') return end
+    if (eat('for'))
+      return within(() => {
+        need('(')
+        const first = simple()
+        need(';')
+        const test = expression()
+        need(';')
+        const step = assignment()
+        need(')')
+        const body = block()
+        return (scope) => {
+          for (first(scope); test(scope); step(scope)) {
+            const end = body(scope)
+            if (end === 'break') break
+            if (typeof end === 'object') return end
+          }
+          return undefined
         }
-        return undefined
-      }
-    }
+      })
     let of: Do
     if (eat('return')) {
       const value: Run = words[at] === ';' ? () => 0 : expression()
