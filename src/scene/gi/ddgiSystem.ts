@@ -66,7 +66,7 @@ import { surfaceAlbedo } from './albedo'
 import { isWithin, sweepAfter } from '../afterCompile'
 import { outlinesLost } from '../highlight/outlineAhead'
 import { REASSIGNED_BY_VIEW } from '../sky/LightPool'
-import { skyOf, type MapSky } from '../sky/sunLight'
+import { skyOf } from '../sky/sunLight'
 import { houseBounds } from '../sky/sunLight'
 import {
   blendKernel,
@@ -1223,8 +1223,8 @@ export class DDGISystem implements GlassHost {
   private lastToSun = new Vector3(0, 1, 0)
   private lastSunRadiance = new Vector3(-1, -1, -1)
   private lastRotation = ''
-  /** v50: the sky of the map last read, and whether it was made for Walk */
-  private lastSky: MapSky | null = null
+  /** v50: whether the map last read was made for Walk */
+  private lastWalking: boolean | null = null
   private lampLights: PointLight[] = []
   /** each pool light's lamp as the trace last had it (see sameLamp), while it is lit */
   private readonly lampsBefore = new Map<PointLight, Float32Array>()
@@ -2281,9 +2281,8 @@ export class DDGISystem implements GlassHost {
   /**
    * The sky the rays see, turned as the materials see it (scene.environmentRotation, read every frame; a turn resets
    * the probes). Its strength is the map's own, not scene.environmentIntensity (see VolumeUniforms.skyIntensity), so
-   * the dim in a room (0.6 to 0.3) changes only the reflections. v50: where Walk has a sky of its own (v54: at night; by
-   * day only its rooms do, which changes nothing the probes keep) the switch to it and back catches up at once, as a
-   * jump of the sun does.
+   * the dim in a room (0.6 to 0.3) changes only the reflections. v50: in Walk the rooms have a sky of their own, several
+   * times stronger under a high sun, so the switch to it and back catches up at once, as a jump of the sun does.
    */
   private followEnvironment() {
     const { environment, environmentRotation } = this.scene
@@ -2291,11 +2290,12 @@ export class DDGISystem implements GlassHost {
     if (sky) {
       this.uniforms.skyTint.value.set(sky.light.r, sky.light.g, sky.light.b)
       this.uniforms.roomSky.value.set(sky.rooms.r / sky.light.r, sky.rooms.g / sky.light.g, sky.rooms.b / sky.light.b)
-      if (this.lastSky && this.lastSky.walking !== sky.walking && !this.lastSky.light.equals(sky.light)) {
+      this.uniforms.rayRoomSky.value.copy(this.uniforms.roomSky.value)
+      if (this.lastWalking !== null && this.lastWalking !== sky.walking) {
         this.lightStep()
         this.catchUp()
       }
-      this.lastSky = sky
+      this.lastWalking = sky.walking
     }
     const rotation = `${environmentRotation.x},${environmentRotation.y},${environmentRotation.z},${environmentRotation.order}`
     if (rotation === this.lastRotation) return

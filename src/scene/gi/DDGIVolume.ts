@@ -2,10 +2,10 @@
 // fragment, weighted as the paper does; the lit materials' environment node (ddgiEnvironment.ts) gives it to three as
 // the environment's irradiance. Two textures for the whole volume.
 // The maths matches ddgiKernels.ts's ddgi_volumeIrradiance and octahedral.ts; change them together.
-import { abs, cameraPosition, float, floor, luminance, max, min, mix, normalWorld, PI, positionWorld, select, smoothstep, texture, vec2, vec3, vec4 } from 'three/tsl'
+import { abs, cameraPosition, float, floor, max, min, mix, normalWorld, PI, positionWorld, select, smoothstep, texture, vec2, vec3, vec4 } from 'three/tsl'
 import { MathUtils } from 'three'
 import type { Node, StorageTexture } from 'three/webgpu'
-import { DISTANCE_SIZE, IRRADIANCE_SIZE, ROOM_FROM, ROOM_WHOLE, SKY_BESIDE_SUN, type ProbeMaps, type VolumeUniforms } from './ddgiKernels'
+import { DISTANCE_SIZE, IRRADIANCE_SIZE, skyFor, underSky, type ProbeMaps, type VolumeUniforms } from './ddgiKernels'
 import { ATLAS_COLUMNS, DISTANCE_TEXELS, IRRADIANCE_TEXELS, SELF_SHADOW_BIAS } from './octahedral'
 
 type V = Node<'vec3'>
@@ -48,9 +48,9 @@ function sampleTile({ map, texels, size }: Atlas, probe: F, direction: V) {
 }
 
 /**
- * The irradiance the volume gives a surface point with this normal, seen from toViewer (all world space). v54: in a room
- * the part of it that began as the sky's, straight or bounced, is taken roomSky times. The point's own probes say whether
- * it is in one, so a wall has the light of its own side.
+ * The irradiance the volume gives a surface point with this normal, seen from toViewer (all world space). v54: what the
+ * probes have from the sky, straight or bounced, is taken under the sky the point itself has, a room's or the outdoors'
+ * (ddgi_skyFor): the wall round a window takes some light from the probes out of doors, and theirs is the weaker sky.
  */
 export function volumeIrradiance(volume: DDGIVolume, point: V, normal: V, toViewer: V) {
   const { origin, spacing, counts, roomSky } = volume.volume
@@ -64,6 +64,7 @@ export function volumeIrradiance(volume: DDGIVolume, point: V, normal: V, toView
   const base = floor(rel).clamp(vec3(0), last).toVar()
   const alpha = rel.sub(base).clamp(0, 1).toVar()
   const sum = vec4(0).toVar()
+  const rooms = vec4(0).toVar()
   const inRoom = float(0).toVar()
   const total = float(0).toVar()
   for (let i = 0; i < 8; i++) {
@@ -86,17 +87,16 @@ export function volumeIrradiance(volume: DDGIVolume, point: V, normal: V, toView
     const crushed = select(weighed.lessThan(0.2), weighed.mul(weighed).mul(weighed).div(0.04), weighed)
     const trilinear = max(mix(vec3(1).sub(alpha), alpha, offset), vec3(0.001))
     const weight = crushed.mul(trilinear.x).mul(trilinear.y).mul(trilinear.z)
-    sum.addAssign(sampleTile(irradiance, probe, normal).mul(weight))
+    const light = sampleTile(irradiance, probe, normal).mul(weight)
+    sum.addAssign(light)
+    rooms.addAssign(light.mul(moments.z))
     inRoom.addAssign(moments.z.mul(weight))
     total.addAssign(weight)
   }
   // The maps keep the cosine-weighted mean radiance (irradiance over pi); three's indirect diffuse takes irradiance.
   const whole = max(total, 1e-6).toVar()
-  // The sky's share of its brightness, and of each channel (ddgi_skyShare).
-  const share = sum.w.div(max(luminance(sum.rgb), 1e-8)).clamp(0, 1)
-  const sky = vec3(...SKY_BESIDE_SUN).mul(share)
-  const more = roomSky.sub(1).mul(sky.div(sky.add(share.oneMinus()))).mul(smoothstep(ROOM_FROM, ROOM_WHOLE, inRoom.div(whole)))
-  return sum.rgb.mul(more.add(1)).div(whole).mul(PI)
+  const sky = skyFor({ inRoom: inRoom.div(whole), roomSky })
+  return (underSky({ all: sum, rooms, sky, roomSky }) as unknown as Node<'vec4'>).xyz.div(whole).mul(PI)
 }
 
 /** The volume's irradiance at the fragment being shaded, seen from the camera. */
