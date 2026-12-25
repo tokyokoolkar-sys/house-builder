@@ -52,56 +52,56 @@ struct ObjectRecord {
 
 
 // uniforms
-@binding( 9 ) @group( 0 ) var nodeUniform19_sampler : sampler;
-@binding( 10 ) @group( 0 ) var nodeUniform19 : texture_cube<f32>;
+@binding( 9 ) @group( 1 ) var nodeUniform20_sampler : sampler;
+@binding( 10 ) @group( 1 ) var nodeUniform20 : texture_cube<f32>;
 
 struct bvh_objectsStruct {
 	value : array< ObjectRecord >
 };
-@binding( 1 ) @group( 0 )
+@binding( 1 ) @group( 1 )
 var<storage, read> bvh_objects : bvh_objectsStruct;
 
 struct bvh_nodesStruct {
 	value : array< BVHNode >
 };
-@binding( 2 ) @group( 0 )
+@binding( 2 ) @group( 1 )
 var<storage, read> bvh_nodes : bvh_nodesStruct;
 
 struct bvh_geometryStruct {
 	value : array< u32 >
 };
-@binding( 3 ) @group( 0 )
+@binding( 3 ) @group( 1 )
 var<storage, read> bvh_geometry : bvh_geometryStruct;
-
-struct nodeUniform14Struct {
-	value : array< vec4<f32> >
-};
-@binding( 4 ) @group( 0 )
-var<storage, read> nodeUniform14 : nodeUniform14Struct;
 
 struct nodeUniform15Struct {
 	value : array< vec4<f32> >
 };
-@binding( 5 ) @group( 0 )
+@binding( 4 ) @group( 1 )
 var<storage, read> nodeUniform15 : nodeUniform15Struct;
 
 struct nodeUniform16Struct {
 	value : array< vec4<f32> >
 };
-@binding( 6 ) @group( 0 )
+@binding( 5 ) @group( 1 )
 var<storage, read> nodeUniform16 : nodeUniform16Struct;
 
 struct nodeUniform17Struct {
 	value : array< vec4<f32> >
 };
-@binding( 7 ) @group( 0 )
+@binding( 6 ) @group( 1 )
 var<storage, read> nodeUniform17 : nodeUniform17Struct;
 
 struct nodeUniform18Struct {
 	value : array< vec4<f32> >
 };
-@binding( 8 ) @group( 0 )
-var<storage, read_write> nodeUniform18 : nodeUniform18Struct;
+@binding( 7 ) @group( 1 )
+var<storage, read> nodeUniform18 : nodeUniform18Struct;
+
+struct nodeUniform19Struct {
+	value : array< vec4<f32> >
+};
+@binding( 8 ) @group( 1 )
+var<storage, read_write> nodeUniform19 : nodeUniform19Struct;
 
 struct objectStruct {
 	nodeUniform0 : vec3<f32>,
@@ -115,13 +115,19 @@ struct objectStruct {
 	nodeUniform8 : vec3<f32>,
 	nodeUniform9 : vec3<f32>,
 	nodeUniform10 : u32,
-	nodeUniform20 : mat3x3<f32>,
-	nodeUniform21 : f32,
+	nodeUniform21 : mat3x3<f32>,
 	nodeUniform22 : f32,
-	nodeUniform23 : u32
+	nodeUniform23 : f32,
+	nodeUniform24 : u32
+};
+@binding( 0 ) @group( 1 )
+var<uniform> object : objectStruct;
+
+struct renderStruct {
+	nodeUniform11 : vec3<f32>
 };
 @binding( 0 ) @group( 0 )
-var<uniform> object : objectStruct;
+var<uniform> render : renderStruct;
 
 // vars
 var<private> bvh_rayScalar : f32;
@@ -155,7 +161,7 @@ fn ddgi_fibonacci( i: u32, n: u32 ) -> vec3f {
     let sinTheta = sqrt( clamp( 1.0 - cosTheta * cosTheta, 0.0, 1.0 ) );
     return vec3f( cos( phi ) * sinTheta, sin( phi ) * sinTheta, cosTheta );
   }
-fn ddgi_trace( probe: u32, direction: vec3f, origin: vec3f, spacing: vec3f, countsF: vec3f, toSun: vec3f, sunRadiance: vec3f, lampCount: u32 ) -> vec4f {
+fn ddgi_trace( probe: u32, direction: vec3f, origin: vec3f, spacing: vec3f, countsF: vec3f, toSun: vec3f, sunRadiance: vec3f, lampCount: u32, roomSky: vec3f ) -> vec4f {
       let counts = vec3u( countsF );
       let cell = vec3u( probe % counts.x, ( probe / counts.x ) % counts.y, probe / ( counts.x * counts.y ) );
       let start = origin + vec3f( cell ) * spacing;
@@ -164,7 +170,7 @@ fn ddgi_trace( probe: u32, direction: vec3f, origin: vec3f, spacing: vec3f, coun
       if ( !hit.didHit ) {
         return vec4f( 0.0, 0.0, 0.0, 1e+27 );
       }
-      let surface = nodeUniform14.value[ hit.objectIndex ];
+      let surface = nodeUniform15.value[ hit.objectIndex ];
       var front = hit.side > 0.0;
       if ( surface.w > 1.5 ) {
         front = !front;
@@ -184,8 +190,12 @@ fn ddgi_trace( probe: u32, direction: vec3f, origin: vec3f, spacing: vec3f, coun
         }
       }
       direct += ddgi_lampLight( point, normal, lampCount );
-      let bounce = ddgi_volumeIrradiance( point, normal, -direction, origin, spacing, countsF );
-      return vec4f( surface.xyz * ( direct / 3.141592653589793 + bounce ), hit.dist );
+      let sky = ddgi_skyFor( ddgi_fetchDistance( probe, vec2u( 1u ) ).z, roomSky );
+      let bounce = ddgi_volumeIrradiance( point, normal, -direction, origin, spacing, countsF, roomSky, sky );
+      let light = surface.xyz * ( direct / 3.141592653589793 + bounce.xyz );
+      let open = dot( surface.xyz * bounce.xyz, vec3f( 0.2126, 0.7152, 0.0722 ) ) * bounce.w / max( dot( bounce.xyz, vec3f( 0.2126, 0.7152, 0.0722 ) ), 1e-8 );
+      let fromSky = clamp( open / max( dot( light, vec3f( 0.2126, 0.7152, 0.0722 ) ), 1e-8 ), 0.0, 1.0 );
+      return vec4f( light, ddgi_packHit( hit.dist, fromSky ) );
     }
 fn bvh_RaycastFirstHit( shape: Ray, result: ptr<function, IntersectionResult> ) -> bool {
 
@@ -688,8 +698,8 @@ fn rayIntersectsBoundsAnyHit( ray: Ray, bounds: BVHBoundingBox ) -> u32 {
 fn ddgi_lampLight( point: vec3f, normal: vec3f, lampCount: u32 ) -> vec3f {
       var light = vec3f( 0.0 );
       for ( var i = 0u; i < lampCount; i = i + 1u ) {
-        let place = nodeUniform15.value[ 2u * i ];
-        let colour = nodeUniform15.value[ 2u * i + 1u ];
+        let place = nodeUniform16.value[ 2u * i ];
+        let colour = nodeUniform16.value[ 2u * i + 1u ];
         let toLamp = place.xyz - point;
         let d = length( toLamp );
         if ( d < 1e-4 || max( colour.x, max( colour.y, colour.z ) ) <= 0.0 ) {
@@ -716,7 +726,32 @@ fn ddgi_lampLight( point: vec3f, normal: vec3f, lampCount: u32 ) -> vec3f {
       }
       return light;
     }
-fn ddgi_volumeIrradiance( p: vec3f, n: vec3f, toViewer: vec3f, origin: vec3f, spacing: vec3f, countsF: vec3f ) -> vec3f {
+fn ddgi_skyFor( openSky: f32, roomSky: vec3f ) -> vec3f {
+    return mix( roomSky, vec3f( 1.0 ), smoothstep( 0.1, 0.25, openSky ) );
+  }
+fn ddgi_fetchDistance( probe: u32, texel: vec2u ) -> vec4f {
+      let at = ddgi_tileOrigin( probe, 18u ) + ddgi_texelSource( texel, 16u );
+      return nodeUniform17.value[ at.y * 1152u + at.x ];
+    }
+fn ddgi_tileOrigin( probe: u32, tile: u32 ) -> vec2u {
+    return vec2u( probe % 64u, probe / 64u ) * tile;
+  }
+fn ddgi_texelSource( texel: vec2u, n: u32 ) -> vec2u {
+    let edge = n + 1u;
+    let onRow = texel.y == 0u || texel.y == edge;
+    let onColumn = texel.x == 0u || texel.x == edge;
+    if ( onRow && onColumn ) {
+      return vec2u( select( n, 1u, texel.x == edge ), select( n, 1u, texel.y == edge ) );
+    }
+    if ( onRow ) {
+      return vec2u( edge - texel.x, select( n, 1u, texel.y == 0u ) );
+    }
+    if ( onColumn ) {
+      return vec2u( select( n, 1u, texel.x == 0u ), edge - texel.y );
+    }
+    return texel;
+  }
+fn ddgi_volumeIrradiance( p: vec3f, n: vec3f, toViewer: vec3f, origin: vec3f, spacing: vec3f, countsF: vec3f, roomSky: vec3f, sky: vec3f ) -> vec4f {
       let minSpacing = min( spacing.x, min( spacing.y, spacing.z ) );
       let biased = p + ( n * 0.2 + toViewer * 0.8 ) * ( 0.75 * minSpacing * 0.3 );
       let last = countsF - vec3f( 1.0 );
@@ -724,7 +759,7 @@ fn ddgi_volumeIrradiance( p: vec3f, n: vec3f, toViewer: vec3f, origin: vec3f, sp
       let base = clamp( floor( rel ), vec3f( 0.0 ), last );
       let alpha = clamp( rel - base, vec3f( 0.0 ), vec3f( 1.0 ) );
       let counts = vec3u( countsF );
-      var sum = vec3f( 0.0 );
+      var sum = vec4f( 0.0 );
       var total = 0.0;
       for ( var i = 0u; i < 8u; i = i + 1u ) {
         let offset = vec3f( f32( i & 1u ), f32( ( i >> 1u ) & 1u ), f32( ( i >> 2u ) & 1u ) );
@@ -739,7 +774,7 @@ fn ddgi_volumeIrradiance( p: vec3f, n: vec3f, toViewer: vec3f, origin: vec3f, sp
         var weight = facing * facing + 0.2;
         let fromProbe = biased - probePosition;
         let distance = length( fromProbe );
-        let moments = ddgi_sampleDistance( probe, fromProbe / max( distance, 1e-5 ) ).xy;
+        let moments = ddgi_sampleDistance( probe, fromProbe / max( distance, 1e-5 ) ).xyz;
         var visibility = 1.0;
         if ( distance > moments.x ) {
           let variance = abs( moments.x * moments.x - moments.y );
@@ -754,7 +789,10 @@ fn ddgi_volumeIrradiance( p: vec3f, n: vec3f, toViewer: vec3f, origin: vec3f, sp
         }
         let trilinear = max( vec3f( 0.001 ), mix( vec3f( 1.0 ) - alpha, alpha, offset ) );
         weight = weight * trilinear.x * trilinear.y * trilinear.z;
-        sum += weight * ddgi_sampleIrradiance( probe, n ).xyz;
+        let light = ddgi_sampleIrradiance( probe, n );
+        let fromSky = clamp( light.w / max( dot( light.xyz, vec3f( 0.2126, 0.7152, 0.0722 ) ), 1e-8 ), 0.0, 1.0 );
+        let open = fromSky * light.xyz * sky / ddgi_skyFor( moments.z, roomSky );
+        sum += weight * vec4f( ( 1.0 - fromSky ) * light.xyz + open, dot( open, vec3f( 0.2126, 0.7152, 0.0722 ) ) );
         total += weight;
       }
       return sum / max( total, 1e-6 );
@@ -780,28 +818,6 @@ fn ddgi_octEncode( v: vec3f ) -> vec2f {
 fn ddgi_signNotZero( v: vec2f ) -> vec2f {
     return select( vec2f( -1.0 ), vec2f( 1.0 ), v >= vec2f( 0.0 ) );
   }
-fn ddgi_fetchDistance( probe: u32, texel: vec2u ) -> vec4f {
-      let at = ddgi_tileOrigin( probe, 18u ) + ddgi_texelSource( texel, 16u );
-      return nodeUniform16.value[ at.y * 1152u + at.x ];
-    }
-fn ddgi_tileOrigin( probe: u32, tile: u32 ) -> vec2u {
-    return vec2u( probe % 64u, probe / 64u ) * tile;
-  }
-fn ddgi_texelSource( texel: vec2u, n: u32 ) -> vec2u {
-    let edge = n + 1u;
-    let onRow = texel.y == 0u || texel.y == edge;
-    let onColumn = texel.x == 0u || texel.x == edge;
-    if ( onRow && onColumn ) {
-      return vec2u( select( n, 1u, texel.x == edge ), select( n, 1u, texel.y == edge ) );
-    }
-    if ( onRow ) {
-      return vec2u( edge - texel.x, select( n, 1u, texel.y == 0u ) );
-    }
-    if ( onColumn ) {
-      return vec2u( select( n, 1u, texel.x == 0u ), edge - texel.y );
-    }
-    return texel;
-  }
 fn ddgi_sampleIrradiance( probe: u32, direction: vec3f ) -> vec4f {
       let f = ( ddgi_octEncode( direction ) * 0.5 + 0.5 ) * 8.0 + 0.5;
       let i = vec2u( floor( f ) );
@@ -814,8 +830,11 @@ fn ddgi_sampleIrradiance( probe: u32, direction: vec3f ) -> vec4f {
     }
 fn ddgi_fetchIrradiance( probe: u32, texel: vec2u ) -> vec4f {
       let at = ddgi_tileOrigin( probe, 10u ) + ddgi_texelSource( texel, 8u );
-      return nodeUniform17.value[ at.y * 640u + at.x ];
+      return nodeUniform18.value[ at.y * 640u + at.x ];
     }
+fn ddgi_packHit( distance: f32, fromSky: f32 ) -> f32 {
+    return floor( distance * 256.0 + 0.5 ) + 0.99 * fromSky;
+  }
 
 
 @compute @workgroup_size( 64, 1, 1 )
@@ -835,7 +854,7 @@ fn main( @builtin( global_invocation_id ) globalId : vec3<u32>,
 	// flow
 	// code
 
-	if ( instanceIndex >= object.nodeUniform23 ) { return; }
+	if ( instanceIndex >= object.nodeUniform24 ) { return; }
 
 	let nodeConst0 = ddgi_raySlot( instanceIndex, u32( ( ( object.nodeUniform0.x * object.nodeUniform0.y ) * object.nodeUniform0.z ) ), object.nodeUniform1, object.nodeUniform2 );
 	let nodeConst1 = ddgi_probeRays( nodeConst0.x, object.nodeUniform3, object.nodeUniform4, object.nodeUniform0, object.nodeUniform5, object.nodeUniform6, object.nodeUniform1, object.nodeUniform2 );
@@ -845,13 +864,13 @@ fn main( @builtin( global_invocation_id ) globalId : vec3<u32>,
 		let nodeConst2 = ddgi_rayDirection( nodeConst0.y, nodeConst1, object.nodeUniform7 );
 		bvh_rayScalar = 1.0;
 		bvh_rayScalarAnyHit = 1.0;
-		nodeVar0 = ddgi_trace( nodeConst0.x, nodeConst2, object.nodeUniform3, object.nodeUniform4, object.nodeUniform0, object.nodeUniform8, object.nodeUniform9, object.nodeUniform10 );
+		nodeVar0 = ddgi_trace( nodeConst0.x, nodeConst2, object.nodeUniform3, object.nodeUniform4, object.nodeUniform0, object.nodeUniform8, object.nodeUniform9, object.nodeUniform10, render.nodeUniform11 );
 
 		if ( ( nodeVar0.w > 1e26 ) ) {
 
-			let nodeConst3 = ( object.nodeUniform20 * nodeConst2 );
-			nodeVar2 = textureSampleLevel( nodeUniform19, nodeUniform19_sampler, vec3<f32>( ( - nodeConst3.x ), nodeConst3.yz ), object.nodeUniform21 );
-			nodeVar1 = vec4<f32>( ( nodeVar2.xyz * vec3<f32>( object.nodeUniform22 ) ), nodeVar0.w );
+			let nodeConst3 = ( object.nodeUniform21 * nodeConst2 );
+			nodeVar2 = textureSampleLevel( nodeUniform20, nodeUniform20_sampler, vec3<f32>( ( - nodeConst3.x ), nodeConst3.yz ), object.nodeUniform22 );
+			nodeVar1 = vec4<f32>( ( nodeVar2.xyz * vec3<f32>( object.nodeUniform23 ) ), nodeVar0.w );
 
 		} else {
 
@@ -859,7 +878,7 @@ fn main( @builtin( global_invocation_id ) globalId : vec3<u32>,
 
 		}
 
-		nodeUniform18.value[ ( ( nodeConst0.x * object.nodeUniform1 ) + nodeConst0.y ) ] = nodeVar1;
+		nodeUniform19.value[ ( ( nodeConst0.x * object.nodeUniform1 ) + nodeConst0.y ) ] = nodeVar1;
 		
 
 	}

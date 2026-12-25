@@ -4,6 +4,7 @@ import { useFrame, useThree } from '@react-three/fiber'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import { Vector3, type DirectionalLight, type Group, type Mesh, type WebGLRenderer } from 'three'
 import { Sky } from 'three/examples/jsm/objects/Sky.js'
+import { useBounce } from '../../core/bounce'
 import { useHouse } from '../../core/store'
 import { useSkyNow } from '../../core/sunSettings'
 import { useUI } from '../../core/ui'
@@ -12,12 +13,13 @@ import { stir } from '../rest'
 import { goldenShare } from '../atmosphere/haze'
 import { SUNLIT } from '../rays/sunlit'
 import { createDomes, createSunMark, RADIUS, type DomeState } from './domes'
+import { useIndoors } from './indoors'
 import { LightPool } from './LightPool'
-import { cloudDay, cloudSky, fillLight, mainLight, nightShare } from './nightLight'
+import { cloudDay, fillLight, mainLight, mapSky, nightShare, roomShare } from './nightLight'
 import { useKeptShadow } from './shadowKeeper'
 import { createStreetLight } from './streetShadow'
 import './streetShadowGL'
-import { aimShadow, ENV_INTENSITY, ENV_INTENSITY_WALK, fitShadow, houseBounds, noteSky, SHADOW_EDGE, skyLight, sunFade, type Bounds } from './sunLight'
+import { aimShadow, ENV_INTENSITY, ENV_INTENSITY_ROOM, fitShadow, houseBounds, noteSky, SHADOW_EDGE, sunFade, type Bounds, type MapSky } from './sunLight'
 
 /** at most five rebuilds a second while the sun moves */
 const ENV_INTERVAL_MS = 200
@@ -47,6 +49,8 @@ export interface SkyKit {
   createEnvironmentBuilder: (gl: WebGLRenderer) => EnvironmentBuilder
   /** v53: has the sun take the street's shadow too, before anything is drawn; without it the street's light stands in the scene */
   joinStreet?: (sun: DirectionalLight, street: DirectionalLight) => void
+  /** v54: Bounced light can run beside it, and then gives a room's light to the rooms by itself, wherever the walker is */
+  bounces?: boolean
 }
 
 const WEBGL_SKY: SkyKit = {
@@ -91,11 +95,10 @@ function useHouseBounds(content: RefObject<Group | null>): Bounds {
 }
 
 /** scene.environment from the sky, rebuilt as the sun moves (at most ENV_INTERVAL_MS apart); null again on unmount. */
-function useSkyEnvironment(toSun: Vector3, elevation: number, domes: DomeState, createBuilder: SkyKit['createEnvironmentBuilder']) {
+function useSkyEnvironment(toSun: Vector3, elevation: number, domes: DomeState, sky: MapSky, strength: number, createBuilder: SkyKit['createEnvironmentBuilder']) {
   const gl = useThree((s) => s.gl)
   // The scene is set through the store's getter: it is three's object, changed in place, not React state.
   const get = useThree((s) => s.get)
-  const walking = useUI((s) => s.cameraMode === 'walk')
   const builder = useRef<EnvironmentBuilder | null>(null)
   const map = useRef<EnvironmentMap | null>(null)
   const lastBuild = useRef(-Infinity)
@@ -115,24 +118,23 @@ function useSkyEnvironment(toSun: Vector3, elevation: number, domes: DomeState, 
   }, [gl, get, createBuilder])
 
   useEffect(() => {
-    get().scene.environmentIntensity = walking ? ENV_INTENSITY_WALK : ENV_INTENSITY
-  }, [get, walking])
+    get().scene.environmentIntensity = strength
+  }, [get, strength])
 
   useEffect(() => {
     const wait = Math.max(0, lastBuild.current + ENV_INTERVAL_MS - performance.now())
     const id = setTimeout(() => {
       if (!builder.current) return
       lastBuild.current = performance.now()
-      const light = domes.overcast ? cloudSky(walking) : skyLight(elevation, walking)
-      const next = builder.current.build(toSun, domes.overcast ? domes.cloudDay : sunFade(elevation), light, domes)
-      noteSky(next.texture, { light, walking })
+      const next = builder.current.build(toSun, domes.overcast ? domes.cloudDay : sunFade(elevation), sky.light, domes)
+      noteSky(next.texture, sky)
       const old = map.current
       map.current = next
       get().scene.environment = next.texture
       if (old !== next) old?.dispose()
     }, wait)
     return () => clearTimeout(id)
-  }, [get, toSun, elevation, domes, walking])
+  }, [get, toSun, elevation, domes, sky])
 }
 
 /** New's sun, sky, fill and environment; v51: its moon, stars and clouds too. */
@@ -144,7 +146,14 @@ export function SunSky({ content, kit = WEBGL_SKY }: { content: RefObject<Group 
   const { elevation, overcast } = now
   const toSun = useMemo(() => new Vector3(...now.toSun), [now])
   const over = useMemo((): DomeState => ({ night: nightShare(elevation), overcast, cloudDay: cloudDay(elevation) }), [elevation, overcast])
-  useSkyEnvironment(toSun, elevation, over, kit.createEnvironmentBuilder)
+  // v54: a room's light and the outdoors' are two. Bounced light tells its probes' places apart, so the map stays the
+  // outdoors'; without it nothing in the scene can, and the light goes with the walker.
+  const bounced = useBounce() === 'on' && kit.bounces === true
+  const indoors = useIndoors(walking)
+  const room = roomShare(elevation, walking, indoors)
+  const mapRoom = bounced ? roomShare(elevation, walking, 0) : room
+  const mapped = useMemo(() => mapSky(elevation, overcast, walking, mapRoom), [elevation, overcast, walking, mapRoom])
+  useSkyEnvironment(toSun, elevation, over, mapped, ENV_INTENSITY + (ENV_INTENSITY_ROOM - ENV_INTENSITY) * room, kit.createEnvironmentBuilder)
 
   const sky = useMemo(() => {
     const box = kit.createSky()
@@ -196,7 +205,7 @@ export function SunSky({ content, kit = WEBGL_SKY }: { content: RefObject<Group 
     return () => void Object.assign(SUNLIT, { sun: null, street: null, house: null })
   }, [content, street])
 
-  const fill = useMemo(() => fillLight(elevation, walking, overcast), [elevation, walking, overcast])
+  const fill = useMemo(() => fillLight(elevation, room, overcast), [elevation, room, overcast])
   return (
     <>
       {/* v51: a grey sky (one of the domes) stands in for it under cloud. */}

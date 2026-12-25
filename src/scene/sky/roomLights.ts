@@ -22,7 +22,7 @@ const MOST = 9
 const SHORTEST = 2.5
 
 /** Whether something is over at least half of the room: a roof of its own level or a higher one, or a higher level's floor. */
-function hasCover(doc: HouseDoc, room: Room, level: Id): boolean {
+export function hasCover(doc: HouseDoc, room: Room, level: Id): boolean {
   const from = levelIndex(doc, level)
   const above = doc.levels.slice(from + 1)
   if (coveredShare(room.polygon, [level, ...above.map((l) => l.id)].flatMap((id) => roofsOn(doc, id))) >= COVERED_SHARE) return true
@@ -41,7 +41,7 @@ const lowered = (doc: HouseDoc, level: Id, at: Vec2): number =>
 
 const size = (room: Room) => Math.abs(signedArea(room.polygon))
 /** The smallest room the point is in: a room may lie inside another. */
-const roomOf = (at: Vec2, rooms: readonly Room[]): Room | undefined =>
+export const roomOf = (at: Vec2, rooms: readonly Room[]): Room | undefined =>
   rooms.filter((room) => pointInPolygon(at, room.polygon)).sort((a, b) => size(a) - size(b))[0]
 
 /**

@@ -18,6 +18,14 @@ export const IRRADIANCE_SIZE = { width: ATLAS_COLUMNS * IRR_TILE, height: ROWS *
 export const DISTANCE_SIZE = { width: ATLAS_COLUMNS * DIST_TILE, height: ROWS * DIST_TILE }
 /** a ray that hits nothing reports this distance; the distance blend clamps it to the volume's longest */
 const MISS = 1e27
+/**
+ * v54: how much of the sky a probe sees (1: all of it) up to which it has a room's sky, and from which the outdoors'. By
+ * eye and measured: a room's probes see under 0.1 but right behind a wall of glass, a wall's own out of doors 0.5.
+ */
+export const ROOM_BELOW = 0.1
+export const OUTDOORS_FROM = 0.25
+/** a linear colour's brightness, as a WGSL constant */
+const LUMINANCE = 'vec3f( 0.2126, 0.7152, 0.0722 )'
 const WORKGROUP = [64]
 /** the most rays a probe traces in a frame (the ray buffer is sized for it) */
 export const MAX_RAYS = 256
@@ -88,6 +96,8 @@ export interface VolumeUniforms {
   raySkyIntensity: UniformNode<'float', number>
   /** v50: what the map's sky was multiplied by (sunLight's skyLight); divided out where the sky itself is looked at */
   skyTint: UniformNode<'vec3', Vector3>
+  /** v54: how many times the map's sky a room takes, by channel (sunLight's MapSky): 1 but in Walk */
+  roomSky: UniformNode<'vec3', Vector3>
   /** scene.environmentRotation as three's PMREMNode applies it (the inverse turn), so a ray sees the sky the
    * materials reflect */
   environmentRotation: UniformNode<'mat3', Matrix3>
@@ -131,6 +141,7 @@ export function volumeUniforms(): VolumeUniforms {
     skyIntensity: shared(uniform(1)),
     raySkyIntensity: uniform(1),
     skyTint: shared(uniform(new Vector3(1, 1, 1))),
+    roomSky: shared(uniform(new Vector3(1, 1, 1))),
     environmentRotation: uniform(new Matrix3()),
     reflectionOcclusion: shared(uniform(1)),
     probeShare: shared(uniform(0)),
@@ -285,12 +296,43 @@ function mapReader(name: string, buffer: Node, texels: number, tile: number, wid
   return { fetch, sample }
 }
 
-/** The volume's irradiance (as stored: cosine-weighted mean radiance) at a point, as DDGIVolume's light node does it. */
-function volumeIrradianceFn(irradiance: Node, distance: Node) {
+/**
+ * v54: a hit's fourth number holds two: its distance in whole steps of 1/256 m, and after the point how much of its light
+ * began as the sky's (0..1), however often it bounced since. Read back as both: a miss is all sky, a back face none.
+ */
+const packHit = wgsl`
+  fn ddgi_packHit( distance: f32, fromSky: f32 ) -> f32 {
+    return floor( distance * 256.0 + 0.5 ) + 0.99 * fromSky;
+  }
+`
+const unpackHit = wgsl`
+  fn ddgi_unpackHit( packed: f32 ) -> vec2f {
+    if ( packed >= 0.0 && packed < ${MISS / 10} ) {
+      return vec2f( floor( packed ) / 256.0, fract( packed ) / 0.99 );
+    }
+    return vec2f( packed, select( 0.0, 1.0, packed > 0.0 ) );
+  }
+`
+
+const distanceReader = (distance: Node) => mapReader('Distance', distance, DISTANCE_TEXELS, DIST_TILE, DISTANCE_SIZE.width)
+
+/** v54: how many times the map's sky a probe takes that sees this much of the sky: a room's roomSky, out of doors 1 (DDGIVolume.ts has it in TSL). */
+const skyFor = wgsl`
+  fn ddgi_skyFor( openSky: f32, roomSky: vec3f ) -> vec3f {
+    return mix( roomSky, vec3f( 1.0 ), smoothstep( ${ROOM_BELOW}, ${OUTDOORS_FROM}, openSky ) );
+  }
+`
+
+/**
+ * The volume's irradiance (as stored: cosine-weighted mean radiance) at a point, as DDGIVolume's light node does it. v54:
+ * the part of each probe's light that began as the sky's (its map's fourth number, as brightness) is taken `sky` times
+ * the map's, whatever that probe itself takes: to a room's probe the lawn is lit by the sky of its own window. The
+ * fourth number is that part of the whole, as brightness.
+ */
+function volumeIrradianceFn(irradiance: Node, dist: ReturnType<typeof mapReader>) {
   const irr = mapReader('Irradiance', irradiance, IRRADIANCE_TEXELS, IRR_TILE, IRRADIANCE_SIZE.width)
-  const dist = mapReader('Distance', distance, DISTANCE_TEXELS, DIST_TILE, DISTANCE_SIZE.width)
   return wgsl`
-    fn ddgi_volumeIrradiance( p: vec3f, n: vec3f, toViewer: vec3f, origin: vec3f, spacing: vec3f, countsF: vec3f ) -> vec3f {
+    fn ddgi_volumeIrradiance( p: vec3f, n: vec3f, toViewer: vec3f, origin: vec3f, spacing: vec3f, countsF: vec3f, roomSky: vec3f, sky: vec3f ) -> vec4f {
       let minSpacing = min( spacing.x, min( spacing.y, spacing.z ) );
       let biased = p + ( n * 0.2 + toViewer * 0.8 ) * ( 0.75 * minSpacing * ${SELF_SHADOW_BIAS} );
       let last = countsF - vec3f( 1.0 );
@@ -298,7 +340,7 @@ function volumeIrradianceFn(irradiance: Node, distance: Node) {
       let base = clamp( floor( rel ), vec3f( 0.0 ), last );
       let alpha = clamp( rel - base, vec3f( 0.0 ), vec3f( 1.0 ) );
       let counts = vec3u( countsF );
-      var sum = vec3f( 0.0 );
+      var sum = vec4f( 0.0 );
       var total = 0.0;
       for ( var i = 0u; i < 8u; i = i + 1u ) {
         let offset = vec3f( f32( i & 1u ), f32( ( i >> 1u ) & 1u ), f32( ( i >> 2u ) & 1u ) );
@@ -313,7 +355,7 @@ function volumeIrradianceFn(irradiance: Node, distance: Node) {
         var weight = facing * facing + 0.2;
         let fromProbe = biased - probePosition;
         let distance = length( fromProbe );
-        let moments = ${dist.sample}( probe, fromProbe / max( distance, 1e-5 ) ).xy;
+        let moments = ${dist.sample}( probe, fromProbe / max( distance, 1e-5 ) ).xyz;
         var visibility = 1.0;
         if ( distance > moments.x ) {
           let variance = abs( moments.x * moments.x - moments.y );
@@ -328,7 +370,10 @@ function volumeIrradianceFn(irradiance: Node, distance: Node) {
         }
         let trilinear = max( vec3f( 0.001 ), mix( vec3f( 1.0 ) - alpha, alpha, offset ) );
         weight = weight * trilinear.x * trilinear.y * trilinear.z;
-        sum += weight * ${irr.sample}( probe, n ).xyz;
+        let light = ${irr.sample}( probe, n );
+        let fromSky = clamp( light.w / max( dot( light.xyz, ${LUMINANCE} ), 1e-8 ), 0.0, 1.0 );
+        let open = fromSky * light.xyz * sky / ${skyFor}( moments.z, roomSky );
+        sum += weight * vec4f( ( 1.0 - fromSky ) * light.xyz + open, dot( open, ${LUMINANCE} ) );
         total += weight;
       }
       return sum / max( total, 1e-6 );
@@ -359,7 +404,8 @@ export const lampBuffer = () => new StorageBufferAttribute(new Float32Array(MAX_
 /**
  * One thread per ray: from its probe, along this frame's turn of its Fibonacci direction, to the first triangle. A hit
  * returns what leaves that point toward the probe (its base colour over pi times the sun and the lamps, each through
- * a shadow ray, plus its base colour times last frame's probe light there); a back face returns a short negative
+ * a shadow ray, plus its base colour times last frame's probe light there, v54: in the sky this probe takes, so a room
+ * sees the lawn as bright as its own window's sky); a back face returns a short negative
  * distance (the probe is inside something); a miss returns the sky in that direction.
  */
 /**
@@ -441,11 +487,12 @@ export function lampLightFn(anyHit: unknown, lampSource: unknown): WgslCall {
 export function traceKernel({ bvh, surfaces, maps, environment, uniforms: u, rays, lamps }: TraceInputs): { node: ComputeNode; sky: Node & { value: Texture } } {
   const surfaceBuffer = storage(surfaces, 'vec4', surfaces.count).toReadOnly()
   const lampData = storage(lamps, 'vec4', lamps.count).toReadOnly()
-  const volumeIrradiance = volumeIrradianceFn(readOnly(maps.irradiance), readOnly(maps.distance))
+  const distances = distanceReader(readOnly(maps.distance))
+  const volumeIrradiance = volumeIrradianceFn(readOnly(maps.irradiance), distances)
   const fns = bvh.fns as unknown as { raycastFirstHit: unknown; raycastAnyHit: unknown }
   const lampLight = lampLightFn(fns.raycastAnyHit, lampData)
   const trace = wgsl`
-    fn ddgi_trace( probe: u32, direction: vec3f, origin: vec3f, spacing: vec3f, countsF: vec3f, toSun: vec3f, sunRadiance: vec3f, lampCount: u32 ) -> vec4f {
+    fn ddgi_trace( probe: u32, direction: vec3f, origin: vec3f, spacing: vec3f, countsF: vec3f, toSun: vec3f, sunRadiance: vec3f, lampCount: u32, roomSky: vec3f ) -> vec4f {
       let counts = vec3u( countsF );
       let cell = vec3u( probe % counts.x, ( probe / counts.x ) % counts.y, probe / ( counts.x * counts.y ) );
       let start = origin + vec3f( cell ) * spacing;
@@ -474,8 +521,12 @@ export function traceKernel({ bvh, surfaces, maps, environment, uniforms: u, ray
         }
       }
       direct += ${lampLight}( point, normal, lampCount );
-      let bounce = ${volumeIrradiance}( point, normal, -direction, origin, spacing, countsF );
-      return vec4f( surface.xyz * ( direct / 3.141592653589793 + bounce ), hit.dist );
+      let sky = ${skyFor}( ${distances.fetch}( probe, vec2u( 1u ) ).z, roomSky );
+      let bounce = ${volumeIrradiance}( point, normal, -direction, origin, spacing, countsF, roomSky, sky );
+      let light = surface.xyz * ( direct / 3.141592653589793 + bounce.xyz );
+      let open = dot( surface.xyz * bounce.xyz, ${LUMINANCE} ) * bounce.w / max( dot( bounce.xyz, ${LUMINANCE} ), 1e-8 );
+      let fromSky = clamp( open / max( dot( light, ${LUMINANCE} ), 1e-8 ), 0.0, 1.0 );
+      return vec4f( light, ${packHit}( hit.dist, fromSky ) );
     }
   `
   // The sky node is made here, outside the kernel's function (which runs only when the kernel is built), so the
@@ -510,6 +561,7 @@ export function traceKernel({ bvh, surfaces, maps, environment, uniforms: u, ray
         toSun: u.toSun,
         sunRadiance: u.sunRadiance,
         lampCount: u.lampCount,
+        roomSky: u.roomSky,
       }).toVar()
       const seen = sky.rgb.mul(u.raySkyIntensity)
       rayBuffer.element(probe.mul(u.rayCount).add(slot)).assign(select(hit.w.greaterThan(MISS / 10), vec4(seen, hit.w), hit))
@@ -520,11 +572,15 @@ export function traceKernel({ bvh, surfaces, maps, environment, uniforms: u, ray
 
 /**
  * Both maps of every probe from this frame's rays, one workgroup per probe (see BLEND_GROUP):
- * 1. each thread reads one ray (its light and distance) and works out its direction, into the workgroup's memory;
+ * 1. each thread reads one ray (its light, its distance and the sky's part of it) and works out its direction, into the
+ *    workgroup's memory;
  * 2. each thread blends one distance texel (the mean distance and mean square, gathered tightly) over all the rays,
  *    and a quarter of the rays for one irradiance texel (the cosine-weighted mean of their light);
  * 3. the first 64 threads add up their irradiance texel's four quarters and blend it.
  * A probe inside the region an edit changed (fastMin..fastMax) blends with fastHysteresis, the rest with hysteresis.
+ * v54: the sky's own light is taken roomSky times by a probe that sees little of the sky (ddgi_skyFor), so a room has
+ * Walk's sky and the lawn beside it the outdoors'. How much sky it sees is kept with its distances, in their third
+ * number, and blended as they are, so the light does not flicker with this frame's rays.
  */
 export function blendKernel(maps: ProbeMaps, rays: StorageBufferAttribute, u: VolumeUniforms): ComputeNode {
   const irradiance = readWrite(maps.irradiance)
@@ -533,6 +589,7 @@ export function blendKernel(maps: ProbeMaps, rays: StorageBufferAttribute, u: Vo
   const light = workgroupArray('vec4', MAX_RAYS)
   const directions = workgroupArray('vec4', MAX_RAYS)
   const quarters = workgroupArray('vec4', BLEND_GROUP)
+  const skyQuarters = workgroupArray('float', BLEND_GROUP)
   const irradianceSlot = slotFn('Irradiance', IRRADIANCE_TEXELS, IRR_TILE, IRRADIANCE_SIZE.width)
   const distanceSlot = slotFn('Distance', DISTANCE_TEXELS, DIST_TILE, DISTANCE_SIZE.width)
   const QUARTERS = BLEND_GROUP / (IRRADIANCE_TEXELS * IRRADIANCE_TEXELS)
@@ -542,8 +599,10 @@ export function blendKernel(maps: ProbeMaps, rays: StorageBufferAttribute, u: Vo
       let probe = index / ${BLEND_GROUP}u;
       let local = index % ${BLEND_GROUP}u;
       if ( local < rayCount ) {
-        ${light}[ local ] = ${rayBuffer}[ probe * stride + local ];
-        ${directions}[ local ] = vec4f( ${rayDirection}( local, rayCount, rotation ), 0.0 );
+        let ray = ${rayBuffer}[ probe * stride + local ];
+        let hit = ${unpackHit}( ray.w );
+        ${light}[ local ] = vec4f( ray.xyz, hit.x );
+        ${directions}[ local ] = vec4f( ${rayDirection}( local, rayCount, rotation ), hit.y );
       }
       return 0.0;
     }
@@ -579,8 +638,11 @@ export function blendKernel(maps: ProbeMaps, rays: StorageBufferAttribute, u: Vo
       let texelDirection = ${octDecode}( ( vec2f( texel ) + 0.5 ) / f32( n ) * 2.0 - 1.0 );
       var sum = vec2f( 0.0 );
       var total = 0.0;
+      var openSky = 0.0;
       for ( var r = 0u; r < rayCount; r = r + 1u ) {
         let ray = ${light}[ r ];
+        let up = max( 0.0, ${directions}[ r ].y );
+        openSky += select( 0.0, 6.0 * up * up, ray.w > ${MISS / 10} );
         let c = max( 0.0, dot( texelDirection, ${directions}[ r ].xyz ) );
         if ( c <= 0.0 || !${finite4}( vec4f( ray.w ) ) ) {
           continue;
@@ -593,12 +655,11 @@ export function blendKernel(maps: ProbeMaps, rays: StorageBufferAttribute, u: Vo
       }
       let previous = ${distance}[ ${distanceSlot}( index / ${BLEND_GROUP}u, local ) ];
       let reached = total > 1e-4;
-      let next = ${settle}( vec4f( previous.xy, 0.0, 1.0 ), vec4f( sum / max( total, 1e-8 ), 0.0, 1.0 ), reached, h );
-      return vec4f( next.xy, 0.0, 1.0 );
+      return ${settle}( vec4f( previous.xyz, 1.0 ), vec4f( sum / max( total, 1e-8 ), openSky / f32( rayCount ), 1.0 ), reached, h );
     }
   `
   const quarterIrradiance = wgsl`
-    fn ddgi_quarterIrradiance( index: u32, rayCount: u32 ) -> f32 {
+    fn ddgi_quarterIrradiance( index: u32, rayCount: u32, sky: vec3f ) -> f32 {
       let n = ${IRRADIANCE_TEXELS}u;
       let local = index % ${BLEND_GROUP}u;
       let texelIndex = local % ( n * n );
@@ -607,16 +668,20 @@ export function blendKernel(maps: ProbeMaps, rays: StorageBufferAttribute, u: Vo
       let texelDirection = ${octDecode}( ( vec2f( texel ) + 0.5 ) / f32( n ) * 2.0 - 1.0 );
       var sum = vec3f( 0.0 );
       var total = 0.0;
+      var fromSky = 0.0;
       for ( var r = quarter; r < rayCount; r = r + ${QUARTERS}u ) {
         let ray = ${light}[ r ];
         if ( ray.w < 0.0 || !${finite4}( ray ) ) {
           continue;
         }
         let weight = max( 0.0, dot( texelDirection, ${directions}[ r ].xyz ) );
-        sum += weight * ray.xyz;
+        let light = weight * ray.xyz * select( vec3f( 1.0 ), sky, ray.w > ${MISS / 10} );
+        sum += light;
+        fromSky += dot( light, ${LUMINANCE} ) * ${directions}[ r ].w;
         total += weight;
       }
       ${quarters}[ local ] = vec4f( sum, total );
+      ${skyQuarters}[ local ] = fromSky;
       return 0.0;
     }
   `
@@ -625,13 +690,14 @@ export function blendKernel(maps: ProbeMaps, rays: StorageBufferAttribute, u: Vo
       let n = ${IRRADIANCE_TEXELS}u;
       let local = index % ${BLEND_GROUP}u;
       var summed = vec4f( 0.0 );
+      var fromSky = 0.0;
       for ( var q = 0u; q < ${QUARTERS}u; q = q + 1u ) {
         summed += ${quarters}[ local + q * n * n ];
+        fromSky += ${skyQuarters}[ local + q * n * n ];
       }
       let previous = ${irradiance}[ ${irradianceSlot}( index / ${BLEND_GROUP}u, local ) ];
       let reached = summed.w > 1e-4;
-      let next = ${settle}( vec4f( previous.xyz, 1.0 ), vec4f( summed.xyz / max( summed.w, 1e-8 ), 1.0 ), reached, h );
-      return vec4f( next.xyz, 1.0 );
+      return ${settle}( previous, vec4f( summed.xyz, fromSky ) / max( summed.w, 1e-8 ), reached, h );
     }
   `
   return Fn(() => {
@@ -661,10 +727,9 @@ export function blendKernel(maps: ProbeMaps, rays: StorageBufferAttribute, u: Vo
       fastMin: u.fastMin,
       fastMax: u.fastMax,
     }).toVar()
-    distance
-      .element(distanceSlot({ probe, texel: local }))
-      .assign(blendDistance({ index: instanceIndex, rayCount: count, h, maxDistance: u.maxDistance }))
-    quarterIrradiance({ index: instanceIndex, rayCount: count }).toVar()
+    const seen = blendDistance({ index: instanceIndex, rayCount: count, h, maxDistance: u.maxDistance }).toVar()
+    distance.element(distanceSlot({ probe, texel: local })).assign(seen)
+    quarterIrradiance({ index: instanceIndex, rayCount: count, sky: skyFor({ openSky: seen.z, roomSky: u.roomSky }) }).toVar()
     workgroupBarrier()
     If(local.lessThan(IRRADIANCE_TEXELS * IRRADIANCE_TEXELS), () => {
       irradiance.element(irradianceSlot({ probe, texel: local })).assign(blendIrradiance({ index: instanceIndex, h }))

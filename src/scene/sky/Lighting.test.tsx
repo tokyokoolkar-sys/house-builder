@@ -2,12 +2,18 @@
 import { act, createRef } from 'react'
 import { DirectionalLight, HemisphereLight, Texture, WebGLRenderTarget, type Color, type Group, type Vector3 } from 'three'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { useBounceStore } from '../../core/bounce'
+import { emptyDoc } from '../../core/doc'
 import { useLookStore } from '../../core/look'
+import { useHouse } from '../../core/store'
 import { useUI } from '../../core/ui'
+import { flatRoof, p } from '../../features/shapes/knife/testFloors'
+import { docWith } from '../../features/walls/testDocs'
 import { mountRig, type RigRoot } from '../camera/rigHarness'
 import { HEMI_INTENSITY } from '../Lights'
+import { START_WALK, useWalk } from '../walk/walkStore'
 import { Lighting } from './Lighting'
-import { ENV_INTENSITY, ENV_INTENSITY_WALK, skyLight } from './sunLight'
+import { ENV_INTENSITY, ENV_INTENSITY_ROOM, ROOM_SKY } from './sunLight'
 
 // The test renderer draws nothing, so PMREM cannot run: a stand-in map, counted.
 const built: WebGLRenderTarget[] = []
@@ -92,22 +98,68 @@ describe('the lighting', () => {
     expect(scene.background).toBeInstanceOf(Texture)
   })
 
-  it('holds the environment lower in Walk', async () => {
-    await setLook('new')
+  /** a roofed room round the origin, the lawn everywhere else */
+  const room = () => {
+    const doc = docWith({ n: [-3, -3, 3, -3], e: [3, -3, 3, 3], s: [3, 3, -3, 3], w: [-3, 3, -3, -3] })
+    doc.roofs.r = flatRoof('r', [p(-3, -3), p(3, -3), p(3, 3), p(-3, 3)])
+    return doc
+  }
+  const stand = (x: number) => useWalk.setState({ walker: { position: { x, y: 0, z: 0 }, yaw: 0, pitch: 0, falling: 0 } })
+  const later = () => act(async () => new Promise((resolve) => setTimeout(resolve, 260)))
+  /** the light as it stands: the map's sky, the reflections' strength and the fill's */
+  const now = () => ({ sky: skies.at(-1)!, strength: rig.state().scene.environmentIntensity, fill: lights().hemi[0].intensity })
+  /** Walk with the walker there, once the light has settled */
+  const walkAt = async (x: number | null) => {
     await act(async () => useUI.setState({ cameraMode: 'walk' }))
-    expect(rig.state().scene.environmentIntensity).toBe(ENV_INTENSITY_WALK)
-  })
+    if (x !== null) await act(async () => stand(x))
+    await rig.run(1)
+    await later()
+    return now()
+  }
 
-  it("rebuilds the environment with Walk's sky on the way in, and with the outside's on the way out (v50)", async () => {
-    await setLook('new')
-    expect(skies.at(-1)).not.toEqual(skyLight(40, true).toArray())
-    const outside = skies.at(-1)
-    await act(async () => useUI.setState({ cameraMode: 'walk' }))
-    await act(async () => new Promise((resolve) => setTimeout(resolve, 260)))
-    expect(skies.at(-1)).toEqual(skyLight(40, true).toArray())
-    await act(async () => useUI.setState({ cameraMode: 'orbit' }))
-    await act(async () => new Promise((resolve) => setTimeout(resolve, 260)))
-    expect(skies.at(-1)).toEqual(outside)
+  describe("Walk's light (v54)", () => {
+    beforeEach(async () => {
+      useHouse.setState({ doc: room() })
+      await setLook('new')
+      await later()
+    })
+    afterEach(() => {
+      useWalk.setState({ ...START_WALK })
+      useBounceStore.setState({ bounce: 'off' })
+      useHouse.setState({ doc: emptyDoc() })
+    })
+
+    it("is Orbit's on the lawn and before the walker stands anywhere, a room's in one, and Orbit's again on the way out", async () => {
+      const orbit = now()
+      expect(await walkAt(null)).toEqual(orbit)
+      expect(await walkAt(10)).toEqual(orbit)
+      const inside = await walkAt(0)
+      expect(inside.strength).toBe(ENV_INTENSITY_ROOM)
+      expect(inside.fill).toBeGreaterThan(orbit.fill * 1.5)
+      inside.sky.forEach((c, i) => expect(c).toBeCloseTo(ROOM_SKY.toArray()[i], 9))
+      expect(await walkAt(10)).toEqual(orbit)
+      await walkAt(0)
+      await act(async () => useUI.setState({ cameraMode: 'orbit' }))
+      await later()
+      expect(now()).toEqual(orbit)
+    })
+
+    it('goes from one to the other over some frames as the walker passes a door', async () => {
+      const outside = await walkAt(10)
+      const inside = await walkAt(0)
+      await act(async () => stand(10))
+      await rig.run(0.3)
+      expect(now().fill).toBeLessThan(inside.fill)
+      expect(now().fill).toBeGreaterThan(outside.fill)
+      await rig.run(0.4)
+      expect(now().fill).toBeCloseTo(outside.fill, 9)
+    })
+
+    it("goes with the walker in WebGL also with Bounced light's setting on, which WebGL does not have", async () => {
+      useBounceStore.setState({ bounce: 'on' })
+      const outside = await walkAt(10)
+      expect((await walkAt(0)).sky).not.toEqual(outside.sky)
+    })
   })
 
   it('draws Classic in Plan whatever the look', async () => {

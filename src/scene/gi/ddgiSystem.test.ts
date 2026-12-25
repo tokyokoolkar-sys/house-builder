@@ -63,14 +63,14 @@ describe('the sun blend', () => {
 })
 
 describe("the sky's light (SPEC v50 rule 1)", () => {
-  it("catches up at once when Walk's map comes or goes, not when the sun gives a new one, and passes its tint on", () => {
+  it("catches up at once when Walk comes or goes, not when the sun gives a new map, and passes the skies on", () => {
     const scene = new Scene()
     const system = new DDGISystem(stubRenderer() as never, scene, { content: () => null })
-    const s = system as unknown as { clock: number; fastStart: number; uniforms: { skyTint: { value: Vector3 } } }
+    const s = system as unknown as { clock: number; fastStart: number; uniforms: Record<'skyTint' | 'roomSky', { value: Vector3 }> }
     system.setEnabled(true)
-    const show = (walking: boolean, light: Color) => {
+    const show = (walking: boolean, light: Color, rooms = light) => {
       scene.environment = new Texture()
-      noteSky(scene.environment, { walking, light })
+      noteSky(scene.environment, { walking, light, rooms })
       s.clock += 5
       system.frame()
       return s.fastStart === s.clock
@@ -78,10 +78,13 @@ describe("the sky's light (SPEC v50 rule 1)", () => {
     show(false, new Color(0.5, 0.5, 0.4))
     expect(show(false, new Color(0.6, 0.6, 0.5))).toBe(false)
     expect(s.uniforms.skyTint.value.x).toBeCloseTo(0.6, 9)
-    expect(show(true, new Color(1.2, 1, 0.7))).toBe(true)
-    expect(s.uniforms.skyTint.value.toArray()).toEqual([1.2, 1, 0.7])
-    expect(show(true, new Color(1.2, 1, 0.7))).toBe(false)
+    expect(s.uniforms.roomSky.value.toArray()).toEqual([1, 1, 1])
+    expect(show(true, new Color(0.6, 0.5, 0.5), new Color(1.2, 1, 0.7))).toBe(true)
+    expect(s.uniforms.skyTint.value.toArray()).toEqual([0.6, 0.5, 0.5])
+    expect(s.uniforms.roomSky.value.toArray()).toEqual([2, 2, 1.4])
+    expect(show(true, new Color(0.6, 0.5, 0.5), new Color(1.2, 1, 0.7))).toBe(false)
     expect(show(false, new Color(0.6, 0.6, 0.5))).toBe(true)
+    expect(s.uniforms.roomSky.value.toArray()).toEqual([1, 1, 1])
     system.dispose()
   })
 })

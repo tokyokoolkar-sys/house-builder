@@ -2278,14 +2278,15 @@ export class DDGISystem implements GlassHost {
   /**
    * The sky the rays see, turned as the materials see it (scene.environmentRotation, read every frame; a turn resets
    * the probes). Its strength is the map's own, not scene.environmentIntensity (see VolumeUniforms.skyIntensity), so
-   * the walking dim (0.6 to 0.3) changes only the reflections. v50: Walk's map has a sky of its own, several times
-   * stronger under a high sun, so the switch to it and back catches up at once, as a jump of the sun does.
+   * the dim in a room (0.6 to 0.3) changes only the reflections. v50: in Walk the rooms have a sky of their own, several
+   * times stronger under a high sun, so the switch to it and back catches up at once, as a jump of the sun does.
    */
   private followEnvironment() {
     const { environment, environmentRotation } = this.scene
     const sky = skyOf(environment)
     if (sky) {
       this.uniforms.skyTint.value.set(sky.light.r, sky.light.g, sky.light.b)
+      this.uniforms.roomSky.value.set(sky.rooms.r / sky.light.r, sky.rooms.g / sky.light.g, sky.rooms.b / sky.light.b)
       if (this.lastWalking !== null && this.lastWalking !== sky.walking) {
         this.lightStep()
         this.catchUp()

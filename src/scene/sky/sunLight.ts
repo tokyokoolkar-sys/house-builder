@@ -40,23 +40,23 @@ export function sunColor(elevation: number, into = new Color()): Color {
   return into.copy(MID_SUN).lerp(HIGH_SUN, smooth(STRENGTH_AT, 90, elevation))
 }
 
-/** v50: the fill by day: outdoors half of Classic's, as the sky lights the shade too; indoors (Walk) all of it. */
+/** v50: the fill by day: outdoors half of Classic's, as the sky lights the shade too; in a room (Walk) all of it. */
 export const FILL_DAY = 0.7
-export const FILL_DAY_WALK = 1.35
+export const FILL_DAY_ROOM = 1.35
 /** the fill at night, indoors and out: dark, never black (SPEC C4) */
 export const FILL_NIGHT = 0.405
 
-/** The fill's strength: the day's once the sun is a few degrees up, FILL_NIGHT after dusk. */
-export function fillStrength(elevation: number, walking: boolean): number {
-  const day = walking ? FILL_DAY_WALK : FILL_DAY
+/** The fill's strength: the day's once the sun is a few degrees up, FILL_NIGHT after dusk. `room` (0..1): how much of a room's light it is. */
+export function fillStrength(elevation: number, room: number): number {
+  const day = FILL_DAY + (FILL_DAY_ROOM - FILL_DAY) * room
   return FILL_NIGHT + (day - FILL_NIGHT) * smooth(-8, 6, elevation)
 }
 
 /** up to this height of the sun (degrees) the sky's light is taken as three's Sky gives it */
 const SKY_WHOLE_TO = 18.5
 
-/** what the eye takes out of the sky's blue in Walk; about as bright as the sky untinted */
-const WALK_SKY = [1.18, 1, 0.72] as const
+/** the sky's light in a room in Walk: what the eye takes out of its blue; about as bright as the sky untinted */
+export const ROOM_SKY = new Color(1.18, 1, 0.72)
 /** the same, seen from outside with the sun at 78 degrees, where it only grazes a wall; less of it the lower the sun */
 const HIGH_SKY = [1.1, 1, 0.88] as const
 const HIGH_AT = 78
@@ -64,20 +64,20 @@ const HIGH_AT = 78
 /**
  * v50: what of three's Sky lights the house, by channel. Its light grows as the sun climbs (on a wall in the shade 6
  * times from 14 to 78 degrees, measured) while the sun here hardly does, so by day it outshone the sun and turned white
- * walls blue. Seen from outside the house takes a share that keeps the sky's light on a shaded wall about the same all
- * day. In Walk rooms are lit by little else, so the sky keeps its strength and loses its blue, as the eye adapts.
+ * walls blue. Outdoors takes a share that keeps the sky's light on a shaded wall about the same all day. In Walk rooms
+ * are lit by little else, so there the sky keeps its strength and loses its blue, as the eye adapts (ROOM_SKY).
  */
-export function skyLight(elevation: number, walking: boolean, into = new Color()): Color {
-  if (walking) return into.setRGB(...WALK_SKY)
+export function skyLight(elevation: number, into = new Color()): Color {
   if (elevation <= SKY_WHOLE_TO) return into.setScalar(1)
   const high = Math.min(1, (elevation - SKY_WHOLE_TO) / (HIGH_AT - SKY_WHOLE_TO))
   const [r, g, b] = HIGH_SKY.map((c) => (1 + (c - 1) * high) * (SKY_WHOLE_TO / elevation))
   return into.setRGB(r, g, b)
 }
 
-/** v50: what an environment map's sky was multiplied by, and whether it was made for Walk. */
+/** v50: what an environment map's sky was multiplied by; v54: and what a room takes in its place, the same but in Walk. */
 export interface MapSky {
   light: Color
+  rooms: Color
   walking: boolean
 }
 
@@ -175,9 +175,9 @@ export function aimShadow(light: DirectionalLight, fit: ShadowFit): void {
   camera.updateProjectionMatrix()
 }
 
-/** Environment light is not blocked by walls (SPEC C5): held low, and lower indoors. */
+/** Environment light is not blocked by walls (SPEC C5): held low, and lower in a room (Walk). */
 export const ENV_INTENSITY = 0.6
-export const ENV_INTENSITY_WALK = 0.3
+export const ENV_INTENSITY_ROOM = 0.3
 
 /** A mesh's box in its own space: an instanced mesh's covers its instances, a plain one's its geometry. */
 function meshBox(mesh: Mesh): Box3 | null {
