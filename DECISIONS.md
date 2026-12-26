@@ -1722,3 +1722,13 @@ Grown plants were sketched in the page first and shown in four pictures: today a
 - One outline and not two (SPEC v55 rule 5). The plan had one for what the stair covers and one for the hole. The difference is only floor closed in by the stair and strips under 0.6 m; a wall there would be refused either way, and a clash of furniture is only shown, never refused. One ring keeps every caller as it is.
 - 0.10 m between the two flights of a half turn (the sketch the user tried had it; handrails need it), and `close` for the U before v55, so an old U's landing can still be moved where it stands between two walls. Counted with and without the gap: the numbers of rule 8 are the same.
 - The own checks of rule 7 are for two landings or more, so no saved stair can turn red by them.
+
+## v55 groundwork: choices where the brief left room (2026-12-27)
+- An L or U without `bends` keeps its old outline and arrival as they were written before (`oldOutline` in core/stairs). Its flights and landing come from the new code to the last number; its outline cannot, for the old rings start at other corners.
+- Rule 7's third refusal is read as it is written: a **part** of the stair in front of its head. In 10 of the 4,320 shapes of three landings that fit, and 29 of the 16,984 of four (1 m wide, 3.2 m high, 18 steps), one arrives on floor the outline took in (rule 5), which is hole upstairs. Refusing by the outline would leave 4,316 shapes of three landings, and 88 orders of four instead of 91. Open: refuse those too, or leave such floor out of the outline.
+- "auto": a wall up to its storey's ceiling closes every step beside it when there is a level above. By the 0.9 m alone the last steps along a full wall would count as open, for the wall ends a slab's thickness under the next floor.
+- "auto": a flight or landing edge with no wall beside it is open however short it is; the 0.3 m of rule 11 is for what a wall leaves.
+- The head stays at its height too: a stair with a `climb` of its own keeps its top when its new foot stands on a platform. Where the foot is on a platform only as long as the stair climbs from the floor below it, there is no answer, and the change is refused ("Its first step would miss the platform it climbs from").
+- The card's Shape, Turn and "Landing after" still write `kind`, `turn` and `split` on a stair without `bends`, so nothing in the game changes yet; the arrows will write `bends`.
+- A file that asks for more than 99 steps before a landing gets 99, as `split` may hold.
+- Painting does not set `picked` yet: a colour painted on a part that has a style is lost at the next change of style, until the brief that shows the styles does it.
