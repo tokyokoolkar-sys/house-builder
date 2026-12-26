@@ -3,7 +3,7 @@
 import { STAIR_SPIRAL_STEP, WALL_THICKNESS } from '../../core/constants'
 import { distance, pointAlong, pointInPolygon, signedArea } from '../../core/geometry'
 import { levelIndex, stairRise, wallsOnLevel } from '../../core/levels'
-import { stairArrival, stairDirection, stairFootprint, stairPlan, stairPoint } from '../../core/stairs'
+import { isBent, stairArrival, stairDirection, stairFootprint, stairPlan, stairPoint } from '../../core/stairs'
 import type { HouseDoc, Stair, Vec2, Void, Wall } from '../../core/types'
 import { isHidden } from '../../core/lockFlags'
 import { wallReach } from '../../core/wallFaces'
@@ -265,10 +265,12 @@ export function stairRuns(doc: HouseDoc, stair: Stair): Run[] {
   const upstairs = Object.values(doc.stairs).filter((other) => other.levelId === above.id && !isHidden(doc, 'stair', other))
   const feet = upstairs.flatMap((other) => stairFoot(other, stairRise(doc, other)))
   const treads = upstairs.flatMap((other) => firstTread(other, stairRise(doc, other)))
+  // v55 (SPEC v55 rules 5 and 6): with `bends` the arrival can be a part of a longer edge, where the outline took floor in.
+  const gaps = isBent(stair) ? [...feet, ...arrival] : feet
   return railingRuns(nodes, walls)
     .filter((run) => !onEdges(run, arrival))
     .flatMap((run) => guarded(run, nodes, floor, open, beyond))
-    .flatMap((run) => offFeet(run, feet))
+    .flatMap((run) => offFeet(run, gaps))
     .flatMap((run) => offTreads(run, treads))
 }
 

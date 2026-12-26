@@ -2,7 +2,7 @@
 import { STAIR_CLIMB_MIN, STAIR_GOING_MAX, STAIR_GOING_MIN, STAIR_TREAD, STAIR_WIDTH_MAX, STAIR_WIDTH_MIN, STAIR_WIDTH_STEP } from '../../core/constants'
 import { stairPart } from '../../core/finishEdit'
 import { bottomOf, levelAbove, stairClimb, stairRise, useActiveLevel } from '../../core/levels'
-import { stairKind, stairRisers, stairSplit, stairSplitRange } from '../../core/stairs'
+import { stairBends, stairKind, stairRisers, stairSplit, stairSplitRange } from '../../core/stairs'
 import { useHouse } from '../../core/store'
 import type { Side, Stair, StairKind } from '../../core/types'
 import { useUI } from '../../core/ui'
@@ -189,12 +189,14 @@ export function SelectedStairOptions() {
   const endWarnings = stairEndWarnings(doc, stair)
   // A stair saved before v12 has no railing until switched on here.
   const railing = stair.railing ?? false
+  // v55: Turn and "Landing after" are the first landing's, whichever way the stair is stored.
+  const [bend] = stairBends(stair, climb)
   return (
     <>
       <ShapeFields
         kind={stairKind(stair)}
-        turn={stair.turn ?? 'left'}
-        split={stairSplit(stair, climb)}
+        turn={bend?.turn ?? stair.turn ?? 'left'}
+        split={bend?.steps ?? stairSplit(stair, climb)}
         climb={climb}
         going={stair.going ?? STAIR_TREAD}
         onKind={(kind) => editStairKind(stair.id, kind)}

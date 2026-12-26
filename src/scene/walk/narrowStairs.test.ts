@@ -1,12 +1,17 @@
 // v26: an L or U stair climbs from its foot to the floor above at every width from 0.6 m, with any handrail. The outer
 // handrail used to be drawn straight across the landing from the first flight's head to the next flight's foot, so it
 // stood in the walker's way on the landing at every width (and on screen it crossed the landing at hand height).
+// v55 (SPEC v55 rule 13): so does a stair of several landings.
 import { describe, expect, it } from 'vitest'
 import { STEP_UP } from '../../core/constants'
 import { levelBase, stairRise } from '../../core/levels'
 import { stairPlan, stairPoint } from '../../core/stairs'
-import type { HouseDoc, Stair, Vec2 } from '../../core/types'
+import type { HouseDoc, Stair, StairBend, Vec2 } from '../../core/types'
+import { stairRails } from '../../features/stairs/handrails'
+import { openSides } from '../../features/stairs/openSides'
+import { stairProblem } from '../../features/stairs/stairRules'
 import { at, house } from '../../features/voids/testDocs'
+import { stairParts } from './meets'
 import { standAt, walkStep, walkWorld, type WalkInput, type WalkState } from './walker'
 
 const still: WalkInput = { forward: false, back: false, left: false, right: false, run: false, look: { dx: 0, dy: 0 } }
@@ -21,8 +26,8 @@ function routeOf(doc: HouseDoc, stair: Stair): Vec2[] {
     for (let t = 0; t <= length + (last ? 0.8 : 0) + 1e-9; t += 0.1) {
       route.push(stairPoint(stair, { f: flight.at.f + flight.along.f * t, s: flight.at.s + flight.along.s * t }))
     }
-    if (i === 0 && plan.landing) {
-      const { from, to } = plan.landing
+    if (plan.landings[i]) {
+      const { from, to } = plan.landings[i]
       route.push(stairPoint(stair, { f: (from.f + to.f) / 2, s: (from.s + to.s) / 2 }))
     }
   })
@@ -80,4 +85,33 @@ describe('a narrow L or U stair, handrails and all (v26)', () => {
       expect(climb(doc, stair, top)).toBeGreaterThanOrEqual(top - 0.02)
     },
   )
+})
+
+describe('a narrow stair of several landings, handrails and all (v55)', () => {
+  const shapes: [string, StairBend[]][] = [
+    ['a half turn with a well', [{ steps: 9, turn: 'right', half: true }]],
+    ['two quarter turns, right and left', [{ steps: 5, turn: 'right' }, { steps: 5, turn: 'left' }]],
+    ['two quarter turns to the right', [{ steps: 6, turn: 'right' }, { steps: 5, turn: 'right' }]],
+  ]
+  const cases = shapes.flatMap(([name, bends]) => (['auto', 'both'] as const).map((handrail) => [name, handrail, bends] as const))
+  it.each(cases)('the walker climbs %s, handrail %s', (_, handrail, bends) => {
+    const { doc } = withStair('l', 0.6, 'right', handrail)
+    const { kind: _kind, turn: _turn, ...rest } = doc.stairs.s
+    void [_kind, _turn]
+    const stair: Stair = { ...rest, at: at(-1.6, -1), bends }
+    doc.stairs.s = stair
+    const top = levelBase(doc, 'l1')
+    expect(stairProblem(doc, stair)).toBeNull()
+    expect(climb(doc, stair, top)).toBeGreaterThanOrEqual(top - 0.02)
+  })
+
+  it('beside a wall "auto" stops the walker with the handrails that are drawn, no others', () => {
+    const { doc } = withStair('l', 0.6, 'right', undefined)
+    const stair: Stair = { ...doc.stairs.s, at: at(-2.3, -1.625) }
+    const rails = (handrail: Stair['handrail']) => stairParts(doc, { ...stair, handrail }).blockers.length - stairParts(doc, stair).blockers.length
+    // The room's wall runs along its first flight's left.
+    const drawn = stairRails({ width: 0.6, handrail: 'auto' }, stairPlan({ ...stair, going: undefined }, stairRise(doc, stair)), openSides(doc, stair))
+    expect(rails('auto')).toBe(drawn.reduce((sum, { points }) => sum + points.length - 1, 0))
+    expect(rails('auto')).toBeLessThan(rails('both'))
+  })
 })

@@ -262,6 +262,18 @@ describe('stairRuns (v12)', () => {
     expect(runs.some(([a, b]) => Math.abs(a.z - 1.29) < 1e-6 && Math.abs(b.z - 1.29) < 1e-6)).toBe(false)
   })
 
+  it('v55: leaves the arrival free where it is a part of a longer edge: a half turn, its well taken in', () => {
+    const { kind: _kind, turn: _turn, ...rest } = lStair
+    void [_kind, _turn]
+    // The hole's edge at the foot, x = -1.6: the first flight, 0.1 m of well and the second flight's head, z -0.45 … 0.45.
+    const half: Stair = { ...rest, at: at(-1.6, -1), bends: [{ steps: 9, turn: 'right', half: true }] }
+    const along = stairRuns(withStair(half), half).filter(([a, b]) => Math.abs(a.x + 1.6) < 1e-6 && Math.abs(b.x + 1.6) < 1e-6)
+    expect(along).toHaveLength(1)
+    const zs = [along[0][0].z, along[0][1].z].sort((p, q) => p - q)
+    expect(zs[0]).toBeCloseTo(-1.45)
+    expect(zs[1]).toBeCloseTo(-0.45)
+  })
+
   it('has none for a stair saved before v12, or switched off, or with no level above', () => {
     const old: Stair = { ...lStair }
     delete old.railing

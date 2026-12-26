@@ -4,7 +4,7 @@
 import { STAIR_CLIMB_MIN } from '../../core/constants'
 import { pointInPolygon } from '../../core/geometry'
 import { bottomOf, levelAbove, levelBase, stairClimb, stairRise } from '../../core/levels'
-import { stairArrival } from '../../core/stairs'
+import { isBent, stairArrival } from '../../core/stairs'
 import type { FloorShape, HouseDoc, Id, Stair, Vec2 } from '../../core/types'
 import { floorOutline } from '../floors/floorOutline'
 
@@ -17,11 +17,18 @@ export function platformsAt(doc: HouseDoc, levelId: Id, p: Vec2): FloorShape[] {
   return Object.values(doc.floors).filter((floor) => floor.levelId === levelId && floor.height > 0 && pointInPolygon(p, floorOutline(floor)))
 }
 
-/** The stair's head: the middle of its arrival edges, where one steps off onto the floor above; null for none. */
-export function headOf(doc: HouseDoc, stair: Pick<Stair, 'levelId' | 'at' | 'dir' | 'width' | 'kind' | 'turn' | 'split' | 'going' | 'base'>): Vec2 | null {
+/** What says where a stair's foot and head stand. */
+type Standing = Pick<Stair, 'levelId' | 'at' | 'dir' | 'width' | 'kind' | 'turn' | 'split' | 'bends' | 'going' | 'base'>
+
+/**
+ * The stair's head: the middle of its arrival edges, where one steps off onto the floor above; null for none. v55: `climb`
+ * is how high a stair with `bends` climbs, up to the floor above when left out: fewer steps end its last flight elsewhere.
+ */
+export function headOf(doc: HouseDoc, stair: Standing, climb?: number): Vec2 | null {
   // The arrival edges move only with the split of an L or U and the going, which the natural climb sets, so they are
   // read at that.
-  const arrival = stairArrival({ ...stair, going: stair.going }, tidy(stairClimb(doc, stair.levelId) - (stair.base ?? 0)))
+  const natural = tidy(stairClimb(doc, stair.levelId) - (stair.base ?? 0))
+  const arrival = stairArrival({ ...stair, going: stair.going }, isBent(stair) ? (climb ?? natural) : natural)
   if (arrival.length === 0) return null
   const sum = arrival.reduce((acc, [a, b]) => ({ x: acc.x + (a.x + b.x) / 2, z: acc.z + (a.z + b.z) / 2 }), { x: 0, z: 0 })
   return { x: sum.x / arrival.length, z: sum.z / arrival.length }
@@ -31,12 +38,15 @@ export function headOf(doc: HouseDoc, stair: Pick<Stair, 'levelId' | 'at' | 'dir
  * The climb to a platform under the stair's head: the highest one that is above the stair's bottom and below the
  * floor above (or the top of the level, when there is none). Undefined when the head lands on none.
  */
-export function landingClimb(doc: HouseDoc, stair: Pick<Stair, 'levelId' | 'at' | 'dir' | 'width' | 'kind' | 'turn' | 'split' | 'going' | 'base'>): number | undefined {
-  const head = headOf(doc, stair)
-  if (!head) return undefined
+export function landingClimb(doc: HouseDoc, stair: Standing): number | undefined {
   const bottom = bottomOf(stair)
   const ceiling = stairClimb(doc, stair.levelId)
-  const fits = platformsAt(doc, stair.levelId, head).filter((floor) => floor.height >= bottom + STAIR_CLIMB_MIN - 1e-9 && floor.height < ceiling)
+  // v55: each platform is asked with the head where it is when the stair climbs just that high (headOf).
+  const fits = Object.values(doc.floors).filter((floor) => {
+    if (floor.levelId !== stair.levelId || floor.height < bottom + STAIR_CLIMB_MIN - 1e-9 || floor.height >= ceiling) return false
+    const head = headOf(doc, stair, tidy(floor.height - bottom))
+    return head !== null && pointInPolygon(head, floorOutline(floor))
+  })
   if (fits.length === 0) return undefined
   return tidy(Math.max(...fits.map((floor) => floor.height)) - bottom)
 }
@@ -57,7 +67,7 @@ export function reachesAbove(doc: HouseDoc, stair: Stair): boolean {
  * and its climb is set to reach a platform under its head (left out when there is none). Any climb it had is
  * worked out again, so a stair that is moved off a platform goes back to the floor above.
  */
-export function withStanding<T extends Pick<Stair, 'levelId' | 'at' | 'dir' | 'width' | 'kind' | 'turn' | 'split' | 'going' | 'base' | 'climb'>>(doc: HouseDoc, stair: T): T {
+export function withStanding<T extends Standing & Pick<Stair, 'climb'>>(doc: HouseDoc, stair: T): T {
   const next: T = { ...stair }
   delete next.base
   delete next.climb
