@@ -3,11 +3,16 @@ import { act } from 'react'
 import * as THREE from 'three'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { emptyDoc } from '../../core/doc'
+import { stairRise } from '../../core/levels'
+import { stairPlan } from '../../core/stairs'
 import { useHouse } from '../../core/store'
 import { emitToolKey } from '../../core/toolKeys'
+import type { Stair } from '../../core/types'
 import { useUI } from '../../core/ui'
 import { GroundCatcher } from '../../scene/GroundCatcher'
 import { groundSubscribers } from '../../scene/groundPointer'
+import { stairRails } from './handrails'
+import { openSides } from './openSides'
 import { StairsLayer } from './StairsLayer'
 import { useStairSettings } from './stairSettings'
 
@@ -169,5 +174,49 @@ describe('the stair tool', () => {
     await click([9, 6])
 
     expect(stairs()).toMatchObject([{ at: { x: 9, z: 0 }, dir: 1 }])
+  })
+})
+
+describe('a stair of two landings as it is drawn (SPEC v55 rules 1 and 11)', () => {
+  const chalk = { kind: 'plaster' as const, color: 'chalk' as const }
+  const bent: Stair = {
+    id: 's',
+    levelId: 'ground',
+    at: { x: 0, z: 0 },
+    dir: 0,
+    width: 1,
+    finish: { kind: 'wood', color: '#be9060' },
+    bends: [
+      { steps: 5, turn: 'right' },
+      { steps: 4, turn: 'left' },
+    ],
+  }
+  /** How many meshes are drawn, with this handrail and with a wall along the first flight's right, or none. */
+  async function meshes(handrail: Stair['handrail'], walled: boolean) {
+    const doc = emptyDoc()
+    doc.stairs.s = { ...bent, handrail }
+    if (walled) doc.walls.w = { id: 'w', levelId: 'ground', a: { x: -1, z: 0.575 }, b: { x: 1.12, z: 0.575 }, bulge: 0, finish: { left: chalk, right: chalk } }
+    await act(async () => useHouse.getState().load(doc))
+    let count = 0
+    store.getState().scene.traverse((object) => void (count += (object as THREE.Mesh).isMesh ? 1 : 0))
+    return { count, doc }
+  }
+
+  it('draws every flight and landing, and the handrails "auto" has where the wall leaves them', async () => {
+    const none = await meshes(undefined, false)
+    await act(async () => useHouse.getState().load(emptyDoc()))
+    let bare = 0
+    store.getState().scene.traverse((object) => void (bare += (object as THREE.Mesh).isMesh ? 1 : 0))
+    // A tread fewer than steps in each of three flights, two side rails a flight, and two boxes a landing.
+    const { risers } = stairPlan({ ...bent, going: undefined }, stairRise(none.doc, bent))
+    expect(none.count - bare).toBe(risers - 3 + 6 + 4)
+
+    for (const walled of [false, true]) {
+      const { count, doc } = await meshes('auto', walled)
+      const rails = stairRails(doc.stairs.s, stairPlan({ ...bent, going: undefined }, stairRise(doc, bent)), openSides(doc, bent))
+      // A piece between every two points and a post at each.
+      expect(count - none.count).toBe(rails.reduce((sum, { points }) => sum + 2 * points.length - 1, 0))
+      expect(rails.find(({ side }) => side === 'right')!.points[0].f > 1).toBe(walled)
+    }
   })
 })
