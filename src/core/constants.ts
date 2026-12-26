@@ -120,6 +120,8 @@ export const STAIR_STEP_RULE = 0.64
 export const STAIR_END_CLEAR = 0.6
 /** v13: the least a stair may climb (one step) */
 export const STAIR_CLIMB_MIN = 0.15
+/** v55 (SPEC v55 rule 1): what lies between the two flights of a half turn, metres */
+export const STAIR_WELL = 0.1
 export const WALL_THICKNESS = 0.15
 /** height of a wall dropped by the cutaway */
 export const WALL_CUT_HEIGHT = 0.3

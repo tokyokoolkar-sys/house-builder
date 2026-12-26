@@ -1,4 +1,4 @@
-// v26 (SPEC V16): the walker stands on the stair as StairMeshes draws it, so meets.ts takes the treads' and the landing's
+// v26 (SPEC V16): the walker stands on the stair as StairParts draws it, so meets.ts takes the treads' and the landing's
 // thicknesses from the stair module rather than keeping copies of its own.
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
@@ -31,7 +31,7 @@ describe("the walker's stair thicknesses are the drawn ones (SPEC V16)", () => {
     const doc = withStair(u)
     const plan = stairPlan(u, stairRise(doc, u))
     const base = levelBase(doc, u.levelId) + bottomOf(u)
-    const landing = plan.landing!
+    const landing = plan.landings[0]
     const under = stairUndersides(plan).find((part) => part.part === 'landing')!
     const { surfaces } = meetings(doc)
     const onLanding = surfaces.filter((s) => Math.abs(s.top - (base + landing.top)) < 1e-9)

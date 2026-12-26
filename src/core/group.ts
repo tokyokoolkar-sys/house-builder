@@ -312,6 +312,8 @@ function placeStair(stair: Stair, placement: Placement): Stair {
   const placed: Stair = { ...stair, at: placePoint(stair.at, placement), dir: dir as Stair['dir'] }
   // v12: a mirrored L, U or spiral turns the other way.
   if (placement.mirror && stair.kind && stair.kind !== 'straight') placed.turn = (stair.turn ?? 'left') === 'left' ? 'right' : 'left'
+  // v55 (SPEC v55 rule 10): and one with `bends` at every landing, a spiral's kept ones too.
+  if (placement.mirror && stair.bends) placed.bends = stair.bends.map((bend) => ({ ...bend, turn: bend.turn === 'left' ? 'right' : 'left' }))
   return placed
 }
 

@@ -24,8 +24,8 @@ function routeOf(doc: HouseDoc, stair: Stair): Vec2[] {
     for (let t = 0; t <= len + (last ? 1.2 : 0) + 1e-9; t += 0.1) {
       route.push(stairPoint(stair, { f: flight.at.f + flight.along.f * t, s: flight.at.s + flight.along.s * t }))
     }
-    if (i === 0 && plan.landing) {
-      const { from, to } = plan.landing
+    if (plan.landings[i]) {
+      const { from, to } = plan.landings[i]
       route.push(stairPoint(stair, { f: (from.f + to.f) / 2, s: (from.s + to.s) / 2 }))
     }
   })

@@ -96,6 +96,23 @@ export interface Level {
 }
 /** v12: a stair's plan. l = a quarter turn on a landing, u = a half turn on a landing, spiral = round a post. */
 export type StairKind = 'straight' | 'l' | 'u' | 'spiral'
+/** v55 (SPEC v55 rule 1): a landing of a stair, and the way the stair turns on it, seen climbing. */
+export interface StairBend {
+  /** the risers of the flight before it, at least STAIR_SPLIT_MIN */
+  steps: number
+  turn: Side
+  /** a half turn, back beside the flight before; absent = a quarter turn */
+  half?: true
+  /** a half turn with nothing between its two flights, as a U had before v55; absent = STAIR_WELL apart */
+  close?: true
+}
+/** v55 (SPEC v55 rule 14): a finished look; a part without one is Plain. */
+export type StairStyle = 'classic' | 'steelWood' | 'glass' | 'plaster'
+/** v55 (SPEC v55 rule 15): the colours a hand chose, which a change of style leaves alone. */
+export interface PickedColours {
+  wood?: true
+  frame?: true
+}
 /** A stair that climbs exactly its own level's height. */
 export interface Stair {
   id: Id
@@ -113,14 +130,25 @@ export interface Stair {
   turn?: Side
   /** v12, l/u: the risers before the landing; absent = half of them, rounded down */
   split?: number
+  /**
+   * v55 (save v35, SPEC v55 rules 1 and 2): its landings from the foot up, none of them for a straight stair. With it,
+   * even empty, `kind`, `turn` and `split` are the spiral's alone; a spiral keeps it unused. Absent = as `kind` says.
+   */
+  bends?: StairBend[]
   /** v12: a railing round the hole it cuts in the floor above; absent = none (stairs placed before v12) */
   railing?: boolean
   /** v13: metres above its level's floor where it stands (on a platform); absent = 0 */
   base?: number
   /** v13: metres from its bottom to its top; absent = up to the next level's floor (core/levels `stairRise`) */
   climb?: number
-  /** v15: which flights carry a handrail, seen climbing; absent = none */
-  handrail?: 'left' | 'right' | 'both'
+  /** v15: which flights carry a handrail, seen climbing; v55 (SPEC v55 rule 11): 'auto' = every open side; absent = none */
+  handrail?: 'left' | 'right' | 'both' | 'auto'
+  /** v55 (save v35, SPEC v55 rule 14): absent = Plain, as drawn before v55; a spiral is always drawn Plain */
+  style?: StairStyle
+  /** v55 (SPEC v55 rule 15): with a style, the colour of all but its wood and glass; its wood is `finish` */
+  frame?: TrimFinish
+  /** v55 (SPEC v55 rule 15): with a style, which of its two colours a hand chose; absent = neither */
+  picked?: PickedColours
   /** v25 (save v20, SPEC V20): metres of tread depth, 0.23..0.30 in 0.01 steps; absent = STAIR_TREAD (0.28) */
   going?: number
   /** v14: not drawn, though it still counts for joins, rooms, slabs and cuts; absent = shown */
@@ -409,6 +437,10 @@ export interface Void {
   railing: boolean
   /** the railing's posts and rail; the glass stays clear */
   railingFinish: TrimFinish
+  /** v55 (save v35, SPEC v55 rules 14 and 15): its railing's style, the wood of its handrail (`railingFinish` is the frame) and the colours a hand chose */
+  railingStyle?: StairStyle
+  railingRail?: TrimFinish
+  railingPicked?: PickedColours
   /** v14: not drawn, though it still counts for joins, rooms, slabs and cuts; absent = shown */
   hidden?: true
   /** v14: drawn, but never selectable; absent = unlocked */
@@ -503,6 +535,10 @@ export interface Railing {
   /** metres from its foot to its top, RAILING_MIN..RAILING_MAX */
   height: number
   finish: TrimFinish
+  /** v55 (save v35, SPEC v55 rules 14 and 15): its style, the wood of its handrail (`finish` is the frame) and the colours a hand chose; absent = Plain */
+  style?: StairStyle
+  rail?: TrimFinish
+  picked?: PickedColours
   /** v13: metres above its level's floor where it stands (on a platform); absent = 0 */
   base?: number
   /** v21 (save v16): the panel's glass (used only when kind is 'glass'); absent = DEFAULT_GLASS */
@@ -851,7 +887,7 @@ export interface Lot {
 }
 
 export interface HouseDoc {
-  version: 34 // v18: furniture; v19: the lot; v21: glass, the site; v22: room names; v23: the street context; v24: glass blocks, glass floors, hanging walls; v25: fixed glass, stair going; v34: glass thickness; v36: pattern facades, screens; v38: wraps round corners; v39: curved voids; v40: catalog textures; v42 (save v26): railings linked to an edge; v45 (save v27): the street's style; v46 (save v28): Smooth points, Smooth blend, Roundness; v47 (save v29): hex tiling; v48 (save v30): followers; v49 (save v31): roofs and floors that follow a room; v50 (save v32): shapes on floors and roofs; v52 (save v33): plants' shapes and seeds; v53 (save v34): the four kinds of street
+  version: 35 // v18: furniture; v19: the lot; v21: glass, the site; v22: room names; v23: the street context; v24: glass blocks, glass floors, hanging walls; v25: fixed glass, stair going; v34: glass thickness; v36: pattern facades, screens; v38: wraps round corners; v39: curved voids; v40: catalog textures; v42 (save v26): railings linked to an edge; v45 (save v27): the street's style; v46 (save v28): Smooth points, Smooth blend, Roundness; v47 (save v29): hex tiling; v48 (save v30): followers; v49 (save v31): roofs and floors that follow a room; v50 (save v32): shapes on floors and roofs; v52 (save v33): plants' shapes and seeds; v53 (save v34): the four kinds of street; v55 (save v35): landings and styles of stairs and railings
   /** ground first; never empty, and levels[0].id is GROUND_LEVEL_ID */
   levels: Level[]
   walls: Record<Id, Wall>

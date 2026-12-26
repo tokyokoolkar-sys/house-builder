@@ -89,7 +89,7 @@ describe('stairRails: the whole stair, landings and spirals (SPEC v15 rule 10)',
       const sign = turn === 'right' ? 1 : -1
       for (const kind of ['l', 'u'] as const) {
         const p = stairPlan({ ...base, kind, turn, split: 4 }, 2.7)
-        const { from, to, top } = p.landing!
+        const { from, to, top } = p.landings[0]
         const far = Math.max(from.f, to.f) - inset
         const [minS, maxS] = [Math.min(from.s, to.s), Math.max(from.s, to.s)]
         // Climbing, the outer side is the left on a right turn and the right on a left turn.

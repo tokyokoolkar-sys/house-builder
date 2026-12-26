@@ -72,7 +72,7 @@ export interface StairUnderside {
 }
 
 /**
- * v25 (SPEC V16): the underside of each flight and landing, as StairMeshes draws them, for the space under a stair.
+ * v25 (SPEC V16): the underside of each flight and landing, as StairParts draws them, for the space under a stair.
  * A flight's is its stringers' lower edge (flightProfile's), taken across the full width:
  * bottom + max(0, along * slope + rise - drop). A landing's is the foot of the block under its top. A spiral has none.
  */
@@ -95,8 +95,8 @@ export function stairUndersides(plan: StairPlan): StairUnderside[] {
       height: (p: StairLocal) => flight.bottom + Math.max(0, alongOf(p) * slope + rise - drop),
     }
   })
-  if (plan.landing) {
-    const { from, to, top } = plan.landing
+  // v55: one for each landing, from the foot up.
+  for (const { from, to, top } of plan.landings) {
     const under = top - TREAD_THICKNESS - LANDING_DEPTH
     parts.push({
       part: 'landing',

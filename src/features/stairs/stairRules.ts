@@ -5,13 +5,14 @@ import { pointInPolygon, segmentsIntersect } from '../../core/geometry'
 import { bottomOf, levelAbove, stairClimb, stairRise, wallsOnLevel, wallTop } from '../../core/levels'
 import { clampToLot, onLot, type HasLot } from '../../core/lot'
 import { shapeStep, snapToGrid } from '../../core/snap'
-import { stairDirection, stairFootprint, stairKind, stairPlan } from '../../core/stairs'
+import { isBent, stairDirection, stairFootprint, stairKind, stairPlan } from '../../core/stairs'
 import type { HouseDoc, Id, Stair, Vec2, Wall } from '../../core/types'
 import { clipToRect } from '../furniture/clashes'
 import { objectSnapAllowed } from '../snapping'
 import { wallPolyline } from '../walls'
 import { fitStair } from './fit'
 import { reachesAbove, standingRise } from './landing'
+import { ownProblem } from './stairFit'
 import { stairUndersides } from './stairGeometry'
 
 export const STAIR_REFUSED = 'The stair would cross a wall or leave the lot'
@@ -63,6 +64,9 @@ export function stairProblem(doc: HouseDoc, stair: Stair): string | null {
   const rise = stairRise(doc, stair)
   if (rise < STAIR_CLIMB_MIN - EPSILON) return STAIR_NO_ROOM
   if (levelAbove(doc, stair.levelId) && rise > stairClimb(doc, stair.levelId) - bottomOf(stair) + EPSILON) return STAIR_ABOVE_FLOOR
+  // v55 (SPEC v55 rule 7): its own shape before what stands round it. A stair from before v55 is not asked.
+  const own = isBent(stair) ? ownProblem(stairPlan(stair, rise)) : null
+  if (own) return own
   const footprint = stairFootprint(stair, rise)
   if (!footprint.every((p) => onLot(doc, p, EPSILON))) return 'off the lot'
 
@@ -76,7 +80,7 @@ export function stairProblem(doc: HouseDoc, stair: Stair): string | null {
 }
 
 /** A wall's body as one quad per piece of its drawn line, turned into the stair's frame (x = f, z = s). */
-function bodyInFrame(wall: Wall, stair: Stair): Vec2[][] {
+export function bodyInFrame(wall: Wall, stair: Pick<Stair, 'at' | 'dir'>): Vec2[][] {
   const line = wallPolyline(wall)
   const sides = wallSides(wall)
   const along = stairDirection(stair.dir)
@@ -145,7 +149,7 @@ export function fitAt(
   width: number,
   radius: number,
   ctrlKey?: boolean,
-  shape: Pick<Stair, 'kind' | 'turn' | 'split' | 'going'> = {},
+  shape: Pick<Stair, 'kind' | 'turn' | 'split' | 'bends' | 'going'> = {},
 ): Pick<Stair, 'at' | 'width'> | null {
   if (!objectSnapAllowed({ ctrlKey })) return null
   // The first flight's length follows the stair's real rise, which a platform under its foot or head can change (v13).

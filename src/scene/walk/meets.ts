@@ -19,6 +19,7 @@ import { isFlat, isSloped, laidOutline, slopeSolid } from '../../features/shapes
 import { shapeCorners } from '../../features/shapes/geometry'
 import { LANDING_DEPTH, TREAD_THICKNESS, flightTreads } from '../../features/stairs/stairGeometry'
 import { HANDRAIL_SECTION, stairRails } from '../../features/stairs/handrails'
+import { openSides } from '../../features/stairs/openSides'
 import { railingWalls } from '../../features/railings/railingGeometry'
 import { RAIL_WIDTH, runPieces, stairRuns, voidRuns, type Run } from '../../features/voids/railing'
 import { isMounted } from '../../features/furniture/furnitureKinds'
@@ -112,7 +113,7 @@ function floorSurfaces(view: HouseDoc, cuts: readonly CutPrism[]): Solid[] {
   return out
 }
 
-/** One surface per tread and landing, laid out as StairMeshes draws them; a spiral's post stops the walker. Exported for tests. */
+/** One surface per tread and landing, laid out as StairParts draws them; a spiral's post stops the walker. Exported for tests. */
 export function stairParts(view: HouseDoc, stair: Stair): { surfaces: Solid[]; blockers: Solid[] } {
   const rise = stairRise(view, stair)
   const plan = stairPlan(stair, rise)
@@ -135,14 +136,15 @@ export function stairParts(view: HouseDoc, stair: Stair): { surfaces: Solid[]; b
       surfaces.push(solid(tread, base + top - TREAD_THICKNESS, base + top))
     }
   }
-  if (plan.landing) {
-    const { from, to, top } = plan.landing
+  for (const { from, to, top } of plan.landings) {
     const corners = world([from, { f: to.f, s: from.s }, to, { f: from.f, s: to.s }])
-    // The landing's top and the block under it, as StairMeshes draws them (SPEC V16): 0.24 m in all, as before.
+    // The landing's top and the block under it, as StairParts draws them (SPEC V16): 0.24 m in all, as before.
     surfaces.push(solid(corners, base + top - TREAD_THICKNESS - LANDING_DEPTH, base + top))
   }
-  // Each rail, piece by piece along its polyline, from the treads up to its point's height (rule 11).
-  for (const rail of stairRails(stair, plan)) {
+  // Each rail, piece by piece along its polyline, from the treads up to its point's height (rule 11); v55 (SPEC v55 rule 13):
+  // the ones an "auto" handrail is drawn with too.
+  const open = stair.handrail === 'auto' ? openSides(view, stair) : undefined
+  for (const rail of stairRails(stair, plan, open)) {
     const h = HANDRAIL_SECTION / 2
     for (let i = 0; i + 1 < rail.points.length; i++) {
       const [a, b] = [rail.points[i], rail.points[i + 1]]
