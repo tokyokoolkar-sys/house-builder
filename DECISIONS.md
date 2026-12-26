@@ -1699,3 +1699,26 @@ Grown plants were sketched in the page first and shown in four pictures: today a
 - The test stands in for three's drawing, so it would not see a later three that no longer takes the target: after an update, press a mood in a large house and see that it does not stop.
 - WebGL keeps its fresh map each time: it has no such pause (dragging 16 ms, the longest 21), and its generator takes no target.
 - Switching the look still takes 130 to 150 ms once: Classic has no environment, so its shaders are others.
+
+## v55 round 1: building should feel easy, and the stair first (the user: "Yes to all", 2026-12-27)
+- Before it (2026-12-26): "stairs still looked unfinished, same as railings. How to build things in our game is still overwhelming like everything is nested and still not giving me the eas of building like sims 4 or bloxburg." And of the stair: "learn more how sims 4 does the stairs please, cause the arrows and things did something that determines how the stair look or shape."
+- **Q1 The cause:** too much shown at once, chosen by words, and one thing in many places.
+- **Q2 The arrows:** The Sims 4's bend, landing, swing and width, with as many landings as fit. Flared steps later; the spiral keeps a picture of its own; a saved L or U keeps its shape.
+- **Q3 The styles:** White classic, Steel and wood, Glass, Plaster, for steps, handrail and the railing upstairs together. Today's look is "Plain", and every saved house keeps it.
+- **Q4 By themselves:** a handrail on every open side and a railing round the opening upstairs, without asking.
+- **Q5 One place for railings:** the same pictures, and any railing is changed by clicking it.
+- **Q6 The row and the strip:** one row of parts with names, one strip of pictures, never a menu in a menu. Site goes into Garden, Shape to the end, Select loses its button. Changes to 2026-12-16: the tool cards on the left go (Q8 there); Edit's button goes, its handles show on the selected thing and Tab still works; Cutaway is called Walls; View mode and Hidden go into Display; Parts becomes Saved, at the end of the row once one exists; Measure gets a button at the top (Q9 there).
+- **Q7 The bar** of 2026-12-16 stays, with a small picture instead of the drop-downs for type, shape and style. A stair keeps Handrail.
+- **Q8 No form before placing:** place first, change after; the strip closes when anything is touched; the game remembers the last style and size.
+- **Q9 The order:** the stair end to end (v55), then the new screen for the other parts (v56), then fusing and pulling walls.
+- **Q10 After that** doors and windows, furniture, roof edges with gutters and chimneys.
+- **Q11 The hand is empty** after one door, window, stair or piece of furniture; Shift places more. Walls, railings, fences and paint stay. Ends SPEC v18 rule 4 for furniture (in v56).
+- **Q12 A roof moves up by itself** when a room is built on it; built on in part, both parts get their own (v56).
+- **Q13 Soft light by day** in rooms without a window until they have a window or a lamp (v56).
+- **How it is built:** the user chose Claude Code CLI sessions with Code Mode ("you can spawn helper build but use Claude Code CLI with Code Mode"), both on Opus, high.
+- **Told with the proposal, before that go:** a style brings its own colours and only a colour picked by hand stays; stair v55, screen v56, fusing after.
+
+## v55 before the groundwork: choices where the plan left room (2026-12-27)
+- One outline and not two (SPEC v55 rule 5). The plan had one for what the stair covers and one for the hole. The difference is only floor closed in by the stair and strips under 0.6 m; a wall there would be refused either way, and a clash of furniture is only shown, never refused. One ring keeps every caller as it is.
+- 0.10 m between the two flights of a half turn (the sketch the user tried had it; handrails need it), and `close` for the U before v55, so an old U's landing can still be moved where it stands between two walls. Counted with and without the gap: the numbers of rule 8 are the same.
+- The own checks of rule 7 are for two landings or more, so no saved stair can turn red by them.

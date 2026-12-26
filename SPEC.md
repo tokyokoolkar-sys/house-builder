@@ -2561,3 +2561,44 @@ Every plant is grown: a trunk, limbs and twigs from a seed, then the leaves on t
 Swaying in the wind; seasons; flower beds, climbers and fruit; plants on slopes; a lawn of blades; any change to the neighbour houses, the road or the lots (v53).
 
 Right when: six trees placed in a row all differ and are the same six after the house is opened again; no resize squashes a leaf and nothing sticks out of a plant's box; Walk stops at the trunk seen; a click on a crown or a trunk selects the plant; every old house opens with its plants in their places; a full garden and a street stay within 33.3 ms a frame on the 40-room house at 2560 x 1440 with Bounced light on; an edit of a wall beside a full garden is as quick as today; all of it in Classic and New and in both renderers; the usual checks pass.
+
+## v55: The stair, end to end (the user's answers, 2026-12-27; DECISIONS "v55 round 1")
+
+The stair and the railing are finished parts: placed without filling anything in, shaped by arrows on the stair, chosen from pictures. They are the first parts built the way the whole game will work.
+
+### The stair's shape (groundwork)
+
+1. A stair keeps its landings in order from its foot, `bends`. Each has the steps (risers) of the flight before it, at least 2; the way the stair turns there, left or right seen climbing; `half` when it turns right round and comes back beside the flight before (absent: a quarter turn); `close` when nothing lies between those two flights, as in a U before v55 (absent: 0.10 m, STAIR_WELL). The steps left over are the last flight's, at least 2. There is no limit on the landings but the steps.
+2. A stair with `bends`, even an empty list, takes its shape from them; `kind`, `turn` and `split` are then the spiral's alone. A spiral keeps the `bends` it had, unused, so going back from the spiral brings them back. A stair without `bends` is what its `kind` says, to the last number, as before v55. The first change of an old L or U's shape writes it as `bends` (a U with `close`) and takes its kind, turn and split away.
+3. A quarter landing is a square as wide as the stair. A half landing is as deep as the stair is wide and as wide as both flights and what lies between them.
+4. When the climb or the going changes the number of steps, every landing keeps its own and the last flight takes the difference. If that leaves the last flight under 2, the stair is still drawn: the flights below it give up steps, the uppermost first, none going under 2; where even that is not enough the uppermost landings are left out. Such a stair does not fit (rule 7).
+5. **One outline.** What a stair covers and the hole it cuts upstairs are one ring: the outer edge of its flights and landings, with any floor closed in by them, and any strip of floor between two parts of it that is under 0.6 m wide along the climb or across it, taken in, until no such strip is left. So no island of floor is left hanging and no strip too narrow to stand on. A stair without `bends` has exactly the outline it had.
+6. The arrival edge is the front edge of the last flight's last step up, as before.
+7. **What does not fit.** A stair of two landings or more is refused, besides what refused a stair before, when one part passes over another with under 2 m between the lower one's walking surface and the upper one's underside ("No room to walk under it"); when a part of it stands within 0.6 m in front of its own head ("It ends against itself") or, lower than 2 m, in front of its own foot ("It blocks its own first step"). A stair of any number of landings is refused when its landings ask for more steps than it has ("Too few steps for its landings").
+8. Counted at 1 m wide, 3.2 m high and 18 steps, the first turn to the right: every one of 30 shapes with one landing fits; with two 540 of 728 shapes, in 8 of 8 orders of turns; with three 28 of 32 orders; with four 91 of 128. A test holds these numbers.
+9. **The head stays.** Bending, moving a landing, swinging and widening at the last flight keep the middle of the head's edge and the way it faces; the foot is worked out from them, to a millionth of a metre, and is seated anew on a platform under it. Widening at the first flight keeps that flight's other side, as before. A change of the storey's height or of the climb keeps the foot, as before.
+10. Mirrored, a stair turns the other way at every landing.
+
+### The handrail by itself (groundwork)
+
+11. `handrail` may also be "auto". Then a handrail runs along every open side of the stair, landings included. A step's side is closed when a wall stands within 0.15 m of it and rises at least 0.9 m over that step; a side of a flight or of a landing is closed when at most 0.3 m of its length is open. A flight closed on both sides has one handrail all the same, on the right going up. Where the side turns from open to closed the handrail ends with a post.
+12. None, left, right and both are choices by hand and stay as chosen. Their handrails run where they ran before v55, carried on round every landing.
+13. Walk is stopped by the handrails drawn, whichever way they were chosen.
+
+### The styles
+
+14. Four finished styles, for a stair's steps, its handrails, the railing round its hole, a railing on its own and the railing round a drawn opening: White classic, Steel and wood, Glass, Plaster. A part without a style is Plain: drawn as before v55, to the last number. The spiral is always Plain.
+15. A style has two colours: the wood (steps, landing tops, handrails) and the frame (everything else but glass). A stair keeps its wood in `finish` and its frame in `frame`; a railing its frame in `finish` and its wood in `rail`; a drawn opening likewise in `railingFinish` and `railingRail`. All are as drawn. `picked` says which of them a hand chose: on a change of style a colour not picked becomes the new style's own, a picked one stays. A Plain part's colour counts as picked when it is not the one new parts get.
+16. A stair's change of style changes the railing round its hole with it, never a railing placed by hand. A railing's style sets its `kind` to the nearest (White classic and Steel and wood bars, Glass glass, Plaster solid), so its height and what it stops stay as that kind's.
+17. **White classic:** wooden steps 35 mm thick with a rounded front edge that stands out 25 mm; white risers; white closed sides cut to the steps; two white square bars to each step (gaps under 0.10 m); a rounded wooden handrail 60 x 50 mm, its top 0.90 m over the steps' front edges; a white post 90 mm square with a foot, a cap and a low point wherever handrails start, end or turn. **Steel and wood:** wooden steps 50 mm thick, open behind; dark steel plates 12 mm thick at the sides; round steel bars 14 mm thick, 105 mm apart; a wooden handrail 45 x 45 mm on a flat bar; slim steel posts 40 mm square. **Glass:** the steps, risers and sides of the classic one; panes 12 mm thick held by round steel clamps, no posts; a wooden handrail 50 x 40 mm on the glass's edge. **Plaster:** wooden steps, plastered sides and risers; a plastered wall 0.10 m thick instead of bars, with a wooden top 130 x 35 mm.
+18. Everything of a style lies inside the stair's own width. What stands at a stair's side takes at most what leaves the walker 0.51 m between both sides: posts, bars, rails and plaster get slimmer on a stair under about 0.7 m, and at 0.6 m none takes over 45 mm.
+19. Where handrail, landing railing and the railing upstairs meet, they meet in one post (Glass: pane to pane; Plaster: wall to wall), none twice in one place. No gap a ball of 0.10 m passes through in White classic and Steel and wood, but the small triangle under the lowest bar at a step.
+20. A gap, a floating end or a part inside another counts as unfinished: this is what the user asked for ("stairs still looked unfinished, same as railings").
+
+### Not in v55
+
+The row and the strip for the other parts, their bars and the top bar; the "Railing on free edges" buttons stay in the floor, roof and storey cards and put down the style used last. A roof that moves up; soft light in rooms without a window; fusing. Flared steps; a new look for the spiral; a phone layout.
+
+Placing, the arrows, the bar and the strip get their rules here before they are built.
+
+Right when: a new stair takes two actions, click and drag; one pull on the bend arrow gives a landing, a second another, and where it cannot go on it stops with a sentence; one picture changes steps, handrail and the railing upstairs together, and the user has seen the four styles in a room and says they look finished; every stair and railing of a saved house is drawn as before; Walk goes up and down every shape in every style, at the narrowest width too; the 40-room house with a bent stair of the heaviest style on each storey stays within 33.3 ms a frame at 2560 x 1440 with Bounced light on; the usual checks pass.
