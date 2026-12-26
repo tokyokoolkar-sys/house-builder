@@ -112,8 +112,8 @@ function floorSurfaces(view: HouseDoc, cuts: readonly CutPrism[]): Solid[] {
   return out
 }
 
-/** One surface per tread and landing, laid out as StairMeshes draws them; a spiral's post stops the walker. */
-function stairParts(view: HouseDoc, stair: Stair): { surfaces: Solid[]; blockers: Solid[] } {
+/** One surface per tread and landing, laid out as StairMeshes draws them; a spiral's post stops the walker. Exported for tests. */
+export function stairParts(view: HouseDoc, stair: Stair): { surfaces: Solid[]; blockers: Solid[] } {
   const rise = stairRise(view, stair)
   const plan = stairPlan(stair, rise)
   const base = levelBase(view, stair.levelId) + bottomOf(stair)
