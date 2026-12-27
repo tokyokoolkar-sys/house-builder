@@ -324,9 +324,9 @@ The user built a whole house on the live version (v54) and wrote down what went 
 ## Order (agreed 2026-12-28)
 
 1. **v55, the stairs**, goes live once the user says so.
-2. **Repairs and limits**: F1, F2, F4, F5, W1, W2, W3 and the key of W4. Its questions are answered (DECISIONS "Repairs and limits, round 1").
-3. **The new screen** (agreed 2026-12-27), with W5 and W6.
-4. **Fusing** (agreed), with F6 and the rest of W4.
+2. **v56, repairs and limits**: F1, F2, F4, F5, W1, W2, W3 and the key of W4. Its questions are answered (DECISIONS "Repairs and limits, round 1").
+3. **v57, the new screen** (agreed 2026-12-27), with W5 and W6.
+4. **v58, fusing** (agreed), with F6 and the rest of W4.
 5. **Roofs**: W7, W8 and F3.
 6. **Doors and windows**: W9, W10 and W11.
 7. **Looks**: W13, W14, W15 and more railings (W12).
