@@ -17,8 +17,12 @@ import type { Part, Stuff } from './parts'
 const CLASSIC_GLASS = new MeshStandardMaterial({ color: '#cfe6ef', roughness: 0.85, transparent: true, opacity: 0.35, depthWrite: false })
 /** clamps and brackets: light brushed steel in every style and colour. Hardly any metal: a room mirrors too little, and more of it stood there navy blue. */
 const STEEL = { finish: { kind: 'metal', color: '#d8d5cf' }, look: { surface: [0.4, 0.1] as [number, number] } } as const
-/** a pane's cut edges: lighter than a dark floor, a little darker and greener than a white wall */
-const EDGE = { finish: { kind: 'painted', color: '#b4ccc0' }, look: { surface: [0.4, 0] as [number, number], plain: true, doubleSided: true } } as const
+/**
+ * A pane's cut edges: lighter than a dark floor, a little darker and greener than a white wall. As good as solid, but like the
+ * glass not in the depth: the soft darkening reads that at half size, met so thin a line at every other step of it, and made
+ * dashes of two side by side.
+ */
+const EDGE = { finish: { kind: 'painted', color: '#b4ccc0' }, look: { surface: [0.4, 0] as [number, number], plain: true, doubleSided: true, opacity: 0.99 } } as const
 const GHOST_OPACITY = 0.45
 const noRaycast = () => null
 
