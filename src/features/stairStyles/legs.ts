@@ -1,5 +1,5 @@
 // v55 (SPEC v55 rules 17 to 20): a railing as legs and joints, whatever it stands on: a leg is one run of handrail with what is
-// under it, a joint the place where legs meet or one ends. What stands at a joint follows from what meets there (joints.ts).
+// under it, a joint the place where legs meet or one ends. What stands at a joint follows from what meets there (forms.ts).
 import { between, dot, plus, rightOf, wayTo, type P2 } from './parts'
 
 /** A flight as a railing reads it: `at` the middle of its first step's front edge, lengths measured along it. */

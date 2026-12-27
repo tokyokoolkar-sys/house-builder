@@ -273,7 +273,8 @@ function partName(doc: HouseDoc, target: Target): string {
     case 'room':
       return `${capital(selection.kind)} · ${capital(part)}`
     case 'stair':
-      if (!doc.stairs[selection.id]?.style) return 'Stair'
+      // A spiral is drawn Plain whatever its style (rule 14).
+      if (!doc.stairs[selection.id]?.style || doc.stairs[selection.id].kind === 'spiral') return 'Stair'
       return part === 'frame' ? 'Stair · Frame' : 'Stair · Steps and handrail'
     case 'void':
       return doc.voids[selection.id]?.railingStyle ? railingLabel(part) : 'Railing'

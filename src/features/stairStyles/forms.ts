@@ -88,8 +88,6 @@ export function leaves({ middle, dir, half }: Spot, at: P2, way: P2): number {
   return Math.max(0, out)
 }
 
-const spread = (spot: Spot, by: number): Spot => ({ ...spot, half: [spot.half[0] + by, spot.half[1] + by] })
-
 /** Whether two ends run into each other as one rail: at one point and height, and level unless they go straight on. */
 function runsOn([one, two]: readonly EndView[]): boolean {
   if (!together(one.at, two.at) || Math.abs(one.y - two.y) > 1e-4) return false
@@ -165,5 +163,5 @@ export function startOf(railing: Railing, joint: Joint, form: Form, end: End, si
   }
 }
 
-/** The caps of a post or block: its box, that much larger all round. */
-export const wider = spread
+/** A box that much larger all round, for a post's foot and cap. */
+export const wider = (spot: Spot, by: number): Spot => ({ ...spot, half: [spot.half[0] + by, spot.half[1] + by] })

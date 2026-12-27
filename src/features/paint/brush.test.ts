@@ -69,6 +69,12 @@ describe('a stair or railing in a finished style (v55 rule 15)', () => {
     expect(hit(styled, 'void', 'body')!.finish.read(styled)).toEqual(styled.voids.v.railingRail)
   })
 
+  it('is named as Plain when it is a spiral, which is always drawn so', () => {
+    const styled = doc(true)
+    styled.stairs.s = { ...styled.stairs.s, kind: 'spiral' }
+    expect(label(styled, 'stair', 'body')).toBe('Stair')
+  })
+
   it('in Plain keeps its one part, and a railing of its own takes no paint', () => {
     const plain = doc(false)
     expect([label(plain, 'stair', 'body'), label(plain, 'stair', 'frame')]).toEqual(['Stair', null])

@@ -164,7 +164,6 @@ export function RailingMeshes() {
   const edit = useRailingEditDraft((s) => s.edit)
   const tool = useUI((s) => s.tool)
   const selecting = tool === 'select'
-  // v55 (SPEC v55 rule 15): the brush paints a styled railing's two parts.
   const pickable = selecting || tool === 'measure'
   // v42 (R2-R5): each solid railing's body fitted to the house it stands in (the walls under it, the edge it stands by).
   const view = useView((v) => v)
@@ -176,6 +175,7 @@ export function RailingMeshes() {
   return (
     <>
       {shown.map((railing) => (
+        // v55 (SPEC v55 rule 15): the brush paints a styled railing's two parts, so it must find them.
         <MemoRailing key={railing.id} railing={railing} body={bodies.get(railing.id)} pickable={pickable || (tool === 'paint' && railing.style !== undefined)} selecting={selecting} />
       ))}
     </>
