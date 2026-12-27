@@ -1,6 +1,8 @@
 // v55 (SPEC v55 rule 7): what a stair's own shape allows, whatever stands round it. Pure: it reads the plan and nothing else.
 import { STAIR_END_CLEAR } from '../../core/constants'
+import { signedArea } from '../../core/geometry'
 import type { StairLocal, StairPlan } from '../../core/stairs'
+import { clipToRect } from '../furniture/clashes'
 import { LANDING_DEPTH, TREAD_THICKNESS, flightTreads } from './stairGeometry'
 
 export const STAIR_TOO_FEW = 'Too few steps for its landings'
@@ -28,6 +30,13 @@ interface Part extends Box {
 
 const meet = (a: Box, b: Box): boolean =>
   Math.abs(a.at.f - b.at.f) < a.half.f + b.half.f - TOUCH && Math.abs(a.at.s - b.at.s) < a.half.s + b.half.s - TOUCH
+
+/** Whether the stair's outline, the hole it cuts upstairs, comes further into this box than a touch. Every part lies in it. */
+function holeIn(outline: readonly StairLocal[], { at, half }: Box): boolean {
+  const [f, s] = [half.f - TOUCH, half.s - TOUCH]
+  const inside = clipToRect(outline.map((p) => ({ x: p.f, z: p.s })), { x0: at.f - f, x1: at.f + f, z0: at.s - s, z1: at.s + s })
+  return Math.abs(signedArea(inside)) > 1e-6
+}
 
 /** A box from the middle of an edge `from` metres along the way to `to`, and `width` across it. */
 function boxAlong(at: StairLocal, along: StairLocal, from: number, to: number, width: number): Box {
@@ -66,7 +75,7 @@ export function ownProblem(plan: StairPlan): string | null {
   const [first, last] = [plan.flights[0], plan.flights[plan.flights.length - 1]]
   const length = (last.risers - 1) * last.going
   const beyond = boxAlong(last.at, last.along, length, length + STAIR_END_CLEAR, plan.width)
-  if (parts.some((part) => meet(part, beyond))) return STAIR_HEAD_BLOCKED
+  if (holeIn(plan.outline, beyond)) return STAIR_HEAD_BLOCKED
   const before = boxAlong(first.at, first.along, -STAIR_END_CLEAR, 0, plan.width)
   if (parts.some((part) => under(part) < HEADROOM && meet(part, before))) return STAIR_FOOT_BLOCKED
   return null

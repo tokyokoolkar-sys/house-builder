@@ -34,8 +34,8 @@ function count(landings: number) {
 describe('the shapes that can be built, 1 m wide over 3.2 m (rule 8)', () => {
   it('one landing: all', () => expect(count(1)).toEqual({ orders: 2, ordersThatFit: 2, shapes: 30, shapesThatFit: 30 }))
   it('two landings', () => expect(count(2)).toEqual({ orders: 8, ordersThatFit: 8, shapes: 728, shapesThatFit: 540 }))
-  it('three landings', () => expect(count(3)).toEqual({ orders: 32, ordersThatFit: 28, shapes: 9152, shapesThatFit: 4320 }))
-  it('four landings', () => expect(count(4)).toMatchObject({ orders: 128, ordersThatFit: 91, shapes: 63360 }))
+  it('three landings', () => expect(count(3)).toEqual({ orders: 32, ordersThatFit: 28, shapes: 9152, shapesThatFit: 4316 }))
+  it('four landings', () => expect(count(4)).toMatchObject({ orders: 128, ordersThatFit: 88, shapes: 63360 }))
 })
 
 describe('why one cannot (rule 7)', () => {
@@ -59,6 +59,14 @@ describe('why one cannot (rule 7)', () => {
     expect(answers).toContain(STAIR_HEAD_BLOCKED)
     expect(answers).toContain(STAIR_FOOT_BLOCKED)
     for (const steps of shares(18, 2)) expect(problem([{ ...right(steps[0]), half: true }], 3.2, 0.6)).toBeNull()
+  })
+
+  it('is refused where one steps off it into its own hole, not where that only touches', () => {
+    const half = (bend: StairBend): StairBend => ({ ...bend, half: true })
+    // Round to the right until the last flight ends over floor its flights close in: hole, upstairs, the full 0.6 m deep.
+    expect(problem([right(5), right(6), half(right(5))])).toBe(STAIR_HEAD_BLOCKED)
+    // The strip beside its head reaches 0.02 m in front of it.
+    expect(problem([half(right(6)), left(2), half(right(3))])).toBeNull()
   })
 
   it('is asked before the walls, and only of a stair with bends', () => {
