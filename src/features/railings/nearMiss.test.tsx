@@ -1,6 +1,6 @@
 // Clicks on railings of every sort, on their bars and just beside them (SPEC v55 rule 46), through R3F's own events.
 import { act } from 'react'
-import { BoxGeometry, Group, InstancedMesh, Matrix4, Mesh, Raycaster, Vector3, type Object3D, type Scene } from 'three'
+import { Box3, BoxGeometry, Group, InstancedMesh, Matrix4, Mesh, OrthographicCamera, PerspectiveCamera, Raycaster, Vector2, Vector3, type Camera, type Object3D, type Scene } from 'three'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { pickOf } from '../../core/pick'
 import { useLastPointer } from '../../core/pointer'
@@ -21,6 +21,8 @@ import { VoidsLayer } from '../voids/VoidsLayer'
 import { docWith } from '../walls/testDocs'
 import { isMesh, mountScene, SIZE, type Rig, type World } from '../walls/testRig'
 import { WallsLayer } from '../walls/WallsLayer'
+import { nearMiss, type Aim } from './nearMiss'
+import { railingsDrawn } from './nearby'
 import { RailingLayer } from './RailingLayer'
 import { railingOf } from './railingPlace'
 
@@ -213,6 +215,142 @@ describe('a click just beside a railing', () => {
     await open(house())
     await act(async () => useUI.getState().setTool('measure'))
     expect(await clicked(up(1.5, 4))).toBeNull()
+  })
+})
+
+/** The house with a railing of every sort more, a leaning screen's too, and a spiral. */
+function manyRailings(style?: StairStyle): HouseDoc {
+  const doc = house(style)
+  const own = style ? { style } : {}
+  doc.railings.solid = { ...railingOf('solid', 'up', [{ x: -5, z: 5 }, { x: -1, z: 5 }, { x: 1, z: 4 }], 'solid', 0), ...own }
+  doc.railings.glass = { ...railingOf('glass', 'up', [{ x: -3, z: 1.5 }, { x: 0.5, z: 2 }], 'glass', 0.3), ...own }
+  doc.railings.screen = railingOf('screen', 'up', [{ x: 5.5, z: 1 }, { x: 5.5, z: 5 }], 'screen', 0)
+  doc.railings.below = { ...railingOf('below', 'ground', [{ x: 0, z: -5 }, { x: 3, z: -4 }], 'bars', 0), ...own }
+  doc.stairs.bent = { ...doc.stairs.s, id: 'bent', at: { x: 0, z: 0 }, dir: 0, handrail: 'both', bends: [{ steps: 5, turn: 'right' }] }
+  doc.stairs.round = { id: 'round', levelId: 'ground', at: { x: -2, z: 4 }, dir: 0, width: 1.6, kind: 'spiral', finish: doc.stairs.s.finish }
+  return doc
+}
+/** the same row of numbers on every run */
+const numbers = (seed: number) => () => {
+  seed = (Math.imul(seed, 1664525) + 1013904223) | 0
+  return (seed >>> 0) / 2 ** 32
+}
+
+describe('the box round a railing', () => {
+  it.each(STYLES)('holds all of its edges: %s', async (style) => {
+    await open(manyRailings(style))
+    const point = new Vector3()
+    let edges = 0
+    for (const [, { box, edges: of }] of railingsDrawn()) {
+      const { ends } = of()
+      edges += ends.length / 6
+      for (let i = 0; i < ends.length; i += 3) expect(box().containsPoint(point.fromArray(ends, i)), point.toArray().join()).toBe(true)
+      // And is no larger than it must be, but for the ends of slanting pieces.
+      if (ends.length) expect(box().getSize(new Vector3()).length()).toBeLessThan(new Box3().setFromArray(ends).getSize(new Vector3()).length() + 0.15)
+    }
+    expect(edges).toBeGreaterThan(300)
+  })
+
+  it.each(STYLES)('changes nothing about what a click is on, from afar, from close by, in Plan and with a finger: %s', async (style) => {
+    await open(manyRailings(style))
+    const [scene, next] = [sceneOf(), numbers(11)]
+    const [width, height] = [1280, 720]
+    const caster = new Raycaster()
+    const all = [...railingsDrawn()]
+    const boxes = all.map(([, one]) => one.box)
+    const everywhere = new Box3(new Vector3(-1e3, -1e3, -1e3), new Vector3(1e3, 1e3, 1e3))
+    const met = { railing: 0, other: 0 }
+    for (let k = 0; k < 1500; k++) {
+      const flat = k % 4 === 0
+      const camera: Camera = flat ? new OrthographicCamera(-12, 12, 6.75, -6.75, 0.5, 200) : new PerspectiveCamera(35, width / height, 0.1, 500)
+      if (flat) camera.up.set(0, 0, -1)
+      const far = k % 4 === 1 ? 60 : k % 4 === 2 ? 22 : 7
+      const from = flat ? [0, 50, 0] : [(next() - 0.5) * 2 * far, 3.5 + next() * far, (next() - 0.5) * 2 * far]
+      camera.position.set(from[0], from[1], from[2])
+      camera.lookAt(flat ? 0 : (next() - 0.5) * 6, 0, flat ? 0 : (next() - 0.5) * 6)
+      camera.updateMatrixWorld()
+      useLastPointer.setState({ kind: k % 3 ? 'mouse' : 'touch' })
+      // By the end of an edge, or anywhere.
+      const [object, one] = all[Math.floor(next() * all.length)]
+      const { ends } = one.edges()
+      const spot = new Vector3().fromArray(ends, ends.length ? Math.floor((next() * ends.length) / 3) * 3 : 0).applyMatrix4(object.matrixWorld).project(camera)
+      const near = k % 5 > 0
+      const x = near ? ((spot.x + 1) / 2) * width + (next() - 0.5) * 36 : next() * width
+      const y = near ? ((1 - spot.y) / 2) * height + (next() - 0.5) * 36 : next() * height
+      caster.setFromCamera(new Vector2((x / width) * 2 - 1, 1 - (y / height) * 2), camera)
+      const hits = caster.intersectObject(scene, true)
+      const aim: Aim = { scene, camera, width, height, x, y }
+      const answer = () => {
+        const hit = nearMiss(hits, aim)
+        return hit && [hit.object.id, hit.distance, ...hit.point.toArray()]
+      }
+      const now = answer()
+      // As it was: every railing is looked at, whatever its box says.
+      for (const [, each] of all) each.box = () => everywhere
+      const before = answer()
+      all.forEach(([, each], i) => (each.box = boxes[i]))
+      expect(now, String(k)).toEqual(before)
+      met[now ? 'railing' : 'other']++
+    }
+    expect(met.railing).toBeGreaterThan(100)
+    expect(met.other).toBeGreaterThan(100)
+  })
+})
+
+describe('the edges of a railing', () => {
+  /** of the railings drawn now, those whose edges are asked for from here on */
+  const watched = () => {
+    const made = new Set<Object3D>()
+    for (const [object, one] of railingsDrawn()) {
+      const edges = one.edges
+      one.edges = () => (made.add(object), edges())
+    }
+    return made
+  }
+
+  it('are asked for only where the pointer passes it', async () => {
+    await open(house('steelWood'))
+    const made = watched()
+    await rig.send('Move', up(-1, -5))
+    await rig.frame()
+    expect(useHover.getState().hover?.selection.kind).toBe('room')
+    expect(made.size).toBe(0)
+    await rig.send('Move', up(1.5, 3 + 4 * PIXEL))
+    await rig.frame()
+    expect(useHover.getState().hover?.selection).toEqual(railing)
+    expect([...made].map((object) => pickOf(object))).toEqual([{ selection: railing }])
+  })
+
+  it('are worked out ahead, one railing at a time, once nothing has changed for a while', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    try {
+      const doc = house('glass')
+      await open(doc)
+      let made = watched()
+      const all = [...railingsDrawn()].length
+      expect(all).toBeGreaterThan(2)
+      // Pulled at, a step at a time: each is another stair, and nothing is worked on.
+      for (let i = 1; i < 8; i++) {
+        await act(async () => useHouse.getState().commit('Wider', (d) => void (d.stairs.s.width = 1 + i * 0.05)))
+        expect(made.size).toBe(0)
+        made = watched()
+        vi.advanceTimersByTime(200)
+      }
+      expect(made.size).toBe(0)
+      vi.advanceTimersByTime(100)
+      for (let done = 1; done <= all; done++) {
+        vi.advanceTimersByTime(50)
+        expect(made.size).toBe(done)
+      }
+      expect(vi.getTimerCount()).toBe(0)
+      // What is gone is forgotten, waited for or not.
+      await act(async () => useHouse.getState().commit('Another', (d) => void (d.railings.r.height = 1.1)))
+      expect([...railingsDrawn()]).toHaveLength(all)
+      await act(async () => useHouse.getState().commit('Gone', (d) => void delete d.railings.r))
+      expect([...railingsDrawn()]).toHaveLength(all - 1)
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })
 

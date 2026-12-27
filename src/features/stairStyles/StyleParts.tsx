@@ -10,7 +10,7 @@ import { UNTRACED } from '../../scene/gi/giSource'
 import { onePaneUnit, unitUserData } from '../../scene/gi/glass/unitData'
 import { surfaceMaterial } from '../finishes/materials'
 import { siteGlass } from '../glass/glassMaterial'
-import { partEnds, useNearby } from '../railings/nearby'
+import { nearParts, useNearby } from '../railings/nearby'
 import { seeThrough, type Drawn } from './ghost'
 import { partMeshes, type PartMesh } from './partGeometry'
 import type { Part, Stuff } from './parts'
@@ -81,7 +81,7 @@ export function StyleParts({ parts, rails = parts, wood, frame, glass, owner, se
   const meshes = useMemo(() => partMeshes(parts), [parts])
   useLayoutEffect(() => () => meshes.forEach(({ geometry }) => geometry.dispose()), [meshes])
   const drawn = useLook()
-  const nearby = useNearby(useMemo(() => (pickable ? () => partEnds(rails) : null), [pickable, rails]))
+  const nearby = useNearby(useMemo(() => (pickable ? nearParts(rails) : null), [pickable, rails]))
   const solid = look === 'solid'
   const materials: Record<Stuff, Material> = {
     wood,

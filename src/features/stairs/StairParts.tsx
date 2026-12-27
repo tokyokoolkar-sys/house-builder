@@ -12,7 +12,7 @@ import { metricUVs } from '../finishes/uv'
 import { GhostOutline } from '../../scene/highlight/GhostOutline'
 import { STRINGER_WIDTH, TREAD_THICKNESS, flightProfile, flightTreads, landingBoxes, turningProfile, type StairBox } from './stairGeometry'
 import { HANDRAIL_SECTION, railDraws, type OpenSides, type RailDraw, type RailPoint, type RailPost } from './handrails'
-import { boxEnds, useNearby, type EndBox } from '../railings/nearby'
+import { nearBoxes, useNearby, type EndBox } from '../railings/nearby'
 import { seeThrough, type Drawn } from '../stairStyles/ghost'
 import { stairStyleOf } from '../stairStyles/layout'
 import { StyledStairParts } from '../stairStyles/StyledStair'
@@ -137,11 +137,11 @@ function StairRailMesh({ rail, round, look, raycast, material }: { rail: RailDra
 
 /** The handrails as one thing, which a click may just miss (SPEC v55 rule 46). `rails` as text: they are worked out anew on every render. */
 function NearRails({ rails, round, pickable, children }: { rails: string; round: boolean; pickable: boolean; children: ReactNode }) {
-  const ends = useMemo(() => {
+  const shape = useMemo(() => {
     if (!pickable) return null
-    return () => boxEnds((JSON.parse(rails) as RailDraw[]).flatMap(({ points, posts, plumb }) => [...points.slice(1).flatMap((p, i) => railBox(points[i], p, round, plumb) ?? []), ...posts.map(postBox)]))
+    return nearBoxes(() => (JSON.parse(rails) as RailDraw[]).flatMap(({ points, posts, plumb }) => [...points.slice(1).flatMap((p, i) => railBox(points[i], p, round, plumb) ?? []), ...posts.map(postBox)]))
   }, [rails, round, pickable])
-  return <group ref={useNearby(ends)}>{children}</group>
+  return <group ref={useNearby(shape)}>{children}</group>
 }
 
 /** One straight run of open-riser steps with a rail each side. Local +x climbs from its foot. `turns`: it is part of a stair with a landing. */

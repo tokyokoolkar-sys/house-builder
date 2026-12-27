@@ -1,6 +1,6 @@
 // v55 (SPEC v55 rule 46): how near a point of the screen lies to what is drawn of a railing, in pixels. A railing is the edges of
 // its parts, laid in bundles with a ball round each, so that of a long one only the bundles by the pointer are looked at.
-import { Matrix4, Vector3, Vector4, type Camera } from 'three'
+import { Box3, Matrix4, Ray, Vector3, Vector4, type Camera } from 'three'
 
 /** so many edges to a bundle: about four bars */
 const BUNDLE = 48
@@ -69,6 +69,38 @@ const ray = new Vector3()
 const middle = new Vector3()
 const a = new Vector4()
 const b = new Vector4()
+const line = new Ray()
+const wide = new Box3()
+
+/** Sets `toView`, and `ray` the way the point is seen, in the camera's own frame: a line through its eye, or on the flat one straight ahead. */
+function look(place: Matrix4, { camera, width, height, x, y }: Sight): { flat: boolean; eyeX: number; eyeY: number; pixel: number } {
+  toView.multiplyMatrices(camera.matrixWorldInverse, place)
+  const flat = (camera as Camera & { isOrthographicCamera?: boolean }).isOrthographicCamera === true
+  ray.set((x / width) * 2 - 1, 1 - (y / height) * 2, 0).applyMatrix4(inverse.copy(camera.projectionMatrix).invert())
+  const [eyeX, eyeY] = flat ? [ray.x, ray.y] : [0, 0]
+  if (flat) ray.set(0, 0, -1)
+  else ray.normalize()
+  // What one pixel covers: metres, or metres for each metre away.
+  return { flat, eyeX, eyeY, pixel: 2 / (camera.projectionMatrix.elements[5] * height) }
+}
+
+/** farther than any camera stands from the house */
+const FAR = 1e4
+
+/**
+ * Whether anything in the box, in the frame that `place` puts in the world, may be drawn within `reach` pixels of the point: what
+ * nearEdges finds is never in a box this says no to. For whoever has a box long before the edges.
+ */
+export function mayBeNear(box: Box3, place: Matrix4, sight: Sight, reach: number): boolean {
+  const { flat, eyeX, eyeY, pixel } = look(place, sight)
+  const size = box.getSize(middle).length() / 2
+  const away = size - box.getCenter(middle).applyMatrix4(toView).z
+  if (away <= 0) return false
+  // The pointer's line in the box's own frame, all of it: it is asked how near it passes, not what stands before the camera.
+  line.set(middle.set(eyeX, eyeY, 0), ray).applyMatrix4(inverse.copy(toView).invert())
+  line.origin.addScaledVector(line.direction, -FAR)
+  return line.intersectsBox(wide.copy(box).expandByScalar(reach * pixel * (flat ? 1 : away)))
+}
 
 /** Moves `end` along to `other` until it lies in front of the camera's near plane; false when both lie behind it. */
 function inFront(end: Vector4, other: Vector4): boolean {
@@ -83,18 +115,11 @@ function inFront(end: Vector4, other: Vector4): boolean {
  * What is drawn within `reach` pixels of the point, the nearest first: of each bundle its nearest edge, as the very nearest may
  * lie under the floor. `place`: from the edges' own frame to the world, a turn and a move only.
  */
-export function nearEdges({ ends, round, bundles }: Edges, place: Matrix4, { camera, width, height, x, y }: Sight, reach: number): Near[] {
+export function nearEdges({ ends, round, bundles }: Edges, place: Matrix4, sight: Sight, reach: number): Near[] {
   if (bundles.length === 0) return []
-  toView.multiplyMatrices(camera.matrixWorldInverse, place)
+  const { camera, width, height, x, y } = sight
+  const { flat, eyeX, eyeY, pixel } = look(place, sight)
   toScreen.multiplyMatrices(camera.projectionMatrix, toView)
-  const flat = (camera as Camera & { isOrthographicCamera?: boolean }).isOrthographicCamera === true
-  /** what one pixel covers: metres, or metres for each metre away */
-  const pixel = 2 / (camera.projectionMatrix.elements[5] * height)
-  // The way the point is seen, in the camera's own frame: a line through its eye, or on the flat a line straight ahead.
-  ray.set((x / width) * 2 - 1, 1 - (y / height) * 2, 0).applyMatrix4(inverse.copy(camera.projectionMatrix).invert())
-  const [eyeX, eyeY] = flat ? [ray.x, ray.y] : [0, 0]
-  if (flat) ray.set(0, 0, -1)
-  else ray.normalize()
 
   /** Whether anything in the ball may be drawn within reach: how far the line passes it, against its size and the reach there. */
   const mayReach = (ball: Ball) => {

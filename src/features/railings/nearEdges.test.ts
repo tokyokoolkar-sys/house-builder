@@ -1,6 +1,6 @@
-import { Matrix4, OrthographicCamera, PerspectiveCamera, Vector3, type Camera } from 'three'
+import { Box3, Matrix4, OrthographicCamera, PerspectiveCamera, Vector3, type Camera } from 'three'
 import { describe, expect, it } from 'vitest'
-import { bundled, nearEdges, type Edges, type Near, type Sight } from './nearEdges'
+import { bundled, mayBeNear, nearEdges, type Edges, type Near, type Sight } from './nearEdges'
 
 const [width, height] = [800, 600]
 
@@ -29,6 +29,40 @@ const at = (camera: Camera, [x, y, z]: [number, number, number], right = 0, down
 }
 const nearestEdge = (edges: Edges, place: Matrix4, sight: Sight, reach: number): Near | null => nearEdges(edges, place, sight, reach)[0] ?? null
 const upright = (x: number, z = 0) => [x, 0, z, x, 1, z]
+
+describe('a box round the edges', () => {
+  /** the same row of numbers on every run */
+  const numbers = (seed: number) => () => {
+    seed = (Math.imul(seed, 1664525) + 1013904223) | 0
+    return (seed >>> 0) / 2 ** 32
+  }
+
+  it('never says no where an edge is near, from any side, through it and in Plan', () => {
+    const next = numbers(7)
+    const within = (most: number) => (next() - 0.5) * 2 * most
+    const [found, refused] = [[0, 0], [0, 0]]
+    for (let k = 0; k < 4000; k++) {
+      // Long and flat, small, far off or round the camera.
+      const size = [0.05 + next() * (k % 3 ? 2 : 30), 0.02 + next() * 3, 0.02 + next() * (k % 5 ? 0.2 : 8)]
+      const ends = Float32Array.from({ length: 36 }, (_, i) => within(0.5) * size[i % 3])
+      const box = new Box3().setFromArray(ends)
+      const place = new Matrix4().makeRotationY(within(Math.PI)).setPosition(within(8), within(3), within(8))
+      const flat = k % 4 === 0
+      const camera = flat ? plan() : perspective([within(25), next() * 20, within(25)], [within(3), 0, within(3)])
+      const reach = k % 2 ? 6 : 14
+      // Half of the points by an edge's end, half anywhere.
+      const end = new Vector3().fromArray(ends, (k % 12) * 3).applyMatrix4(place)
+      const sight = k % 8 < 4 ? at(camera, [end.x, end.y, end.z], within(16), within(16)) : { camera, width, height, x: next() * width, y: next() * height }
+      const near = nearEdges(bundled(ends), place, sight, reach).length > 0
+      const may = mayBeNear(box, place, sight, reach)
+      if (near) {
+        found[+flat]++
+        expect(may, JSON.stringify({ k, size, reach })).toBe(true)
+      } else if (!may) refused[+flat]++
+    }
+    for (const count of [...found, ...refused]) expect(count).toBeGreaterThan(200)
+  })
+})
 
 describe('the edge nearest to a point of the screen', () => {
   const front = perspective([0, 0.5, 10], [0, 0.5, 0])

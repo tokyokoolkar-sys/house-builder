@@ -1,6 +1,6 @@
 // v55 (SPEC v55 rules 15 and 20): the shapes of a style's parts, laid in metres with the grain along each piece. Equal boxes,
 // bars and panes are instances of one shape; all the rest of one stuff is one geometry. Pure three.js.
-import { BufferAttribute, BufferGeometry, Euler, Matrix4, Quaternion, ShapeUtils, Vector2, Vector3 } from 'three'
+import { Box3, BufferAttribute, BufferGeometry, Euler, Matrix4, Quaternion, ShapeUtils, Vector2, Vector3 } from 'three'
 import type { BoxPart, FlatPart, NosePart, Part, Place, PlatePart, PointPart, PrismPart, RailPart, RimPart, RoundPart, SlabPart, Stuff } from './parts'
 
 export interface PartMesh {
@@ -323,6 +323,58 @@ function merged(parts: readonly Part[]): BufferGeometry {
     for (const [to, from] of [[all.positions, positions], [all.normals, normals], [all.uvs, uvs]] as const) for (const value of from) to.push(value)
   }
   return all.geometry()
+}
+
+/** What a part's shape above lies in, in its own frame: its least corner and its greatest. */
+function extent(part: Part): [Vec, Vec] {
+  // A sloping piece between its lines, foot and head as heights along it; each end is cut up to `over` metres past its length.
+  const sloping = (length: number, over: number, across: number, lines: readonly ((x: number) => number)[]): [Vec, Vec] => {
+    const [x0, x1] = [-over, length + over]
+    const ys = lines.flatMap((line) => [line(x0), line(x1)])
+    return [[x0, Math.min(...ys), -across], [x1, Math.max(...ys), across]]
+  }
+  if (part.kind === 'flat') {
+    const [xs, zs] = [part.outline.map((p) => p.x), part.outline.map((p) => p.z)]
+    return [[Math.min(...xs), part.top - part.thick, Math.min(...zs)], [Math.max(...xs), part.top, Math.max(...zs)]]
+  }
+  if (part.kind === 'prism') {
+    const [xs, ys] = [part.outline.map(([x]) => x), part.outline.map(([, y]) => y)]
+    return [[Math.min(...xs), Math.min(...ys), -part.width / 2], [Math.max(...xs), Math.max(...ys), part.width / 2]]
+  }
+  if (part.kind === 'round') {
+    const [r, h] = [part.radius, part.length / 2]
+    return part.axis === 'up' ? [[-r, -h, -r], [r, h, r]] : [[-r, -r, -h], [r, r, h]]
+  }
+  if (part.kind === 'rail') {
+    const { length, climb, skew, section } = part
+    const w = section.width / 2
+    return sloping(length, Math.max(...skew.map(Math.abs)) * w, w, [(x) => climb * x - section.height, (x) => climb * x])
+  }
+  if (part.kind === 'slab' || part.kind === 'rim') {
+    const { length, foot, head, thick } = part
+    const over = part.kind === 'slab' ? (Math.max(...part.skew.map(Math.abs)) * thick) / 2 : 0
+    return sloping(length, over, thick / 2, [foot, head].map(([y0, y1]) => (x) => y0 + ((y1 - y0) * x) / length))
+  }
+  const [x, y, z] = part.size
+  if (part.kind === 'box') return [[-x / 2, -y / 2, -z / 2], [x / 2, y / 2, z / 2]]
+  if (part.kind === 'plate') return [[0, -y / 2, -z / 2], [x, y / 2, z / 2]]
+  if (part.kind === 'point') return [[-x / 2, 0, -z / 2], [x / 2, y, z / 2]]
+  return [[0, -y, -z / 2], [x, 0, z / 2]]
+}
+
+/** A box that all these parts lie in, with hardly any work: none of their shapes is made. */
+export function partsBox(parts: readonly Part[]): Box3 {
+  const all = new Box3()
+  const one = new Box3()
+  for (const part of parts) {
+    const [least, most] = extent(part)
+    one.set(new Vector3(...least), new Vector3(...most))
+    if (part.kind !== 'flat') one.applyMatrix4(placeOf(part.at))
+    // One with a number missing is not drawn (`sound`), and here would make the whole box none.
+    if ([...one.min, ...one.max].every(Number.isFinite)) all.union(one)
+  }
+  // A pane's edges stand out by PROUD, and the shapes are kept in fewer digits than these numbers.
+  return all.expandByScalar(2 * PROUD)
 }
 
 /** What two parts must share to be instances of one shape; null for one that is cut to its place. */

@@ -7,7 +7,7 @@ import { isTouch } from '../../core/pointer'
 import { useHouse } from '../../core/store'
 import { useUI } from '../../core/ui'
 import { isHandle } from '../../scene/isHandle'
-import { nearEdges, type Near } from './nearEdges'
+import { mayBeNear, nearEdges, type Near } from './nearEdges'
 import { railingAround, railingsDrawn } from './nearby'
 
 /** a click this near a railing's drawn parts, in pixels, is on it; a finger is less exact */
@@ -71,8 +71,9 @@ export function nearMiss(hits: readonly Intersection[], aim: Aim): Intersection 
 
   const reach = isTouch() ? NEAR_TOUCH_PX : NEAR_PX
   const found: { object: Object3D; near: Near }[] = []
-  for (const [object, { edges }] of railingsDrawn()) {
-    if (shown(object) && selectable(object)) for (const near of nearEdges(edges(), object.matrixWorld, aim, reach)) found.push({ object, near })
+  for (const [object, { box, edges }] of railingsDrawn()) {
+    if (!shown(object) || !selectable(object) || !mayBeNear(box(), object.matrixWorld, aim, reach)) continue
+    for (const near of nearEdges(edges(), object.matrixWorld, aim, reach)) found.push({ object, near })
   }
   found.sort((p, q) => p.near.pixels - q.near.pixels)
   for (const { object, near } of found.slice(0, LOOKED_AT)) {

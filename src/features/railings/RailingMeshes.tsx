@@ -25,7 +25,7 @@ import { onePaneUnit, unitUserData } from '../../scene/gi/glass/unitData'
 import { GhostOutline } from '../../scene/highlight/GhostOutline'
 import { ScreenView } from './screen/ScreenView'
 import { screenBoxes } from './screen/screenFace'
-import { boxEnds, useNearby } from './nearby'
+import { nearBoxes, useNearby } from './nearby'
 import { keepsPress, selects } from './railingPress'
 import { seeThrough, type Drawn } from '../stairStyles/ghost'
 import { StyledPlacedRailing } from '../stairStyles/StyledStair'
@@ -108,8 +108,8 @@ function RailingView({ railing, body, pickable, selecting, drawn = 'solid' }: { 
   const look = useLook()
   const { kind, style } = railing
   // A style's parts say themselves where they are.
-  const ends = useMemo(() => (pickable && !style ? () => boxEnds((kind === 'screen' ? screenBoxes(railing) : boxes).map((b) => ({ at: [b.x, base + b.y, b.z], size: [b.length, b.height, b.thickness], yaw: b.yaw }))) : null), [pickable, style, kind, railing, boxes, base])
-  const nearby = useNearby(ends)
+  const shape = useMemo(() => (pickable && !style ? nearBoxes(() => (kind === 'screen' ? screenBoxes(railing) : boxes).map((b) => ({ at: [b.x, base + b.y, b.z], size: [b.length, b.height, b.thickness], yaw: b.yaw }))) : null), [pickable, style, kind, railing, boxes, base])
+  const nearby = useNearby(shape)
   // The tag is on the group too: a pane of glass has none of its own.
   const own = useMemo(() => {
     const selection = { kind: 'railing' as const, id: railing.id }
