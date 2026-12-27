@@ -1,0 +1,73 @@
+// v55 (SPEC v55 rule 39): the shaders of parts that are not in the house yet, made while nothing waits for them. three lets go of
+// a shader with the last mesh drawn with it, so going to and fro between two styles made the same three anew every time, 50 to
+// 60 ms in the one frame of the pick. Bounced light's own compile ahead makes them a piece at a time between the frames, and keeps
+// what it made them for (DDGISystem.compileShapes).
+import { BufferAttribute, BufferGeometry, Group, InstancedMesh, Mesh, type Material, type Object3D, type Texture } from 'three'
+
+interface ShapeCompiler {
+  compileShapes(root: Group): Promise<void>
+}
+
+let compiler: ShapeCompiler | null = null
+
+/** Bounced light's system, while it is there (DDGI.tsx). */
+export function setAheadCompiler(given: ShapeCompiler | null): void {
+  compiler = given
+}
+
+/** Whether anything makes them ahead now. */
+export const makesAhead = (): boolean => compiler !== null
+
+const textureSort = ({ mapping, channel, magFilter, minFilter, wrapS, wrapT }: Texture) => [mapping, channel, magFilter, minFilter, wrapS, wrapT]
+
+/**
+ * What of a material makes another shader of it, or rather more than that: three's own key (RenderObject.getMaterialCacheKey) is not
+ * to be had from outside. A colour or a roughness makes none, so a stair painted in twenty colours leaves one stand-in and not twenty.
+ */
+function materialSort(material: Material): unknown[] {
+  return Object.entries(material)
+    .filter(([name]) => !/^_|^(uuid|name|version|userData)$/.test(name))
+    .map(([name, value]: [string, unknown]) => {
+      // All that counts of an amount is whether there is any; the numbers that name a setting go on from there.
+      if (typeof value === 'number') return [name, value > 0 && value <= 1 ? 'some' : value]
+      if (value === null || typeof value !== 'object') return [name, String(value)]
+      return [name, (value as Texture).isTexture ? textureSort(value as Texture) : 'object']
+    })
+}
+
+/** The sort of thing this mesh is to the renderer: one shader serves all of a sort. */
+export function meshSort(mesh: Mesh): string {
+  const attributes = Object.entries(mesh.geometry.attributes).map(([name, { itemSize, normalized }]) => [name, itemSize, normalized])
+  return JSON.stringify([attributes, mesh.geometry.index !== null, mesh instanceof InstancedMesh, mesh.receiveShadow, materialSort(mesh.material as Material)])
+}
+
+/** A mesh of the same sort with next to nothing in it, which nobody lets go of when the thing it stands for goes. */
+function standIn(mesh: Mesh, sort: string): Mesh {
+  const geometry = new BufferGeometry()
+  for (const [name, { itemSize, normalized }] of Object.entries(mesh.geometry.attributes)) geometry.setAttribute(name, new BufferAttribute(new Float32Array(3 * itemSize), itemSize, normalized))
+  if (mesh.geometry.index) geometry.setIndex([0, 1, 2])
+  const copy = mesh instanceof InstancedMesh ? new InstancedMesh(geometry, mesh.material, 1) : new Mesh(geometry, mesh.material)
+  copy.receiveShadow = mesh.receiveShadow
+  copy.frustumCulled = false
+  copy.userData = { shapeKey: sort }
+  return copy
+}
+
+/** One stand-in for each sort of mesh under `root`. */
+export function standInsFor(root: Object3D): Mesh[] {
+  const found = new Map<string, Mesh>()
+  root.traverse((object) => {
+    if (!(object instanceof Mesh) || Array.isArray(object.material)) return
+    const sort = meshSort(object)
+    if (!found.has(sort)) found.set(sort, standIn(object, sort))
+  })
+  return [...found.values()]
+}
+
+/** Makes the shaders of all that is under `root`, which is in no scene. */
+export async function shadersFor(root: Object3D): Promise<void> {
+  if (!compiler) return
+  const group = new Group()
+  group.children.push(...standInsFor(root))
+  await compiler.compileShapes(group)
+}
