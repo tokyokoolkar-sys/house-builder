@@ -1,8 +1,10 @@
 // v55 (SPEC v55 rule 46): a railing's bars are a pixel or two wide from where one looks at a house, so a click that just misses
 // them is on the railing all the same, unless it hits something small. A click, what is hovered and a Shift-click all ask here.
 import { Mesh, Raycaster, Vector2, type Camera, type Intersection, type Object3D } from 'three'
+import { selectableIn } from '../../core/lockFlags'
 import { pickOf } from '../../core/pick'
 import { isTouch } from '../../core/pointer'
+import { useHouse } from '../../core/store'
 import { useUI } from '../../core/ui'
 import { isHandle } from '../../scene/isHandle'
 import { nearEdges, type Near } from './nearEdges'
@@ -38,6 +40,12 @@ function keepsClick(object: Object3D): boolean {
   return tag !== null && 'selection' in tag && !LARGE.includes(tag.selection.kind)
 }
 
+/** A railing that a click can select: never a locked one, whose wall behind is what the click is for (SPEC v14 rule 2). */
+function selectable(railing: Object3D): boolean {
+  const tag = pickOf(railing)
+  return tag !== null && 'selection' in tag && selectableIn(useHouse.getState().doc, tag.selection)
+}
+
 const caster = new Raycaster()
 const spot = new Vector2()
 
@@ -46,7 +54,7 @@ function seen({ point }: Near, { scene, camera }: Aim): number | null {
   const there = point.clone().project(camera)
   caster.setFromCamera(spot.set(there.x, there.y), camera)
   const away = caster.ray.origin.distanceTo(point)
-  const before = caster.intersectObject(scene, true).find(({ object }) => object instanceof Mesh && shown(object) && drawnMaterial(object) && !isHandle(object) && !railingAround(object))
+  const before = caster.intersectObject(scene, true).find((hit) => hit.object instanceof Mesh && shown(hit.object) && drawnMaterial(hit.object) && !isHandle(hit) && !railingAround(hit.object))
   return before && before.distance < away - HIDES ? null : away
 }
 
@@ -57,14 +65,14 @@ function seen({ point }: Near, { scene, camera }: Aim): number | null {
 export function nearMiss(hits: readonly Intersection[], aim: Aim): Intersection | null {
   const { tool, viewing } = useUI.getState()
   if (tool !== 'select' || viewing) return null
-  if (hits.some(({ object }) => isHandle(object) && !railingAround(object))) return null
+  if (hits.some(isHandle)) return null
   const first = hits.find(({ object }) => shown(object) && pickOf(object))
   if (first && keepsClick(first.object)) return null
 
   const reach = isTouch() ? NEAR_TOUCH_PX : NEAR_PX
   const found: { object: Object3D; near: Near }[] = []
   for (const [object, { edges }] of railingsDrawn()) {
-    if (shown(object)) for (const near of nearEdges(edges(), object.matrixWorld, aim, reach)) found.push({ object, near })
+    if (shown(object) && selectable(object)) for (const near of nearEdges(edges(), object.matrixWorld, aim, reach)) found.push({ object, near })
   }
   found.sort((p, q) => p.near.pixels - q.near.pixels)
   for (const { object, near } of found.slice(0, LOOKED_AT)) {

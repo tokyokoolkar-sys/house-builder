@@ -26,7 +26,7 @@ export const SNAP_CORNER = 0.25
 /** v17: a low wall whose top is under LOW_WALL_RAILING guards no edge: one could fall over it. Other walls count as before. */
 const tooLowToGuard = (doc: HouseDoc, wall: Wall): boolean => wall.low !== undefined && wallTop(doc, wall) < LOW_WALL_RAILING - 1e-9
 
-const distanceToSegment = (p: Vec2, a: Vec2, b: Vec2): number => {
+export const distanceToSegment = (p: Vec2, a: Vec2, b: Vec2): number => {
   const dx = b.x - a.x
   const dz = b.z - a.z
   const lengthSq = dx * dx + dz * dz
@@ -51,13 +51,14 @@ export function snapOutlines(doc: HouseDoc, levelId: Id): Vec2[][] {
 
 /**
  * A railing point, snapped to the nearest corner of the level's floors, platforms and flat roofs within SNAP_CORNER;
- * failing that, to the nearest point of an edge within the same reach. Otherwise the point as given.
+ * failing that, to the nearest point of an edge within the same reach. Otherwise the point as given. `more`: other lines to
+ * catch, such as the edge of a roof one stands on, which is the storey's below.
  */
-export function snapRailingPoint(point: Vec2, doc: HouseDoc, levelId: Id, reach = SNAP_CORNER): Vec2 {
-  const outlines = snapOutlines(doc, levelId)
+export function snapRailingPoint(point: Vec2, doc: HouseDoc, levelId: Id, reach = SNAP_CORNER, more: readonly (readonly Vec2[])[] = []): Vec2 {
+  const lines = [...snapOutlines(doc, levelId).map((nodes) => [...nodes, nodes[0]]), ...more]
   let corner: Vec2 | null = null
   let cornerDistance = reach
-  for (const nodes of outlines) {
+  for (const nodes of lines) {
     for (const node of nodes) {
       const d = Math.hypot(node.x - point.x, node.z - point.z)
       if (d <= cornerDistance) {
@@ -69,9 +70,9 @@ export function snapRailingPoint(point: Vec2, doc: HouseDoc, levelId: Id, reach 
   if (corner) return { x: corner.x, z: corner.z }
   let edge: Vec2 | null = null
   let edgeDistance = reach
-  for (const nodes of outlines) {
-    nodes.forEach((a, i) => {
-      const b = nodes[(i + 1) % nodes.length]
+  for (const nodes of lines) {
+    nodes.slice(1).forEach((b, i) => {
+      const a = nodes[i]
       const d = distanceToSegment(point, a, b)
       if (d > edgeDistance) return
       const dx = b.x - a.x

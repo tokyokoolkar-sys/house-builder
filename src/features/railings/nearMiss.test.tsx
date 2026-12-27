@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { pickOf } from '../../core/pick'
 import { useLastPointer } from '../../core/pointer'
 import { useHouse } from '../../core/store'
-import type { HouseDoc, Selection, StairStyle } from '../../core/types'
+import type { Furniture, HouseDoc, Selection, StairStyle } from '../../core/types'
 import { useUI } from '../../core/ui'
 import { groundSubscribers } from '../../scene/groundPointer'
 import { createView } from '../../scene/group/view'
@@ -13,6 +13,7 @@ import { HoverTracker } from '../../scene/highlight/HoverTracker'
 import { useHover } from '../../scene/highlight/hoverStore'
 import { ColumnsLayer } from '../columns/ColumnsLayer'
 import { FloorsLayer } from '../floors/FloorsLayer'
+import { FurnitureMeshes } from '../furniture/FurnitureMeshes'
 import { stubCanvas } from '../finishes/canvasStub'
 import { StairMeshes } from '../stairs/StairMeshes'
 import { useStairDrag } from '../stairs/stairDrag'
@@ -43,6 +44,9 @@ function house(style?: StairStyle): HouseDoc {
   return doc
 }
 
+/** a table, picked by its body as every piece is */
+const table = (levelId: string, x: number, z: number, width: number, depth: number, height = 0.8): Furniture => ({ id: 't', kind: 'coffee-table', levelId, at: { x, z }, rotationDeg: 0, width, depth, height })
+
 async function open(doc: HouseDoc, level = 'up') {
   useHouse.getState().load(doc)
   useUI.setState({ tool: 'select', editing: false, viewing: null, selection: null, selected: [], activeLevelId: level, cutaway: 'up' })
@@ -55,6 +59,7 @@ async function open(doc: HouseDoc, level = 'up') {
       <StairMeshes />
       <VoidsLayer />
       <RailingLayer />
+      <FurnitureMeshes />
       <HoverTracker />
     </>,
   )
@@ -149,6 +154,34 @@ describe('a click just beside a railing', () => {
     expect(await clicked(up(1.5, 3 + 4 * PIXEL))).toEqual(railing)
   })
 
+  it('is on it with furniture somewhere behind, on the storey below too', async () => {
+    const doc = house()
+    doc.furniture.t = table('ground', 1.5, 4, 3, 3)
+    await open(doc)
+    expect(await clicked(up(1.5, 3 + 4 * PIXEL))).toEqual(railing)
+  })
+
+  it('is not on one that furniture hides', async () => {
+    const doc = house()
+    // From straight above, a table 2.4 m high over the railing, and the click just past the table.
+    doc.furniture.t = table('up', 1.5, 3, 3, 0.8, 2.4)
+    await open(doc)
+    expect(await clicked(up(1.5, 3 + 4 * PIXEL))).not.toEqual(railing)
+  })
+
+  it('is never on a locked one: it goes to what it hits', async () => {
+    for (const style of [undefined, 'glass'] as const) {
+      const doc = house(style)
+      doc.railings.r.locked = true
+      doc.voids.v.locked = true
+      await open(doc)
+      expect(await clicked(up(1.5, 3 + 4 * PIXEL))).toMatchObject({ kind: 'room' })
+      expect(await clicked(up(5 + 2 * PIXEL, -1.5))).toMatchObject({ kind: 'room' })
+      await rig.unmount()
+    }
+    await open(house())
+  })
+
   it('is not on one a floor hides', async () => {
     const doc = house()
     doc.railings.r.levelId = 'ground'
@@ -192,8 +225,10 @@ describe('a press on a railing', () => {
     expect(useUI.getState().selection).toBeNull()
   })
 
-  it.each(STYLES)('upstairs round a selected stair does not move the stair: %s', async (style) => {
-    await open(house(style))
+  it.each(STYLES)('upstairs round a selected stair does not move the stair, furniture behind or not: %s', async (style) => {
+    const doc = house(style)
+    doc.furniture.t = table('ground', -4, -1, 3, 6, 0.4)
+    await open(doc)
     await act(async () => useUI.getState().setSelection({ kind: 'stair', id: 's' }))
     // From straight above only the top of the handrail is sure to be hit: the middle of a face that looks up there.
     const above = rig.find(isMesh).flatMap((mesh) => {
