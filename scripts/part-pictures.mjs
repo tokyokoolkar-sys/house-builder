@@ -34,8 +34,11 @@ const VIEWS = {
   screen: { from: [-2.56, 3.58, 4.64], to: [0.05, 0.67, 0.03], fov: 25 },
   opening: { from: [-2.52, 2.36, 4.44], to: [0.05, 0.06, 0.03], fov: 27 },
 }
-/** clear glass nearly vanishes on cream at the strip's size: in the pictures it is this much deeper in colour */
-const GLASS = { color: '#3f9fa3', opacity: 0.7 }
+/**
+ * clear glass nearly vanishes on cream at the strip's size: in the pictures it is this much deeper in colour, and less so in
+ * front of steps or a floor, whose wood should stay wood
+ */
+const GLASS = { color: '#3f9fa3', stair: 0.48, railing: 0.7, opening: 0.48 }
 /** a picture in the strip, in its pixels (bar.css) */
 const SHOWN = [120, 90]
 
@@ -154,7 +157,6 @@ async function prepare(views, clear) {
   // The one material of every clear pane, in this page only.
   const glass = glassMaterial(DEFAULT_GLASS)
   glass.color.set(clear.color)
-  glass.opacity = clear.opacity
   const style = document.createElement('style')
   style.textContent = '#root > :not(:has(canvas)), .hud { display: none !important }'
   document.head.append(style)
@@ -222,6 +224,7 @@ async function prepare(views, clear) {
   }
 
   window.pose = async (strip, look) => {
+    glass.opacity = clear[strip]
     const doc = houseOf(strip, look)
     useHouse.getState().load(doc)
     const level = doc.levels.at(-1)
