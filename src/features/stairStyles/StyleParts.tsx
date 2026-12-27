@@ -15,8 +15,8 @@ import type { Part, Stuff } from './parts'
 
 /** the window's glass of the Classic look (voids/RailingMeshes) */
 const CLASSIC_GLASS = new MeshStandardMaterial({ color: '#cfe6ef', roughness: 0.85, transparent: true, opacity: 0.35, depthWrite: false })
-/** clamps and brackets: brushed steel in every style and colour */
-const STEEL = { finish: { kind: 'metal', color: '#b9bcbe' }, look: { surface: [0.35, 0.7] as [number, number] } } as const
+/** clamps and brackets: light brushed steel in every style and colour. Hardly any metal: a room mirrors too little, and more of it stood there navy blue. */
+const STEEL = { finish: { kind: 'metal', color: '#d8d5cf' }, look: { surface: [0.4, 0.1] as [number, number] } } as const
 const GHOST_OPACITY = 0.45
 const noRaycast = () => null
 
