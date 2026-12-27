@@ -284,3 +284,51 @@ A challenge mode: build a house that fits its neighbourhood and its climate.
 ## After the roadmap: Optical Glass House reference build (asked by the user, 2026-12-13) - done in v24 (reference house `optical-glass`, SPEC 24e)
 
 Once everything above is built, build the Optical Glass House (Hiroshima, Hiroshi Nakamura & NAP) in the builder as a reference house: the glass-block street screen with the garden court behind it, the house glazed onto the court, the rooms and light wells behind. Check its real dimensions and plan against published sources first (not from memory). The user checks it afterwards.
+
+# E. The user's list after building on the live version (2026-12-28)
+
+The user built a whole house on the live version (v54) and wrote down what went wrong and what they wished for. F2, F3 and F4 are not from the user's words: they were found afterwards in pictures of that house. "Today" was read from the code on 2026-12-28; nothing was measured in the running game. The order at the end is proposed, not agreed; each step still starts with its own grilling round.
+
+## Faults
+
+| # | Fault | Today | Where it goes |
+|---|---|---|---|
+| F1 | Paint and textures are a mess around holes, most of all at the slabs | The foot of an upper wall, one slab thick, is always drawn in the default white where no slab lies against it (`WallMeshes`, `RestPieces`), and no card or brush reaches it. A slab's edge takes the colour of the ceiling below it, or one finish for the whole level | First |
+| F2 | (found) Pieces stand in front of the glass of a window two storeys high | Only the wall that carries the window is cut. The walls that meet it at the corner and the slab's edge are not | First |
+| F3 | (found) A low roof's edge runs on past the wall of the taller part and ends in a point in front of it | Seen in pictures; the cause was not looked up | First |
+| F4 | (found) A balcony floor does not lie straight along a slantwise wall | The floor's corner can land beside the point where the two wall faces meet; which snap puts it there was not found | First |
+| F5 | The grid cannot be seen where a floor lies | The grid is drawn 5 mm over the level and the tops of the floors lie at 10 mm or more, so they cover it | First |
+| F6 | Roofs still flicker where they meet (z-fighting) | Two roofs can have a face in one plane, and nothing cuts them against each other. The user knows that fusing is not built yet | With fusing |
+| F7 | The railing of an opening in a floor cannot be changed | Live: on or off, and its finish. v55: click it and pick a style and handrail from the pictures | Done in v55, not live yet |
+
+## Wishes
+
+| # | Wish | Today | Where it goes |
+|---|---|---|---|
+| W1 | Lower roof pitch | 15° is the least, 60° the most | First (find the lowest that every roof kind still builds) |
+| W2 | Roofs that reach further out | 1 m is the most | First |
+| W3 | Taller doors | Doors stop at 2.6 m; windows go up to 6 m in the card | First |
+| W4 | Hold a key and nothing snaps; more freedom when placing walls, better snapping | Ctrl stops the catching on other parts, but every point still lands on the grid (walls 0.25, 0.5 or 1 m; shapes 0.1, 0.25 or 0.5 m). The user suggests Alt; Alt picks a finish up in the paint tool, and the fusing plan has Alt + drag for moving one wall alone, so which key it is must be settled first | The key first; the rest with fusing |
+| W5 | Paint one side of a wall or all its sides at once; walls first, a better painting mode | The brush paints one part at a time. Near it in the plan for the new screen: Shift paints a whole room or the whole outside. One side or all sides of a wall is new | New screen |
+| W6 | See the storey above while working on the one below, so that a roof is easier to place | Everything above the storey in hand is hidden. In the plan for the new screen: with a roof in hand the whole house shows, and whatever can be seen can be clicked on any storey. Showing the storey above at other times is new | New screen |
+| W7 | Pull part of a roof, and the roof itself decides whether it is a shed, a gable or flat | The kind is picked first (seven kinds); gable, shed and butterfly need a straight rectangle | Roofs |
+| W8 | More kinds of roof edge, alike all round the house, still adjustable | Overhang per edge, slab thickness and one finish for the ends. Agreed already: edges with gutters, and chimneys | Roofs |
+| W9 | Windows that follow the roof: pull one side higher for a slanted window or a triangle | Rectangle, arch and round only | Doors and windows |
+| W10 | A garage door | None; it can only be faked with a Niche or a cut | Doors and windows |
+| W11 | More doors: frameless, taller and so on | Door and double door, one frame | Doors and windows |
+| W12 | More railings, and much better models | v55 brings four finished styles beside Plain; more kinds after it | v55, then more |
+| W13 | Brick that looks like brick (normal maps or parallax) | Photo textures have normal maps in the New look. Parallax was measured in v33 and left out: cheap, but plain only from close by (DECISIONS "v33 result"). The user asks for it, so it opens again, with pictures of both | Looks |
+| W14 | Facades placed by themselves, with no wall behind | Only as a railing of the kind Screen, up to 6 m; it closes no room | Looks |
+| W15 | More variety in trees and bushes (read as a wish; to be confirmed) | Six shapes for trees, four for shrubs, each plant grown on its own (v52) | Looks |
+
+## Proposed order
+
+1. **v55, the stairs**, goes live once the user says so.
+2. **Repairs and limits**: F1 to F5, W1, W2, W3 and the key of W4. The causes of F3 and F4 are still to be found.
+3. **The new screen** (agreed 2026-12-27), with W5 and W6.
+4. **Fusing** (agreed), with F6 and the rest of W4.
+5. **Roofs**: W7 and W8.
+6. **Doors and windows**: W9, W10 and W11.
+7. **Looks**: W13, W14, W15 and more railings (W12).
+
+What differs from the order agreed on 2026-12-27 (stairs, new screen, fusing, then doors and windows, furniture, roof edges): step 2 is new, roofs come before doors and windows, and furniture has no place on this list yet.
