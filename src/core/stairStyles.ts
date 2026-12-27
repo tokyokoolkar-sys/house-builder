@@ -1,6 +1,6 @@
 // v55 (SPEC v55 rules 14 to 16): the finished styles' colours, and what putting a style on a stair, a hole's railing or a placed
 // railing changes in its record. Pure, tested. How a style is drawn is not here.
-import { clampRailingHeight } from '../features/railings/railingKinds'
+import { heldRailingHeight } from '../features/railings/railingKinds'
 import { DEFAULT_FINISH } from './finishes'
 import type { PickedColours, Railing, RailingKind, Stair, StairFinish, StairStyle, TrimFinish, Void } from './types'
 
@@ -86,7 +86,7 @@ function styledColours(now: Colours, style: StairStyle | undefined): Colours {
 export function styledRailing(railing: Railing, style: StairStyle | undefined): Railing {
   const { frame, ...colours } = styledColours({ ...railing, frame: railing.finish }, style)
   const kind = style ? STYLE_KIND[style] : railing.kind
-  const height = kind === railing.kind ? railing.height : clampRailingHeight(railing.height, kind)
+  const height = kind === railing.kind ? railing.height : heldRailingHeight(railing.height, kind)
   return tidied({ ...railing, style: undefined, rail: undefined, picked: undefined, ...colours, finish: frame, kind, height })
 }
 

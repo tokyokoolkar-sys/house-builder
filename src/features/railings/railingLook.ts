@@ -3,7 +3,7 @@
 import { STYLE_COLOURS, STYLE_KIND, styledRailing } from '../../core/stairStyles'
 import type { Railing, RailingKind, StairStyle } from '../../core/types'
 import { untextured } from '../catalog/catalogRules'
-import { clampRailingHeight, RAILING_KINDS_V22 } from './railingKinds'
+import { heldRailingHeight, RAILING_KINDS_V22 } from './railingKinds'
 import { screenFacade } from './screen/screenFace'
 
 export type RailingLook = StairStyle | `plain-${RailingKind}`
@@ -22,7 +22,7 @@ export function withLook(railing: Railing, look: RailingLook): Railing {
   if (lookOf(railing) === look) return railing
   if (isStyle(look)) return styledRailing(railing, look)
   const kind = kindOfLook(look)
-  const next = { ...styledRailing(railing, undefined), kind, height: clampRailingHeight(railing.height, kind) }
+  const next = { ...styledRailing(railing, undefined), kind, height: heldRailingHeight(railing.height, kind) }
   if (kind !== 'screen') return next
   // v36: a screen carries a pattern, the Slats when it has none; v40 (SPEC v40 rule 5): and no texture.
   return { ...next, finish: untextured(next.finish), facade: next.facade?.kind === 'pattern' ? next.facade : screenFacade() }

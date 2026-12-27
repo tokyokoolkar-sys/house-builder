@@ -5,9 +5,9 @@ import type { Glass, Id, Railing, RailingKind, Vec2 } from '../../core/types'
 import { useUI } from '../../core/ui'
 import { currentLevel } from '../../core/levels'
 import { clearPoints } from './railingDraft'
-import { clampRailingHeight } from './railingKinds'
+import { heldRailingHeight } from './railingKinds'
 import { withLook, type RailingLook } from './railingLook'
-import { useRailingSettings } from './railingSettings'
+import { rememberRailing, useRailingSettings } from './railingSettings'
 import { railingBaseAt, railingOf, freeEdgeRailings } from './railingPlace'
 import { glassOfItem, sameGlass } from '../glass/glassModel'
 import { hasScreenLength } from './screen/screenFace'
@@ -20,7 +20,7 @@ function newRailing(levelId: Id, nodes: Vec2[], base: number): Railing | null {
   const { look, height } = useRailingSettings.getState()
   const railing = withLook(railingOf(crypto.randomUUID(), levelId, nodes, 'bars', base), look)
   if (railing.kind === 'screen' && !hasScreenLength(nodes)) return null
-  return { ...railing, height: clampRailingHeight(height, railing.kind) }
+  return { ...railing, height: heldRailingHeight(height, railing.kind) }
 }
 
 /**
@@ -58,13 +58,14 @@ export function addEdgeRailing(along: RailingAlong): boolean {
   return true
 }
 
-/** Commits a changed railing; none when it is the same, nor (v36 E2 review) a screen with no length to it, which nobody could pick. */
+/** Commits a changed railing, and the tool's next takes after it (rememberRailing); none when it is the same, nor (v36 E2 review) a screen with no length to it, which nobody could pick. */
 function save(label: string, next: Railing): void {
   const { doc, commit } = useHouse.getState()
   const current = doc.railings[next.id]
   if (JSON.stringify(next) === JSON.stringify(current)) return
   if (next.kind === 'screen' && current.kind !== 'screen' && !hasScreenLength(current.nodes)) return
   commit(label, (draft) => void (draft.railings[next.id] = next))
+  rememberRailing(next)
 }
 
 /** v55 (SPEC v55 rule 39): another picture picked for a railing: one commit. */
@@ -78,7 +79,13 @@ export function editRailing(id: Id, patch: { kind?: RailingKind; height?: number
   const current = useHouse.getState().doc.railings[id]
   if (!current) return
   const next = patch.kind ? withLook(current, `plain-${patch.kind}`) : current
-  save('Edit railing', { ...next, height: clampRailingHeight(patch.height ?? current.height, next.kind) })
+  save('Edit railing', { ...next, height: heldRailingHeight(patch.height ?? current.height, next.kind) })
+}
+
+/** v55 (SPEC v55 rule 47): its height as an arrow left it, one commit. */
+export function setRailingHeight(id: Id, height: number): void {
+  const current = useHouse.getState().doc.railings[id]
+  if (current) save('Change railing height', { ...current, height: heldRailingHeight(height, current.kind) })
 }
 
 /** The glass of a selected glass railing (SPEC v21 rule U2): one commit, "Glass", or none when it is the same. */

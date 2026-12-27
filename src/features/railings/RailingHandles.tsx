@@ -1,24 +1,34 @@
 // The selected railing's handles (SPEC v15 rule 8): a dot on each point, which moves that point and snaps as the tool
 // does; a dot at the middle of each run, which moves the whole railing. The drag previews while held and commits once on
-// release. Handles sit at the railing's top, so the drag plane is level with them.
+// release. Handles sit at the railing's top, so the drag plane is level with them. v55 (SPEC v55 rule 47): and an arrow for its
+// height, over the middle of its longest run.
 import { useFrame, type ThreeEvent } from '@react-three/fiber'
 import { useEffect, useRef, useState } from 'react'
-import { Mesh, Plane, Vector3, type Intersection, type Raycaster } from 'three'
+import { Mesh, Plane, Vector3, type Camera, type Group, type Intersection, type Raycaster } from 'three'
+import { RAILING_MIN } from '../../core/constants'
 import { useLevelPlace } from '../../core/levels'
 import { useHouse } from '../../core/store'
 import type { Railing, Vec2 } from '../../core/types'
 import { useUI } from '../../core/ui'
-import { handleColor, pixelsPerMetre } from '../../scene/handleLook'
+import { ArrowHandle } from '../../scene/ArrowHandle'
+import { METRE_STEPS } from '../../scene/arrowMath'
+import { handleColor, HANDLE_RIM_SCALE, pixelsPerMetre } from '../../scene/handleLook'
 import { HandleRim } from '../../scene/HandleRim'
 import { clearSnapMark, eventSnapRadius } from '../snapping'
 import { commitRailingEdit, moveWhole, movePoint, useRailingEditDraft } from './railingDrag'
+import { setRailingHeight } from './railingEdit'
+import { railingMax } from './railingKinds'
 import { railingSnap } from './railingSnap'
-import { clickSlop, touchScale } from '../../core/pointer'
+import { clickSlop, touchScale, useTouchScale } from '../../core/pointer'
 
 /** from far away a handle grows, to stay this many pixels across */
 const HANDLE_MIN_PX = 16
 const NODE_RADIUS = 0.07
 const RUN_RADIUS = 0.05
+/** how far the height's arrow starts over its ball, on screen, seen from the side */
+const ARROW_CLEAR_PX = 10
+/** seen from within 30 degrees of straight above, the arrow lies on its ball, and there is hardly a way up to pull it */
+const ARROW_SEEN_MIN = 0.5
 
 const level = new Plane(new Vector3(0, 1, 0), 0)
 const hit = new Vector3()
@@ -143,10 +153,68 @@ function RailingHandle({ railing, name, at, radius, label, drag }: HandleProps) 
   )
 }
 
+const middleOf = (a: Vec2, b: Vec2): Vec2 => ({ x: (a.x + b.x) / 2, z: (a.z + b.z) / 2 })
+
+/** The middle of a railing's longest run; the first of equals. */
+function longestMiddle(nodes: readonly Vec2[]): Vec2 {
+  let [middle, longest] = [nodes[0], -1]
+  nodes.slice(1).forEach((b, i) => {
+    const length = Math.hypot(b.x - nodes[i].x, b.z - nodes[i].z)
+    // Runs of a round railing are equal but for rounding.
+    if (length > longest + 1e-6) [middle, longest] = [middleOf(nodes[i], b), length]
+  })
+  return middle
+}
+
+/** How much of an upright line's length shows from the camera: 1 from the side, 0 from straight above. */
+function uprightSeen(camera: Camera, at: Vector3): number {
+  if ('isOrthographicCamera' in camera) camera.getWorldDirection(seen)
+  else seen.copy(at).sub(camera.position).normalize()
+  return Math.hypot(seen.x, seen.z)
+}
+
+/** The arrow for its height, clear of the ball below it from near, where that has a size, and from afar, where it has its pixels. */
+function HeightArrow({ railing, top }: { railing: Railing; top: number }) {
+  const middle = longestMiddle(railing.nodes)
+  const at = new Vector3(middle.x, top + RUN_RADIUS * HANDLE_RIM_SCALE, middle.z)
+  const scale = useTouchScale()
+  const group = useRef<Group>(null)
+  // Left out from above, as in Plan. One being pulled stays.
+  useFrame(({ camera }) => {
+    if (group.current) group.current.visible = useRailingEditDraft.getState().edit?.handle === heightOf(railing) || uprightSeen(camera, at) >= ARROW_SEEN_MIN
+  })
+  const preview = (height: number) => useRailingEditDraft.getState().setEdit({ from: railing, railing: { ...railing, height }, handle: heightOf(railing) })
+  const end = (height: number | null) => {
+    const { edit, setEdit } = useRailingEditDraft.getState()
+    if (edit?.handle === heightOf(railing)) setEdit(null)
+    if (height !== null) setRailingHeight(railing.id, height)
+  }
+  return (
+    <group ref={group}>
+      <ArrowHandle
+        name="railing-height"
+        at={at}
+        direction={{ x: 0, y: 1, z: 0 }}
+        gapPx={(HANDLE_MIN_PX / 2) * scale * HANDLE_RIM_SCALE + ARROW_CLEAR_PX}
+        value={railing.height}
+        rule={{ min: RAILING_MIN, max: railingMax(railing.kind), ...METRE_STEPS }}
+        format={(height) => `${height.toFixed(2)} m high`}
+        onDrag={preview}
+        onEnd={end}
+        label="Change railing height"
+      />
+    </group>
+  )
+}
+
+const heightOf = ({ id }: Railing) => `${id}/height`
+
 /** The handles of one stored railing: its points and the middle of each run, at the railing's top. */
 function RailingHandlesOf({ railing }: { railing: Railing }) {
   const place = useLevelPlace(railing.levelId)
-  const top = place.base + (railing.base ?? 0) + railing.height
+  // All of them go up and down with the height being pulled.
+  const height = useRailingEditDraft((s) => (s.edit?.handle === heightOf(railing) ? s.edit.railing.height : railing.height))
+  const top = place.base + (railing.base ?? 0) + height
   const nodes = railing.nodes
   const nodeDrag =
     (index: number): Drag =>
@@ -168,9 +236,10 @@ function RailingHandlesOf({ railing }: { railing: Railing }) {
         <RailingHandle key={`node${i}`} railing={railing} name={`node:${i}`} at={new Vector3(p.x, top, p.z)} radius={NODE_RADIUS} label="Move railing point" drag={nodeDrag(i)} />
       ))}
       {nodes.slice(1).map((b, i) => {
-        const a = nodes[i]
-        return <RailingHandle key={`run${i}`} railing={railing} name={`run:${i}`} at={new Vector3((a.x + b.x) / 2, top, (a.z + b.z) / 2)} radius={RUN_RADIUS} label="Move railing" drag={wholeDrag} />
+        const middle = middleOf(nodes[i], b)
+        return <RailingHandle key={`run${i}`} railing={railing} name={`run:${i}`} at={new Vector3(middle.x, top, middle.z)} radius={RUN_RADIUS} label="Move railing" drag={wholeDrag} />
       })}
+      <HeightArrow railing={railing} top={top} />
     </group>
   )
 }

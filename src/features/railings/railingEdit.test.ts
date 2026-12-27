@@ -4,7 +4,8 @@ import { emptyDoc } from '../../core/doc'
 import { useHouse } from '../../core/store'
 import type { FloorShape, Railing } from '../../core/types'
 import { useUI } from '../../core/ui'
-import { addFreeEdgeRailings, editRailing, finishRailing } from './railingEdit'
+import { addFreeEdgeRailings, editRailing, finishRailing, setRailingLook } from './railingEdit'
+import { FIRST_RAILING, useRailingSettings } from './railingSettings'
 
 const square = [{ x: 0, z: 0 }, { x: 4, z: 0 }, { x: 4, z: 4 }, { x: 0, z: 4 }]
 const floor: FloorShape = { id: 'f', levelId: GROUND_LEVEL_ID, nodes: square, finish: { kind: 'oak', color: 'chalk' }, height: 1.2, sideFinish: { kind: 'plaster', color: 'chalk' } }
@@ -15,6 +16,7 @@ beforeEach(() => {
   const doc = { ...emptyDoc(), floors: { f: floor }, railings: { r: railing } }
   useHouse.getState().load(doc)
   useUI.setState({ selection: null, selected: [] })
+  useRailingSettings.setState(FIRST_RAILING)
 })
 
 describe('railing commits', () => {
@@ -51,5 +53,23 @@ describe('railing commits', () => {
     expect(finishRailing([{ x: 1, z: 1 }, { x: 3, z: 1 }])).toBe(true)
     const added = Object.values(useHouse.getState().doc.railings).find((r) => r.nodes[0].x === 1)
     expect(added).toMatchObject({ levelId: GROUND_LEVEL_ID, kind: 'bars', height: 1 })
+  })
+
+  it('lays next what a railing was changed to: its height, its look (SPEC v55 rule 49)', () => {
+    useRailingSettings.setState({ look: 'glass', height: 1 })
+    editRailing('r', { height: 1.23 })
+    expect(useRailingSettings.getState()).toEqual({ look: 'plain-bars', height: 1.23 })
+    finishRailing([{ x: 8, z: 0 }, { x: 9, z: 0 }])
+    expect(Object.values(useHouse.getState().doc.railings).at(-1)).toMatchObject({ kind: 'bars', height: 1.23 })
+    setRailingLook('r', 'steelWood')
+    finishRailing([{ x: 8, z: 1 }, { x: 9, z: 1 }])
+    expect(Object.values(useHouse.getState().doc.railings).at(-1)).toMatchObject({ style: 'steelWood', height: 1.23 })
+  })
+
+  it('lays nothing after one that follows another part, whose height is not its own', () => {
+    useRailingSettings.setState({ look: 'glass', height: 1 })
+    useHouse.getState().commit('Follow', (draft) => void (draft.railings.r.follower = 'x'))
+    editRailing('r', { height: 1.4 })
+    expect(useRailingSettings.getState()).toEqual({ look: 'glass', height: 1 })
   })
 })
