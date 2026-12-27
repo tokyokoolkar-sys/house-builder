@@ -261,21 +261,20 @@ function wallParts(leg: Leg, starts: readonly [Start, Start], sizes: StyleSizes)
   // Into the wooden top, so that no line of light shows between them.
   const high = (d: number) => railTop(leg, d) - sizes.rail.height + 0.004
   for (const piece of piecesOf(line, starts[0].fill, length - starts[1].fill, starts[0].fillSkew, starts[1].fillSkew)) {
-    const cuts = [piece.from, piece.from + piece.length]
-    if (on.kind === 'steps') {
-      // Where the flight leaves the floor the wall does.
-      const boxed = boxedFor(on.flight, sizes.thick) - on.from
-      if (boxed > cuts[0] + 1e-6 && boxed < cuts[1] - 1e-6) cuts.splice(1, 0, boxed)
-    }
+    const [start, end] = [piece.from, piece.from + piece.length]
+    // Where the flight's underside bends the wall's does, or the two lie a few millimetres apart: at both its ends, and where it
+    // leaves the floor.
+    const bends = on.kind === 'steps' ? [0, boxedFor(on.flight, sizes.thick), flightLength(on.flight)].map((x) => x - on.from) : []
+    const cuts = [start, ...bends.filter((d) => d > start + 1e-6 && d < end - 1e-6).sort((a, b) => a - b), end]
     for (let i = 1; i < cuts.length; i++) {
       const [a, b] = [cuts[i - 1], cuts[i]]
-      const [y, end] = wallFoot(leg, sizes.thick, a, b)
+      const [y, low] = wallFoot(leg, sizes.thick, a, b)
       parts.push({
         kind: 'slab',
         of: 'frame',
         at: place(plus(piece.at, piece.dir, a - piece.from), y, piece.dir),
         length: b - a,
-        foot: [0, end - y],
+        foot: [0, low - y],
         head: [high(a) - y, high(b) - y],
         thick: sizes.wall!,
         skew: [i === 1 ? piece.skew[0] : 0, i === cuts.length - 1 ? piece.skew[1] : 0],

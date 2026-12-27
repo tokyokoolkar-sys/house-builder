@@ -238,6 +238,29 @@ describe('a styled stair', () => {
     }
   })
 
+  it('Plaster: the wall beside a flight ends below in one plane with the body, level where that is', () => {
+    for (const bends of [[], [right(4)], [right(9)], [half(right(9))]]) {
+      const { plan, drawn } = laid('plaster', { bends })
+      const [{ top, bottom, risers, going }] = plan.flights
+      const slope = (top - bottom) / risers / going
+      for (const part of drawn.stair) {
+        if (part.kind !== 'slab') continue
+        const falls = Math.abs(part.foot[1] - part.foot[0]) / part.length
+        expect(Math.min(falls, Math.abs(falls - slope))).toBeLessThan(1e-4)
+      }
+    }
+  })
+
+  it('White classic: the post on a low landing’s inner corner goes down to the floor with the landing, leaving no slot under it', () => {
+    for (const steps of [2, 3, 4]) {
+      const { plan, drawn } = laid('classic', { bends: [right(steps)] })
+      const { top } = plan.landings[0]
+      const under = drawn.stair.flatMap((part) => (part.kind === 'box' && part.of === 'frame' && Math.abs(part.at.y + part.size[1] / 2 - top) < 1e-6 ? [part.at.y - part.size[1] / 2] : []))
+      expect(under).toHaveLength(1)
+      expect(under[0]).toBeCloseTo(0, 6)
+    }
+  })
+
   it('meets the railing upstairs in one post that the stair owns, as tall as the higher rail needs', () => {
     for (const style of STYLES)
       for (const width of [0.6, 0.8, 1, 2])

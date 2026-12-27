@@ -172,9 +172,10 @@ function landingParts(plan: StairPlan, index: number, flight: FlightShape, marks
   parts.push({ kind: 'flat', of: 'wood', outline: outline('board'), top: landing.top, thick, grain })
   parts.push({ kind: 'flat', of: 'frame', outline: outline('body'), top: landing.top - thick, thick: landing.top - thick - (steel ? landing.top - LANDING_DEEP : landingLow(landing.top)), grain })
   if (inner === 'corner' && sizes.post) {
-    // The post goes on through the landing, and a little under it, in the corner left open for it.
+    // The post goes on through the landing, and a little under it, in the corner left open for it; to the floor where the block does.
     const cut = postDepth(sizes)
-    parts.push({ kind: 'box', of: 'frame', at: place(at(cut / 2, full - cut / 2), landing.top - (LANDING_DEEP + DROP) / 2, along), size: [cut, LANDING_DEEP + DROP, cut], bevel: 0.003 })
+    const down = !steel && landingLow(landing.top) === 0 ? landing.top : Math.min(landing.top, LANDING_DEEP + DROP)
+    parts.push({ kind: 'box', of: 'frame', at: place(at(cut / 2, full - cut / 2), landing.top - down / 2, along), size: [cut, down, cut], bevel: 0.003 })
   }
   if (steel) {
     const corners = [at(0, 0), at(width, 0), at(width, full), ...(landing.half ? [at(0, full)] : [])]
