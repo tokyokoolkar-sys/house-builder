@@ -328,7 +328,7 @@ describe('a styled stair', () => {
     ['an old U, close', { kind: 'u', turn: 'right' }],
     ['a half turn', { bends: [half(right(9))] }],
     ['a half turn to the left, 0.6 m', { width: 0.6, bends: [half(left(8))] }],
-  ] as [string, Patch][])('Glass, %s: the landing is whole on the turn’s inside, and the rail across it is mitred on the one that comes up', (_, patch) => {
+  ] as [string, Patch][])('Glass, %s: the landing is whole on the turn’s inside, and the rail across is mitred on the one that comes up', (_, patch) => {
     const { drawn, plan, stair } = laid('glass', patch)
     const [{ top, from, to, turn }] = plan.landings
     // The board has no slot: four corners, back from the panes only at its three outer edges.
@@ -336,17 +336,30 @@ describe('a styled stair', () => {
     expect(board.outline).toHaveLength(4)
     const edge = Math.min(from.f, to.f)
     expect(Math.min(...board.outline.map(({ x }) => x))).toBeCloseTo(edge)
-    // No flight's pane reaches into it, and the one across stands in the board.
+    // No flight's pane reaches into it, and the one across stands in its board, or without a well in the last step's.
     const panes = drawn.stair.filter((part): part is Extract<Part, { kind: 'slab' }> => part.kind === 'slab' && part.of === 'glass')
     const middle = ((turn === 'right' ? 1 : -1) * (Math.abs(to.s - from.s) - stair.width)) / 2
     const inside = panes.filter((part) => outline(part).every(({ z }) => Math.abs(z - middle) < 0.2))
     const across = inside.filter((part) => Math.abs(Math.sin(part.at.yaw)) > 0.5)
     expect(across).toHaveLength(1)
-    expect(across[0].at.y).toBeLessThan(top)
-    expect(across[0].at.y).toBeGreaterThan(top - 0.035)
+    const stands = Math.abs(to.s - from.s) - 2 * stair.width < 0.02 ? top - plan.rise : top
+    expect(across[0].at.y).toBeLessThan(stands)
+    expect(across[0].at.y).toBeGreaterThan(stands - 0.035)
     for (const part of inside) if (part !== across[0]) expect(Math.max(...outline(part).map(({ x }) => x))).toBeLessThan(edge)
     // One upright piece of rail, where the next flight starts higher; none where the first one ends.
     expect(drawn.stair.filter((part) => part.kind === 'box' && part.of === 'wood' && Math.abs(part.at.z - middle) < 0.2 && Math.abs(part.at.x - edge) < 0.2 && Math.abs(part.at.y - top - 0.95) < 0.3)).toHaveLength(1)
+  })
+
+  it.each(STYLES.flatMap((style) => [0.6, 1].map((width) => [style, width] as const)))('%s, %f m wide: where two flights have no well between them, all that joins their railings stands back from the landing', (style, width) => {
+    for (const patch of [{ kind: 'u', turn: 'left' }, { bends: [{ ...half(right(9)), close: true }] }] as Patch[]) {
+      const { doc, stair, drawn, plan } = laid(style, { ...patch, width })
+      const [{ from, to, top, turn }] = plan.landings
+      const edge = Math.min(from.f, to.f)
+      const middle = ((turn === 'right' ? 1 : -1) * width) / 2
+      const near = (outline: readonly P2[]) => outline.every(({ x, z }) => Math.abs(z - middle) < 0.2 && Math.abs(x - edge) < 0.3)
+      for (const { outline: points, top: high } of stairBlockers(doc, stair)) if (high > top + 0.3 && near(points)) expect(Math.max(...points.map(({ x }) => x))).toBeLessThanOrEqual(edge + 1e-9)
+      for (const part of drawn.stair) if (part.kind !== 'flat' && part.kind !== 'nose' && near(outline(part))) expect(Math.max(...outline(part).map(({ x }) => x))).toBeLessThanOrEqual(edge + 1e-6)
+    }
   })
 
   it('takes the corner between two panes 10 mm wide', () => {

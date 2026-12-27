@@ -363,6 +363,7 @@ function jointParts(railing: Railing, index: number, form: Form, all: Sizes): Pa
         const [a, b] = end === 1 ? [middle - half, Math.min(middle + half, flightLength(flight) - from)] : [middle - half, middle + half]
         if (b - a < 1e-6 || length < 1e-6) continue
         const [y, low] = wallFoot(leg, sizes.thick, a, b)
+        if (form.foot <= Math.max(y, low)) continue
         parts.push({ kind: 'slab', of: 'frame', at: place(plus(leg.line[0], dir, a), y, dir), length: b - a, foot: [0, low - y], head: [form.foot - y, form.foot - y], thick: sizes.wall!, skew: [0, 0], from: a })
       }
       return parts
