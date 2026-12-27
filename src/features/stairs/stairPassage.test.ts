@@ -98,9 +98,13 @@ describe('measured with the walker, straight stairs of 3.2 m (v55 rule 7)', () =
     ['a wall over step 1 from 2.0 m', hanging(1, 2), LOW],
     ['a wall over step 1 from 2.2 m', hanging(1, 2.2), LOW],
     ['a wall over step 1 from 2.4 m', hanging(1, 2.4), null],
+    ['a wall over step 3 from 2.0 m', hanging(3, 2), LOW],
+    ['a wall over step 3 from 2.2 m', hanging(3, 2.2), LOW],
     ['a wall over step 3 from 2.4 m', hanging(3, 2.4), LOW],
     ['a wall over step 3 from 2.6 m', hanging(3, 2.6), LOW],
     ['a wall over step 3 from 2.8 m', hanging(3, 2.8), null],
+    ['a wall over step 6 from 2.0 m', hanging(6, 2), LOW],
+    ['a wall over step 6 from 2.2 m', hanging(6, 2.2), LOW],
     ['a wall over step 6 from 2.4 m', hanging(6, 2.4), LOW],
     ['a wall from 2.0 m that step 12 reaches into', hanging(12, 2), STAIR_THROUGH_WALL],
     ['a door of 2.1 m at step 1', doorway(1, 2.1), LOW],
@@ -152,6 +156,20 @@ describe('a wall with an opening the stair goes through (v55 rule 7)', () => {
     expect(walked(hung)).not.toBe('both ways')
   })
 
+  it('not one Walk cannot take for a doorway: no floor and no step a step or less under its bottom, at its middle', () => {
+    // The stair goes through its side; its middle is beside the stair, over the floor 0.35 m lower.
+    const beside = door(0.9, { width: 2.4, height: 2.55, sill: 0.35, offset: 3.7 })
+    expect(walked(beside)).not.toBe('both ways')
+    expect(problemOf(beside)).toBe(STAIR_LOW_WALL)
+    // The same door, its bottom one step over the floor, and one with its middle over the steps.
+    const near = door(0.9, { width: 2.4, height: 2.65, sill: 0.3, offset: 3.7 })
+    expect(problemOf(near)).toBeNull()
+    expect(walked(near)).toBe('both ways')
+    const over = door(0.9, { width: 2.4, height: 2.6, sill: 0.35 })
+    expect(problemOf(over)).toBeNull()
+    expect(walked(over)).toBe('both ways')
+  })
+
   it('an arch counts to where its sides end', () => {
     expect(problemOf(door(step(1), { shape: 'arch', height: 2.6 }))).toBe(STAIR_LOW_WALL)
     expect(problemOf(door(step(1), { shape: 'arch', height: 2.95 }))).toBeNull()
@@ -185,6 +203,13 @@ describe('a wall upstairs over the hole (v55 rule 7)', () => {
   })
 })
 
+it('counts a step whose edge lies exactly as far from the wall as a body reaches: Walk stands on it', () => {
+  // The wall upstairs hangs from 4.3 m; the sixth step of the second flight, 2.53 m up, begins 0.5 m from its face.
+  const edge = house({ ...square(0, { levelId: 'up', base: 0.6 }), a: at(-4.5, -0.9), b: at(3.5, -0.9) }, { width: 0.65, going: 0.23, bends: [{ steps: 7, turn: 'left' }] }, 3.5)
+  expect(walked(edge)).toBe('not down')
+  expect(problemOf(edge)).toBe(STAIR_UPSTAIRS_WALL)
+})
+
 it('whatever is allowed the walker climbs and comes down: 400 random walls over random stairs', () => {
   let seed = 7
   const next = (count: number) => {
@@ -192,7 +217,7 @@ it('whatever is allowed the walker climbs and comes down: 400 random walls over 
     return Math.floor((seed / 2 ** 32) * count)
   }
   const stuck: string[] = []
-  let allowed = 0
+  let [allowed, doors] = [0, 0]
   for (let tries = 0; tries < 20000 && allowed < 400; tries++) {
     const bends: StairBend[] | undefined = next(2) ? [{ steps: 2 + next(6), turn: next(2) ? 'left' : 'right', ...(next(3) ? {} : { half: true }) }] : undefined
     const patch: Partial<Stair> = {
@@ -207,16 +232,18 @@ it('whatever is allowed the walker climbs and comes down: 400 random walls over 
     const [x, z, angle] = [next(50) * 0.1 - 0.5, next(40) * 0.1 - 2, (next(12) * Math.PI) / 12]
     const [dx, dz] = [Math.cos(angle) * 4, Math.sin(angle) * 4]
     const levelId = next(4) ? 'ground' : 'up'
-    const door = next(2) ? { width: 1 + next(16) * 0.1, height: 2 + next(9) * 0.1, sill: next(3) * 0.1 } : undefined
-    const base = levelId === 'up' || door ? next(3) * 0.2 : 1.8 + next(16) * 0.1
+    const door = next(3) ? { width: 1 + next(31) * 0.1, height: 2 + next(9) * 0.1, sill: next(15) * 0.05, offset: 4 + (next(31) - 15) * 0.1 } : undefined
+    const base = levelId === 'up' || door ? next(8) * 0.15 : 1.8 + next(16) * 0.1
     const across: Across = { a: at(x - dx, z - dz), b: at(x + dx, z + dz), base, levelId, door }
     const made = house(across, patch, height)
     // Only what the rule lets through: one clear of the outline was allowed before.
     if (problemOf(made) || !problemOf(house({ ...across, base: undefined, door: undefined, bulge: 1e-4 }, patch, height))) continue
     allowed++
+    if (door) doors++
     const result = walked(made)
     if (result !== 'both ways') stuck.push(`${result}: ${JSON.stringify({ height, patch, across })}`)
   }
   expect(allowed).toBe(400)
+  expect(doors).toBeGreaterThan(80)
   expect(stuck).toEqual([])
 })
