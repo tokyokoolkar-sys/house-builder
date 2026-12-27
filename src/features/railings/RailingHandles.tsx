@@ -27,6 +27,8 @@ const NODE_RADIUS = 0.07
 const RUN_RADIUS = 0.05
 /** how far the height's arrow starts over its ball, on screen, seen from the side */
 const ARROW_CLEAR_PX = 10
+/** caught by an area 44 pixels across (SPEC v55 rule 32), in the arrow's own units */
+const ARROW_CATCH = 1.1
 /** seen from within 30 degrees of straight above, the arrow lies on its ball, and there is hardly a way up to pull it */
 const ARROW_SEEN_MIN = 0.5
 
@@ -193,6 +195,7 @@ function HeightArrow({ railing, top }: { railing: Railing; top: number }) {
     <group ref={group}>
       <ArrowHandle
         name="railing-height"
+        catchSize={ARROW_CATCH}
         at={at}
         direction={{ x: 0, y: 1, z: 0 }}
         gapPx={(HANDLE_MIN_PX / 2) * scale * HANDLE_RIM_SCALE + ARROW_CLEAR_PX}

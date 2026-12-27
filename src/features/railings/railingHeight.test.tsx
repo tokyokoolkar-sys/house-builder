@@ -1,5 +1,6 @@
 // The arrow for a selected railing's height (SPEC v55 rule 47), pulled through the real events.
 import { act } from 'react'
+import { Vector3, type BoxGeometry, type Mesh } from 'three'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { emptyDoc } from '../../core/doc'
 import { emitToolKey } from '../../core/toolKeys'
@@ -102,6 +103,15 @@ describe('the arrow for a railing’s height', () => {
     expect(stored().height).toBe(1)
     expect(steps()).toBe(0)
     expect(useUI.getState().selection).toEqual({ kind: 'railing', id: 'r' })
+  })
+
+  it('is caught by an area at least 44 px across (rule 32)', async () => {
+    await open()
+    const [hit] = rig.find((o): o is Mesh => o.name === `arrow:${NAME}`)
+    const { width, height, depth } = (hit.geometry as BoxGeometry).parameters
+    const side = Math.min(width, height, depth) * hit.getWorldScale(new Vector3()).x
+    const [x, y, z] = arrowCentre(rig, NAME)!
+    expect(pixelsApart(rig, [x - side / 2, y, z], [x + side / 2, y, z])).toBeGreaterThanOrEqual(43.9)
   })
 
   it('is left out from straight above, where it would lie on its ball', async () => {

@@ -9,6 +9,7 @@ import { stairDirection, stairPlan, type StairFlight, type StairLanding, type St
 import type { Stair, StairFinish } from '../../core/types'
 import { surfaceMaterial } from '../finishes/materials'
 import { metricUVs } from '../finishes/uv'
+import { GhostOutline } from '../../scene/highlight/GhostOutline'
 import { LANDING_DEPTH, TREAD_THICKNESS, flightProfile, flightTreads } from './stairGeometry'
 import { HANDRAIL_POST, HANDRAIL_SECTION, stairRails, type OpenSides, type RailPoint, type StairRail } from './handrails'
 import { boxEnds, useNearby, type EndBox } from '../railings/nearby'
@@ -212,8 +213,14 @@ function SpiralParts({ spiral, height, ...piece }: PieceProps & { spiral: StairS
   )
 }
 
-/** The stair itself, shared by the saved stairs and the ghost. Local +x climbs, +z is to the climber's right. */
-export function StairParts({ stair, open, height, base, look, pickable, ...handlers }: StairPartsProps) {
+/** The stair itself, shared by the saved stairs and the ghost, which has a light line round it (SPEC v55 rule 21). */
+export function StairParts(props: StairPartsProps) {
+  const parts = <StairBody {...props} />
+  return props.look === 'ghost' ? <GhostOutline>{parts}</GhostOutline> : parts
+}
+
+/** Local +x climbs, +z is to the climber's right. */
+function StairBody({ stair, open, height, base, look, pickable, ...handlers }: StairPartsProps) {
   const along = stairDirection(stair.dir)
   // Mesh.prototype.raycast is the default; the no-op keeps the stair out of other tools' picks.
   const raycast = pickable ? Mesh.prototype.raycast : noRaycast
