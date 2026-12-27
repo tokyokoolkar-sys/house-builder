@@ -334,8 +334,20 @@ function shapeKey(part: Part): string | null {
   return null
 }
 
+/** Whether a part has a size and no number in it is none: one that is not would make its whole mesh be hit by every ray. */
+function sound(part: Part): boolean {
+  let finite = true
+  JSON.stringify(part, (_, value: unknown) => {
+    if (typeof value === 'number' && !Number.isFinite(value)) finite = false
+    return value
+  })
+  const sizes = 'size' in part ? part.size : part.kind === 'round' ? [part.radius, part.length] : part.kind === 'prism' ? [part.width] : part.kind === 'flat' ? [part.thick] : [part.length]
+  return finite && Math.min(...sizes) > 0
+}
+
 /** The meshes these parts are drawn as. */
-export function partMeshes(parts: readonly Part[]): PartMesh[] {
+export function partMeshes(all: readonly Part[]): PartMesh[] {
+  const parts = all.filter(sound)
   const same = new Map<string, Part[]>()
   const rest = new Map<string, Part[]>()
   const add = (to: Map<string, Part[]>, key: string, some: readonly Part[]) => to.set(key, [...(to.get(key) ?? []), ...some])

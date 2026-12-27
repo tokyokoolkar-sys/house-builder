@@ -1,12 +1,13 @@
 // v55 (SPEC v55 rules 14, 15 and 20): the styled stair and railing in the scene: what they are picked as, what stays out of the
 // light's rays, and that another colour or a drag leaves every bar where it stands.
 import { act } from 'react'
-import { InstancedMesh, Matrix4, Mesh, type MeshStandardMaterial } from 'three'
+import { InstancedMesh, Matrix4, Mesh, Raycaster, Vector3, type MeshStandardMaterial } from 'three'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { emptyDoc } from '../../core/doc'
 import { setPartColor, stairFramePart } from '../../core/finishEdit'
 import type { PartTag } from '../../core/pick'
 import { styledRailing, styledStair, styledVoid } from '../../core/stairStyles'
+import { stairPlan, stairPoint } from '../../core/stairs'
 import { useHouse } from '../../core/store'
 import type { HouseDoc, StairStyle } from '../../core/types'
 import { useUI } from '../../core/ui'
@@ -15,6 +16,7 @@ import { unitDataOf } from '../../scene/gi/glass/unitData'
 import { RailingMeshes } from '../railings/RailingMeshes'
 import { StairMeshes } from '../stairs/StairMeshes'
 import { useStairDrag } from '../stairs/stairDrag'
+import { addWall, rect } from '../voids/testDocs'
 import { mountScene, type Rig } from '../walls/testRig'
 
 vi.mock('@react-three/drei', () => ({ Html: () => null, Edges: () => null }))
@@ -73,6 +75,24 @@ describe('a styled stair in the scene', () => {
     expect(placed()).toBe(true)
     await act(async () => useStairDrag.setState({ drag: null }))
     expect(placed()).toBe(true)
+  })
+
+  // A number that is none, in one part of the merged mesh, made every ray hit it: from then on any click chose the stair.
+  it.each(['classic', 'steelWood', 'glass', 'plaster'] as const)('%s: a ray far from it does not hit it, with an opening upstairs that ends 0.1 m before its head', async (style) => {
+    const house = doc(style)
+    // Up -z from (0, 0), its head 17 steps on.
+    const head = 17 * 0.28
+    const [x0, x1, z0, z1] = [0.5, 2, head - 1.6, head - 0.1]
+    const { along } = stairPlan(house.stairs.s, 3).flights[0]
+    const to = (f: number, s: number) => stairPoint(house.stairs.s, { f: f * along.f, s })
+    house.voids.v = { ...house.voids.v, nodes: [to(z0, x0), to(z1, x0), to(z1, x1), to(z0, x1)] }
+    const room = rect(-8, -8, 8, 8)
+    for (const { id } of house.levels) room.forEach((a, i) => addWall(house, `${id}-${i}`, id, a, room[(i + 1) % 4]))
+    useHouse.getState().load(house)
+    useUI.setState({ tool: 'select', activeLevelId: 'l1', selection: null })
+    rig = await mountScene(<StairMeshes />)
+    const ray = new Raycaster(new Vector3(9, 20, 9), new Vector3(0, -1, 0))
+    expect(meshes().filter((mesh) => mesh.userData.pick).flatMap((mesh) => ray.intersectObject(mesh, false))).toEqual([])
   })
 
   it('is its wood under the brush, or its frame, and nothing where it is glass', async () => {
