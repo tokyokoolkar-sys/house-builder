@@ -144,7 +144,7 @@ describe('the group ghost of a stair and a railing (SPEC v55 rule 21)', () => {
   }
   const fence = (z: number, more: Partial<Railing>): Railing => ({ ...railing, nodes: [at(-3, z), at(0, z)], ...more })
   const slid = (z: number): Placement => ({ centre: at(0, 0), offset: at(0, z) })
-  const own: Selection = { kind: 'stair', id: 's' }
+  const own = { kind: 'stair', id: 's' } as const
   const wall: Selection = { kind: 'wall', id: 'w' }
 
   // What stands beside a wall differs from what stands free: a handrail that sets itself, and where a rail or a body ends.
@@ -210,19 +210,22 @@ describe('the group ghost of a stair and a railing (SPEC v55 rule 21)', () => {
   })
 
   it('shows what is upstairs from the ground too, and nothing that is hidden', async () => {
-    const count = async (more: { hidden?: true }) => {
+    const count = async (more: { hidden?: true }, repeated = false) => {
       const doc = house()
       doc.stairs.s = { ...stair, ...more }
       doc.railings.r = { ...railing, levelId: 'l1', ...more }
+      if (repeated) doc.repeats.p = { id: 'p', members: [own, { kind: 'railing', id: 'r' }], along: { x: 0, y: 0, z: 9 }, count: 1, hidden: true }
       useHouse.getState().load(doc)
       useUI.setState({ activeLevelId: 'ground' })
       const { clip } = extractGroup(useHouse.getState().doc, [own, { kind: 'railing', id: 'r' }])
-      rig = await mountScene(<GroupGhost clip={clip} placement={slid(0)} invalid={false} replaces />)
+      rig = await mountScene(held(clip, { centre: at(0, 0), offset: at(0, 8) }, true).ghost)
       const highest = parts(rig).length ? boxOf(rig).max.y : 0
       await rig.unmount()
       return highest
     }
     expect(await count({})).toBeCloseTo(3.2 + 1, 1)
     expect(await count({ hidden: true })).toBe(0)
+    // Or through the repeat it is in.
+    expect(await count({}, true)).toBe(0)
   })
 })

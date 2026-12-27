@@ -99,9 +99,9 @@ function levelOfSelection(doc: HouseDoc, one: Selection): Id | undefined {
 }
 
 let cache: { doc: HouseDoc; selected: Selection[]; clip: Clip } | null = null
-/** The selected objects, copied once per doc and selection: the pointer asks on every move. */
+/** What moves and turns with the selection, copied once per doc and selection: the pointer asks on every move. */
 export function groupClip(doc: HouseDoc, selected: Selection[]): Clip {
-  if (cache?.doc !== doc || cache.selected !== selected) cache = { doc, selected, clip: extractGroup(doc, selected).clip }
+  if (cache?.doc !== doc || cache.selected !== selected) cache = { doc, selected, clip: movingClip(doc, selected) }
   return cache.clip
 }
 
@@ -174,7 +174,7 @@ export function createGestures(view: View) {
       press.timeStamp - lastTap.timeStamp < DOUBLE_MS &&
       Math.hypot(press.x - lastTap.x, press.y - lastTap.y) < doublePx()
     const levelId = levelOfSelection(doc, picked)
-    const slides = member && kindSlides && !again && levelId && !isEmptyClip(groupClip(doc, selected)) ? { levelId } : null
+    const slides = member && kindSlides && !again && levelId && !isEmptyClip(extractGroup(doc, selected).clip) ? { levelId } : null
     const toggle = addHeld(press) ? picked : null
     return slides || toggle ? { kind: 'object', slides, toggle } : null
   }
@@ -183,6 +183,7 @@ export function createGestures(view: View) {
   const begin = ({ intent, from, selected, doc: pressedOn }: Session): Live | null => {
     const { doc } = useHouse.getState()
     if (doc !== pressedOn) return null
+    // v13: a lone platform goes with what stands on it (SPEC v13 rule 12, v14 rule 3).
     const clip = groupClip(doc, selected)
     // v48 (SPEC v48 rule 6): a follower's part moves and turns only with its source; alone, the toast says why.
     const note = followingNote(doc, selected)
@@ -204,10 +205,8 @@ export function createGestures(view: View) {
     const grab = view.onPlane(from, y)
     if (!grab) return null
     const placement = { centre: { x: 0, z: 0 }, offset: { x: 0, z: 0 } }
-    // v13: a lone platform slides with what stands on it (SPEC rule 12).
-    const riding = movingClip(doc, selected)
-    useGroupDrag.setState({ drag: { kind: 'slide', clip: riding, placement, invalid: false } })
-    return { kind: 'slide', doc, clip: riding, y, grab }
+    useGroupDrag.setState({ drag: { kind: 'slide', clip, placement, invalid: false } })
+    return { kind: 'slide', doc, clip, y, grab }
   }
 
   const follow = (live: Live, event: Pointer) => {

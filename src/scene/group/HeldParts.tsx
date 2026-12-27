@@ -7,6 +7,7 @@ import { placePoint, placeStair, type Clip, type Landed, type Placement } from '
 import { bottomOf, levelBase, levelIndex, stairRise } from '../../core/levels'
 import type { HouseDoc, Id, Railing, Selection, Stair, Vec2 } from '../../core/types'
 import { houseView, useView } from '../../core/view'
+import { isHidden } from '../../core/visibility'
 import { solidOutlines } from '../../features/railings/railingBody'
 import { RailingView } from '../../features/railings/RailingMeshes'
 import { railingWallsNear, stairSite, stairStyleOf } from '../../features/stairStyles/layout'
@@ -80,10 +81,8 @@ export function HeldParts({ clip, placement, levels, invalid, landed }: HeldPart
   const { stairs, railings } = landed ? landedParts(landed) : placedIn(house, clip, placement, levels)
   return (
     <GhostOutline off={invalid}>
-      {stairs.map((stair, i) => (stair.hidden ? null : <HeldStair key={`stair:${i}`} stair={stair} house={house} invalid={invalid} />))}
-      {railings.map((railing, i) => (
-        <HeldRailing key={`railing:${i}`} railing={railing} house={house} invalid={invalid} />
-      ))}
+      {stairs.map((stair, i) => (isHidden(house, 'stair', stair) ? null : <HeldStair key={`stair:${i}`} stair={stair} house={house} invalid={invalid} />))}
+      {railings.map((railing, i) => (isHidden(house, 'railing', railing) ? null : <HeldRailing key={`railing:${i}`} railing={railing} house={house} invalid={invalid} />))}
     </GhostOutline>
   )
 }

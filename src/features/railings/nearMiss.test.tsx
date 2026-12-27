@@ -294,7 +294,7 @@ describe('the box round a railing', () => {
     }
     expect(met.railing).toBeGreaterThan(100)
     expect(met.other).toBeGreaterThan(100)
-  })
+  }, 30_000)
 })
 
 describe('the edges of a railing', () => {

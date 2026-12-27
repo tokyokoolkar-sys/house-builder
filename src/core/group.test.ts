@@ -233,6 +233,16 @@ describe('pasting', () => {
     expect(pasted.walls.n.a).toEqual({ x: 0, z: 0 })
   })
 
+  it('is refused where a level it goes on is no longer there', () => {
+    const doc = docWith({ t: [0, 0, 2, 0] })
+    doc.levels.push({ id: 'up', height: 3 })
+    doc.walls.t.levelId = 'up'
+    const { clip } = extractGroup(doc, walls(['t']))
+    expect(insertClip(doc, clip, move(0, 4), { freshIds: true })).not.toHaveProperty('error')
+    expect(insertClip(docWith({}), clip, move(0, 4), { freshIds: true })).toEqual({ error: 'The level this goes on is no longer there' })
+    expect(insertClip(docWith({}), clip, move(0, 4), { freshIds: true, levels: { up: 'ground' } })).not.toHaveProperty('error')
+  })
+
   it('leaves out an opening without its wall, and counts it', () => {
     const doc = room()
     expect(extractGroup(doc, [{ kind: 'opening', id: 'door' }]).leftOut).toBe(1)

@@ -1798,4 +1798,10 @@ Grown plants were sketched in the page first and shown in four pictures: today a
 - One light line goes round all that is held, and turning red only switches it off: nothing is built anew.
 - A hidden part stays hidden in the hand; one upstairs shows from the ground too, as the walls of its group do. A screen hangs there as its face alone, as under its tool.
 - Pasting puts down the tool in the hand: both would have shown at the pointer.
+- The last review of this (2026-12-28), and what came of it:
+  - What is hidden through its repeat is hidden in the hand as well.
+  - The turning ring takes what stands on a lone platform along while it turns, as the release always did: it showed the bare platform, and at another place than it then went to, as the centre is that of all that turns.
+  - A copy whose level is gone (an undo while it is in the hand) is refused: "The level this goes on is no longer there". The click used to store it on a level the house does not have. In the live game as well.
+  - **A railing along a wide curve follows it in the four styles.** Nodes at which the line hardly turned were left out one by one, and of a wide curve that is every one of them: over 8 m with a depth of 0.3 m the rail stood 28 cm off its edge. Now a point is left out while the line has turned less than 0.02 rad since the last one kept and strays less than 1 mm (`tidied`, stairStyles/holeLegs.ts). That is fewer pieces for a gentle curve too: 37 against 61 in Glass.
+  - Left as it is: a railing whose end lies exactly on a wall's face may show 4 cm of rail more or less in the hand than placed (1 of some 4,400 cases), as the last digit decides on which side it is.
 - R does not turn what hangs on the pointer; it turns once it is placed, as since v9.

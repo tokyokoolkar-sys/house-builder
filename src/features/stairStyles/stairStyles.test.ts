@@ -13,7 +13,7 @@ import { formsOf, levelBars, stepBars } from './drawRailing'
 import { addTracks, trackOfNodes } from './holeLegs'
 import { railingLayout, stairBlockers, stairLayout, stairRailing, stairSite, voidLayout, voidSite } from './layout'
 import { endView, lengthOf, type Railing as Lines } from './legs'
-import { partMeshes } from './partGeometry'
+import { partMeshes, partsBox } from './partGeometry'
 import { dot, plus, rightOf, type P2, type Part } from './parts'
 import { sizesOf } from './sizes'
 
@@ -540,6 +540,31 @@ describe('a styled railing on its own', () => {
   it('has one joint at each corner and each end; a ring has no end', () => {
     expect(lines(corner(90), 'classic').joints.map(({ kind }) => kind).sort()).toEqual(['end', 'end', 'meet'])
     expect(lines([at(0, 0), at(2, 0), at(2, 2), at(0, 2), at(0, 0)], 'classic').joints.map(({ kind }) => kind)).toEqual(['meet', 'meet', 'meet', 'meet'])
+  })
+
+  it.each(STYLES)('follows a wide curve, where each of the many nodes turns ever so slightly: %s', (style) => {
+    // 8 m long and 0.3 m deep, a node every 6 cm: 2 mrad at each.
+    const radius = (4 ** 2 + 0.3 ** 2) / (2 * 0.3)
+    const reach = Math.asin(4 / radius)
+    const wide = Array.from({ length: 133 }, (_, i) => {
+      const angle = reach * (i / 66 - 1)
+      return at(radius * Math.sin(angle), 0.3 - radius * (1 - Math.cos(angle)))
+    })
+    for (const nodes of [wide, wide.toReversed()]) {
+      const { points } = trackOfNodes(nodes)!
+      for (const p of nodes) {
+        const off = points.slice(1).map((b, i) => {
+          const a = points[i]
+          const [along, { x, z }] = [{ x: b.x - a.x, z: b.z - a.z }, { x: p.x - a.x, z: p.z - a.z }]
+          const t = Math.min(1, Math.max(0, (x * along.x + z * along.z) / (along.x ** 2 + along.z ** 2)))
+          return Math.hypot(x - t * along.x, z - t * along.z)
+        })
+        expect(Math.min(...off)).toBeLessThan(0.0015)
+      }
+      expect(points.length).toBeLessThan(30)
+      const box = partsBox(railingLayout(style, { nodes, height: 1 }, []))
+      expect(box.max.z).toBeGreaterThan(0.3)
+    }
   })
 
   it('has a post every 1.2 m along a curve and at its ends, and at no other place', () => {

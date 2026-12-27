@@ -394,6 +394,7 @@ export interface InsertOptions {
 }
 
 const OFF_LOT = 'Everything must stay on the lot'
+const NO_LEVEL = 'The level this goes on is no longer there'
 export const QUARTER_ONLY = 'Stairs and square columns turn in quarter turns'
 
 /**
@@ -405,8 +406,10 @@ export function insertClip(doc: HouseDoc, clip: Clip, placement: Placement, opti
   if (quarterTurns(placement.angle ?? 0) === null && (clip.stairs.length > 0 || clip.columns.some((c) => c.section === 'square'))) {
     return { error: QUARTER_ONLY }
   }
-  const next: HouseDoc = structuredClone(doc)
   const level = (id: Id) => options.levels?.[id] ?? id
+  // An undo while a copy is in the hand may take the level it was to go on.
+  if (clip.levels.some(({ id }) => levelIndex(doc, level(id)) < 0)) return { error: NO_LEVEL }
+  const next: HouseDoc = structuredClone(doc)
   // Each object's new id, by kind, so that a repeat can name its members' new ids.
   const fresh = new Map<string, Id>()
   const newId = (kind: RepeatMember['kind'], id: Id): Id => {

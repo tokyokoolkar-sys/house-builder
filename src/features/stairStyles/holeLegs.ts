@@ -18,15 +18,17 @@ export interface Track {
 
 /** ends this near each other are one point */
 const SAME = 2e-3
-/** a point where the line turns less than this is no point at all */
-const STRAIGHT = 0.004
+/** a straight in place of a few points may turn from the line by this much and stray from it by that: a curve is drawn in steps of 3 degrees */
+const STRAIGHT = 0.02
+const STRAY = 1e-3
 /** a railing upstairs comes to a stair's post from this far, on plan */
 const TO_POST = 0.17
 /** how far a wall across a run's end may be, before and past it: a drawn opening's edge may run on to a wall's middle */
 const WALL_BACK = 0.3
 const WALL_ON = 0.12
 
-const turnAt = (a: P2, b: P2, c: P2) => Math.acos(Math.min(1, Math.max(-1, dot(wayTo(a, b), wayTo(b, c)))))
+const angleOf = (one: P2, two: P2) => Math.acos(Math.min(1, Math.max(-1, dot(one, two))))
+const turnAt = (a: P2, b: P2, c: P2) => angleOf(wayTo(a, b), wayTo(b, c))
 
 /** The runs as lines, each going on where the one before it ended. */
 export function tracksOf(runs: readonly Run[]): Track[] {
@@ -72,10 +74,19 @@ export function trackOfNodes(nodes: readonly P2[]): Track | null {
 function tidied({ points, smooth, closed }: Track): Track {
   const out: Track = { points: [], smooth: [], closed }
   const count = points.length
+  let kept = closed ? -1 : 0
+  /** Whether a straight from the last point kept to the next one will do for those between: a wide curve turns ever so slightly at each. */
+  const passes = (i: number) => {
+    const [from, first, next] = [points[(kept + count) % count], points[kept + 1], points[(i + 1) % count]]
+    if (angleOf(wayTo(from, first), wayTo(points[i], next)) >= STRAIGHT) return false
+    const across = rightOf(wayTo(from, next))
+    return points.slice(kept + 1, i + 1).every((p) => Math.abs(dot({ x: p.x - from.x, z: p.z - from.z }, across)) < STRAY)
+  }
   points.forEach((p, i) => {
     const inner = closed || (i > 0 && i < count - 1)
     const turn = inner ? turnAt(points[(i + count - 1) % count], p, points[(i + 1) % count]) : Infinity
-    if (turn < STRAIGHT && count - (i - out.points.length) > 3) return
+    if (inner && count - (i - out.points.length) > 3 && passes(i)) return
+    kept = i
     out.points.push(p)
     out.smooth.push(inner && (smooth[i] || turn <= RAILING_CORNER_TURN))
   })
