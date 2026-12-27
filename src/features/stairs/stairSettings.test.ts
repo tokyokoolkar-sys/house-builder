@@ -60,7 +60,7 @@ describe('what it remembers (rule 35)', () => {
   })
 
   it('leaves out what makes no sense, and starts afresh from nothing', () => {
-    for (const text of [null, '', '{', '7', 'null']) expect(readStairSettings(text)).toEqual(FIRST_STAIR)
+    for (const text of [null, '', '{', '7', 'null', '[]', '[1,2]', '"x"']) expect(readStairSettings(text)).toEqual(FIRST_STAIR)
     expect(readStairSettings('{"style":"gold","width":9,"kind":"ramp","turn":"up","split":1,"bends":[{"steps":1,"turn":"left"}],"going":2}')).toEqual({ width: 1 })
     expect(readStairSettings('{"style":"toString","bends":"x"}')).toEqual({ width: 1 })
   })

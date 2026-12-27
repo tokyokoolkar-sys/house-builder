@@ -10,6 +10,7 @@ import { useHouse } from '../../core/store'
 import { emitToolKey } from '../../core/toolKeys'
 import type { HouseDoc, Stair } from '../../core/types'
 import { useUI } from '../../core/ui'
+import { SelectLayer } from '../../hud/SelectLayer'
 import { GroundCatcher } from '../../scene/GroundCatcher'
 import { groundSubscribers } from '../../scene/groundPointer'
 import { useSlabHoles } from '../floors/floorGeometry'
@@ -70,6 +71,7 @@ async function mount() {
       <>
         <GroundCatcher />
         <StairsLayer />
+        <SelectLayer />
       </>,
     )
   })
@@ -85,13 +87,13 @@ const target = {
   hasPointerCapture: () => true,
 }
 
-/** Sends one DOM pointer event aimed at a point on the ground; the tool hears a release on the window. */
-async function send(type: 'Down' | 'Move' | 'Up' | 'Click', [x, z]: Ground, keys: { shiftKey?: boolean; pointerType?: string } = {}) {
+/** Sends one DOM pointer event aimed at a point on the ground, or so many pixels off the pixel it is in; the tool hears a release on the window. */
+async function send(type: 'Down' | 'Move' | 'Up' | 'Click', [x, z]: Ground, { off, ...keys }: { shiftKey?: boolean; pointerType?: string; off?: [number, number] } = {}) {
   const { camera, scene, events: manager } = store.getState()
   scene.updateMatrixWorld(true)
   const ndc = new THREE.Vector3(x, 0, z).project(camera)
-  const offsetX = ((ndc.x + 1) / 2) * SIZE
-  const offsetY = ((1 - ndc.y) / 2) * SIZE
+  const [px, py] = [((ndc.x + 1) / 2) * SIZE, ((1 - ndc.y) / 2) * SIZE]
+  const [offsetX, offsetY] = off ? [Math.round(px) + off[0], Math.round(py) + off[1]] : [px, py]
   await act(async () => {
     const name = type === 'Click' ? ('onClick' as const) : (`onPointer${type}` as const)
     const event = {
@@ -264,6 +266,37 @@ describe('the stair tool (SPEC v55 rules 21 to 24)', () => {
     expect(stairs()).toMatchObject([{ at: { x: -3, z: -2 }, dir: 0, width: 0.9, bends: [{ steps: 9, turn: 'right' }], style: 'plaster' }])
   })
 
+  it('leaves the stair selected however little the drag is: the tool and Select tell a click from a drag alike', async () => {
+    const amiss: string[] = []
+    for (let x = 0; x <= 6; x++) {
+      for (let y = 0; y <= 6; y++) {
+        await open()
+        await send('Down', [0, 0], { off: [0, 0] })
+        await send('Move', [0, 0], { off: [x, y] })
+        await send('Up', [0, 0], { off: [x, y] })
+        await send('Click', [0, 0], { off: [x, y] })
+        const { tool, selected } = useUI.getState()
+        if (tool !== 'select' || stairs().length !== 1 || selected.length !== 1 || selected[0].id !== stairs()[0].id) amiss.push(`${x},${y}: ${stairs().length} placed, ${selected.length} selected`)
+      }
+    }
+    expect(amiss).toEqual([])
+  })
+
+  it('R while a drag picks the way does nothing, then or later; pressed and not yet dragged it turns the stair', async () => {
+    await send('Down', [-6, -4], { shiftKey: true })
+    await send('Move', [-6, 2], { shiftKey: true })
+    await act(async () => void emitToolKey('R'))
+    await send('Up', [-6, 2], { shiftKey: true })
+    await send('Click', [-6, 2], { shiftKey: true })
+    // The next one goes the way the last one did, not one R chose.
+    await drag([0, -4], undefined, { shiftKey: true })
+    await send('Down', [6, 0])
+    await act(async () => void emitToolKey('R'))
+    await send('Up', [6, 0])
+    await send('Click', [6, 0])
+    expect(stairs().map((stair) => stair.dir)).toEqual([1, 1, 2])
+  })
+
   it('left while pressed it places nothing', async () => {
     await send('Down', [0, 0])
     await act(async () => useUI.getState().setTool('select'))
@@ -355,6 +388,20 @@ describe('a stair that changes under what stands round it', () => {
     expect(red()).toBeGreaterThan(10)
     expect(stairs()).toEqual([plain])
     await act(async () => useHouse.getState().undo())
+    expect(red()).toBe(0)
+  })
+
+  it('goes by the house as stored, as its card, its arrows and the tool do: a repeat makes nothing red', async () => {
+    const doc = twoStoreys()
+    doc.walls.w = wall('w', [2, 4, 2, 5])
+    doc.repeats.r = { id: 'r', members: [{ kind: 'wall', id: 'w' }], along: { x: 0, y: 0, z: -4 }, count: 2 }
+    await open(doc)
+    expect(red()).toBe(0)
+    // Nor is a copy of a stair, wherever it comes to stand.
+    const other = twoStoreys()
+    other.walls.w = wall('w', [2, 3, 2, 5])
+    other.repeats.r = { id: 'r', members: [{ kind: 'stair', id: 's' }], along: { x: 0, y: 0, z: 4 }, count: 2 }
+    await open(other)
     expect(red()).toBe(0)
   })
 

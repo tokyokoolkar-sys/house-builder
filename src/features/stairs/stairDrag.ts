@@ -51,9 +51,12 @@ export function beginStairDrag(stair: Stair, press: ThreeEvent<PointerEvent>): v
   useStairDrag.setState({ drag: { stair: { ...stair }, start: { x: press.clientX, y: press.clientY }, grip, doc: useHouse.getState().doc } })
 }
 
-/** False until the pointer has travelled past the click slop: a press that barely moves is a click. */
-export function pastClickSlop(drag: StairDrag, event: { clientX: number; clientY: number }): boolean {
-  return Math.hypot(event.clientX - drag.start.x, event.clientY - drag.start.y) > clickSlop()
+/**
+ * False until the pointer has travelled past the click slop from where it was pressed: a press that barely moves is a
+ * click. In whole pixels, as React Three Fiber measures the `delta` of the click that follows: Select goes by that.
+ */
+export function pastClickSlop(start: { x: number; y: number }, event: { clientX: number; clientY: number }): boolean {
+  return Math.round(Math.hypot(event.clientX - start.x, event.clientY - start.y)) > clickSlop()
 }
 
 /**

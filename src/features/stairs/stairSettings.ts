@@ -35,7 +35,7 @@ export function readStairSettings(text: string | null): StairSettings {
   } catch {
     kept = null
   }
-  if (kept === null || typeof kept !== 'object') return FIRST_STAIR
+  if (kept === null || typeof kept !== 'object' || Array.isArray(kept)) return FIRST_STAIR
   const { style, width, kind, turn, split, bends, going } = kept
   const landings = Array.isArray(bends) ? bends.map(readBend) : null
   return {
