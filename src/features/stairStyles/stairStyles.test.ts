@@ -93,6 +93,30 @@ function byChance(): [string, Patch][] {
 SHAPES.push(...byChance())
 const CASES = STYLES.flatMap((style) => SHAPES.map(([name, patch]) => [style, name, patch] as const))
 
+describe('what the house says of a styled stair', () => {
+  it('is one answer for a stair and an equal one, and another for the stair held elsewhere or in a changed house', () => {
+    const { doc, stair } = hall('classic', { walls: [[at(-2, -0.6), at(8, -0.6)]] })
+    const site = stairSite(doc, stair)
+    expect(stairSite(doc, { ...stair })).toBe(site)
+    const held = { ...stair, at: at(0, 3) }
+    expect(stairSite(doc, held)).toEqual(stairSite(structuredClone(doc), held))
+    expect(stairSite(doc, held)).not.toEqual(site)
+    expect(stairSite(doc, stair)).toEqual(site)
+    const changed = structuredClone(doc)
+    delete changed.walls['ground-own-0']
+    expect(stairSite(changed, stair)).not.toEqual(site)
+  })
+
+  it.each(STYLES)('%s: is left as it was by whoever lays the stair out or walks it', (style) => {
+    const { doc, stair } = hall(style, { handrail: 'auto', bends: [right(9)], walls: [[at(-2, -0.6), at(8, -0.6)]] })
+    const site = stairSite(doc, stair)
+    const before = JSON.stringify(site)
+    stairLayout(stair, stairRise(doc, stair), site)
+    stairBlockers(doc, stair)
+    expect(JSON.stringify(site)).toBe(before)
+  })
+})
+
 function laid(style: StairStyle, patch: Patch) {
   const { doc, stair } = hall(style, patch)
   const height = stairRise(doc, stair)

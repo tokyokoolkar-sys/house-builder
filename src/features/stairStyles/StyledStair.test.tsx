@@ -20,6 +20,18 @@ import { addWall, rect } from '../voids/testDocs'
 import { mountScene, type Rig } from '../walls/testRig'
 
 vi.mock('@react-three/drei', () => ({ Html: () => null, Edges: () => null }))
+// Asked once for each time the house is asked what stands round a styled stair whose handrails are set by hand.
+const asked = vi.hoisted(() => ({ count: 0 }))
+vi.mock('../stairs/openSides', async (original) => {
+  const real = await original<typeof import('../stairs/openSides')>()
+  return {
+    ...real,
+    openSides: (...args: Parameters<typeof real.openSides>) => {
+      asked.count++
+      return real.openSides(...args)
+    },
+  }
+})
 
 let rig: Rig
 afterEach(async () => {
@@ -93,6 +105,13 @@ describe('a styled stair in the scene', () => {
     rig = await mountScene(<StairMeshes />)
     const ray = new Raycaster(new Vector3(9, 20, 9), new Vector3(0, -1, 0))
     expect(meshes().filter((mesh) => mesh.userData.pick).flatMap((mesh) => ray.intersectObject(mesh, false))).toEqual([])
+  })
+
+  it('asks a changed house once what stands round it, for itself and the railing upstairs', async () => {
+    await show('classic')
+    asked.count = 0
+    await act(async () => useHouse.getState().commit('paint', (draft) => void (draft.voids.v.railingFinish.color = '#ffffff')))
+    expect(asked.count).toBe(1)
   })
 
   it('is its wood under the brush, or its frame, and nothing where it is glass', async () => {
