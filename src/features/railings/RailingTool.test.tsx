@@ -8,14 +8,17 @@ import { onWindow } from '../../core/fingerTestKit'
 import { forgetFingers, initPointerKind, useLastPointer } from '../../core/pointer'
 import { useHouse } from '../../core/store'
 import { emitToolKey } from '../../core/toolKeys'
-import type { FloorShape, Vec2 } from '../../core/types'
+import type { FloorShape, HouseDoc, Vec2 } from '../../core/types'
 import { useUI } from '../../core/ui'
 import { GroundCatcher } from '../../scene/GroundCatcher'
 import { groundSubscribers } from '../../scene/groundPointer'
 import { giMeshes, glassPanes } from '../../scene/gi/giSource'
 import { useGhostMeshes } from '../../scene/highlight/ghostMeshes'
 import { advance, mount, scene, send, unmount, type World } from '../sizes/pointerHarness'
+import { newRoof } from '../roofs/room'
+import { useTypedSizeStore } from '../sizes/sizeStore'
 import { clearPoints, useRailingDraft } from './railingDraft'
+import { edgeCandidates } from './railingEdges'
 import type { RailingLook } from './railingLook'
 import { useRailingSettings } from './railingSettings'
 import { RailingTool } from './RailingTool'
@@ -35,6 +38,23 @@ const platform = (height: number): FloorShape => ({
   nodes: [{ x: -4, z: 0 }, { x: 4, z: 0 }, { x: 4, z: 6 }, { x: -4, z: 6 }],
   finish: { kind: 'oak', color: '#b98a5e' }, sideFinish: { kind: 'plaster', color: 'chalk' },
 })
+
+/** A platform 1.2 m high, x -7..7, z 0..6: seen from above, its corners at z = 6 lie half a metre beyond where they stand. */
+const raised = (): FloorShape => ({ ...platform(1.2), nodes: [{ x: -7, z: 0 }, { x: 7, z: 0 }, { x: 7, z: 6 }, { x: -7, z: 6 }] })
+/** A flat roof over the ground floor with its edge 0.3 m out from its points, and a storey standing on it. */
+function withRoof(): HouseDoc {
+  const doc = emptyDoc()
+  doc.levels.push({ id: 'up', height: 3 })
+  doc.roofs.t = newRoof('t', { nodes: [{ x: -5, z: -4 }, { x: 5, z: -4 }, { x: 5, z: 4 }, { x: -5, z: 4 }], bulges: [0, 0, 0, 0] }, { levelId: 'ground', style: 'flat', pitchDeg: 30, pitchDegB: 30, ridgeAlongFirstEdge: true, overhang: 0.3, baseOffset: 0, slabThickness: 0.2 })
+  return doc
+}
+const withRaised = (): HouseDoc => ({ ...emptyDoc(), floors: { p: raised() } })
+
+async function show(doc: HouseDoc, activeLevelId = 'ground') {
+  useHouse.getState().load(doc)
+  useUI.setState({ activeLevelId })
+  await mount(<><GroundCatcher /><RailingTool /></>)
+}
 
 async function open(height = 0) {
   const doc = emptyDoc()
@@ -166,6 +186,51 @@ describe('point by point', () => {
     await press([1, 0, 0.1])
     await act(async () => void emitToolKey('Enter'))
     expect(rounded(railings()[0].nodes)).toEqual([[0, -4], [1, 0]])
+  })
+})
+
+describe('drawn where it will stand', () => {
+  const at = (x: number, z: number, y = 1.2): World => [x, y, z]
+
+  it('a piece pulled from a platform’s corner to the next lies on the edge between them', async () => {
+    await show(withRaised())
+    await press(at(-7, 6), at(7, 6), { through: [at(0, 6)] })
+    await press(at(6.9, 6), at(7, 0), { through: [at(7, 3)] })
+    await press(at(-6.8, 0), at(3, 0.1))
+    expect(railings().map(({ nodes, base }) => [rounded(nodes), base])).toEqual([[[[-7, 6], [7, 6]], 1.2], [[[7, 6], [7, 0]], 1.2], [[[-7, 0], [3, 0]], 1.2]])
+  })
+
+  it('points on a platform are its corners, and what is free on it is under the pointer too', async () => {
+    await show(withRaised())
+    for (const [x, z] of [[-7, 6], [7, 6], [7, 0]]) await press(at(x, z))
+    expect(rounded(useRailingDraft.getState().points)).toEqual([[-7, 6], [7, 6], [7, 0]])
+    await act(async () => clearPoints())
+    await press(at(-5, 4), undefined, { ctrlKey: true })
+    await press(at(5.5, 4), undefined, { ctrlKey: true })
+    expect(rounded(useRailingDraft.getState().points)).toEqual([[-5, 4], [5.5, 4]])
+    await act(async () => void emitToolKey('Enter'))
+    expect(railings()[0].base).toBe(1.2)
+  })
+
+  it('a typed length runs along the platform’s edge, and Backspace takes its point back', async () => {
+    await show(withRaised())
+    await press(at(-7, 6))
+    await send('Move', at(7, 6))
+    await advance()
+    await act(async () => useTypedSizeStore.setState({ text: '2' }))
+    await act(async () => void emitToolKey('Enter'))
+    expect(rounded(useRailingDraft.getState().points)).toEqual([[-7, 6], [-5, 6]])
+    await act(async () => void emitToolKey('Backspace'))
+    expect(rounded(useRailingDraft.getState().points)).toEqual([[-7, 6]])
+  })
+
+  it.each(['ground', 'up'])('a piece from corner to corner of a flat roof lies on its drawn edge, from the storey %s', async (level) => {
+    const doc = withRoof()
+    await show(doc, level)
+    const { nodes, y } = edgeCandidates(doc, 'ground').find(({ along }) => along.kind === 'roof' && along.edge === 2)!
+    const [from, to] = [nodes[0], nodes[nodes.length - 1]]
+    await press([from.x, y, from.z], [to.x, y, to.z], { through: [[0, y, from.z]] })
+    expect(rounded(railings()[0].nodes)).toEqual(rounded([from, to]))
   })
 })
 

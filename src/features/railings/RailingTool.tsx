@@ -6,7 +6,7 @@
 // flat roofs. Mounted only while the tool is active.
 import { useFrame, useThree } from '@react-three/fiber'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Plane, Vector3 } from 'three'
+import { Plane, Vector3, type Ray } from 'three'
 import { useActiveLevel } from '../../core/levels'
 import { useToolKey } from '../../core/toolKeys'
 import type { Id, Vec2 } from '../../core/types'
@@ -22,7 +22,7 @@ import { railingBaseAt } from './railingPlace'
 import { addEdgeRailing, edgeTaken, finishRailing, newRailing, standsAt } from './railingEdit'
 import { RailingGhost } from './RailingMeshes'
 import { addPoint, clearPoints, removeLastPoint, useRailingDraft } from './railingDraft'
-import { railingSnap } from './railingSnap'
+import { edgeSnap, railingSnap } from './railingSnap'
 import { useRailingSettings } from './railingSettings'
 import { edgeLit, letGo, type RailingPress } from './railingDraw'
 import { edgeCandidates, nearestEdge, type EdgeCandidate } from './railingEdges'
@@ -70,10 +70,14 @@ function LitEdge({ edge }: { edge: EdgeCandidate }) {
 interface Aim {
   edge: EdgeCandidate | null
   at: Vec2
+  /** the edge it is on, lit or at its corner */
+  on: EdgeCandidate | null
 }
 
 interface Press extends RailingPress {
-  /** where the pointer is now, on the plane the press is on */
+  /** the edge it began on, also at its corner: the piece keeps to the edges at that height */
+  on: EdgeCandidate | null
+  /** where it would end now */
   to: Vec2
   client: { x: number; y: number }
 }
@@ -102,46 +106,66 @@ export function RailingTool() {
   // Ctrl turns object snapping off; the frame loop has no event, so it reads the last move's.
   const ctrl = useRef(false)
 
-  /** A point caught as points are, on the edge's own height when there is one. */
-  const snap = (point: Vec2, ctrlKey: boolean, on: EdgeCandidate | null = null) => {
-    const y = on?.y ?? active.base
-    return railingSnap(point, on?.levelId ?? active.id, { y, radius: radiusAt(point.x, y, point.z), ctrlKey })
+  /** The height a railing drawn from this point stands at. */
+  const heightFrom = (first: Vec2) => active.base + railingBaseAt(doc, active.id, first)
+  /** what is drawn stands where its first point does, and the pointer is read there */
+  const drawnAt = points.length > 0 ? heightFrom(points[0]) : active.base
+  const ray = (): Ray => get().raycaster.ray
+  /** Where the pointer is on this height; null above the horizon. */
+  const read = (y: number): Vec2 | null => {
+    plane.constant = -y
+    return ray().intersectPlane(plane, spot) ? { x: spot.x, z: spot.z } : null
   }
-  /** Where the pointer is on the edge's height; `point` is where it is on the level's floor. */
-  const onHeightOf = (on: EdgeCandidate | null, point: Vec2): Vec2 => {
-    if (!on || on.y === active.base) return point
-    plane.constant = -on.y
-    return get().raycaster.ray.intersectPlane(plane, spot) ? { x: spot.x, z: spot.z } : point
+  /** A point caught as points are, on this height. */
+  const snap = (point: Vec2, y: number, ctrlKey: boolean) =>
+    railingSnap(point, active.id, { y, radius: radiusAt(point.x, y, point.z), ctrlKey, edges: candidates.filter((c) => c.levelId !== active.id && Math.abs(c.y - y) < SAME_HEIGHT) })
+  const snapTo = (on: EdgeCandidate) => edgeSnap(on, ray(), radiusAt)
+  /** The first point of a drawing: on the highest platform the pointer is on, else on the storey's floor. */
+  const firstAt = (point: Vec2, ctrlKey: boolean): Vec2 => {
+    const tops = Object.values(doc.floors).flatMap((f) => (f.levelId === active.id && f.height > 0 ? [f.height] : []))
+    for (const top of [...new Set(tops)].sort((p, q) => q - p)) {
+      const there = read(active.base + top)
+      if (there && Math.abs(railingBaseAt(doc, active.id, there) - top) < 1e-6) return snap(there, active.base + top, ctrlKey)
+    }
+    return snap(point, active.base, ctrlKey)
   }
-  /** The edge under the pointer, as the canvas last saw it (a press's own position, for a tap with no hover before it). */
-  const near = (): EdgeCandidate | null => {
+  /** The edge under the pointer, as the canvas last saw it (a press's own position, for a tap with no hover before it); `y`: only of those at that height. */
+  const near = (y?: number): EdgeCandidate | null => {
     const { camera, pointer, size } = get()
     const project = (x: number, y: number, z: number) => {
       spot.set(x, y, z).project(camera)
       return Math.abs(spot.z) > 1 ? null : { x: ((spot.x + 1) / 2) * size.width, y: ((1 - spot.y) / 2) * size.height }
     }
-    return nearestEdge(candidates, project, { x: ((pointer.x + 1) / 2) * size.width, y: ((1 - pointer.y) / 2) * size.height })
+    return nearestEdge(y === undefined ? candidates : candidates.filter((c) => Math.abs(c.y - y) < SAME_HEIGHT), project, { x: ((pointer.x + 1) / 2) * size.width, y: ((1 - pointer.y) / 2) * size.height })
   }
   /** A corner a point would catch, where one drawn from there stands at that height too. */
   const isCorner = (at: Vec2, on: EdgeCandidate) =>
     candidates.some(({ nodes }) => samePoint(nodes[0], at) || samePoint(nodes[nodes.length - 1], at)) &&
-    Math.abs(active.base + railingBaseAt(doc, active.id, at) - on.y) < SAME_HEIGHT
+    Math.abs(heightFrom(at) - on.y) < SAME_HEIGHT
   const aim = (point: Vec2, ctrlKey: boolean): Aim => {
     const drawing = useRailingDraft.getState().points.length > 0
     const close = drawing || ctrlKey ? null : near()
-    const at = snap(onHeightOf(close, point), ctrlKey, close)
+    const at = close ? snapTo(close) : drawing ? snap(read(drawnAt) ?? point, drawnAt, ctrlKey) : firstAt(point, ctrlKey)
     const lit = edgeLit(close, { drawing, ctrlKey, corner: close !== null && isCorner(at, close) })
     // What is lit says enough: no mark of where a point would land.
     if (lit) clearSnapMark()
-    return { edge: lit, at }
+    return { edge: lit, at, on: close }
   }
-  /** Where a straight piece ends: caught as a point is, and on the lot, off which a drag may be let go. */
-  const endOf = (held: Press) => shortenToLot(useHouse.getState().doc, held.from, snap(held.to, ctrl.current, held.edge))
+  /**
+   * Where a straight piece ends: read at the height it stands at, caught as a point is, by the edge it began on first, and on the
+   * lot, off which a drag may be let go.
+   */
+  const endOf = (held: Press): Vec2 => {
+    const y = held.edge?.y ?? heightFrom(held.from)
+    const along = held.on && !ctrl.current ? near(y) : null
+    const there = read(y)
+    return shortenToLot(doc, held.from, along ? snapTo(along) : there ? snap(there, y, ctrl.current) : held.to)
+  }
 
   const release = () => {
     const held = press.current
     press.current = null
-    const laid = held && letGo(held, held.dragged ? endOf(held) : held.from)
+    const laid = held && letGo(held, held.to)
     if (laid?.lay === 'edge') addEdgeRailing(laid.edge.along)
     else if (laid?.lay === 'piece') finishRailing(laid.nodes, laid.edge ?? undefined)
     else if (laid) addPoint(laid.at)
@@ -170,23 +194,23 @@ export function RailingTool() {
     }
   }, [released, cancelled])
 
-  const pointer = useGroundPointer(active.base, {
+  const pointer = useGroundPointer(drawnAt, {
     onDown: (point, event) => {
       lifted.current = false
       ctrl.current = event.nativeEvent.ctrlKey
       if (!tapAllowed(event) || useRailingDraft.getState().points.length > 0) return
-      const { at, edge: lit } = aim(point, ctrl.current)
-      press.current = { from: at, to: at, edge: lit, dragged: false, client: { x: event.clientX, y: event.clientY } }
+      const { at, edge: lit, on } = aim(point, ctrl.current)
+      press.current = { from: at, to: at, edge: lit, on, dragged: false, client: { x: event.clientX, y: event.clientY } }
     },
-    onMove: (point, event) => {
+    onMove: (_point, event) => {
       ctrl.current = event.nativeEvent.ctrlKey
       if (!fromFinger(event)) lifted.current = false
       const held = press.current
       if (!held) return
       // The button is no longer down, so the release went unseen: give the press up.
       if (!(event.buttons & 1)) return void (press.current = null)
-      held.to = onHeightOf(held.edge, point)
       held.dragged ||= pastClickSlop(held.client, event)
+      if (held.dragged) held.to = endOf(held)
     },
     onClick: (point, event) => {
       // v20 rule 2: a touch a second finger joined was the camera's.
@@ -199,7 +223,7 @@ export function RailingTool() {
         finishRailing(useRailingDraft.getState().points)
         return
       }
-      if (useRailingDraft.getState().points.length > 0) addPoint(snap(point, ctrl.current))
+      if (useRailingDraft.getState().points.length > 0) addPoint(snap(read(drawnAt) ?? point, drawnAt, ctrl.current))
       else release()
     },
   })
@@ -244,7 +268,7 @@ export function RailingTool() {
     const held = press.current
     const point = pointer.current
     let next = NOTHING
-    if (held) next = held.dragged ? { from: held.from, edge: held.edge, cursor: endOf(held) } : { from: null, edge: held.edge, cursor: held.from }
+    if (held) next = held.dragged ? { from: held.from, edge: held.edge, cursor: held.to } : { from: null, edge: held.edge, cursor: held.from }
     else if (point && useUI.getState().pointerWorld !== null) {
       const { edge: lit, at } = aim(point, ctrl.current)
       next = { from: null, edge: lifted.current ? null : lit, cursor: at }
@@ -267,7 +291,7 @@ export function RailingTool() {
     <>
       {along ? <LitEdge edge={along} /> : null}
       <Ghost nodes={nodes} on={edge} />
-      {tip ? <SizeBox at={tip} y={active.base} /> : null}
+      {tip ? <SizeBox at={tip} y={drawnAt} /> : null}
     </>
   )
 }
