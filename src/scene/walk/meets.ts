@@ -47,6 +47,11 @@ import { area, overlaps, ROOF_CELL, type Area } from './plan'
 export interface Solid extends Area {
   bottom: number
   top: number
+  /**
+   * v55 (SPEC v55 rule 13): a part of a stair that can pass over itself. Overhead it stops a body only where it hangs too
+   * low over the ground there (walker.ts); anything else stops it by the height of its feet.
+   */
+  overItself?: true
 }
 
 /** sides of a round column or a stair post, seen from above */
@@ -178,6 +183,7 @@ export function stairParts(view: HouseDoc, stair: Stair): { surfaces: Solid[]; b
     }
     blockers.push(solid(ring(stair.at, STAIR_POST_RADIUS), base, base + rise))
   }
+  if (isBent(stair)) for (const part of [...surfaces, ...blockers]) part.overItself = true
   return { surfaces, blockers }
 }
 

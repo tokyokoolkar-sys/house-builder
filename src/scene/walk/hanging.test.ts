@@ -46,6 +46,13 @@ describe('walking under a hanging wall (SPEC H4)', () => {
     expect(across(hung(1.5)).position.z).toBeCloseTo(0.075 + WALKER_RADIUS, 4)
   })
 
+  it('is stopped by one 1.5 m over the raised floor behind it, though it hangs 1.8 m over the ground before it', () => {
+    const doc = hung(WALKER_HEIGHT)
+    // Its edge 0.05 m before the wall's face: a front foot is on the ground still when the body has stepped up.
+    doc.floors.f = { id: 'f', levelId: 'ground', nodes: [{ x: -3, z: 0.125 }, { x: 3, z: 0.125 }, { x: 3, z: -4 }, { x: -3, z: -4 }], height: 0.3, finish: { kind: 'concrete', color: '#c8c4bc' }, sideFinish: { kind: 'plaster', color: '#e9e4da' } }
+    expect(across(doc).position.z).toBeGreaterThan(0.075 + WALKER_RADIUS - 1e-6)
+  })
+
   it('takes a door in a hanging wall for no doorway (SPEC H7)', () => {
     const doc = addOpening(hung(2.3), 'door', 'w', 4)
     const bottoms = walkWorld(doc).blockers.map((b) => b.bottom)

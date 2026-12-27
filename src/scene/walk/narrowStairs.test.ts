@@ -159,6 +159,26 @@ describe('a stair that passes over itself (v55 rules 7 and 13)', () => {
     expect(descend(doc, stair, top)).toBeLessThanOrEqual(0.2)
   })
 
+  it('stops a head all the same where it hangs too low over a raised floor, and lets the walker out again', () => {
+    // A landing 1.89 m over the ground, x 3.08 to 4.08 and z -0.5 to 0.5.
+    const under = (raised: boolean) => {
+      const { doc } = hall(3, { bends: [right(12)] })
+      if (raised) doc.floors.f = { id: 'f', levelId: 'ground', nodes: rect(2, 0, 5, 3), height: 0.3, finish: { kind: 'concrete', color: '#c8c4bc' }, sideFinish: { kind: 'plaster', color: '#e9e4da' } }
+      const world = walkWorld(doc)
+      const go = (from: WalkState, yaw: number) => {
+        let state = { ...from, yaw }
+        for (let i = 0; i < 120; i++) state = walkStep(world, state, { ...still, forward: true }, 1 / 60)
+        return state
+      }
+      const there = go(standAt(world, at(3.58, -1.5), STEP_UP)!, Math.PI)
+      return [there.position.z, go(there, 0).position.z]
+    }
+    expect(under(false)[0]).toBeGreaterThan(1)
+    const [stopped, back] = under(true)
+    expect(stopped).toBeLessThan(0)
+    expect(back).toBeLessThan(-2)
+  })
+
   it('off its head and back on where a landing below reaches 1 cm past it: no railing stands across', () => {
     const { doc, stair, top } = hall(3.75, { width: 0.7, going: 0.23, railing: true, bends: [left(3), left(2), half(left(6))] })
     expect(stairProblem(doc, stair)).toBeNull()
