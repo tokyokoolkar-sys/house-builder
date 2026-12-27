@@ -10,6 +10,7 @@ import { useHouse } from '../../core/store'
 import { emitToolKey } from '../../core/toolKeys'
 import type { HouseDoc, Stair } from '../../core/types'
 import { useUI } from '../../core/ui'
+import { SelectLayer } from '../../hud/SelectLayer'
 import { GroundCatcher } from '../../scene/GroundCatcher'
 import { groundSubscribers } from '../../scene/groundPointer'
 import { useSlabHoles } from '../floors/floorGeometry'
@@ -70,6 +71,7 @@ async function mount() {
       <>
         <GroundCatcher />
         <StairsLayer />
+        <SelectLayer />
       </>,
     )
   })
@@ -85,13 +87,13 @@ const target = {
   hasPointerCapture: () => true,
 }
 
-/** Sends one DOM pointer event aimed at a point on the ground; the tool hears a release on the window. */
-async function send(type: 'Down' | 'Move' | 'Up' | 'Click', [x, z]: Ground, keys: { shiftKey?: boolean; pointerType?: string } = {}) {
+/** Sends one DOM pointer event aimed at a point on the ground, or so many pixels off the pixel it is in; the tool hears a release on the window. */
+async function send(type: 'Down' | 'Move' | 'Up' | 'Click', [x, z]: Ground, { off, ...keys }: { shiftKey?: boolean; pointerType?: string; off?: [number, number] } = {}) {
   const { camera, scene, events: manager } = store.getState()
   scene.updateMatrixWorld(true)
   const ndc = new THREE.Vector3(x, 0, z).project(camera)
-  const offsetX = ((ndc.x + 1) / 2) * SIZE
-  const offsetY = ((1 - ndc.y) / 2) * SIZE
+  const [px, py] = [((ndc.x + 1) / 2) * SIZE, ((1 - ndc.y) / 2) * SIZE]
+  const [offsetX, offsetY] = off ? [Math.round(px) + off[0], Math.round(py) + off[1]] : [px, py]
   await act(async () => {
     const name = type === 'Click' ? ('onClick' as const) : (`onPointer${type}` as const)
     const event = {
@@ -262,6 +264,22 @@ describe('the stair tool (SPEC v55 rules 21 to 24)', () => {
     useStairSettings.setState({ style: 'plaster', width: 0.9, bends: [{ steps: 9, turn: 'right' }] }, true)
     await drag([-3, -2], [3, -2])
     expect(stairs()).toMatchObject([{ at: { x: -3, z: -2 }, dir: 0, width: 0.9, bends: [{ steps: 9, turn: 'right' }], style: 'plaster' }])
+  })
+
+  it('leaves the stair selected however little the drag is: the tool and Select tell a click from a drag alike', async () => {
+    const amiss: string[] = []
+    for (let x = 0; x <= 6; x++) {
+      for (let y = 0; y <= 6; y++) {
+        await open()
+        await send('Down', [0, 0], { off: [0, 0] })
+        await send('Move', [0, 0], { off: [x, y] })
+        await send('Up', [0, 0], { off: [x, y] })
+        await send('Click', [0, 0], { off: [x, y] })
+        const { tool, selected } = useUI.getState()
+        if (tool !== 'select' || stairs().length !== 1 || selected.length !== 1 || selected[0].id !== stairs()[0].id) amiss.push(`${x},${y}: ${stairs().length} placed, ${selected.length} selected`)
+      }
+    }
+    expect(amiss).toEqual([])
   })
 
   it('left while pressed it places nothing', async () => {

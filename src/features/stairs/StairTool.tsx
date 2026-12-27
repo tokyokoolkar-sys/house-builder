@@ -5,7 +5,7 @@ import { Html } from '@react-three/drei'
 import { useFrame } from '@react-three/fiber'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { bottomOf, stairRise, useActiveLevel } from '../../core/levels'
-import { clickSlop, fromFinger, tapAllowed } from '../../core/pointer'
+import { fromFinger, tapAllowed } from '../../core/pointer'
 import { useHouse } from '../../core/store'
 import { useToolKey } from '../../core/toolKeys'
 import type { HouseDoc, Id, Stair, Vec2 } from '../../core/types'
@@ -14,6 +14,7 @@ import { useGroundPointer } from '../../scene/groundPointer'
 import { useSnapRadius } from '../snapping'
 import { labelStyle } from '../walls/label'
 import { openSides } from './openSides'
+import { pastClickSlop } from './stairDrag'
 import { StairParts } from './StairMeshes'
 import { placeStair } from './stairEdit'
 import { dirToward, fitAt, snapStairFoot, stairProblem, wayAlongWall } from './stairRules'
@@ -105,7 +106,7 @@ export function StairTool() {
     if (!held || event.button !== 0) return
     lifted.current = fromFinger(event)
     if (!tapAllowed(event)) press.current = null
-    else if (Math.hypot(event.clientX - held.client.x, event.clientY - held.client.y) > clickSlop()) latest.current(event.shiftKey)
+    else if (pastClickSlop(held.client, event)) latest.current(event.shiftKey)
   }, [])
   // v20 rule 2: a second finger landing gives the press up.
   const cancelled = useCallback(() => void (press.current = null), [])
@@ -134,7 +135,7 @@ export function StairTool() {
       // The button is no longer down, so the release went unseen: give the press up.
       if (!(event.buttons & 1)) return void (press.current = null)
       held.to = point
-      held.dragged ||= Math.hypot(event.clientX - held.client.x, event.clientY - held.client.y) > clickSlop()
+      held.dragged ||= pastClickSlop(held.client, event)
       if (held.dragged) held.way = dirToward(held.from, point, held.way)
     },
     onClick: (_point, event) => {

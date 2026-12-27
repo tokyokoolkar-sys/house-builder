@@ -67,7 +67,7 @@ function StairMesh({ stair }: { stair: Stair }) {
     event.stopPropagation()
     // The button is no longer down, so the release went unseen: give the drag up, commit nothing.
     if (!(event.buttons & 1)) return endStairDrag(false)
-    if (!pastClickSlop(drag, event)) return
+    if (!pastClickSlop(drag.start, event)) return
     gripPlane.constant = -drag.grip.y
     if (!event.ray.intersectPlane(gripPlane, hit)) return
     const at = { x: hit.x, z: hit.z }
