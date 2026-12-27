@@ -174,6 +174,41 @@ describe('a stair in a finished style (v55 rule 18)', () => {
   })
 })
 
+describe('a close half turn in a finished style (v55 rules 12 and 18)', () => {
+  const STYLES = ['classic', 'steelWood', 'glass', 'plaster'] as const
+  const shapes: [string, (turn: 'left' | 'right') => Partial<Stair>][] = [
+    ['an old U', (turn) => ({ kind: 'u', turn })],
+    ['an old U, its second flight short', (turn) => ({ kind: 'u', turn, split: 9 })],
+    ['a half turn, close', (turn) => ({ bends: [{ steps: 8, turn, half: true, close: true }] })],
+    ['a half turn, close, its second flight short', (turn) => ({ bends: [{ steps: 9, turn, half: true, close: true }] })],
+  ]
+  const cases = shapes.flatMap(([name, make]) => [0.6, 0.65, 0.7, 0.8].map((width) => [name, width, make] as const))
+  // At 0.6 m the walker turns with a hand's breadth to spare: what stands at the inner corner must not stand on the landing.
+  it.each(cases)('%s, %f m wide: no style stops the walker where Plain does not, up or down', (_, width, make) => {
+    const stopped: string[] = []
+    let walked = 0
+    for (const height of [2.45, 2.6, 3, 3.4])
+      for (const turn of ['left', 'right'] as const) {
+        const { doc, stair: plain, top } = hall(height, { ...make(turn), width, handrail: 'both', railing: true })
+        if (stairProblem(doc, plain)) continue
+        for (const dt of [1 / 60, 1 / 30, 1 / 10]) {
+          const stops = (stair: Stair) => {
+            const own = { ...doc, stairs: { s: stair } }
+            return { up: climb(own, stair, top, dt) < top - 0.02, down: descend(own, stair, top, dt) > 0.2 }
+          }
+          const before = stops(plain)
+          for (const style of STYLES) {
+            walked++
+            const now = stops(styledStair(plain, style))
+            for (const way of ['up', 'down'] as const) if (now[way] && !before[way]) stopped.push(`${style} ${way}, storey ${height} m, turning ${turn}, ${dt.toFixed(3)} s`)
+          }
+        }
+      }
+    expect(walked).toBeGreaterThan(0)
+    expect(stopped).toEqual([])
+  })
+})
+
 describe('a stair that passes over itself (v55 rules 7 and 13)', () => {
 
   it.each([

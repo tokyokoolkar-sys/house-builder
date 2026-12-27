@@ -12,8 +12,8 @@ export interface Place extends P2 {
   yaw: number
 }
 
-/** what a part is made of: the wood and the frame are the two colours (rule 15), the glass is the house's, the steel is fixed */
-export type Stuff = 'wood' | 'frame' | 'glass' | 'steel'
+/** what a part is made of: the wood and the frame are the two colours (rule 15), the glass is the house's, its cut edges and the steel are fixed */
+export type Stuff = 'wood' | 'frame' | 'glass' | 'edge' | 'steel'
 
 interface Made {
   of: Stuff
@@ -30,6 +30,13 @@ export interface BoxPart extends Made {
   at: Place
   size: Size
   bevel?: number
+}
+/** A plate on a wall, `at` the middle of its back; local +x points off the wall, and its front's edges are taken off by `bevel`. */
+export interface PlatePart extends Made {
+  kind: 'plate'
+  at: Place
+  size: Size
+  bevel: number
 }
 /** A low roof of four slopes on the middle of its base. */
 export interface PointPart extends Made {
@@ -73,6 +80,16 @@ export interface SlabPart extends Made {
   skew: [number, number]
   from: number
 }
+/** The narrow faces of a pane, which has the same place and heights: its lower one, and its upright ones where `ends` says. */
+export interface RimPart extends Made {
+  kind: 'rim'
+  at: Place
+  length: number
+  foot: [number, number]
+  head: [number, number]
+  thick: number
+  ends: [boolean, boolean]
+}
 /** A side view, in metres along and up, drawn `width` across round `at`. */
 export interface PrismPart extends Made {
   kind: 'prism'
@@ -89,7 +106,7 @@ export interface FlatPart extends Made {
   grain: 'x' | 'z'
 }
 
-export type Part = BoxPart | PointPart | RoundPart | NosePart | RailPart | SlabPart | PrismPart | FlatPart
+export type Part = BoxPart | PlatePart | PointPart | RoundPart | NosePart | RailPart | SlabPart | RimPart | PrismPart | FlatPart
 
 export const yawOf = (dir: P2): number => Math.atan2(-dir.z, dir.x)
 /** to the right of a way on plan, seen from above: the climber's right */

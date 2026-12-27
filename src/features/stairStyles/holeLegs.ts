@@ -3,8 +3,9 @@
 // that and has none there itself. And the boards over the slab's cut edge under it.
 import { RAILING_CORNER_TURN, SLAB_THICKNESS } from '../../core/constants'
 import { runPieces, type Run } from '../voids/railing'
-import { mitre, wallAhead, beside, endView, lengthOf, type Joint, type Leg, type Railing, type WallBody } from './legs'
-import { between, dot, place, plus, wayTo, type P2, type Part } from './parts'
+import { POST_ROUND } from './forms'
+import { mitre, wallAhead, beside, endView, lengthOf, type End, type Joint, type Leg, type Railing, type WallBody } from './legs'
+import { between, dot, place, plus, rightOf, wayTo, type P2, type Part } from './parts'
 import type { StyleSizes } from './sizes'
 
 /** A line of runs that go on from one another. */
@@ -81,12 +82,61 @@ function tidied({ points, smooth, closed }: Track): Track {
   return out
 }
 
+/** Nodes nearer to each other than `near` at a corner or an end as one point: two posts would stand in one another there. */
+function joined(track: Track, near: number): Track {
+  const { points, smooth, closed } = track
+  const groups: { points: P2[]; sharp: boolean; end: P2 | null }[] = []
+  points.forEach((p, i) => {
+    const end = !closed && (i === 0 || i === points.length - 1) ? p : null
+    const last = groups.at(-1)
+    if (last && between(last.points[0], p) < near && (last.sharp || !smooth[i])) {
+      last.points.push(p)
+      last.sharp ||= !smooth[i]
+      last.end ??= end
+    } else groups.push({ points: [p], sharp: !smooth[i], end })
+  })
+  const [first, last] = [groups[0], groups[groups.length - 1]]
+  if (closed && groups.length > 3 && (first.sharp || last.sharp) && between(first.points[0], last.points[0]) < near) first.points.push(...groups.pop()!.points)
+  if (groups.length === points.length || groups.length < 2) return track
+  const middle = (some: readonly P2[]) => ({ x: some.reduce((sum, { x }) => sum + x, 0) / some.length, z: some.reduce((sum, { z }) => sum + z, 0) / some.length })
+  return tidied({ points: groups.map((group) => group.end ?? middle(group.points)), smooth: groups.map(({ sharp }) => !sharp), closed })
+}
+
+/** Where one comes up a stair onto the floor its hole is in: the middle of its last flight's head, the way up, half its width. */
+export interface WayOut {
+  at: P2
+  along: P2
+  half: number
+  /** the style as it stands at that stair's sides */
+  sizes: StyleSizes
+}
+/** a stair keeps this much free before its head (stairRules) */
+const OUT = 0.6
+
+/** Whether the floor beside a run of the hole's edge is the way out itself: the edge goes on past the head in line with the flight's side. */
+function besideWay(a: P2, b: P2, way: 1 | -1 | 0, { at, along, half }: WayOut): boolean {
+  const [one, two] = [a, b].map((p) => ({ x: p.x - at.x, z: p.z - at.z }))
+  const across = rightOf(along)
+  const [s, t] = [dot(one, across), dot(two, across)]
+  if (Math.abs(Math.abs(s) - half) > 0.005 || Math.abs(s - t) > 0.005) return false
+  const [from, to] = [Math.min(dot(one, along), dot(two, along)), Math.max(dot(one, along), dot(two, along))]
+  return from > -0.01 && from < OUT && to - from > 0.01 && dot(rightOf(wayTo(a, b)), across) * way * s < 0
+}
+
+/** a run with less than this left between what it ends in is none */
+const LEAST = 0.02
+
 /**
  * The legs and joints along these tracks, their rail `height` over the floor at `floor`. `way`: which side of the lines the
- * floor lies on, 1 the right; 0 for a railing on its own line. Added to `railing`, a stair's when the hole is a stair's.
+ * floor lies on, 1 the right; 0 for a railing on its own line. Added to `railing`, a stair's when the hole is a stair's, whose
+ * `wayOut` it leaves as wide as the stair does.
  */
-export function addTracks(railing: Railing, tracks: readonly Track[], way: 1 | -1 | 0, floor: number, height: number, walls: readonly WallBody[], sizes: StyleSizes): void {
+export function addTracks(railing: Railing, tracks: readonly Track[], way: 1 | -1 | 0, floor: number, height: number, walls: readonly WallBody[], sizes: StyleSizes, wayOut?: WayOut): void {
   const room = sizes.post ? sizes.band / 2 : 0
+  /** two corners nearer than this have one post, block or upright piece */
+  const near = sizes.post?.size ?? sizes.wall ?? sizes.rail.width
+  // Only a narrow stair's band is less than the railing takes of the floor beside its hole, in its post.
+  const gives = wayOut !== undefined && wayOut.sizes.band < sizes.back + sizes.rail.width / 2 + (sizes.post ? POST_ROUND : 0)
   const stairs = railing.joints.filter(({ kind, owner }) => owner === 'stair' && kind !== 'wall')
   /** The stair's post a point of the line comes to: one tall enough to be in its way. */
   const postAt = (p: P2): Joint | undefined => {
@@ -99,6 +149,11 @@ export function addTracks(railing: Railing, tracks: readonly Track[], way: 1 | -
       if (away < near) [best, near] = [joint, away]
     }
     return best
+  }
+  /** How far on, `dir`, a rail that ends at `tip` goes to end beside the stair's own in this post. */
+  const onTo = (joint: Joint, tip: P2, dir: P2): number => {
+    const { at } = endView(railing, joint.ends[0])
+    return dot({ x: at.x - tip.x, z: at.z - tip.z }, dir)
   }
   /** Joins a leg's end to a stair's post, which is then the one post of both. */
   const share = (joint: Joint, leg: number, end: 0 | 1, corner: boolean) => {
@@ -119,9 +174,8 @@ export function addTracks(railing: Railing, tracks: readonly Track[], way: 1 | -
       const own = railing.legs[leg]
       const line = [...own.line]
       const at = end === 0 ? 0 : line.length - 1
-      const to = endView(railing, main).at
       const dir = wayTo(line[end === 0 ? 1 : at - 1], line[at])
-      const on = dot({ x: to.x - line[at].x, z: to.z - line[at].z }, dir)
+      const on = onTo(joint, line[at], dir)
       if (on < 0) joint.cover.push(line[at])
       line[at] = plus(line[at], dir, Math.max(on, -0.2))
       railing.legs[leg] = { ...own, line }
@@ -129,46 +183,70 @@ export function addTracks(railing: Railing, tracks: readonly Track[], way: 1 | -
     joint.ends.push({ leg, end })
   }
 
-  for (const track of tracks) {
-    const points = way === 0 ? track.points : beside(track.points, way * sizes.back, track.closed)
-    const count = points.length
+  for (const given of tracks) {
+    const track = way === 0 ? joined(given, near) : given
+    const count = track.points.length
+    const slim = track.points.map((p, i) => gives && (track.closed || i < count - 1) && besideWay(p, track.points[(i + 1) % count], way, wayOut))
+    const points = way === 0 ? track.points : beside(track.points, slim.map((it) => way * (it ? wayOut!.sizes.band / 2 : sizes.back)), track.closed)
     const corners = points.flatMap((_, i) => (track.smooth[i] || (!track.closed && (i === 0 || i === count - 1)) ? [] : [i]))
     // A ring starts at a corner; one without any (a round opening) anywhere.
     const start = track.closed ? (corners[0] ?? 0) : 0
     const order = track.closed ? Array.from({ length: count + 1 }, (_, k) => (start + k) % count) : points.map((_, i) => i)
-    const first = railing.legs.length
+    const runs: { line: P2[]; slim: boolean }[] = []
     let line: P2[] = []
     order.forEach((i, k) => {
       line.push(points[i])
       if (k === 0 || (k < order.length - 1 && track.smooth[i])) return
-      railing.legs.push({ line, y: [floor + height, floor + height], on: { kind: 'floor', y: floor }, held: 'open', out: way === 1 ? -1 : 1, owner: 'hole' })
+      runs.push({ line, slim: slim[order[k - 1]] })
       line = [points[i]]
     })
-    const count2 = railing.legs.length - first
-    if (count2 === 0) continue
-    const own = { on: 'floor', stand: floor, cover: [], owner: 'hole' } as const
-    const meet = (one: number, two: number) => {
-      const at = railing.legs[two].line[0]
-      const post = postAt(at)
-      if (post) {
-        share(post, one, 1, true)
-        share(post, two, 0, true)
-      } else railing.joints.push({ ...own, cover: [], kind: 'meet', ends: [{ leg: one, end: 1 }, { leg: two, end: 0 }] })
+    if (runs.length === 0) continue
+    // By joint along the track, a ring's last being its first again: the stair's post there.
+    const posts = [runs[0].line[0], ...runs.map(({ line }) => line[line.length - 1])].map(postAt)
+    const tip = (joint: number) => !track.closed && (joint === 0 || joint === runs.length)
+    /**
+     * Whether a run is too short to be one: both its ends in one post of the stair's, less than nothing left of it once they are
+     * where that stands, or a corner and what is next to it in one another. What stands at its ends then covers it.
+     */
+    const none = ({ line }: { line: P2[] }, i: number): boolean => {
+      const [from, to] = [posts[i], posts[i + 1]]
+      if (from && from === to) return true
+      const length = lengthOf(line)
+      if (!from && !to) return runs.length > (track.closed ? 3 : 1) && length - (tip(i) || tip(i + 1) ? Math.min(room, length / 3) : 0) < near
+      const n = line.length
+      const first = from && tip(i) ? onTo(from, line[0], wayTo(line[1], line[0])) : 0
+      const last = to && tip(i + 1) ? onTo(to, line[n - 1], wayTo(line[n - 2], line[n - 1])) : 0
+      return length + Math.max(first, -0.2) + Math.max(last, -0.2) < LEAST
     }
-    for (let k = 1; k < count2; k++) meet(first + k - 1, first + k)
-    if (track.closed) {
-      meet(first + count2 - 1, first)
-      continue
-    }
-    for (const end of [0, 1] as const) {
-      const index = end === 0 ? first : first + count2 - 1
-      const leg = railing.legs[index]
-      const tip = end === 0 ? leg.line[0] : leg.line[leg.line.length - 1]
-      const post = postAt(tip)
-      if (post) {
-        share(post, index, end, false)
-        continue
+    const own = { on: 'floor', stand: floor, owner: 'hole' } as const
+    /** What stands where the last leg ended, or before the first: the stair's post there, and what it covers besides rails. */
+    let post = posts[0]
+    let cover: P2[] = []
+    let arrived: number | null = null
+    let firstLeg: number | null = null
+    const opening = { cover, post }
+    const join = (ends: End[]) => {
+      if (!post) {
+        railing.joints.push({ ...own, cover, kind: 'meet', ends })
+        return
       }
+      for (const { leg, end } of ends) share(post, leg, end, true)
+      post.cover.push(...cover)
+    }
+    /** An end of the track, in a stair's post, on a wall or in the open. */
+    const finish = (index: number, end: 0 | 1) => {
+      const leg = railing.legs[index]
+      if (post) {
+        // Past a run it covers the rail comes to it as to a corner.
+        share(post, index, end, cover.length > 0)
+        post.cover.push(...cover)
+        return
+      }
+      if (cover.length > 0) {
+        railing.joints.push({ ...own, cover, kind: 'end', ends: [{ leg: index, end }] })
+        return
+      }
+      const tip = end === 0 ? leg.line[0] : leg.line[leg.line.length - 1]
       const near = end === 0 ? leg.line[1] : leg.line[leg.line.length - 2]
       const out = wayTo(near, tip)
       const back = Math.min(WALL_BACK, between(near, tip) - 0.01)
@@ -177,6 +255,38 @@ export function addTracks(railing: Railing, tracks: readonly Track[], way: 1 | -
       const moveTo = end === 0 ? [moved, ...leg.line.slice(1)] : [...leg.line.slice(0, -1), moved]
       railing.legs[index] = { ...leg, line: moveTo }
       railing.joints.push({ ...own, cover: [], kind: hit ? 'wall' : 'end', ends: [{ leg: index, end }], ...(hit ? { face: hit.face } : {}) })
+    }
+    for (const [i, run] of runs.entries()) {
+      if (none(run, i)) {
+        const [from, to] = [run.line[0], run.line[run.line.length - 1]]
+        // Nobody fits between a corner's post and an end this near, so that post stays as it is.
+        const open = !posts[i] && !posts[i + 1]
+        cover.push(open && tip(i) ? to : from, open && tip(i + 1) ? from : to)
+        post ??= posts[i + 1]
+        continue
+      }
+      const leg = railing.legs.length
+      railing.legs.push({ line: run.line, y: [floor + height, floor + height], on: { kind: 'floor', y: floor }, held: 'open', out: way === 1 ? -1 : 1, owner: 'hole', ...(run.slim ? { sizes: wayOut!.sizes } : {}) })
+      if (arrived !== null) join([{ leg: arrived, end: 1 }, { leg, end: 0 }])
+      else {
+        firstLeg = leg
+        if (track.closed) Object.assign(opening, { cover, post })
+        else finish(leg, 0)
+      }
+      arrived = leg
+      cover = []
+      post = posts[i + 1]
+    }
+    if (arrived === null || firstLeg === null) {
+      // All of it is in the stair's post.
+      post?.cover.push(...cover)
+      continue
+    }
+    if (!track.closed) finish(arrived, 1)
+    else {
+      cover = [...cover, ...opening.cover]
+      post ??= opening.post
+      join([{ leg: arrived, end: 1 }, { leg: firstLeg, end: 0 }])
     }
   }
 }
@@ -187,7 +297,7 @@ const BOARD = 0.02
 /** The boards on the slab's cut edge under a railing, inside the hole: from the ceiling below up to the floor's top. */
 export function edgeBoards(tracks: readonly Track[], way: 1 | -1, floor: number, lift: number): Part[] {
   return tracks.flatMap((track) => {
-    const line = beside(track.points, (-way * BOARD) / 2, track.closed)
+    const line = beside(track.points, track.points.map(() => (-way * BOARD) / 2), track.closed)
     const count = line.length
     const legs: Pick<Leg, 'line'>[] = []
     for (let i = 0; i < (track.closed ? count : count - 1); i++) legs.push({ line: [line[i], line[(i + 1) % count]] })

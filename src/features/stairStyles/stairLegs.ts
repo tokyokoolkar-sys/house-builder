@@ -7,7 +7,7 @@ import type { Stair } from '../../core/types'
 import { handrailSides, landingPath, type HandrailSide, type OpenSides, type Stretch } from '../stairs/handrails'
 import { flightLength, lengthOf, nosingAt, stepAt, wallAhead, type FlightShape, type Ground, type Joint, type Leg, type Railing, type WallBody } from './legs'
 import { between, dot, plus, rightOf, wayTo, type P2 } from './parts'
-import type { StyleSizes } from './sizes'
+import { flightDeep, type StyleSizes } from './sizes'
 
 /** What the steps and landings under a railing must know of it (stairBody). */
 export interface SideMark {
@@ -24,8 +24,8 @@ export interface StairMarks {
   flights: FlightMarks[]
   /** the outer edges of each landing, in landingPath's order */
   edges: SideMark[][]
-  /** what joins two flights across the inside of each landing's turn */
-  inner: ('none' | 'corner' | 'link')[]
+  /** what joins two flights across the inside of each landing's turn, on the landing or, at a close one, 'between' the flights */
+  inner: ('none' | 'corner' | 'link' | 'between')[]
   /** the sides with a post on the floor in front of the first step, and with one on the last */
   foot: HandrailSide[]
   head: HandrailSide[]
@@ -39,6 +39,12 @@ const EPS = 1e-6
 const BRACKETS = 0.9
 /** a wall across a rail's end is looked for this far past it: as far as a wall may stand from the side it closes, and a little */
 const TO_WALL = 0.17
+
+/** Glass across the inside of a half turn: how far in on the landing it stands, and how far before it the flights' panes end */
+const LINK_IN = 0.012
+const LINK_CLEAR = 0.016
+/** a half turn with less than this between its two flights is a close one */
+const CLOSE = 0.02
 
 const p2 = ({ f, s }: StairLocal): P2 => ({ x: f, z: s })
 
@@ -63,6 +69,9 @@ interface Element {
   ground: (d: number) => Ground
   runs: { from: number; to: number; held: Leg['held'] }[]
 }
+
+/** a leg's own places for its pane so far */
+const own = ({ pane }: Leg) => (pane === 'none' ? undefined : pane)
 
 /** The stretches with a rail under this choice: the open ones, and where a hand put a handrail beside a wall those on the wall. */
 function runsOf(open: readonly Stretch[] | undefined, length: number, byHand: boolean): Element['runs'] {
@@ -189,7 +198,7 @@ export function stairLegs(plan: StairPlan, handrail: Stair['handrail'], open: Op
           const post = stands(prior, held)
           let ends: number
           const joint: Omit<Joint, 'ends' | 'stand' | 'on'> = { kind: 'meet', cover: [], owner: 'stair' }
-          let link = false
+          let [link, close] = [false, false]
           if (same) {
             from = run.from + (post ? (prior === 'open' ? -inset : inset) : 0)
             ends = from
@@ -204,22 +213,43 @@ export function stairLegs(plan: StairPlan, handrail: Stair['handrail'], open: Op
             from = -inset
             ends = before.length - inset
           } else {
-            // Across the inside of a turn: on the landing's corner, or at a half turn on both sides of the well.
-            from = -inset
-            ends = before.length + inset
+            // Across the inside of a turn: on the landing's corner, or at a half turn on both sides of the well. Glass stands on
+            // the landing's edge there: hanging beside it as elsewhere it would leave a slot in the landing. Without a well it
+            // all stands back between the two flights, for on the landing it would be in the way of whoever turns there.
             link = plan.landings[before.index].half
-            if (prior === 'open' || held === 'open') marks.inner[before.index] = link ? 'link' : 'corner'
+            const [one, two] = [flights[before.index], flights[before.index + 1]]
+            close = link && between(plus(one.at, one.along, before.length), two.at) - plan.width < CLOSE
+            const on = close ? -(sizes.pane ? sizes.rail.width / 2 + 0.002 : inset) : link && sizes.pane ? LINK_IN : inset
+            from = -on
+            ends = before.length + on
+            if (prior === 'open' || held === 'open') marks.inner[before.index] = close ? 'between' : link ? 'link' : 'corner'
           }
           last.to = ends
           lay(last.leg, last.element, last.from, ends)
-          const on = same ? standing(element, from) : { on: 'landing' as const, stand: before.kind === 'edge' ? legs[last.leg].y[1] - HANDRAIL_HEIGHT : flights[element.kind === 'flight' ? element.index : before.index + 1].bottom }
+          const on = same ? standing(element, from) : close ? standing(before, ends) : { on: 'landing' as const, stand: before.kind === 'edge' ? legs[last.leg].y[1] - HANDRAIL_HEIGHT : flights[element.kind === 'flight' ? element.index : before.index + 1].bottom }
+          // Plaster's block ends where the next flight's underside is: the wall under it is each flight's own.
+          if (close && sizes.wall) on.stand = nosingAt(flights[before.index + 1], sizes.band) - flightDeep(flights[before.index + 1].rise, sizes.thick)
           const [arrive, leave] = [last.element.at(ends), element.at(from)]
           if (link && !(sizes.wall || (sizes.post && between(arrive, leave) < 1.9 * sizes.post.size))) {
             // A short level rail from the one flight's side to the other's.
-            const y = last.element.y(ends)
             const { along } = flights[before.index]
-            legs.push({ line: [arrive, leave], y: [y, y], on: { kind: 'landing', y: on.stand }, held: 'open', out: dot(rightOf(wayTo(arrive, leave)), along) < 0 ? 1 : -1, owner: 'stair' })
-            joints.push({ ...joint, ...on, ends: [{ leg: last.leg, end: 1 }, { leg: leg + 1, end: 0 }] }, { ...joint, ...on, ends: [{ leg: leg + 1, end: 1 }, { leg, end: 0 }] })
+            const level = { on: { kind: 'landing', y: on.stand }, held: 'open', owner: 'stair' } as const
+            let up = last.leg
+            let y = last.element.y(ends)
+            if (sizes.pane) {
+              // The rail that comes up lies level for its last few centimetres: only two level ones can be cut on each other.
+              const turn = ends - sizes.rail.width / 2 - 0.004
+              lay(last.leg, last.element, last.from, turn)
+              y = last.element.y(turn)
+              legs[last.leg].pane = { ...own(legs[last.leg]), 1: turn - ends + LINK_CLEAR }
+              up = legs.push({ ...level, line: [last.element.at(turn), arrive], y: [y, y], out: sign, pane: 'none' }) - 1
+              joints.push({ ...joint, ...on, ends: [{ leg: last.leg, end: 1 }, { leg: up, end: 0 }] })
+              legs[leg].pane = { 0: LINK_CLEAR }
+            }
+            // Its pane covers the ends of the other two.
+            const cover = sizes.pane && { pane: { 0: -sizes.pane / 2, 1: -sizes.pane / 2, sunk: true as const } }
+            const across = legs.push({ ...level, line: [arrive, leave], y: [y, y], out: dot(rightOf(wayTo(arrive, leave)), along) < 0 ? 1 : -1, ...cover }) - 1
+            joints.push({ ...joint, ...on, ends: [{ leg: up, end: 1 }, { leg: across, end: 0 }] }, { ...joint, ...on, ends: [{ leg: across, end: 1 }, { leg, end: 0 }] })
           } else {
             joints.push({ ...joint, ...on, ends: [{ leg: last.leg, end: 1 }, { leg, end: 0 }] })
           }

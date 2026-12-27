@@ -76,7 +76,8 @@ interface Head {
   lift: number
 }
 
-function flightParts(flight: FlightShape, width: number, marks: FlightMarks, ends: { first: boolean; last: boolean }, stairMarks: StairMarks, sizes: StyleSizes, { lift }: Head): Part[] {
+/** `posted`: the side, 1 the right, where it starts beside a post that stands between it and the flight before; 0: neither. */
+function flightParts(flight: FlightShape, width: number, marks: FlightMarks, posted: -1 | 0 | 1, ends: { first: boolean; last: boolean }, stairMarks: StairMarks, sizes: StyleSizes, { lift }: Head): Part[] {
   const { at, along, going, rise, treads, bottom } = flight
   if (treads === 0) return []
   const { thick, nose } = sizes
@@ -111,7 +112,8 @@ function flightParts(flight: FlightShape, width: number, marks: FlightMarks, end
   }
 
   if (steel) {
-    for (const sign of [-1, 1]) parts.push({ kind: 'prism', of: 'frame', at: place(on(0, sign * (half - PLATE / 2)), bottom, along), outline: plateOutline(flight, thick, nose, ends.last), width: PLATE })
+    // Beside a post between two flights it starts with the step: the landing is clear there.
+    for (const sign of [-1, 1]) parts.push({ kind: 'prism', of: 'frame', at: place(on(0, sign * (half - PLATE / 2)), bottom, along), outline: plateOutline(flight, thick, sign === posted ? 0 : nose, ends.last), width: PLATE })
   } else {
     const body = span(left.body, other.body)
     parts.push({ kind: 'prism', of: 'frame', at: place(on(0, body.off), bottom, along), outline: bodyOutline(flight, notched ? depth : 0, thick, ends.last), width: body.wide })
@@ -126,7 +128,7 @@ function flightParts(flight: FlightShape, width: number, marks: FlightMarks, end
     const top = bottom + (treads + 1) * rise
     if (steel) parts.push({ kind: 'box', of: 'frame', at: place(on(length - PLATE / 2, 0), top - (rise + thick) / 2, along), size: [PLATE, rise - thick, width - 2 * PLATE] })
     // Past a pane, which goes down through it, to the board on the edge of the hole.
-    const front = (posted: boolean, mark: SideMark, board: number) => (posted ? depth : mark.railed && sizes.pane ? EDGE_BOARD : board)
+    const front = (post: boolean, mark: SideMark, board: number) => (post ? depth : mark.railed && sizes.pane ? EDGE_BOARD : board)
     const edge = span(front(head.left, marks.left, left.board), front(head.right, marks.right, other.board))
     parts.push({ kind: 'nose', of: 'wood', at: place(on(length - riser - nose, edge.off), top + lift, along), size: [riser + nose, thick + lift, edge.wide] })
   } else {
@@ -155,14 +157,14 @@ function landingParts(plan: StairPlan, index: number, flight: FlightShape, marks
 
   const outline = (which: 'body' | 'board'): P2[] => {
     const [side, far, back] = [0, 1, 2].map((e) => (edges[e] ? insets(edges[e], sizes)[which] : 0))
-    // Where the railing of the turn's inside stands: a post's own size at the corner, the pane's or the wall's band.
+    // Where the railing of the turn's inside stands (Glass's at a half turn stands on the landing, which is whole there): a post's own size at the corner, the pane's or the wall's band.
     const railed = { open: true, railed: true }
-    const cut = inner === 'none' ? 0 : sizes.post ? postDepth(sizes) : insets(railed, sizes)[which]
+    const cut = inner === 'none' || inner === 'between' ? 0 : sizes.post ? postDepth(sizes) : insets(railed, sizes)[which]
     // Under the next flight Plaster's block goes on in one face.
     const set = which === 'body' && sizes.wall ? (sizes.band - sizes.wall) / 2 : 0
     const line = [at(0, side)]
     if (inner === 'corner') line.push(at(0, full - cut), at(cut, full - cut), at(cut, full - set), at(width - far, full - set))
-    else if (inner === 'link' && !sizes.post) line.push(at(0, width - cut), at(cut, width - cut), at(cut, full - width + cut), at(set, full - width + cut), at(set, full - back), at(width - far, full - back))
+    else if (inner === 'link' && sizes.wall) line.push(at(0, width - cut), at(cut, width - cut), at(cut, full - width + cut), at(set, full - width + cut), at(set, full - back), at(width - far, full - back))
     else line.push(at(0, full - back), at(width - far, full - back))
     line.push(at(width - far, side))
     return line
@@ -198,7 +200,7 @@ function landingParts(plan: StairPlan, index: number, flight: FlightShape, marks
 export function bodyParts(plan: StairPlan, marks: StairMarks, sizes: StyleSizes, head: Head): Part[] {
   const flights = flightShapes(plan)
   return [
-    ...flights.flatMap((flight, i) => flightParts(flight, plan.width, marks.flights[i], { first: i === 0, last: i === flights.length - 1 }, marks, sizes, head)),
+    ...flights.flatMap((flight, i) => flightParts(flight, plan.width, marks.flights[i], marks.inner[i - 1] === 'between' ? (plan.landings[i - 1].turn === 'right' ? 1 : -1) : 0, { first: i === 0, last: i === flights.length - 1 }, marks, sizes, head)),
     ...plan.landings.flatMap((_, i) => landingParts(plan, i, flights[i], marks, sizes)),
   ]
 }

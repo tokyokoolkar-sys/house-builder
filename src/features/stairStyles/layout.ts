@@ -16,11 +16,11 @@ import { curveRuns, runCurve, stairRuns, voidRuns, type Run } from '../voids/rai
 import { railingBlockers, type Blocker } from './blockers'
 import { drawRailing, type Drawn } from './drawRailing'
 import { addTracks, edgeBoards, trackOfNodes, tracksOf } from './holeLegs'
-import type { Railing, WallBody } from './legs'
-import type { Part } from './parts'
+import { flightLength, type Railing, type WallBody } from './legs'
+import { plus, type Part } from './parts'
 import { sizesOf } from './sizes'
 import { bodyParts } from './stairBody'
-import { stairLegs, type StairRailing } from './stairLegs'
+import { flightShapes, stairLegs, type StairRailing } from './stairLegs'
 
 export type StyledStair = Pick<Stair, 'at' | 'dir' | 'width'> & Partial<Pick<Stair, 'kind' | 'turn' | 'split' | 'bends' | 'handrail' | 'going' | 'style'>>
 
@@ -52,8 +52,25 @@ function bodiesOf(doc: HouseDoc, walls: readonly Wall[], frame: Pick<Stair, 'at'
   })
 }
 
-/** What the house round a stair says of it; `view`: the house as shown, or as stored. */
+const sites = new WeakMap<HouseDoc, Map<Stair['id'], { of: string; site: StairSite }>>()
+
+/**
+ * What the house round a stair says of it; `view`: the house as shown, or as stored. Worked out once per house for the stair,
+ * its railing upstairs and Walk, which share the answer: it is only ever read. By what the stair says, not by which object it
+ * is, as every commit clones them all; so one held elsewhere than it is stored has an answer of its own.
+ */
 export function stairSite(view: HouseDoc, stair: Stair): StairSite {
+  let known = sites.get(view)
+  if (!known) sites.set(view, (known = new Map()))
+  const of = JSON.stringify(stair)
+  const last = known.get(stair.id)
+  if (last?.of === of) return last.site
+  const site = siteOf(view, stair)
+  known.set(stair.id, { of, site })
+  return site
+}
+
+function siteOf(view: HouseDoc, stair: Stair): StairSite {
   const rise = stairRise(view, stair)
   const zero = levelBase(view, stair.levelId) + bottomOf(stair)
   const above = levelAbove(view, stair.levelId)
@@ -86,7 +103,11 @@ const NOWHERE: StairSite = { walls: [], hole: null }
 export function stairRailing(stair: StyledStair & { style: StairStyle }, plan: StairPlan, height: number, site: StairSite = NOWHERE): StairRailing {
   const sizes = sizesOf(stair.style, stair.width)
   const railing = stairLegs(plan, stair.handrail, site.open, site.walls, sizes)
-  if (site.hole) addTracks(railing, tracksOf(site.hole.runs), site.hole.way, height, RAILING_HEIGHT, site.walls, sizesOf(stair.style))
+  if (site.hole) {
+    const last = flightShapes(plan)[plan.flights.length - 1]
+    const wayOut = { at: plus(last.at, last.along, flightLength(last)), along: last.along, half: plan.width / 2, sizes }
+    addTracks(railing, tracksOf(site.hole.runs), site.hole.way, height, RAILING_HEIGHT, site.walls, sizesOf(stair.style), wayOut)
+  }
   return railing
 }
 

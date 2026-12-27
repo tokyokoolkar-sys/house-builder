@@ -1,10 +1,10 @@
 // v55 (SPEC v55 rules 17 to 20): a railing's legs and joints as parts, in each of the four styles. One drawer for a stair's
 // handrails, the railing round a hole or an opening, and a railing of its own.
 import type { P2, Part, Place } from './parts'
-import { along as pointAlong, endView, flightLength, lengthOf, mitre, nosingAt, stepAt, type Leg, type Railing } from './legs'
+import { along as pointAlong, endView, flightLength, lengthOf, mitre, nosingAt, sizesAlong, stepAt, type Leg, type Railing } from './legs'
 import { formOf, startOf, wider, type Form, type Spot, type Start } from './forms'
 import { between, dot, place, plus, rightOf, wayTo } from './parts'
-import { boxedFor, flightDeep, LANDING_DEEP, landingLow, type StyleSizes } from './sizes'
+import { boxedFor, flightDeep, LANDING_DEEP, landingLow, WALL_PLATE, type StyleSizes } from './sizes'
 
 /** no two bars, nor a bar and a post, leave as much as this between them (rule 19) */
 const GAP = 0.0985
@@ -18,6 +18,8 @@ const SHOE = { width: 0.07, height: 0.03 }
 /** a pane's widest, and the 10 mm between two in one line */
 const PANE_MOST = 1.3
 const PANE_GAP = 0.01
+/** how deep a pane without clamps stands in the board under it */
+const SUNK = 0.006
 const CLAMP = { radius: 0.022, high: 0.12 }
 /** the brackets of a rail on a wall */
 const BRACKET = { radius: 0.007, plate: 0.024, drop: 0.045 }
@@ -112,13 +114,17 @@ function piecesOf(line: readonly P2[], from: number, to: number, first: number, 
   return pieces
 }
 
+/**
+ * How much thicker than on the level a sloped rail is, measured straight down. A post hides the end of one as thick as a level
+ * one. Without posts the two run into each other, so they are as thick measured that way.
+ */
+const steepOf = (leg: Leg, { post }: StyleSizes) => (post && leg.held === 'open' ? Math.hypot(1, (leg.y[1] - leg.y[0]) / lengthOf(leg.line)) : 1)
+
 /** The handrail of a leg, and the flat bar under it. */
 function railParts(leg: Leg, starts: readonly [Start, Start], sizes: StyleSizes): Part[] {
   const length = lengthOf(leg.line)
   const climb = (leg.y[1] - leg.y[0]) / length
-  // A post hides the end of a sloped rail as thick as a level one. Without posts the two run into each other, so they are as
-  // thick measured straight down.
-  const steep = sizes.post && leg.held === 'open' ? Math.hypot(1, climb) : 1
+  const steep = steepOf(leg, sizes)
   const section = { ...sizes.rail, height: sizes.rail.height * steep }
   return piecesOf(leg.line, starts[0].rail, length - starts[1].rail, starts[0].skew, starts[1].skew).flatMap(({ at, dir, from, length: run, skew }): Part[] => {
     const rail: Part = { kind: 'rail', of: 'wood', thin: true, at: place(at, railTop(leg, from), dir), length: run, climb, section, skew, from }
@@ -200,11 +206,17 @@ function wallFoot(leg: Leg, thick: number, a: number, b: number): [number, numbe
 
 /** Glass: the panes of a leg and what holds them. */
 function paneParts(leg: Leg, starts: readonly [Start, Start], sizes: StyleSizes): Part[] {
-  const { on, line, out } = leg
+  const { on, line, out, pane: own = {} } = leg
+  if (own === 'none') return []
   const length = lengthOf(line)
   const curved = line.length > 2
   const parts: Part[] = []
-  const lowEdge = (d: number) => (on.kind === 'floor' ? on.y + 0.05 : Math.max(lowest(leg, sizes.thick, d) + 0.01, on.kind === 'steps' && on.flight.bottom === 0 ? 0.015 : -Infinity))
+  // On the floor's clamps, in the board, or hanging down beside the steps or the landing.
+  const lowEdge = (d: number) => {
+    if (on.kind === 'floor') return on.y + 0.05
+    if (on.kind === 'landing' && own.sunk) return on.y - SUNK
+    return Math.max(lowest(leg, sizes.thick, d) + 0.01, on.kind === 'steps' && on.flight.bottom === 0 ? 0.015 : -Infinity)
+  }
   // Up into the handrail, which has a groove for it.
   const highEdge = (d: number) => railTop(leg, d) - sizes.rail.height + 0.01
   const floorClamps = (places: readonly number[]) => {
@@ -222,7 +234,8 @@ function paneParts(leg: Leg, starts: readonly [Start, Start], sizes: StyleSizes)
     const middle = plus(at, right, ((outer - inner) / 2) * out)
     for (const lower of [0, 0.095]) parts.push({ kind: 'round', of: 'steel', thin: true, at: place(middle, y - lower, dir), radius: CLAMP.radius, length: outer + inner, axis: 'across' })
   }
-  for (const piece of piecesOf(line, starts[0].fill, length - starts[1].fill, 0, 0)) {
+  const pieces = piecesOf(line, own[0] ?? starts[0].fill, length - (own[1] ?? starts[1].fill), 0, 0)
+  for (const piece of pieces) {
     // Round a curve every straight piece is a pane, a touch apart so that they do not cross on the inside.
     const [s, t] = curved ? [piece.from + 0.002, piece.from + piece.length - 0.002] : [piece.from, piece.from + piece.length]
     if (t - s < 0.03) continue
@@ -232,7 +245,11 @@ function paneParts(leg: Leg, starts: readonly [Start, Start], sizes: StyleSizes)
       const [a, b] = [s + i * (wide + PANE_GAP), s + i * (wide + PANE_GAP) + wide]
       const { at, dir } = pointAlong(line, a)
       const y = lowEdge(a)
-      parts.push({ kind: 'slab', of: 'glass', at: place(at, y, dir), length: b - a, foot: [0, lowEdge(b) - y], head: [highEdge(a) - y, highEdge(b) - y], thick: sizes.pane!, skew: [0, 0], from: 0 })
+      const pane = { at: place(at, y, dir), length: b - a, foot: [0, lowEdge(b) - y] as [number, number], head: [highEdge(a) - y, highEdge(b) - y] as [number, number], thick: sizes.pane! }
+      parts.push({ kind: 'slab', of: 'glass', ...pane, skew: [0, 0], from: 0 })
+      // The cut edges, without which the pane is not seen at all in a room; round a curve only where the glass ends, or every
+      // one of its many pieces would show.
+      parts.push({ kind: 'rim', of: 'edge', thin: true, ...pane, ends: curved ? [piece === pieces[0], piece === pieces[pieces.length - 1]] : [true, true] })
       if (on.kind === 'steps') {
         // Behind a step's front the side is as high as it gets, so there is room for two.
         const { flight, from } = on
@@ -242,7 +259,7 @@ function paneParts(leg: Leg, starts: readonly [Start, Start], sizes: StyleSizes)
         const inset = Math.min(0.2, wide / 4)
         const places = wide < 0.3 ? [(a + b) / 2] : [a + inset, b - inset]
         if (on.kind === 'floor') floorClamps(places)
-        else for (const d of places) sideClamps(d, on.y - 0.075)
+        else if (!own.sunk) for (const d of places) sideClamps(d, on.y - 0.075)
       }
     }
   }
@@ -346,6 +363,7 @@ function jointParts(railing: Railing, index: number, form: Form, all: Sizes): Pa
         const [a, b] = end === 1 ? [middle - half, Math.min(middle + half, flightLength(flight) - from)] : [middle - half, middle + half]
         if (b - a < 1e-6 || length < 1e-6) continue
         const [y, low] = wallFoot(leg, sizes.thick, a, b)
+        if (form.foot <= Math.max(y, low)) continue
         parts.push({ kind: 'slab', of: 'frame', at: place(plus(leg.line[0], dir, a), y, dir), length: b - a, foot: [0, low - y], head: [form.foot - y, form.foot - y], thick: sizes.wall!, skew: [0, 0], from: a })
       }
       return parts
@@ -359,8 +377,13 @@ function jointParts(railing: Railing, index: number, form: Form, all: Sizes): Pa
       // A thin plate on the wall, square to it, that the rail runs into.
       const square = rightOf(joint.face)
       const inward = dot(square, wayTo(at, near)) > 0 ? square : { x: -square.x, z: -square.z }
-      const y = leg.y[view.end] - sizes.rail.height / 2
-      return [{ kind: 'box', of: 'frame', thin: true, at: place(plus(at, inward, 0.005), y, inward), size: [0.01, sizes.rail.height + 0.03, Math.min(sizes.rail.width + 0.03, sizes.band)], bevel: 0.003 }]
+      // As thick as the rail is there, measured straight down; at a stair's side it keeps to the band.
+      const thick = sizes.rail.height * steepOf(leg, sizes)
+      const wide = sizes.rail.width + 2 * WALL_PLATE.round
+      const size: [number, number, number] = [WALL_PLATE.deep, thick + 2 * WALL_PLATE.round, leg.owner === 'stair' ? Math.min(wide, sizes.band) : wide]
+      // White on a white wall it would not be seen: White classic's is of the rail's wood, Glass's of the clamps' steel.
+      const of = sizes.pane ? 'steel' : sizes.bar?.round ? 'frame' : 'wood'
+      return [{ kind: 'plate', of, thin: true, at: place(at, leg.y[view.end] - thick / 2, inward), size, bevel: WALL_PLATE.bevel }]
     }
     default:
       return []
@@ -373,7 +396,7 @@ export function formsOf(railing: Railing, sizes: Sizes): { forms: Form[]; starts
   const none: Start = { rail: 0, skew: 0, fill: 0, fillSkew: 0 }
   const starts = railing.legs.map((): [Start, Start] => [none, none])
   railing.joints.forEach((joint, i) => {
-    for (const end of joint.ends) starts[end.leg][end.end] = startOf(railing, joint, forms[i], end, sizes(railing.legs[end.leg].owner))
+    for (const end of joint.ends) starts[end.leg][end.end] = startOf(railing, joint, forms[i], end, sizesAlong(railing.legs[end.leg], sizes))
   })
   return { forms, starts }
 }
@@ -383,7 +406,7 @@ export function drawRailing(railing: Railing, sizes: Sizes): Drawn {
   const drawn: Drawn = { stair: [], hole: [] }
   const taken = forms.flatMap((form, i) => (form.form === 'post' && railing.joints[i].owner === 'stair' ? [form] : []))
   railing.legs.forEach((leg, i) => {
-    const own = sizes(leg.owner)
+    const own = sizesAlong(leg, sizes)
     const into = drawn[leg.owner]
     into.push(...railParts(leg, starts[i], own))
     if (leg.held === 'wall') into.push(...bracketParts(leg, own))

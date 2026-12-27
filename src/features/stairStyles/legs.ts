@@ -1,6 +1,7 @@
 // v55 (SPEC v55 rules 17 to 20): a railing as legs and joints, whatever it stands on: a leg is one run of handrail with what is
 // under it, a joint the place where legs meet or one ends. What stands at a joint follows from what meets there (forms.ts).
 import { between, dot, plus, rightOf, wayTo, type P2 } from './parts'
+import type { StyleSizes } from './sizes'
 
 /** A flight as a railing reads it: `at` the middle of its first step's front edge, lengths measured along it. */
 export interface FlightShape {
@@ -42,9 +43,19 @@ export interface Leg {
   out: 1 | -1
   /** a held rail's brackets: metres along it, and from its middle to the wall's face */
   brackets?: { d: number; reach: number }[]
+  /**
+   * Glass: where its pane begins at either end, metres in from it (less than 0: past it), when not by the joint there;
+   * `sunk`: it stands in the board under it instead of hanging beside that. 'none': only the rail.
+   */
+  pane?: { 0?: number; 1?: number; sunk?: true } | 'none'
   /** whose part it is: a stair's own, or the railing's round its hole */
   owner: 'stair' | 'hole'
+  /** round a hole beside a narrow stair's way out: the style as slim as at that stair's sides */
+  sizes?: StyleSizes
 }
+
+/** the sizes of what stands along a leg */
+export const sizesAlong = ({ owner, sizes }: Leg, of: (owner: Leg['owner']) => StyleSizes): StyleSizes => sizes ?? of(owner)
 
 export interface End {
   leg: number
@@ -124,19 +135,23 @@ export function mitre(dir: P2, intoOne: P2, intoOther: P2): number {
   return Math.abs(skew) > SKEW_MAX ? 0 : skew
 }
 
-/** A line moved `by` metres to its right, its corners kept sharp. */
-export function beside(line: readonly P2[], by: number, closed = false): P2[] {
+/** A line moved to its right, its corners kept sharp; `by`: how far, by piece. */
+export function beside(line: readonly P2[], by: readonly number[], closed = false): P2[] {
   const count = line.length
   const way = (i: number) => wayTo(line[i], line[(i + 1) % count])
   return line.map((p, i) => {
     const before = i > 0 ? way(i - 1) : closed ? way(count - 1) : null
     const after = i < count - 1 ? way(i) : closed ? way(count - 1) : null
     const [one, two] = [rightOf(before ?? after!), rightOf(after ?? before!)]
+    const [far, on] = [by[before ? (i + count - 1) % count : i], by[after ? i : i - 1]]
+    const turn = one.x * two.z - one.z * two.x
+    // Where two pieces moved differently far meet; two in one line do not.
+    if (far !== on) return Math.abs(turn) < 0.05 ? plus(p, one, far) : { x: p.x + (far * two.z - on * one.z) / turn, z: p.z + (on * one.x - far * two.x) / turn }
     const sum = { x: one.x + two.x, z: one.z + two.z }
     const share = dot(sum, one)
     // Back on itself: no corner to keep.
-    if (share < 0.05) return plus(p, one, by)
-    return { x: p.x + (sum.x / share) * by, z: p.z + (sum.z / share) * by }
+    if (share < 0.05) return plus(p, one, far)
+    return { x: p.x + (sum.x / share) * far, z: p.z + (sum.z / share) * far }
   })
 }
 
