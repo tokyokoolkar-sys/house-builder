@@ -5,9 +5,9 @@ import { HANDRAIL_HEIGHT } from '../../core/constants'
 import type { StairLocal, StairPlan } from '../../core/stairs'
 import type { Stair } from '../../core/types'
 import { handrailSides, landingPath, type HandrailSide, type OpenSides, type Stretch } from '../stairs/handrails'
-import { flightLength, lengthOf, nosingAt, stepAt, wallAhead, type FlightShape, type Ground, type Joint, type Leg, type Railing, type WallBody } from './legs'
+import { flightLength, lengthOf, nosingAt, plateAt, stepAt, wallAhead, type FlightShape, type Ground, type Joint, type Leg, type Railing, type WallBody } from './legs'
 import { between, dot, plus, rightOf, wayTo, type P2 } from './parts'
-import { flightDeep, type StyleSizes } from './sizes'
+import { BRACKET, flightDeep, type StyleSizes } from './sizes'
 
 /** What the steps and landings under a railing must know of it (stairBody). */
 export interface SideMark {
@@ -163,7 +163,8 @@ export function stairLegs(plan: StairPlan, handrail: Stair['handrail'], open: Op
       const [d, back] = end === 0 ? [from, Math.min(0.1, (to - from) / 2)] : [to, -Math.min(0.1, (to - from) / 2)]
       const inside = element.at(d + back)
       const way = wayTo(inside, element.at(d))
-      const hit = wallAhead(walls, inside, way, Math.abs(back) + inset + TO_WALL, element.y(d) - 0.02)
+      const plate = plateAt(legs[leg], sizes, element.y(d + back), (element.y(d) - element.y(d + back)) / Math.abs(back))
+      const hit = wallAhead(walls, inside, way, Math.abs(back) + inset + TO_WALL, element.y(d) - 0.02, plate)
       if (hit) {
         const at = d + back - Math.sign(back) * hit.d
         if (end === 0) last.from = at
@@ -274,10 +275,23 @@ export function stairLegs(plan: StairPlan, handrail: Stair['handrail'], open: Op
     const count = Math.max(2, Math.ceil((length - 2 * edge) / BRACKETS) + 1)
     const dir = wayTo(leg.line[0], leg.line[1])
     const outward = plus({ x: 0, z: 0 }, rightOf(dir), leg.out)
+    /** The wall beside the rail there, for something this wide and as far under the rail's top as `low` to `high`. */
+    const beside = (d: number, half: number, low: number, high: number, on = walls) => {
+      const top = leg.y[0] + ((leg.y[1] - leg.y[0]) * d) / length
+      return wallAhead(on, plus(leg.line[0], dir, d), outward, inset + TO_WALL, top - 0.08, { half, low: top - low, high: top - high, climb: 0 })
+    }
+    const arm = sizes.rail.height + BRACKET.drop
     leg.brackets = Array.from({ length: count }, (_, i) => edge + ((length - 2 * edge) * i) / (count - 1)).flatMap((d) => {
-      const hit = wallAhead(walls, plus(leg.line[0], dir, d), outward, inset + TO_WALL, leg.y[0] + ((leg.y[1] - leg.y[0]) * d) / length - 0.08)
+      const hit = beside(d, BRACKET.plate, arm + BRACKET.plate, arm - BRACKET.plate)
       return hit ? [{ d, reach: hit.d }] : []
     })
+    // Where it ends it turns back to the wall, but not into a doorway.
+    const whole = walls.map((wall) => ({ ...wall, holes: undefined }))
+    for (const end of [0, 1] as const) {
+      const half = sizes.rail.width / 2
+      const at = [end === 0 ? half : length - half, half, sizes.rail.height, 0] as const
+      if (beside(...at, whole) && !beside(...at)) leg.bare = { ...leg.bare, [end]: true }
+    }
   }
   return { legs, joints, marks }
 }

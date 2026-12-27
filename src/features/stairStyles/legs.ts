@@ -1,7 +1,9 @@
 // v55 (SPEC v55 rules 17 to 20): a railing as legs and joints, whatever it stands on: a leg is one run of handrail with what is
 // under it, a joint the place where legs meet or one ends. What stands at a joint follows from what meets there (forms.ts).
+import { clipToRect } from '../furniture/clashes'
+import { areaOf } from '../stairs/stairPassage'
 import { between, dot, plus, rightOf, wayTo, type P2 } from './parts'
-import type { StyleSizes } from './sizes'
+import { WALL_PLATE, type StyleSizes } from './sizes'
 
 /** A flight as a railing reads it: `at` the middle of its first step's front edge, lengths measured along it. */
 export interface FlightShape {
@@ -43,6 +45,8 @@ export interface Leg {
   out: 1 | -1
   /** a held rail's brackets: metres along it, and from its middle to the wall's face */
   brackets?: { d: number; reach: number }[]
+  /** a held rail's ends beside an opening: no wall to turn back to */
+  bare?: { 0?: true; 1?: true }
   /**
    * Glass: where its pane begins at either end, metres in from it (less than 0: past it), when not by the joint there;
    * `sunk`: it stands in the board under it instead of hanging beside that. 'none': only the rail.
@@ -103,6 +107,12 @@ export function along(line: readonly P2[], d: number): { at: P2; dir: P2 } {
   }
 }
 
+/**
+ * How much thicker than on the level a sloped rail is, measured straight down. A post hides the end of one as thick as a level
+ * one. Without posts the two run into each other, so they are as thick measured that way.
+ */
+export const steepOf = (leg: Leg, { post }: StyleSizes) => (post && leg.held === 'open' ? Math.hypot(1, (leg.y[1] - leg.y[0]) / lengthOf(leg.line)) : 1)
+
 export interface EndView {
   at: P2
   /** the way from the joint into the leg */
@@ -160,13 +170,57 @@ export interface WallBody {
   quad: P2[]
   bottom: number
   top: number
+  /** its openings there, when it has any: their outlines, x metres along the quad's first side and z the height */
+  holes?: P2[][]
 }
 
-/** The first face of a wall met from `from` along `dir` within `reach` at this height: how far, and the way the face runs. */
-export function wallAhead(walls: readonly WallBody[], from: P2, dir: P2, reach: number, y: number): { d: number; face: P2 } | null {
+/** What is fixed to a wall's face: half its width, and its heights where it is looked for from; `climb`: higher by that for each metre on. */
+export interface Fixing {
+  half: number
+  low: number
+  high: number
+  climb: number
+}
+
+/** The plate at the end of this leg's rail, whose top is at `top` there; Plaster has none, only the rail itself. */
+export function plateAt(leg: Leg, sizes: StyleSizes, top: number, climb: number): Fixing {
+  const round = sizes.wall ? 0 : WALL_PLATE.round
+  const wide = sizes.rail.width + 2 * round
+  // At a stair's side it keeps to the band.
+  return { half: (leg.owner === 'stair' ? Math.min(wide, sizes.band) : wide) / 2, low: top - sizes.rail.height * steepOf(leg, sizes) - round, high: top + round, climb }
+}
+
+/** it takes this much of a wall, so that one in the end of a wall has some of it under it, m */
+const HOLD = 0.005
+/** less than this over an opening only touches its edge, m² */
+const NO_AREA = 1e-6
+
+/** Whether any of it, its middle at `at` on a wall's face, lies over an opening: there is no wall to fix it to (SPEC v55 rule 19). */
+function overOpening(walls: readonly WallBody[], at: P2, face: P2, dir: P2, { half, low, high }: Fixing): boolean {
+  const right = rightOf(face)
+  const held = plus(at, right, dot(right, dir) > 0 ? HOLD : -HOLD)
+  const ends = [plus(held, face, -half), plus(held, face, half)]
+  // Of every wall: an opening goes on across a joint into the next one, and each has its own piece of it.
+  return walls.some(({ quad, holes }) => {
+    if (!holes) return false
+    const [start, end, other] = quad
+    const [along, over] = [wayTo(start, end), wayTo(end, other)]
+    const [xs, zs] = [along, over].map((way) => ends.map((p) => dot({ x: p.x - start.x, z: p.z - start.z }, way)))
+    if (Math.max(...zs) < 0 || Math.min(...zs) > between(end, other)) return false
+    const x0 = Math.min(...xs)
+    return holes.some((hole) => areaOf(clipToRect(hole, { x0, x1: Math.max(...xs, x0 + HOLD), z0: low, z1: high })) > NO_AREA)
+  })
+}
+
+/**
+ * The first face of a wall met from `from` along `dir` within `reach` at this height, that this can be fixed to: how far, and the
+ * way the face runs. A wall met at one of its openings is none, its far side either.
+ */
+export function wallAhead(walls: readonly WallBody[], from: P2, dir: P2, reach: number, y: number, fixing: Fixing): { d: number; face: P2 } | null {
   let best: { d: number; face: P2 } | null = null
   for (const { quad, bottom, top } of walls) {
     if (bottom > y || top < y) continue
+    let first: { d: number; face: P2 } | null = null
     quad.forEach((a, i) => {
       const b = quad[(i + 1) % quad.length]
       const length = between(a, b)
@@ -178,8 +232,12 @@ export function wallAhead(walls: readonly WallBody[], from: P2, dir: P2, reach: 
       const d = (off.x * face.z - off.z * face.x) / turn
       const s = (off.x * dir.z - off.z * dir.x) / turn
       if (d < -1e-6 || d > reach || s < -1e-6 || s > length + 1e-6) return
-      if (!best || d < best.d) best = { d, face }
+      if (!first || d < first.d) first = { d, face }
     })
+    const hit = first as { d: number; face: P2 } | null
+    if (!hit || (best && hit.d >= best.d)) continue
+    const up = fixing.climb * hit.d
+    if (!overOpening(walls, plus(from, dir, hit.d), hit.face, dir, { ...fixing, low: fixing.low + up, high: fixing.high + up })) best = hit
   }
   return best
 }

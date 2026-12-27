@@ -4,20 +4,23 @@
 import { AUTO_FLOOR_Y, RAILING_HEIGHT } from '../../core/constants'
 import { signedArea } from '../../core/geometry'
 import { bottomOf, levelAbove, levelBase, stairRise, wallsOnLevel, wallTop } from '../../core/levels'
+import { shapeOutline } from '../../core/openingShape'
 import { stairDirection, stairFootprint, stairPlan, type StairPlan } from '../../core/stairs'
 import type { HouseDoc, Railing as PlacedRailing, Stair, StairStyle, Vec2, Void, Wall } from '../../core/types'
 import { virtualOf } from '../../core/virtual'
 import { floorOutline } from '../floors/floorOutline'
+import { holesOf } from '../openings/runs'
 import type { OpenSides } from '../stairs/handrails'
 import { reachesAbove } from '../stairs/landing'
 import { openSides } from '../stairs/openSides'
 import { bodyInFrame } from '../stairs/stairRules'
+import { arcLength } from '../walls/arc'
 import { curveRuns, runCurve, stairRuns, voidRuns, type Run } from '../voids/railing'
 import { railingBlockers, type Blocker } from './blockers'
 import { drawRailing, type Drawn } from './drawRailing'
 import { addTracks, edgeBoards, trackOfNodes, tracksOf } from './holeLegs'
 import { flightLength, type Railing, type WallBody } from './legs'
-import { plus, type Part } from './parts'
+import { between, plus, wayTo, type P2, type Part } from './parts'
 import { sizesOf } from './sizes'
 import { bodyParts } from './stairBody'
 import { flightShapes, stairLegs, type StairRailing } from './stairLegs'
@@ -46,9 +49,22 @@ function bodiesOf(doc: HouseDoc, walls: readonly Wall[], frame: Pick<Stair, 'at'
     !round || !(Math.min(...quad.map((p) => p.x)) > Math.max(...xs) + NEAR || Math.max(...quad.map((p) => p.x)) < Math.min(...xs) - NEAR || Math.min(...quad.map((p) => p.z)) > Math.max(...zs) + NEAR || Math.max(...quad.map((p) => p.z)) < Math.min(...zs) - NEAR)
   return walls.flatMap((wall) => {
     const foot = levelBase(doc, wall.levelId) - zero
-    return bodyInFrame(wall, frame)
-      .filter(near)
-      .map((quad) => ({ quad, bottom: foot + bottomOf(wall), top: foot + wallTop(doc, wall) }))
+    const bottom = foot + bottomOf(wall)
+    const quads = bodyInFrame(wall, frame)
+    return quads.flatMap((quad, i): WallBody[] => {
+      if (!near(quad)) return []
+      // The openings it has here, its piece of one that began on another wall too; those farther off are none of the railing's business.
+      const [start, end, , back] = quad
+      const [length, way] = [between(start, end), wayTo(start, end)]
+      const from = (arcLength(wall) * i) / quads.length
+      const holes = holesOf(doc, wall.id).flatMap((hole): P2[][] => {
+        const middle = hole.offset - from
+        const [x0, x1] = [Math.max(0, middle - hole.width / 2), Math.min(length, middle + hole.width / 2)]
+        if (x1 <= x0 || !near([plus(start, way, x0), plus(start, way, x1), plus(back, way, x1), plus(back, way, x0)])) return []
+        return [shapeOutline(hole).map(({ x, z }) => ({ x: middle + x, z: bottom + hole.sill + z }))]
+      })
+      return [{ quad, bottom, top: foot + wallTop(doc, wall), ...(holes.length > 0 ? { holes } : {}) }]
+    })
   })
 }
 

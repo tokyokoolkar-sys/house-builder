@@ -4,7 +4,7 @@
 import { RAILING_CORNER_TURN, SLAB_THICKNESS } from '../../core/constants'
 import { runPieces, type Run } from '../voids/railing'
 import { POST_ROUND } from './forms'
-import { mitre, wallAhead, beside, endView, lengthOf, type End, type Joint, type Leg, type Railing, type WallBody } from './legs'
+import { mitre, plateAt, wallAhead, beside, endView, lengthOf, type End, type Joint, type Leg, type Railing, type WallBody } from './legs'
 import { between, dot, place, plus, rightOf, wayTo, type P2, type Part } from './parts'
 import type { StyleSizes } from './sizes'
 
@@ -261,7 +261,7 @@ export function addTracks(railing: Railing, tracks: readonly Track[], way: 1 | -
       const near = end === 0 ? leg.line[1] : leg.line[leg.line.length - 2]
       const out = wayTo(near, tip)
       const back = Math.min(WALL_BACK, between(near, tip) - 0.01)
-      const hit = wallAhead(walls, plus(tip, out, -back), out, back + WALL_ON, floor + height - 0.02)
+      const hit = wallAhead(walls, plus(tip, out, -back), out, back + WALL_ON, floor + height - 0.02, plateAt(leg, sizes, floor + height, 0))
       const moved = hit ? plus(tip, out, hit.d - back) : plus(tip, out, -Math.min(room, between(near, tip) / 3))
       const moveTo = end === 0 ? [moved, ...leg.line.slice(1)] : [...leg.line.slice(0, -1), moved]
       railing.legs[index] = { ...leg, line: moveTo }

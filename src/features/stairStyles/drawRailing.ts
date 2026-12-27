@@ -1,10 +1,10 @@
 // v55 (SPEC v55 rules 17 to 20): a railing's legs and joints as parts, in each of the four styles. One drawer for a stair's
 // handrails, the railing round a hole or an opening, and a railing of its own.
 import type { P2, Part, Place } from './parts'
-import { along as pointAlong, endView, flightLength, lengthOf, mitre, nosingAt, sizesAlong, stepAt, type Leg, type Railing } from './legs'
+import { along as pointAlong, endView, flightLength, lengthOf, mitre, nosingAt, sizesAlong, steepOf, stepAt, type Leg, type Railing } from './legs'
 import { formOf, startOf, wider, type Form, type Spot, type Start } from './forms'
 import { between, dot, place, plus, rightOf, wayTo } from './parts'
-import { boxedFor, flightDeep, LANDING_DEEP, landingLow, WALL_PLATE, type StyleSizes } from './sizes'
+import { boxedFor, BRACKET, flightDeep, LANDING_DEEP, landingLow, WALL_PLATE, type StyleSizes } from './sizes'
 
 /** no two bars, nor a bar and a post, leave as much as this between them (rule 19) */
 const GAP = 0.0985
@@ -21,8 +21,6 @@ const PANE_GAP = 0.01
 /** how deep a pane without clamps stands in the board under it */
 const SUNK = 0.006
 const CLAMP = { radius: 0.022, high: 0.12 }
-/** the brackets of a rail on a wall */
-const BRACKET = { radius: 0.007, plate: 0.024, drop: 0.045 }
 
 export type Sizes = (owner: 'stair' | 'hole') => StyleSizes
 export interface Drawn {
@@ -113,12 +111,6 @@ function piecesOf(line: readonly P2[], from: number, to: number, first: number, 
   }
   return pieces
 }
-
-/**
- * How much thicker than on the level a sloped rail is, measured straight down. A post hides the end of one as thick as a level
- * one. Without posts the two run into each other, so they are as thick measured that way.
- */
-const steepOf = (leg: Leg, { post }: StyleSizes) => (post && leg.held === 'open' ? Math.hypot(1, (leg.y[1] - leg.y[0]) / lengthOf(leg.line)) : 1)
 
 /** The handrail of a leg, and the flat bar under it. */
 function railParts(leg: Leg, starts: readonly [Start, Start], sizes: StyleSizes): Part[] {
@@ -339,7 +331,7 @@ function jointParts(railing: Railing, index: number, form: Form, all: Sizes): Pa
       const { view, spot, top } = form
       const reach = (view.leg.brackets ?? [])[joint.ends[0].end === 0 ? 0 : (view.leg.brackets?.length ?? 1) - 1]?.reach
       const piece = upright(spot, top - sizes.rail.height, top, { of: 'wood', thin: true, bevel: 0.008 })
-      if (reach === undefined) return [piece]
+      if (reach === undefined || view.leg.bare?.[joint.ends[0].end]) return [piece]
       const line = joint.ends[0].end === 0 ? view.into : { x: -view.into.x, z: -view.into.z }
       const toWall = { x: rightOf(line).x * view.leg.out, z: rightOf(line).z * view.leg.out }
       const start = plus(spot.middle, toWall, spot.half[1])

@@ -99,6 +99,8 @@ export function sizesOf(style: StairStyle, width = Infinity): StyleSizes {
 
 /** the plate on a wall that a rail runs into: how far it shows round the rail, how deep it is, and what is taken off its edges */
 export const WALL_PLATE = { round: 0.025, deep: 0.016, bevel: 0.004 }
+/** the brackets of a rail on a wall, their arm `drop` under it */
+export const BRACKET = { radius: 0.007, plate: 0.024, drop: 0.045 }
 
 /** from the walking surface to the underside of a landing (its top and its block), as headroom is measured (stairFit) */
 export const LANDING_DEEP = 0.24

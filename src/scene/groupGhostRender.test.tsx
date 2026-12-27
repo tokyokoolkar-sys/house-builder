@@ -14,7 +14,7 @@ import { RailingMeshes } from '../features/railings/RailingMeshes'
 import { StairMeshes } from '../features/stairs/StairMeshes'
 import { StairParts } from '../features/stairs/StairParts'
 import { addWall, at, house } from '../features/voids/testDocs'
-import { docWith } from '../features/walls/testDocs'
+import { addOpening, docWith } from '../features/walls/testDocs'
 import { isMesh, mountScene, type Rig } from '../features/walls/testRig'
 import { GroupGhost } from './GroupGhost'
 import { useGhostMeshes } from './highlight/ghostMeshes'
@@ -131,6 +131,13 @@ describe('the group ghost of a stair and a railing (SPEC v55 rule 21)', () => {
     parts(own)
       .map((mesh) => [mesh.geometry.getAttribute('position').count, mesh instanceof InstancedMesh ? mesh.count : 1, ...rounded(new Box3().setFromObject(mesh))].join(' '))
       .sort()
+  /** a wall square across x with a door over z = 0 */
+  const doorway = (x: number): HouseDoc => {
+    const doc = docWith({})
+    addWall(doc, 'x', 'ground', at(x, -2), at(x, 2))
+    Object.assign(addOpening(doc, 'o', 'x', 2).openings.o, { width: 1.4, height: 2.6 })
+    return doc
+  }
   /** one storey, so no hole; a wall along z = 0 and, 6 m on, the same again where `copy` is set */
   const lone = (copy = false): HouseDoc => {
     const doc = docWith({})
@@ -152,6 +159,7 @@ describe('the group ghost of a stair and a railing (SPEC v55 rule 21)', () => {
     ...([undefined, 'classic', 'steelWood', 'glass', 'plaster'] as const).flatMap((style): [string, () => HouseDoc, Selection[], Placement][] => [
       [`${style ?? 'Plain'} stair, away from a wall`, () => ({ ...lone(), stairs: { s: flight(0.6, style) } }), [own], slid(4)],
       [`${style ?? 'Plain'} stair, to a wall`, () => ({ ...lone(), stairs: { s: flight(4.6, style) } }), [own], slid(-4)],
+      [`${style ?? 'Plain'} stair, to a doorway`, () => ({ ...doorway(-2.58), stairs: { s: flight(4, style) } }), [own], slid(-4)],
       [`${style ?? 'Plain'} stair, with its wall`, () => ({ ...lone(), stairs: { s: flight(0.6, style) } }), [own, wall], slid(4)],
     ]),
     ['stair beside the copy of a wall that comes along', () => ({ ...lone(true), stairs: { s: flight(6.6) } }), [own, { kind: 'repeat', id: 'p' }], slid(-5)],
@@ -166,6 +174,7 @@ describe('the group ghost of a stair and a railing (SPEC v55 rule 21)', () => {
       return [
         [`railing ${name}, away from a wall`, across(0), [{ kind: 'railing', id: 'r' }], slid(5)],
         [`railing ${name}, to a wall`, across(5), [{ kind: 'railing', id: 'r' }], slid(-5)],
+        [`railing ${name}, to a doorway`, () => ({ ...doorway(-3.05), railings: { r: fence(5, more) } }), [{ kind: 'railing', id: 'r' }], slid(-5)],
       ]
     }),
   ]
