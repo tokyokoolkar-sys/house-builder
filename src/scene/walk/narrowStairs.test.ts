@@ -3,6 +3,7 @@
 // stood in the walker's way on the landing at every width (and on screen it crossed the landing at hand height).
 // v55 (SPEC v55 rule 13): so does a stair of several landings.
 import { describe, expect, it } from 'vitest'
+import { emptyDoc } from '../../core/doc'
 import { STEP_UP } from '../../core/constants'
 import { levelBase, stairRise } from '../../core/levels'
 import { stairPlan, stairPoint } from '../../core/stairs'
@@ -10,7 +11,7 @@ import type { HouseDoc, Stair, StairBend, Vec2 } from '../../core/types'
 import { stairRails } from '../../features/stairs/handrails'
 import { openSides } from '../../features/stairs/openSides'
 import { stairProblem } from '../../features/stairs/stairRules'
-import { at, house } from '../../features/voids/testDocs'
+import { addWall, at, house, rect } from '../../features/voids/testDocs'
 import { stairParts } from './meets'
 import { standAt, walkStep, walkWorld, type WalkInput, type WalkState } from './walker'
 
@@ -34,19 +35,19 @@ function routeOf(doc: HouseDoc, stair: Stair): Vec2[] {
   return route
 }
 
-/** Walks the route, heading for its first point at least 0.4 m off; the feet it ends on, at most 25 s later. */
-function climb(doc: HouseDoc, stair: Stair, top: number): number {
+/** Walks the route point by point, on to the next one within 0.4 m of it; the feet it ends on, at most 25 s later in steps of `dt`. */
+function climb(doc: HouseDoc, stair: Stair, top: number, dt = 1 / 60): number {
   const world = walkWorld(doc)
   const foot = stairPoint(stair, { f: -0.4, s: 0 })
   let state: WalkState = standAt(world, foot, STEP_UP)!
   const route = routeOf(doc, stair)
   let k = 0
   const near = (j: number) => Math.hypot(route[j].x - state.position.x, route[j].z - state.position.z)
-  for (let i = 0; i < 25 * 60 && state.position.y < top - 0.02; i++) {
-    while (k < route.length - 1 && near(k + 1) <= near(k)) k++
-    const target = route.slice(k).find((_, j) => near(k + j) >= 0.4) ?? route[route.length - 1]
+  for (let i = 0; i * dt < 25 && state.position.y < top - 0.02; i++) {
+    while (k < route.length - 1 && near(k) < 0.4) k++
+    const target = route[k]
     state = { ...state, yaw: Math.atan2(-(target.x - state.position.x), -(target.z - state.position.z)) }
-    state = walkStep(world, state, { ...still, forward: true }, 1 / 60)
+    state = walkStep(world, state, { ...still, forward: true }, dt)
   }
   return state.position.y
 }
@@ -113,5 +114,61 @@ describe('a narrow stair of several landings, handrails and all (v55)', () => {
     const drawn = stairRails({ width: 0.6, handrail: 'auto' }, stairPlan({ ...stair, going: undefined }, stairRise(doc, stair)), openSides(doc, stair))
     expect(rails('auto')).toBe(drawn.reduce((sum, { points }) => sum + points.length - 1, 0))
     expect(rails('auto')).toBeLessThan(rails('both'))
+  })
+})
+
+describe('a stair that passes over itself (v55 rules 7 and 13)', () => {
+  /** A room of 20 x 20 m on two storeys, the lower one `height` high, with this stair in it. */
+  function hall(height: number, patch: Partial<Stair>): { doc: HouseDoc; stair: Stair; top: number } {
+    const doc = emptyDoc()
+    doc.levels = [
+      { id: 'ground', height },
+      { id: 'l1', height: 3 },
+    ]
+    const room = rect(-10, -10, 10, 10)
+    for (const levelId of ['ground', 'l1']) room.forEach((a, i) => addWall(doc, `${levelId}-${i}`, levelId, a, room[(i + 1) % 4]))
+    const stair: Stair = { id: 's', levelId: 'ground', at: at(0, 0), dir: 0, width: 1, finish: { kind: 'wood', color: '#be9060' }, ...patch }
+    doc.stairs.s = stair
+    return { doc, stair, top: levelBase(doc, 'l1') }
+  }
+  const right = (steps: number): StairBend => ({ steps, turn: 'right' })
+  const left = (steps: number): StairBend => ({ steps, turn: 'left' })
+  const half = (bend: StairBend): StairBend => ({ ...bend, half: true })
+
+  it.each([
+    ['1 m wide, three quarter turns, "auto"', { width: 1, handrail: 'auto', bends: [right(6), right(5), right(2)] }],
+    ['0.7 m wide, a quarter and a half turn, "auto"', { width: 0.7, handrail: 'auto', bends: [left(3), half(left(7))] }],
+    ['0.6 m wide, a quarter and a half turn, "both"', { width: 0.6, handrail: 'both', bends: [left(7), half(left(6))] }],
+  ] as const)('the handrail of the flight overhead stops nobody: %s', (_, { width, handrail, bends }) => {
+    const { doc, stair, top } = hall(4, { width, handrail, bends: [...bends] })
+    expect(stairProblem(doc, stair)).toBeNull()
+    expect(climb(doc, stair, top)).toBeGreaterThanOrEqual(top - 0.02)
+  })
+
+  it('the walker climbs every one of 300 random stairs of 2 to 4 landings, handrail "auto" and "both"', () => {
+    let seed = 55
+    const next = (count: number) => {
+      seed = (Math.imul(seed, 1103515245) + 12345) >>> 0
+      return Math.floor((seed / 2 ** 32) * count)
+    }
+    const stopped: string[] = []
+    let walked = 0
+    while (walked < 300) {
+      const bends = Array.from({ length: 2 + next(3) }, (): StairBend => {
+        const bend = next(2) ? right(2 + next(7)) : left(2 + next(7))
+        return next(3) === 0 ? half(bend) : bend
+      })
+      const height = 3 + next(5) * 0.25
+      const patch = { width: 0.6 + next(13) * 0.05, going: [undefined, 0.23, 0.3][next(3)], bends }
+      const { doc, stair, top } = hall(height, patch)
+      if (stairProblem(doc, stair)) continue
+      walked++
+      for (const handrail of ['auto', 'both'] as const) {
+        const railed = hall(height, { ...patch, handrail })
+        const reached = climb(railed.doc, railed.stair, top, 1 / 30)
+        if (reached < top - 0.02) stopped.push(`${JSON.stringify({ height, ...patch, handrail })} at ${reached.toFixed(2)} m`)
+      }
+    }
+    expect(stopped).toEqual([])
   })
 })

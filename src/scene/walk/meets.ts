@@ -4,7 +4,7 @@
 // exactly what is on screen.
 import { AUTO_FLOOR_Y, GROUND_LEVEL_ID, HANDRAIL_HEIGHT, LOT_DEPTH, RAILING_HEIGHT, SLAB_THICKNESS, STEP_UP, STAIR_POST_RADIUS, STAIR_SPIRAL_STEP, WALKER_HEIGHT } from '../../core/constants'
 import { bottomOf, hangsOver, levelBase, levelIndex, levelTop, stairRise } from '../../core/levels'
-import { stairPlan, stairPoint, type StairLocal } from '../../core/stairs'
+import { isBent, stairPlan, stairPoint, type StairLocal } from '../../core/stairs'
 import type { Column, Dormer, FreeShape, HouseDoc, Opening, Stair, Step3, Vec2, Wall } from '../../core/types'
 import { pointInPolygon } from '../../core/geometry'
 import { houseView } from '../../core/view'
@@ -150,13 +150,20 @@ export function stairParts(view: HouseDoc, stair: Stair): { surfaces: Solid[]; b
       const [a, b] = [rail.points[i], rail.points[i + 1]]
       const length = Math.hypot(b.f - a.f, b.s - a.s) || 1
       const [nf, ns] = [((-(b.s - a.s)) / length) * h, ((b.f - a.f) / length) * h]
-      const quad = world([
-        { f: a.f + nf, s: a.s + ns },
-        { f: b.f + nf, s: b.s + ns },
-        { f: b.f - nf, s: b.s - ns },
-        { f: a.f - nf, s: a.s - ns },
-      ])
-      handrails.push(solid(quad, base + Math.min(a.y, b.y) - HANDRAIL_HEIGHT, base + Math.max(a.y, b.y)))
+      // One box as long as a sloped rail hangs far below its upper end, over the head of whoever walks under that flight: a
+      // stair that can pass over itself has one a step long. Any other keeps the one it had.
+      const boxes = isBent(stair) && a.y !== b.y ? Math.max(1, Math.round(length / plan.flights[0].going)) : 1
+      const along = (k: number) => (k === boxes ? b : { f: a.f + ((b.f - a.f) * k) / boxes, s: a.s + ((b.s - a.s) * k) / boxes, y: a.y + ((b.y - a.y) * k) / boxes })
+      for (let k = 0; k < boxes; k++) {
+        const [p, q] = [along(k), along(k + 1)]
+        const quad = world([
+          { f: p.f + nf, s: p.s + ns },
+          { f: q.f + nf, s: q.s + ns },
+          { f: q.f - nf, s: q.s - ns },
+          { f: p.f - nf, s: p.s - ns },
+        ])
+        handrails.push(solid(quad, base + Math.min(p.y, q.y) - HANDRAIL_HEIGHT, base + Math.max(p.y, q.y)))
+      }
     }
   }
   const blockers: Solid[] = [...handrails]
