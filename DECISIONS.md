@@ -1792,7 +1792,9 @@ Grown plants were sketched in the page first and shown in four pictures: today a
 
 ## v55 Copies in the hand (2026-12-28)
 
-- Found when copying and dragging was tried in the game: a stair on the pointer (Ctrl+D, Ctrl+V, a group on the move) was a square of 0.3 m at its first step, and a railing was not drawn at all; both since v8 and v15. They are now drawn as the tools draw theirs (`src/scene/group/HeldParts.tsx`), built once and slid, so the pointer builds nothing. The rest of a group stays in slabs of the pop colour.
-- A handrail that puts itself on is read from the house with the group's own walls where they land. On a move the walls count at their new place only; the house's other parts count as they stand.
-- One light line goes round all that is held: a line inside another leaves it to the outer one (`GhostOutline`).
+- Found when copying and dragging was tried in the game: a stair on the pointer (Ctrl+D, Ctrl+V, a group on the move) was a square of 0.3 m at its first step, and a railing was not drawn at all; both since v8 and v15. They are now drawn as the tools draw theirs (`src/scene/group/HeldParts.tsx`), built once and slid: a slide past nothing builds nothing. The rest of a group stays in slabs of the pop colour.
+- What is held is read from the house with the group in it, which `insertClip` makes at every place anyway to see whether the group can go there. The first version read only a Plain handrail that way, and so drew the four styles, solid railings and stairs beside a copied wall with the ends and handrails of the place they came from; a reviewer found it by comparing 382 random places with what the click put down (68 differed, now none, and none of 730 Plain ones).
+- One light line goes round all that is held, and turning red only switches it off: nothing is built anew.
+- A hidden part stays hidden in the hand; one upstairs shows from the ground too, as the walls of its group do. A screen hangs there as its face alone, as under its tool.
+- Pasting puts down the tool in the hand: both would have shown at the pointer.
 - R does not turn what hangs on the pointer; it turns once it is placed, as since v9.

@@ -6,7 +6,7 @@ import { useEffect, useMemo } from 'react'
 import { BoxGeometry, DoubleSide, MeshBasicMaterial, type Matrix4 } from 'three'
 import { COLOR_INVALID, COLOR_POP } from '../core/constants'
 import { wallThickness } from '../core/wallFaces'
-import { clipShapes, placedShape, placePoint, type Clip, type Placement } from '../core/group'
+import { clipShapes, placedShape, placePoint, type Clip, type Landed, type Placement } from '../core/group'
 import { bottomOf, levelBase, levelHeight, levelIndex } from '../core/levels'
 import { useHouse } from '../core/store'
 import type { Id, Vec2 } from '../core/types'
@@ -40,11 +40,13 @@ interface GroupGhostProps {
   /** clip level id → level id in this house; missing ones keep their id */
   levels?: Record<Id, Id>
   invalid: boolean
+  /** the house with the group in it (insertClip); none where it cannot go */
+  landed?: Landed
   /** true for a move or a turn: the group leaves where it stands; else (a paste) it lands beside what is there */
   replaces?: boolean
 }
 
-export function GroupGhost({ clip, placement, levels, invalid, replaces = false }: GroupGhostProps) {
+export function GroupGhost({ clip, placement, levels, invalid, landed: house, replaces = false }: GroupGhostProps) {
   const doc = useHouse((s) => s.doc)
   const landed = useMemo(() => landedFor(clip, doc, placement, levels, replaces), [doc, clip, placement, levels, replaces])
   useEffect(() => () => endLanding(clip), [clip])
@@ -106,7 +108,7 @@ export function GroupGhost({ clip, placement, levels, invalid, replaces = false 
 
   return (
     <group>
-      <HeldParts clip={clip} placement={placement} levels={levels} invalid={invalid} replaces={replaces} />
+      <HeldParts clip={clip} placement={placement} levels={levels} invalid={invalid} landed={house} />
       {slabs.map(({ from, to, bottom, height, thickness }, i) => {
         const length = Math.hypot(to.x - from.x, to.z - from.z)
         return (

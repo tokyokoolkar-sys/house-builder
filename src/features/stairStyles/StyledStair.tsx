@@ -22,9 +22,10 @@ const shapeOf = ({ at, dir, width, kind, turn, split, bends, handrail, going, st
 
 type AnyStair = StyledStair & Partial<Stair>
 
-function useStairLayout(stair: AnyStair & { style: StairStyle }, height: number) {
+function useStairLayout(stair: AnyStair & { style: StairStyle }, height: number, given?: string) {
   // A new stair under the tool's pointer stands in no house yet: it has all its rails.
-  const site = useView((view) => (stair.id && stair.levelId && view.levels.some(({ id }) => id === stair.levelId) ? JSON.stringify(stairSite(view, stair as Stair)) : null))
+  const read = useView((view) => (given === undefined && stair.id && stair.levelId && view.levels.some(({ id }) => id === stair.levelId) ? JSON.stringify(stairSite(view, stair as Stair)) : null))
+  const site = given ?? read
   const shape = shapeOf(stair)
   return useMemo(() => stairLayout(JSON.parse(shape) as typeof stair, height, site ? (JSON.parse(site) as StairSite) : undefined), [shape, height, site])
 }
@@ -33,8 +34,8 @@ const stairWood = (stair: AnyStair, look: Drawn = 'solid') => surfaceMaterial('s
 const stairFrame = (stair: AnyStair & { style: StairStyle }, look: Drawn = 'solid') => surfaceMaterial('trim', stair.frame ?? STYLE_COLOURS[stair.style].frame, seeThrough(look))
 
 /** A styled stair, in the group StairParts places at its foot. */
-export function StyledStairParts({ stair, height, look, pickable }: { stair: AnyStair & { style: StairStyle }; height: number; look: Drawn; pickable: boolean }) {
-  const { stair: parts, rails } = useStairLayout(stair, height)
+export function StyledStairParts({ stair, height, site, look, pickable }: { stair: AnyStair & { style: StairStyle }; height: number; site?: string; look: Drawn; pickable: boolean }) {
+  const { stair: parts, rails } = useStairLayout(stair, height, site)
   return <StyleParts parts={parts} rails={rails} wood={stairWood(stair, look)} frame={stairFrame(stair, look)} owner={`stair:${stair.id ?? 'new'}`} pickable={pickable} look={look} />
 }
 
@@ -58,8 +59,8 @@ export function StyledVoidRailing({ shape, style, pickable }: { shape: Void; sty
 }
 
 /** A railing on its own, in a group at its foot. */
-export function StyledPlacedRailing({ railing, style, pickable, look = 'solid' }: { railing: Railing; style: StairStyle; pickable: boolean; look?: Drawn }) {
-  const walls = useView((view) => JSON.stringify(railingWallsNear(view, railing)))
+export function StyledPlacedRailing({ railing, style, walls: given, pickable, look = 'solid' }: { railing: Railing; style: StairStyle; walls?: string; pickable: boolean; look?: Drawn }) {
+  const walls = useView((view) => given ?? JSON.stringify(railingWallsNear(view, railing)))
   const shape = JSON.stringify({ nodes: railing.nodes, height: railing.height })
   const parts = useMemo(() => railingLayout(style, JSON.parse(shape) as Pick<Railing, 'nodes' | 'height'>, JSON.parse(walls) as WallBody[]), [style, shape, walls])
   return (

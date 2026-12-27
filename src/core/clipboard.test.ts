@@ -172,6 +172,14 @@ describe('left out openings', () => {
 })
 
 describe('placing', () => {
+  it('takes the place of the tool in the hand', () => {
+    const { text } = copyText(house(), group)!
+    useUI.getState().setTool('stair')
+    pasteText(text)
+    expect(useUI.getState().tool).toBe('select')
+    expect(placing()).not.toBeNull()
+  })
+
   it('is cancelled by a tool or level switch', () => {
     useUI.setState({ selected: group })
     duplicate()

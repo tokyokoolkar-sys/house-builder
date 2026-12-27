@@ -377,7 +377,12 @@ export function placeStep(step: Step3, { mirror, angle }: Placement): Step3 {
   return { x, y: step.y, z }
 }
 
-export type InsertClipResult = { doc: HouseDoc; selected: Selection[] } | { error: string }
+/** the house with the group in it, and the group's parts there, each kind in the clip's order */
+export interface Landed {
+  doc: HouseDoc
+  selected: Selection[]
+}
+export type InsertClipResult = Landed | { error: string }
 
 export interface InsertOptions {
   /** move, rotate, mirror: the group's own objects (by id, in `doc`) are taken out first */

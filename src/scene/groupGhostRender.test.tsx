@@ -1,16 +1,19 @@
 // v46 (SPEC v46 rule 26): the group ghost draws a blended floor's landed shape once placed, never placed twice.
-import { Box3, type MeshBasicMaterial, type MeshStandardMaterial } from 'three'
+import { Box3, InstancedMesh, type MeshBasicMaterial, type MeshStandardMaterial } from 'three'
 import { afterEach, describe, expect, it } from 'vitest'
 import { COLOR_INVALID } from '../core/constants'
 import { DEFAULT_FINISH } from '../core/finishes'
-import { extractGroup } from '../core/group'
+import { extractGroup, insertClip, type Clip } from '../core/group'
 import { useHouse } from '../core/store'
+import { useUI } from '../core/ui'
 import { stairRise } from '../core/levels'
 import { placePoint, type Placement } from '../core/placement'
 import { styledStair } from '../core/stairStyles'
-import type { FloorShape, Railing, Selection, Stair, Vec2 } from '../core/types'
+import type { FloorShape, HouseDoc, Railing, Selection, Stair, StairStyle, Vec2 } from '../core/types'
+import { RailingMeshes } from '../features/railings/RailingMeshes'
+import { StairMeshes } from '../features/stairs/StairMeshes'
 import { StairParts } from '../features/stairs/StairParts'
-import { house } from '../features/voids/testDocs'
+import { addWall, at, house } from '../features/voids/testDocs'
 import { docWith } from '../features/walls/testDocs'
 import { isMesh, mountScene, type Rig } from '../features/walls/testRig'
 import { GroupGhost } from './GroupGhost'
@@ -117,19 +120,109 @@ describe('the group ghost of a stair and a railing (SPEC v55 rule 21)', () => {
     expect(boxOf(rig).min.x).toBeCloseTo(x + 1.5, 6)
   })
 
-  it('puts a handrail that sets itself on the sides open where it lands, the walls that come along counted', async () => {
-    // Its first flight's left runs along the room's wall; alone in the open both its sides have a rail.
-    const beside: Stair = { ...stair, at: { x: -2.3, z: -1.425 }, handrail: 'auto' }
-    const count = async (placement: Placement, ...others: Selection[]) => {
-      rig = await mountScene(<GroupGhost clip={clipOf(beside, ...others)} placement={placement} invalid={false} />)
-      const { length } = useGhostMeshes.getState().meshes
+  /** the ghost as the pointer has it: `landed` as PlacingLayer and the drag work it out */
+  const held = (clip: Clip, placement: Placement, replaces: boolean) => {
+    const landing = insertClip(useHouse.getState().doc, clip, placement, replaces ? { replace: true } : { freshIds: true })
+    if ('error' in landing) throw new Error(landing.error)
+    return { landing, ghost: <GroupGhost clip={clip} placement={placement} invalid={false} landed={landing} replaces={replaces} /> }
+  }
+  /** each mesh's vertices, how many times it stands there, and its box, in an order of its own */
+  const drawnBy = (own: Rig) =>
+    parts(own)
+      .map((mesh) => [mesh.geometry.getAttribute('position').count, mesh instanceof InstancedMesh ? mesh.count : 1, ...rounded(new Box3().setFromObject(mesh))].join(' '))
+      .sort()
+  /** one storey, so no hole; a wall along z = 0 and, 6 m on, the same again where `copy` is set */
+  const lone = (copy = false): HouseDoc => {
+    const doc = docWith({})
+    addWall(doc, 'w', 'ground', at(-4, 0), at(4, 0))
+    if (copy) doc.repeats.p = { id: 'p', members: [{ kind: 'wall', id: 'w' }], along: { x: 0, y: 0, z: 6 }, count: 2 }
+    return doc
+  }
+  const flight = (z: number, style?: StairStyle): Stair => {
+    const straight: Stair = { ...stair, at: at(-2.5, z), bends: [], handrail: 'auto' }
+    return style ? styledStair(straight, style) : straight
+  }
+  const fence = (z: number, more: Partial<Railing>): Railing => ({ ...railing, nodes: [at(-3, z), at(0, z)], ...more })
+  const slid = (z: number): Placement => ({ centre: at(0, 0), offset: at(0, z) })
+  const own: Selection = { kind: 'stair', id: 's' }
+  const wall: Selection = { kind: 'wall', id: 'w' }
+
+  // What stands beside a wall differs from what stands free: a handrail that sets itself, and where a rail or a body ends.
+  const cases: [string, () => HouseDoc, Selection[], Placement][] = [
+    ...([undefined, 'classic', 'steelWood', 'glass', 'plaster'] as const).flatMap((style): [string, () => HouseDoc, Selection[], Placement][] => [
+      [`${style ?? 'Plain'} stair, away from a wall`, () => ({ ...lone(), stairs: { s: flight(0.6, style) } }), [own], slid(4)],
+      [`${style ?? 'Plain'} stair, to a wall`, () => ({ ...lone(), stairs: { s: flight(4.6, style) } }), [own], slid(-4)],
+      [`${style ?? 'Plain'} stair, with its wall`, () => ({ ...lone(), stairs: { s: flight(0.6, style) } }), [own, wall], slid(4)],
+    ]),
+    ['stair beside the copy of a wall that comes along', () => ({ ...lone(true), stairs: { s: flight(6.6) } }), [own, { kind: 'repeat', id: 'p' }], slid(-5)],
+    ...([{ kind: 'solid' }, { style: 'classic' }, { kind: 'solid', style: 'plaster' }] as Partial<Railing>[]).flatMap((more): [string, () => HouseDoc, Selection[], Placement][] => {
+      const across = (z: number) => () => {
+        const doc = docWith({})
+        addWall(doc, 'x', 'ground', at(-3, -4), at(-3, 2))
+        doc.railings.r = fence(z, more)
+        return doc
+      }
+      const name = JSON.stringify(more)
+      return [
+        [`railing ${name}, away from a wall`, across(0), [{ kind: 'railing', id: 'r' }], slid(5)],
+        [`railing ${name}, to a wall`, across(5), [{ kind: 'railing', id: 'r' }], slid(-5)],
+      ]
+    }),
+  ]
+  it.each(cases)('is drawn as the click puts it down: %s', async (_, make, picked, placement) => {
+    for (const replaces of [true, false]) {
+      useHouse.getState().load(make())
+      const { landing, ghost } = held(extractGroup(useHouse.getState().doc, picked, { copy: !replaces }).clip, placement, replaces)
+      rig = await mountScene(ghost)
+      const drawn = drawnBy(rig)
       await rig.unmount()
-      return length
+      const landed = new Set(landing.selected.map((one) => ('id' in one ? one.id : '')))
+      const alone = <T,>(all: Record<string, T>) => Object.fromEntries(Object.entries(all).filter(([id]) => landed.has(id)))
+      useHouse.getState().load(landing.doc)
+      rig = await mountScene(
+        <>
+          <StairMeshes />
+          <RailingMeshes />
+        </>,
+      )
+      const all = drawnBy(rig)
+      await rig.unmount()
+      expect(drawn.length).toBeGreaterThan(0)
+      // A paste leaves what it was copied from: only what landed counts.
+      if (Object.keys(alone(landing.doc.stairs)).length + Object.keys(alone(landing.doc.railings)).length === Object.keys(landing.doc.stairs).length + Object.keys(landing.doc.railings).length) expect(drawn).toEqual(all)
+      else for (const one of drawn) expect(all).toContain(one)
     }
-    const away = { centre: { x: 0, z: 0 }, offset: { x: 20, z: 20 } }
-    const walls = Object.values(house().walls).filter((wall) => wall.levelId === 'ground').map((wall) => ({ kind: 'wall' as const, id: wall.id }))
-    const here = await count({ centre: { x: 0, z: 0 } })
-    expect(await count(away)).toBeGreaterThan(here)
-    expect(await count(away, ...walls)).toBe(here)
+  })
+
+  it('turns red and back without building anything anew', async () => {
+    const clip = clipOf(styledStair(stair, 'classic'), { kind: 'railing', id: 'r' })
+    const placement = slid(6)
+    const at0 = (invalid: boolean) => <GroupGhost clip={clip} placement={placement} invalid={invalid} />
+    rig = await mountScene(at0(false))
+    const before = parts(rig).map((mesh) => mesh.geometry.uuid)
+    const lined = useGhostMeshes.getState().meshes.length
+    await rig.render(at0(true))
+    expect(parts(rig).map((mesh) => mesh.geometry.uuid)).toEqual(before)
+    expect(useGhostMeshes.getState().meshes).toEqual([])
+    await rig.render(at0(false))
+    expect(parts(rig).map((mesh) => mesh.geometry.uuid)).toEqual(before)
+    expect(useGhostMeshes.getState().meshes).toHaveLength(lined)
+  })
+
+  it('shows what is upstairs from the ground too, and nothing that is hidden', async () => {
+    const count = async (more: { hidden?: true }) => {
+      const doc = house()
+      doc.stairs.s = { ...stair, ...more }
+      doc.railings.r = { ...railing, levelId: 'l1', ...more }
+      useHouse.getState().load(doc)
+      useUI.setState({ activeLevelId: 'ground' })
+      const { clip } = extractGroup(useHouse.getState().doc, [own, { kind: 'railing', id: 'r' }])
+      rig = await mountScene(<GroupGhost clip={clip} placement={slid(0)} invalid={false} replaces />)
+      const highest = parts(rig).length ? boxOf(rig).max.y : 0
+      await rig.unmount()
+      return highest
+    }
+    expect(await count({})).toBeCloseTo(3.2 + 1, 1)
+    expect(await count({ hidden: true })).toBe(0)
   })
 })

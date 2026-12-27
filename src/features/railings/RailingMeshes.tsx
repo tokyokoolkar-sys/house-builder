@@ -98,7 +98,18 @@ function SolidBody({ outlines, height, base, material, pickable, railingId, leve
   )
 }
 
-function RailingView({ railing, body, pickable, selecting, drawn = 'solid' }: { railing: Railing; body?: Vec2[][]; pickable: boolean; selecting: boolean; drawn?: Drawn }) {
+interface RailingViewProps {
+  railing: Railing
+  /** a solid one's, fitted to the house (solidOutlines) */
+  body?: Vec2[][]
+  /** the walls one in a style meets, as text (railingWallsNear), where the house as shown is not the one it is to stand in */
+  walls?: string
+  pickable: boolean
+  selecting: boolean
+  drawn?: Drawn
+}
+
+export function RailingView({ railing, body, walls, pickable, selecting, drawn = 'solid' }: RailingViewProps) {
   const place = useLevelPlace(railing.levelId)
   const solid = drawn === 'solid'
   const boxes = useMemo(() => (solid || railing.kind !== 'screen' ? railingBoxes(railing) : screenBoxes(railing).map((b) => ({ ...b, part: 'steel' as const }))), [railing, solid])
@@ -116,7 +127,8 @@ function RailingView({ railing, body, pickable, selecting, drawn = 'solid' }: { 
     if (!solid) return {}
     return { userData: pickData({ selection }), ...(selecting ? { onClick: selects(selection), onPointerDown: keepsPress } : {}) }
   }, [railing.id, selecting, solid])
-  if (place.relation === 'above' || hidden) return null
+  // What is in the hand shows on any level, as the rest of its group does.
+  if ((place.relation === 'above' && solid) || hidden) return null
   // v36 (SPEC v36 rule 14): a screen draws its pattern, never posts, rails or glass. Under the pointer it is its face alone.
   if (kind === 'screen' && solid) {
     return (
@@ -129,7 +141,7 @@ function RailingView({ railing, body, pickable, selecting, drawn = 'solid' }: { 
   if (style) {
     return (
       <group position-y={base} {...own}>
-        <StyledPlacedRailing railing={railing} style={style} pickable={pickable} look={drawn} />
+        <StyledPlacedRailing railing={railing} style={style} walls={walls} pickable={pickable} look={drawn} />
       </group>
     )
   }
@@ -172,12 +184,11 @@ function bodyOf(view: HouseDoc, railing: Railing): Vec2[][] {
   return body
 }
 
-/** A railing in the hand, drawn as it will stand (SPEC v55 rule 21): it has the look and the height it will have, red where it cannot stand. */
-export function RailingGhost({ railing, invalid = false }: { railing: Railing; invalid?: boolean }) {
+/** A railing under the Railing tool's pointer, drawn as it will stand (SPEC v55 rule 21): it has the look and the height it will have. */
+export function RailingGhost({ railing }: { railing: Railing }) {
   // v42 (R2-R5): a solid one's body fitted to the house as drawn, repeat copies included.
   const view = useView((v) => v)
   const body = useMemo(() => (railing.kind === 'solid' ? solidOutlines(view, railing) : undefined), [view, railing])
-  if (invalid) return <RailingView railing={railing} body={body} pickable={false} selecting={false} drawn="invalid" />
   return (
     <GhostOutline>
       <RailingView railing={railing} body={body} pickable={false} selecting={false} drawn="ghost" />

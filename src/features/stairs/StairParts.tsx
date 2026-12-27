@@ -56,6 +56,8 @@ interface StairPartsProps {
   stair: Pick<Stair, 'at' | 'dir' | 'width'> & Partial<Pick<Stair, 'finish' | 'kind' | 'turn' | 'split' | 'bends' | 'handrail' | 'going' | 'id' | 'levelId' | 'base' | 'railing' | 'style' | 'frame'>>
   /** v55 (SPEC v55 rule 11): where a handrail set to "auto" runs (openSides); all along both sides when left out */
   open?: OpenSides
+  /** what of the house one in a style is laid out by, as text (stairStyles/layout stairSite); read from the house as shown when left out */
+  site?: string
   /** the metres it climbs from its bottom: stairRise (v13) */
   height: number
   /** where its bottom stands: the level's floor, plus the stair's bottom on a platform */
@@ -233,8 +235,8 @@ export function StairParts(props: StairPartsProps) {
   return props.look === 'ghost' ? <GhostOutline>{parts}</GhostOutline> : parts
 }
 
-/** Local +x climbs, +z is to the climber's right. */
-function StairBody({ stair, open, height, base, look, pickable, ...handlers }: StairPartsProps) {
+/** The stair without the line. Local +x climbs, +z is to the climber's right. */
+export function StairBody({ stair, open, site, height, base, look, pickable, ...handlers }: StairPartsProps) {
   const along = stairDirection(stair.dir)
   // Mesh.prototype.raycast is the default; the no-op keeps the stair out of other tools' picks.
   const raycast = pickable ? Mesh.prototype.raycast : noRaycast
@@ -243,7 +245,7 @@ function StairBody({ stair, open, height, base, look, pickable, ...handlers }: S
   if (style)
     return (
       <group position={[stair.at.x, base, stair.at.z]} rotation-y={Math.atan2(-along.z, along.x)} {...handlers}>
-        <StyledStairParts stair={{ ...stair, style }} height={height} look={look} pickable={pickable ?? false} />
+        <StyledStairParts stair={{ ...stair, style }} height={height} site={site} look={look} pickable={pickable ?? false} />
       </group>
     )
   const { tread, stringer } = stairMaterials(stair.finish ?? DEFAULT_FINISH.stair(), look)
