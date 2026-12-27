@@ -1,11 +1,11 @@
 // v55 (SPEC v55 rule 44): a round swatch for each colour the thing has; it opens the picker of finish, colour and texture.
-import { useMemo } from 'react'
+import { useEffect, useMemo } from 'react'
 import type { AnyFinish, FinishPart } from '../../core/finishEdit'
 import { resolveColor } from '../../core/finishes'
 import { useHouse } from '../../core/store'
 import { FinishPicker } from '../../hud/FinishPicker'
 import { thumbUrl } from '../catalog/catalogList'
-import { finishThumbnail } from '../finishes/thumbnails'
+import { finishThumbnail, makeThumbnailsAhead } from '../finishes/thumbnails'
 import type { BarThing } from './barThing'
 import { coloursOf, type Colour } from './colours'
 import { Popover } from './Popover'
@@ -34,6 +34,8 @@ function ColourButton({ colour: { menu, label, part } }: { colour: Colour }) {
 export function Swatches({ thing: { kind, id } }: { thing: BarThing }) {
   const doc = useHouse((s) => s.doc)
   const colours = useMemo(() => coloursOf(doc, { kind, id }), [doc, kind, id])
+  // The tiles of the pickers these open, made while one looks at the bar.
+  useEffect(() => makeThumbnailsAhead(colours.flatMap(({ part: { family, kinds } }) => kinds.map((finish) => [family, finish] as const))), [colours])
   if (colours.length === 0) return null
   return (
     <div className="bar-icons">
