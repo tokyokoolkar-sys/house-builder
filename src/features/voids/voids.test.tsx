@@ -7,6 +7,7 @@ import { handleKeyDown } from '../../core/keyboard'
 import { useLookStore } from '../../core/look'
 import { parseDoc } from '../../core/save'
 import { useHouse } from '../../core/store'
+import { STYLE_COLOURS } from '../../core/stairStyles'
 import { emitToolKey } from '../../core/toolKeys'
 import type { HouseDoc, ToolId } from '../../core/types'
 import { useUI } from '../../core/ui'
@@ -104,7 +105,9 @@ describe('drawing a void', () => {
       {
         levelId: 'l1',
         railing: true,
-        railingFinish: { kind: 'metal', color: '#6e757d' },
+        // v55 (SPEC v55 rule 49): as the Railing tool's first one.
+        railingStyle: 'classic',
+        railingFinish: STYLE_COLOURS.classic.frame,
         nodes: rect(-1, -1, 1, 1),
       },
     ])

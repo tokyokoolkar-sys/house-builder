@@ -6,7 +6,8 @@ import { useHouse } from '../../core/store'
 import type { RailingKind } from '../../core/types'
 import { NumberField, OptionButton, OptionGroup } from '../../hud/controls'
 import { FinishPicker } from '../../hud/FinishPicker'
-import { pickedKind, useRailingMode, useRailingSettings, stepRailingHeight } from './railingSettings'
+import { kindOfLook } from './railingLook'
+import { pickedLook, useRailingMode, useRailingSettings, stepRailingHeight } from './railingSettings'
 import { editRailing, editRailingGlass } from './railingEdit'
 import { GlassControls } from '../glass/GlassControls'
 import { glassOfItem } from '../glass/glassModel'
@@ -60,7 +61,8 @@ function HeightField({ value, kind, onChange }: { value: number; kind: RailingKi
 
 /** The tool's card: the kind and height of the next railing. */
 export function RailingOptions() {
-  const { kind, height } = useRailingSettings()
+  const { look, height } = useRailingSettings()
+  const kind = kindOfLook(look)
   const mode = useRailingMode((s) => s.mode)
   return (
     <>
@@ -73,7 +75,7 @@ export function RailingOptions() {
           Edge
         </OptionButton>
       </OptionGroup>
-      <KindField value={kind} onChange={(next) => useRailingSettings.setState(pickedKind({ kind, height }, next))} />
+      <KindField value={kind} onChange={(next) => useRailingSettings.setState(pickedLook({ look, height }, `plain-${next}`))} />
       <HeightField value={height} kind={kind} onChange={(next) => useRailingSettings.setState({ height: next })} />
       <p className="column-hint">
         {mode === 'edge'

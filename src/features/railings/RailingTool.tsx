@@ -26,6 +26,7 @@ import { finishRailing } from './railingEdit'
 import { addPoint, clearPoints, removeLastPoint, useRailingDraft } from './railingDraft'
 import { railingSnap } from './railingSnap'
 import { groupBySize, groupGeometry, placeInstances, type SizedGroup } from './railingInstances'
+import { kindOfLook } from './railingLook'
 import { useRailingMode, useRailingSettings } from './railingSettings'
 import { RailingEdgeTool } from './RailingEdgeTool'
 import { clickSlop, doubleTap, fromFinger, tapAllowed } from '../../core/pointer'
@@ -47,7 +48,8 @@ function GhostInstances({ group, base }: { group: SizedGroup; base: number }) {
 
 /** The points plus the pointer's spot, drawn as the railing would be. */
 function Ghost({ points, cursor }: { points: readonly Vec2[]; cursor: Vec2 | null }) {
-  const { kind, height } = useRailingSettings()
+  const { look, height } = useRailingSettings()
+  const kind = kindOfLook(look)
   const nodes = cursor ? [...points, cursor] : [...points]
   // v36: a screen's ghost is its face along the line (its pattern comes once it is placed).
   const level = useActiveLevel()

@@ -5,7 +5,8 @@ import { GROUND_LEVEL_ID, SUNKEN_DEPTH_MAX } from '../../core/constants'
 import type { FloorFinishKind, FurnitureKind, RailingKind } from '../../core/types'
 import { useUI } from '../../core/ui'
 import { pickFurniture } from '../furniture/furnitureToolStore'
-import { clampRailingHeight, useRailingSettings } from '../railings/railingSettings'
+import { clampRailingHeight } from '../railings/railingKinds'
+import { useRailingSettings } from '../railings/railingSettings'
 
 /** The ground finishes, in the order the card lists them. */
 export const GROUND_PICKS: readonly { kind: FloorFinishKind; label: string }[] = [
@@ -51,7 +52,7 @@ export function armGround(kind: FloorFinishKind): void {
 
 /** Arms the Railing tool with a fence kind; the height stays, held to what the kind allows (as the card does). */
 export function armFence(kind: RailingKind): void {
-  useRailingSettings.setState((s) => ({ kind, height: clampRailingHeight(s.height, kind) }))
+  useRailingSettings.setState((s) => ({ look: `plain-${kind}`, height: clampRailingHeight(s.height, kind) }))
   useUI.getState().setTool('railing')
 }
 

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { RAILING_FENCE_MAX, RAILING_MAX } from '../../core/constants'
-import { FENCE_KINDS, isFence, RAILING_KINDS, railingMax } from './railingKinds'
-import { clampRailingHeight, stepRailingHeight } from './railingSettings'
+import { clampRailingHeight, FENCE_KINDS, isFence, RAILING_KINDS, railingMax } from './railingKinds'
+import { stepRailingHeight } from './railingSettings'
 
 describe('railing kinds (SPEC v19 rule 7)', () => {
   it('adds the four fences after the v15 kinds', () => {

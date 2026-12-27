@@ -1,18 +1,27 @@
 // v15 track R: the one-commit changes a railing takes, from its tool, its card and its button. Plain functions, so the
 // components beside them export components only.
 import { useHouse } from '../../core/store'
-import type { Glass, Id, RailingKind, Vec2 } from '../../core/types'
+import type { Glass, Id, Railing, RailingKind, Vec2 } from '../../core/types'
 import { useUI } from '../../core/ui'
 import { currentLevel } from '../../core/levels'
 import { clearPoints } from './railingDraft'
-import { clampRailingHeight, useRailingSettings } from './railingSettings'
+import { clampRailingHeight } from './railingKinds'
+import { withLook, type RailingLook } from './railingLook'
+import { useRailingSettings } from './railingSettings'
 import { railingBaseAt, railingOf, freeEdgeRailings } from './railingPlace'
-import { untextured } from '../catalog/catalogRules'
 import { glassOfItem, sameGlass } from '../glass/glassModel'
-import { hasScreenLength, screenFacade } from './screen/screenFace'
+import { hasScreenLength } from './screen/screenFace'
 import type { RailingAlong } from '../../core/types'
 import { alongEdge } from './railingFollow'
 import { sameEdge } from './railingEdges'
+
+/** A new railing as the tool has it set; null for a screen too short to stand (v36 E2 review). */
+function newRailing(levelId: Id, nodes: Vec2[], base: number): Railing | null {
+  const { look, height } = useRailingSettings.getState()
+  const railing = withLook(railingOf(crypto.randomUUID(), levelId, nodes, 'bars', base), look)
+  if (railing.kind === 'screen' && !hasScreenLength(nodes)) return null
+  return { ...railing, height: clampRailingHeight(height, railing.kind) }
+}
 
 /**
  * Writes the railing through the points: a railing needs two, and (v36 E2 review) a screen a length between them.
@@ -22,13 +31,9 @@ export function finishRailing(points: readonly Vec2[]): boolean {
   if (points.length < 2) return false
   const { doc, commit } = useHouse.getState()
   const levelId = currentLevel().id
-  const { kind, height } = useRailingSettings.getState()
-  if (kind === 'screen' && !hasScreenLength(points)) return false
-  const id = crypto.randomUUID()
-  const railing = railingOf(id, levelId, [...points], kind, railingBaseAt(doc, levelId, points[0]), height)
-  // v36 (SPEC v36 rule 14): a new screen carries the Slats pattern, shown at once.
-  if (kind === 'screen') railing.facade = screenFacade()
-  commit('Railing', (draft) => void (draft.railings[id] = railing))
+  const railing = newRailing(levelId, [...points], railingBaseAt(doc, levelId, points[0]))
+  if (!railing) return false
+  commit('Railing', (draft) => void (draft.railings[railing.id] = railing))
   clearPoints()
   return true
 }
@@ -47,37 +52,33 @@ export function addEdgeRailing(along: RailingAlong): boolean {
     useUI.getState().toast(EDGE_TAKEN)
     return false
   }
-  const { kind, height } = useRailingSettings.getState()
-  if (kind === 'screen' && !hasScreenLength(target.nodes)) return false
-  const id = crypto.randomUUID()
-  const railing = { ...railingOf(id, target.levelId, target.nodes, kind, target.base, height), along: { ...along } }
-  if (kind === 'screen') railing.facade = screenFacade()
-  commit('Railing on edge', (draft) => void (draft.railings[id] = railing))
+  const railing = newRailing(target.levelId, target.nodes, target.base)
+  if (!railing) return false
+  commit('Railing on edge', (draft) => void (draft.railings[railing.id] = { ...railing, along: { ...along } }))
   return true
 }
 
-/**
- * One commit per change; none when the value is already so. v36: a railing turned into a screen with no pattern layer
- * gets the Slats pattern; turned into another kind it keeps its layer (it is not drawn) and draws as that kind.
- */
-export function editRailing(id: Id, patch: { kind?: RailingKind; height?: number }): void {
+/** Commits a changed railing; none when it is the same, nor (v36 E2 review) a screen with no length to it, which nobody could pick. */
+function save(label: string, next: Railing): void {
   const { doc, commit } = useHouse.getState()
-  const current = doc.railings[id]
-  if (!current) return
-  const kind = patch.kind ?? current.kind
-  // v19: a fence turned back into a railing comes down to the railing's maximum.
-  const next = { kind, height: clampRailingHeight(patch.height ?? current.height, kind) }
-  if (next.kind === current.kind && next.height === current.height) return
-  // v36 E2 review: a railing of no length is not made a screen (it would draw nothing and could not be picked).
+  const current = doc.railings[next.id]
+  if (JSON.stringify(next) === JSON.stringify(current)) return
   if (next.kind === 'screen' && current.kind !== 'screen' && !hasScreenLength(current.nodes)) return
-  const pattern = kind === 'screen' && current.facade?.kind !== 'pattern' ? screenFacade() : null
-  commit('Edit railing', (draft) => {
-    draft.railings[id].kind = next.kind
-    draft.railings[id].height = next.height
-    if (pattern) draft.railings[id].facade = pattern
-    // v40 (SPEC v40 rule 5): a screen draws its kind and its card has no finish rows, so it drops the texture.
-    if (next.kind === 'screen') draft.railings[id].finish = untextured(draft.railings[id].finish)
-  })
+  commit(label, (draft) => void (draft.railings[next.id] = next))
+}
+
+/** v55 (SPEC v55 rule 39): another picture picked for a railing: one commit. */
+export function setRailingLook(id: Id, look: RailingLook): void {
+  const current = useHouse.getState().doc.railings[id]
+  if (current) save('Style', withLook(current, look))
+}
+
+/** One commit per change of a railing's kind, which is Plain then, or of its height, held to what its kind may be. */
+export function editRailing(id: Id, patch: { kind?: RailingKind; height?: number }): void {
+  const current = useHouse.getState().doc.railings[id]
+  if (!current) return
+  const next = patch.kind ? withLook(current, `plain-${patch.kind}`) : current
+  save('Edit railing', { ...next, height: clampRailingHeight(patch.height ?? current.height, next.kind) })
 }
 
 /** The glass of a selected glass railing (SPEC v21 rule U2): one commit, "Glass", or none when it is the same. */

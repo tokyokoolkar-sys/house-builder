@@ -1,6 +1,6 @@
 // v55 (SPEC v55 rules 14 to 16): the finished styles' colours, and what putting a style on a stair, a hole's railing or a placed
 // railing changes in its record. Pure, tested. How a style is drawn is not here.
-import { clampRailingHeight } from '../features/railings/railingSettings'
+import { clampRailingHeight } from '../features/railings/railingKinds'
 import { DEFAULT_FINISH } from './finishes'
 import type { PickedColours, Railing, RailingKind, Stair, StairFinish, StairStyle, TrimFinish, Void } from './types'
 
@@ -22,7 +22,7 @@ export const STYLE_COLOURS: Record<StairStyle, StyleColours> = {
 }
 
 /** The kind of railing nearest to each style (rule 16). */
-const STYLE_KIND: Record<StairStyle, RailingKind> = { classic: 'bars', steelWood: 'bars', glass: 'glass', plaster: 'solid' }
+export const STYLE_KIND: Record<StairStyle, RailingKind> = { classic: 'bars', steelWood: 'bars', glass: 'glass', plaster: 'solid' }
 
 /** Whether two finishes are the same in every field. */
 function same(a: object, b: object): boolean {
