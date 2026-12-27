@@ -11,6 +11,7 @@ import { useToolKey } from '../../core/toolKeys'
 import type { HouseDoc, Id, Stair, Vec2 } from '../../core/types'
 import { useUI } from '../../core/ui'
 import { useGroundPointer } from '../../scene/groundPointer'
+import { GhostOutline } from '../../scene/highlight/GhostOutline'
 import { useSnapRadius } from '../snapping'
 import { labelStyle } from '../walls/label'
 import { openSides } from './openSides'
@@ -176,9 +177,10 @@ export function StairTool() {
 function StairGhost({ stair, problem, point, base }: Ghost & { base: number }) {
   const doc = useHouse((s) => s.doc)
   const open = useMemo(() => openSides(doc, stair), [doc, stair])
+  const parts = <StairParts stair={stair} open={open} height={stairRise(doc, stair)} base={base + bottomOf(stair)} look={problem ? 'invalid' : 'ghost'} />
   return (
     <>
-      <StairParts stair={stair} open={open} height={stairRise(doc, stair)} base={base + bottomOf(stair)} look={problem ? 'invalid' : 'ghost'} />
+      {problem ? parts : <GhostOutline>{parts}</GhostOutline>}
       {problem ? (
         // Beside the pointer, clear of it; zIndexRange keeps it under the HUD.
         <Html position={[point.x, base, point.z]} zIndexRange={[0, 0]} style={{ ...labelStyle, margin: '16px 0 0 18px' }}>

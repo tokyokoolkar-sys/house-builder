@@ -2,6 +2,7 @@
 import * as THREE from 'three'
 import { act } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { COLOR_INVALID, COLOR_POP } from '../../core/constants'
 import { emptyDoc } from '../../core/doc'
 import { onWindow } from '../../core/fingerTestKit'
 import { forgetFingers, initPointerKind, useLastPointer } from '../../core/pointer'
@@ -11,8 +12,11 @@ import type { FloorShape, Vec2 } from '../../core/types'
 import { useUI } from '../../core/ui'
 import { GroundCatcher } from '../../scene/GroundCatcher'
 import { groundSubscribers } from '../../scene/groundPointer'
-import { advance, mount, send, unmount, type World } from '../sizes/pointerHarness'
+import { giMeshes, glassPanes } from '../../scene/gi/giSource'
+import { useGhostMeshes } from '../../scene/highlight/ghostMeshes'
+import { advance, mount, scene, send, unmount, type World } from '../sizes/pointerHarness'
 import { clearPoints, useRailingDraft } from './railingDraft'
+import type { RailingLook } from './railingLook'
 import { useRailingSettings } from './railingSettings'
 import { RailingTool } from './RailingTool'
 
@@ -162,5 +166,44 @@ describe('point by point', () => {
     await press([1, 0, 0.1])
     await act(async () => void emitToolKey('Enter'))
     expect(rounded(railings()[0].nodes)).toEqual([[0, -4], [1, 0]])
+  })
+})
+
+describe('what is under the pointer (SPEC v55 rule 21)', () => {
+  const colours = () => new Set(useGhostMeshes.getState().meshes.map((mesh) => `#${(mesh.material as THREE.MeshStandardMaterial).color.getHexString()}`))
+
+  it.each<RailingLook>(['classic', 'steelWood', 'glass', 'plaster', 'plain-bars', 'plain-glass', 'plain-solid', 'plain-screen'])('is %s in its own colours, a little see-through, and lights nothing', async (look) => {
+    await open()
+    await act(async () => useRailingSettings.setState({ look, height: 1 }))
+    const lit = giMeshes(scene()).length
+    await send('Down', [-2, 0, -4], { buttons: 1 })
+    await send('Move', [2, 0, -4], { buttons: 1 })
+    await advance()
+    const { meshes } = useGhostMeshes.getState()
+    expect(meshes.length).toBeGreaterThan(0)
+    expect(colours()).not.toContain(COLOR_POP)
+    expect(colours()).not.toContain(COLOR_INVALID)
+    for (const { material, castShadow } of meshes) {
+      expect((material as THREE.Material).transparent).toBe(true)
+      expect(castShadow).toBe(false)
+    }
+    expect(giMeshes(scene())).toHaveLength(lit)
+    expect(glassPanes(scene())).toEqual([])
+    await act(async () => void emitToolKey('Escape'))
+    await send('Move', [30, 0, 30])
+    await advance()
+    expect(useGhostMeshes.getState().meshes).toEqual([])
+  })
+
+  it('stands along the whole lit edge, and not where one stands already', async () => {
+    await open()
+    await send('Move', [1, 0, 0.1])
+    await advance()
+    expect(useGhostMeshes.getState().meshes.length).toBeGreaterThan(0)
+    await press([1, 0, 0.1])
+    await send('Move', [1.2, 0, 0.1])
+    await advance()
+    expect(lines.length).toBeGreaterThan(0)
+    expect(useGhostMeshes.getState().meshes).toEqual([])
   })
 })

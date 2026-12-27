@@ -5,12 +5,11 @@
 // towards the cursor. Points snap to what the object snap catches, then to the corners and edges of the level's floors and
 // flat roofs. Mounted only while the tool is active.
 import { useFrame, useThree } from '@react-three/fiber'
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { InstancedMesh, MeshStandardMaterial, Plane, Vector3 } from 'three'
-import { COLOR_POP } from '../../core/constants'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Plane, Vector3 } from 'three'
 import { useActiveLevel } from '../../core/levels'
 import { useToolKey } from '../../core/toolKeys'
-import type { Vec2 } from '../../core/types'
+import type { Id, Vec2 } from '../../core/types'
 import { useUI } from '../../core/ui'
 import { clearSnapMark, useSnapRadius } from '../snapping'
 import { SizeBox } from '../sizes/SizeBox'
@@ -19,70 +18,35 @@ import { clearTypedSize, currentTypedSize, sizeKey, useTypedSize } from '../size
 import { pointAlong, shortenToLot } from '../sizes/typedSize'
 import { useGroundPointer } from '../../scene/groundPointer'
 import { Line } from '../../scene/lines/Line'
-import { railingBoxes } from './railingGeometry'
-import { solidOutlines } from './railingBody'
 import { railingBaseAt } from './railingPlace'
-import { useView } from '../../core/view'
-import { solidBodyGeometry } from './solidBodyGeometry'
-import { screenBoxes } from './screen/screenFace'
-import { addEdgeRailing, finishRailing } from './railingEdit'
+import { addEdgeRailing, edgeTaken, finishRailing, newRailing, standsAt } from './railingEdit'
+import { RailingGhost } from './RailingMeshes'
 import { addPoint, clearPoints, removeLastPoint, useRailingDraft } from './railingDraft'
 import { railingSnap } from './railingSnap'
-import { groupBySize, groupGeometry, placeInstances, type SizedGroup } from './railingInstances'
-import { kindOfLook } from './railingLook'
 import { useRailingSettings } from './railingSettings'
 import { edgeLit, letGo, type RailingPress } from './railingDraw'
 import { edgeCandidates, nearestEdge, type EdgeCandidate } from './railingEdges'
 import { pastClickSlop } from '../stairs/stairDrag'
 import { clickSlop, doubleTap, fromFinger, tapAllowed } from '../../core/pointer'
 
-const GHOST_OPACITY = 0.6
 const noRaycast = () => null
-const GHOST_MATERIAL = new MeshStandardMaterial({ color: COLOR_POP, transparent: true, opacity: GHOST_OPACITY, depthWrite: false })
+/** what marks a place under the pointer: white, as the line round the railing there; red is for what cannot stand (SPEC v55 rule 21) */
+const MARK = '#ffffff'
 
-/** One size of the ghost's boxes, as instances (a long fence's ghost is thousands of boards). */
-function GhostInstances({ group, base }: { group: SizedGroup; base: number }) {
-  const ref = useRef<InstancedMesh>(null)
-  const geometry = useMemo(() => groupGeometry(group), [group.shape, group.length, group.height, group.thickness]) // eslint-disable-line react-hooks/exhaustive-deps
-  useLayoutEffect(() => () => geometry.dispose(), [geometry])
-  useLayoutEffect(() => {
-    if (ref.current) placeInstances(ref.current, group.boxes, base)
-  }, [group, base])
-  return <instancedMesh ref={ref} args={[geometry, GHOST_MATERIAL, group.boxes.length]} raycast={noRaycast} />
-}
-
-/** The points plus the pointer's spot, drawn as the railing would be. */
-function Ghost({ points, cursor, foot }: { points: readonly Vec2[]; cursor: Vec2 | null; foot: number }) {
-  const { look, height } = useRailingSettings()
-  const kind = kindOfLook(look)
-  const nodes = cursor ? [...points, cursor] : [...points]
-  // v36: a screen's ghost is its face along the line (its pattern comes once it is placed).
-  const level = useActiveLevel()
-  const base = foot
-  // v42 (R2-R5): a solid ghost shows the body as it will stand, fitted to the house as drawn (repeat copies included), at
-  // the base it will be placed at.
-  const view = useView((v) => v)
-  const nodesKey = JSON.stringify(nodes)
-  const body = useMemo(
-    () => (kind === 'solid' && nodes.length >= 2 ? solidOutlines(view, { levelId: level.id, nodes, base: railingBaseAt(useHouse.getState().doc, level.id, nodes[0]) }) : null),
-    [kind, view, level.id, nodesKey], // eslint-disable-line react-hooks/exhaustive-deps
-  )
-  const bodyGeometry = useMemo(() => (body ? solidBodyGeometry(body, height) : null), [body, height])
-  useLayoutEffect(() => () => bodyGeometry?.dispose(), [bodyGeometry])
-  const boxes = nodes.length < 2 || body ? [] : kind === 'screen' ? screenBoxes({ nodes, kind, height }) : railingBoxes({ nodes, kind, height })
+/** The railing a click, or letting go, would lay, as it will stand; its first point alone is a mark. */
+function Ghost({ nodes, on }: { nodes: readonly Vec2[]; on: { levelId: Id; base: number } | null }) {
+  const settings = useRailingSettings()
+  const doc = useHouse((s) => s.doc)
+  const { id: levelId, base } = useActiveLevel()
+  const railing = useMemo(() => (nodes.length < 2 ? null : newRailing('ghost', on ?? standsAt(doc, nodes[0]), [...nodes], settings)), [doc, nodes, on, settings, levelId]) // eslint-disable-line react-hooks/exhaustive-deps -- standsAt reads the active level
+  if (railing) return <RailingGhost railing={railing} />
+  if (nodes.length !== 1) return null
+  const [{ x, z }] = nodes
   return (
-    <group>
-      {points.map((p, i) => (
-        <mesh key={i} position={[p.x, base + height, p.z]} raycast={noRaycast}>
-          <boxGeometry args={[0.08, 0.08, 0.08]} />
-          <meshStandardMaterial color={COLOR_POP} transparent opacity={GHOST_OPACITY} depthWrite={false} />
-        </mesh>
-      ))}
-      {bodyGeometry && <mesh geometry={bodyGeometry} material={GHOST_MATERIAL} position-y={base} raycast={noRaycast} />}
-      {groupBySize(boxes).map((group) => (
-        <GhostInstances key={group.key + '|' + group.boxes.length} group={group} base={base} />
-      ))}
-    </group>
+    <mesh position={[x, base + standsAt(doc, nodes[0]).base + settings.height, z]} raycast={noRaycast}>
+      <boxGeometry args={[0.08, 0.08, 0.08]} />
+      <meshBasicMaterial color={MARK} />
+    </mesh>
   )
 }
 
@@ -99,7 +63,7 @@ const samePoint = (a: Vec2 | null, b: Vec2 | null) => a === b || (a !== null && 
 /** The edge a click would rail, lit where it is drawn. */
 function LitEdge({ edge }: { edge: EdgeCandidate }) {
   const line = useMemo(() => edge.nodes.map((p): [number, number, number] => [p.x, edge.y + LIFT, p.z]), [edge])
-  return <Line points={line} color={COLOR_POP} lineWidth={4} raycast={noRaycast} />
+  return <Line points={line} color={MARK} lineWidth={4} raycast={noRaycast} />
 }
 
 /** What the pointer is on: the edge that is lit, or none, and where a point would land. */
@@ -289,12 +253,20 @@ export function RailingTool() {
     setShown((last) => (last.edge === next.edge && samePoint(last.from, next.from) && samePoint(last.cursor, next.cursor) ? last : next))
   })
 
-  const nodes = from ? [from] : points
+  // An edge that has its railing lights up, for a click to say so, with no second one on it.
+  const along = !from && edge ? edge : null
+  const nodes = useMemo(() => {
+    if (along) return edgeTaken(doc, along.along) ? [] : along.nodes
+    const set = from ? [from] : points
+    // On the last point the pointer adds nothing yet.
+    return cursor && set.length > 0 && !samePoint(cursor, set[set.length - 1]) ? [...set, cursor] : set
+  }, [doc, along, from, points, cursor])
   // The typed length shows where the next point would go: at the cursor, else at the last point.
   const tip = cursor ?? points.at(-1) ?? null
   return (
     <>
-      {edge && !from ? <LitEdge edge={edge} /> : <Ghost points={nodes} cursor={cursor} foot={from && edge ? edge.y : active.base} />}
+      {along ? <LitEdge edge={along} /> : null}
+      <Ghost nodes={nodes} on={edge} />
       {tip ? <SizeBox at={tip} y={active.base} /> : null}
     </>
   )

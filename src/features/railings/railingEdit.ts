@@ -1,27 +1,35 @@
 // v15 track R: the one-commit changes a railing takes, from its tool, its card and its button. Plain functions, so the
 // components beside them export components only.
 import { useHouse } from '../../core/store'
-import type { Glass, Id, Railing, RailingKind, Vec2 } from '../../core/types'
+import type { Glass, HouseDoc, Id, Railing, RailingKind, Vec2 } from '../../core/types'
 import { useUI } from '../../core/ui'
 import { currentLevel } from '../../core/levels'
 import { clearPoints } from './railingDraft'
 import { heldRailingHeight } from './railingKinds'
 import { withLook, type RailingLook } from './railingLook'
-import { rememberRailing, useRailingSettings } from './railingSettings'
+import { rememberRailing, useRailingSettings, type RailingSettings } from './railingSettings'
 import { railingBaseAt, railingOf, freeEdgeRailings } from './railingPlace'
 import { glassOfItem, sameGlass } from '../glass/glassModel'
 import { hasScreenLength } from './screen/screenFace'
 import type { RailingAlong } from '../../core/types'
 import { alongEdge } from './railingFollow'
-import { sameEdge } from './railingEdges'
+import { sameEdge, type EdgeCandidate } from './railingEdges'
 
-/** A new railing as the tool has it set; null for a screen too short to stand (v36 E2 review). */
-function newRailing(levelId: Id, nodes: Vec2[], base: number): Railing | null {
-  const { look, height } = useRailingSettings.getState()
-  const railing = withLook(railingOf(crypto.randomUUID(), levelId, nodes, 'bars', base), look)
+/** A railing with this look and height; null for a screen too short to stand (v36 E2 review). */
+export function newRailing(id: Id, { levelId, base }: Pick<EdgeCandidate, 'levelId' | 'base'>, nodes: Vec2[], { look, height }: RailingSettings): Railing | null {
+  const railing = withLook(railingOf(id, levelId, nodes, 'bars', base), look)
   if (railing.kind === 'screen' && !hasScreenLength(nodes)) return null
   return { ...railing, height: heldRailingHeight(height, railing.kind) }
 }
+
+/** Where one drawn from this point stands: on the active level, at the highest surface under it. */
+export function standsAt(doc: HouseDoc, first: Vec2): { levelId: Id; base: number } {
+  const levelId = currentLevel().id
+  return { levelId, base: railingBaseAt(doc, levelId, first) }
+}
+
+/** Whether an edge has its railing already. */
+export const edgeTaken = (doc: HouseDoc, along: RailingAlong): boolean => Object.values(doc.railings).some((r) => r.along && sameEdge(r.along, along))
 
 /**
  * Writes the railing through the points: a railing needs two, and (v36 E2 review) a screen a length between them.
@@ -31,8 +39,7 @@ function newRailing(levelId: Id, nodes: Vec2[], base: number): Railing | null {
 export function finishRailing(points: readonly Vec2[], on?: { levelId: Id; base: number }): boolean {
   if (points.length < 2) return false
   const { doc, commit } = useHouse.getState()
-  const { levelId, base } = on ?? { levelId: currentLevel().id, base: railingBaseAt(doc, currentLevel().id, points[0]) }
-  const railing = newRailing(levelId, [...points], base)
+  const railing = newRailing(crypto.randomUUID(), on ?? standsAt(doc, points[0]), [...points], useRailingSettings.getState())
   if (!railing) return false
   commit('Railing', (draft) => void (draft.railings[railing.id] = railing))
   clearPoints()
@@ -49,11 +56,11 @@ export function addEdgeRailing(along: RailingAlong): boolean {
   const { doc, commit } = useHouse.getState()
   const target = alongEdge(doc, along)
   if (!target) return false
-  if (Object.values(doc.railings).some((r) => r.along && sameEdge(r.along, along))) {
+  if (edgeTaken(doc, along)) {
     useUI.getState().toast(EDGE_TAKEN)
     return false
   }
-  const railing = newRailing(target.levelId, target.nodes, target.base)
+  const railing = newRailing(crypto.randomUUID(), target, target.nodes, useRailingSettings.getState())
   if (!railing) return false
   commit('Railing on edge', (draft) => void (draft.railings[railing.id] = { ...railing, along: { ...along } }))
   return true

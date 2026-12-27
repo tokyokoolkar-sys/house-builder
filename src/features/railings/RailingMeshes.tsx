@@ -22,11 +22,14 @@ import { solidBodyGeometry } from './solidBodyGeometry'
 import { useRailingEditDraft } from './railingDrag'
 import { groupBySize, groupGeometry, placeInstances, type SizedGroup } from './railingInstances'
 import { onePaneUnit, unitUserData } from '../../scene/gi/glass/unitData'
+import { GhostOutline } from '../../scene/highlight/GhostOutline'
 import { ScreenView } from './screen/ScreenView'
 import { screenBoxes } from './screen/screenFace'
 import { boxEnds, useNearby } from './nearby'
 import { keepsPress, selects } from './railingPress'
+import { seeThrough, type Drawn } from '../stairStyles/ghost'
 import { StyledPlacedRailing } from '../stairStyles/StyledStair'
+import { UNTRACED } from '../../scene/gi/giSource'
 
 const noRaycast = () => null
 /** the clear glass the openings use; v21: the Classic look's (SPEC v21 rule R1) */
@@ -39,10 +42,12 @@ interface SizedProps {
   pickable: boolean
   railingId: string
   part: RailingBox['part']
+  /** placed; what is only under the pointer casts no shadow and lights nothing */
+  solid: boolean
 }
 
 /** Every box of one size, as instances of one geometry. */
-function SizedInstances({ group, base, material, pickable, railingId, part }: SizedProps) {
+function SizedInstances({ group, base, material, pickable, railingId, part, solid }: SizedProps) {
   const ref = useRef<InstancedMesh>(null)
   // v21: glass keeps its pattern upright (glassUVs); only its coordinates change.
   const glass = part === 'glass'
@@ -55,15 +60,16 @@ function SizedInstances({ group, base, material, pickable, railingId, part }: Si
   }, [group, base])
   // v35 (SPEC v35 rule 4): glass panels are one-pane units of their drawn thickness, all the instances of one size alike.
   const userData = useMemo(() => {
+    if (!solid) return { [UNTRACED]: true }
     if (glass) return unitUserData(onePaneUnit(`railing:${railingId}:${group.key}`, group.thickness))
     return pickable ? pickData({ selection: { kind: 'railing', id: railingId }, part: 'body' }) : undefined
-  }, [glass, pickable, railingId, group.key, group.thickness])
+  }, [solid, glass, pickable, railingId, group.key, group.thickness])
   return (
     <instancedMesh
       ref={ref}
       args={[geometry, material, group.boxes.length]}
-      castShadow={part !== 'glass'}
-      receiveShadow
+      castShadow={solid && part !== 'glass'}
+      receiveShadow={solid}
       // The default must be given back, not left undefined: undefined leaves the no-op on, so a railing drawn under
       // the Railing tool could not be clicked until a reload.
       raycast={pickable ? InstancedMesh.prototype.raycast : noRaycast}
@@ -73,7 +79,7 @@ function SizedInstances({ group, base, material, pickable, railingId, part }: Si
 }
 
 /** v42 (SPEC v42 rules R2-R5): a solid railing's body, fitted to the house, as one mesh. */
-function SolidBody({ outlines, height, base, material, pickable, railingId, levelId }: { outlines: Vec2[][]; height: number; base: number; material: MeshStandardMaterial; pickable: boolean; railingId: string; levelId: Id }) {
+function SolidBody({ outlines, height, base, material, pickable, railingId, levelId, solid }: { outlines: Vec2[][]; height: number; base: number; material: MeshStandardMaterial; pickable: boolean; railingId: string; levelId: Id; solid: boolean }) {
   // v43 (SPEC v43 J2): its sides laid by the one rule, u along its level's runs where it lies in one.
   const runs = useLevelRuns(levelId)
   const geometry = useMemo(() => uprightFaceUVs(solidBodyGeometry(outlines, height, base), undefined, { lift: base, runs: runs.runs }), [outlines, height, base, runs])
@@ -84,17 +90,18 @@ function SolidBody({ outlines, height, base, material, pickable, railingId, leve
       geometry={geometry}
       material={material}
       position-y={base}
-      castShadow
-      receiveShadow
+      castShadow={solid}
+      receiveShadow={solid}
       raycast={pickable ? Mesh.prototype.raycast : noRaycast}
       userData={userData}
     />
   )
 }
 
-function RailingView({ railing, body, pickable, selecting }: { railing: Railing; body?: Vec2[][]; pickable: boolean; selecting: boolean }) {
+function RailingView({ railing, body, pickable, selecting, drawn = 'solid' }: { railing: Railing; body?: Vec2[][]; pickable: boolean; selecting: boolean; drawn?: Drawn }) {
   const place = useLevelPlace(railing.levelId)
-  const boxes = useMemo(() => railingBoxes(railing), [railing])
+  const solid = drawn === 'solid'
+  const boxes = useMemo(() => (solid || railing.kind !== 'screen' ? railingBoxes(railing) : screenBoxes(railing).map((b) => ({ ...b, part: 'steel' as const }))), [railing, solid])
   const base = place.base + (railing.base ?? 0)
   const hidden = useIsHidden('railing', railing)
   // v21: the look drawn, Classic or New (Plan and Elevation are Classic).
@@ -106,11 +113,12 @@ function RailingView({ railing, body, pickable, selecting }: { railing: Railing;
   // The tag is on the group too: a pane of glass has none of its own.
   const own = useMemo(() => {
     const selection = { kind: 'railing' as const, id: railing.id }
+    if (!solid) return {}
     return { userData: pickData({ selection }), ...(selecting ? { onClick: selects(selection), onPointerDown: keepsPress } : {}) }
-  }, [railing.id, selecting])
+  }, [railing.id, selecting, solid])
   if (place.relation === 'above' || hidden) return null
-  // v36 (SPEC v36 rule 14): a screen draws its pattern, never posts, rails or glass.
-  if (kind === 'screen') {
+  // v36 (SPEC v36 rule 14): a screen draws its pattern, never posts, rails or glass. Under the pointer it is its face alone.
+  if (kind === 'screen' && solid) {
     return (
       <group ref={nearby} {...own}>
         <ScreenView railing={railing} base={base} pickable={pickable} selecting={selecting} />
@@ -121,22 +129,22 @@ function RailingView({ railing, body, pickable, selecting }: { railing: Railing;
   if (style) {
     return (
       <group position-y={base} {...own}>
-        <StyledPlacedRailing railing={railing} style={style} pickable={pickable} />
+        <StyledPlacedRailing railing={railing} style={style} pickable={pickable} look={drawn} />
       </group>
     )
   }
-  const steel = surfaceMaterial('trim', railing.finish)
+  const steel = surfaceMaterial('trim', railing.finish, seeThrough(drawn))
   const parts: { part: RailingBox['part']; material: MeshStandardMaterial }[] = [
     { part: 'steel', material: steel },
-    { part: 'glass', material: siteGlass(GLASS, glassOfItem(railing), look) },
+    { part: 'glass', material: solid ? siteGlass(GLASS, glassOfItem(railing), look) : GLASS },
     { part: 'body', material: steel },
   ]
   return (
     <group ref={nearby} {...own}>
-      {body && <SolidBody outlines={body} height={railing.height} base={base} material={steel} pickable={pickable} railingId={railing.id} levelId={railing.levelId} />}
+      {body && <SolidBody outlines={body} height={railing.height} base={base} material={steel} pickable={pickable} railingId={railing.id} levelId={railing.levelId} solid={solid} />}
       {parts.map(({ part, material }) =>
         groupBySize(boxes.filter((b) => b.part === part && !(body && b.part === 'body'))).map((group) => (
-          <SizedInstances key={part + group.key} group={group} base={base} material={material} pickable={pickable} railingId={railing.id} part={part} />
+          <SizedInstances key={part + group.key} group={group} base={base} material={material} pickable={pickable} railingId={railing.id} part={part} solid={solid} />
         )),
       )}
     </group>
@@ -162,6 +170,18 @@ function bodyOf(view: HouseDoc, railing: Railing): Vec2[][] {
   let body = bodies.get(key)
   if (!body) bodies.set(key, (body = solidOutlines(view, railing)))
   return body
+}
+
+/** A railing under the Railing tool's pointer, drawn as it will stand (SPEC v55 rule 21): it has the look and the height it will have. */
+export function RailingGhost({ railing }: { railing: Railing }) {
+  // v42 (R2-R5): a solid one's body fitted to the house as drawn, repeat copies included.
+  const view = useView((v) => v)
+  const body = useMemo(() => (railing.kind === 'solid' ? solidOutlines(view, railing) : undefined), [view, railing])
+  return (
+    <GhostOutline>
+      <RailingView railing={railing} body={body} pickable={false} selecting={false} drawn="ghost" />
+    </GhostOutline>
+  )
 }
 
 export function RailingMeshes() {

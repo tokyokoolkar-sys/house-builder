@@ -2,7 +2,7 @@
 // brush's 'body', the frame its 'frame'; the glass, its edges and the steel that holds it take no paint.
 import { useLayoutEffect, useMemo, useRef } from 'react'
 import { InstancedMesh, Mesh, MeshStandardMaterial, type Material } from 'three'
-import { COLOR_INVALID, COLOR_POP, DEFAULT_GLASS, INVALID_OPACITY } from '../../core/constants'
+import { COLOR_INVALID, DEFAULT_GLASS, INVALID_OPACITY } from '../../core/constants'
 import { useLook } from '../../core/look'
 import { pickData } from '../../core/pick'
 import type { Glass, Selection } from '../../core/types'
@@ -11,6 +11,7 @@ import { onePaneUnit, unitUserData } from '../../scene/gi/glass/unitData'
 import { surfaceMaterial } from '../finishes/materials'
 import { siteGlass } from '../glass/glassMaterial'
 import { partEnds, useNearby } from '../railings/nearby'
+import { seeThrough, type Drawn } from './ghost'
 import { partMeshes, type PartMesh } from './partGeometry'
 import type { Part, Stuff } from './parts'
 
@@ -24,7 +25,6 @@ const STEEL = { finish: { kind: 'metal', color: '#d8d5cf' }, look: { surface: [0
  * dashes of two side by side.
  */
 const EDGE = { finish: { kind: 'painted', color: '#b4ccc0' }, look: { surface: [0.4, 0] as [number, number], plain: true, doubleSided: true, opacity: 0.99 } } as const
-const GHOST_OPACITY = 0.45
 const noRaycast = () => null
 
 interface StylePartsProps {
@@ -32,6 +32,7 @@ interface StylePartsProps {
   parts: readonly Part[]
   /** those of them that are a railing or a handrail, which a click may just miss; all when left out */
   rails?: readonly Part[]
+  /** in its colour, see-through where `look` is a ghost's */
   wood: MeshStandardMaterial
   frame: MeshStandardMaterial
   glass?: Glass
@@ -40,7 +41,7 @@ interface StylePartsProps {
   /** the object, where no group round them says it */
   selection?: Selection
   pickable: boolean
-  look?: 'solid' | 'ghost' | 'invalid'
+  look?: Drawn
 }
 
 /** Raised by `at`'s matrices, or the one geometry as it is. */
@@ -60,10 +61,11 @@ function PartMeshView({ mesh, material, owner, selection, pickable, solid }: { m
     const part = of === 'wood' ? { part: 'body' as const } : of === 'frame' ? { part: 'frame' as const } : { parts: [null] }
     return {
       ...pickData(kind && id ? { selection: { kind, id } as Selection, ...part } : part),
-      ...(thin ? { [UNTRACED]: true } : {}),
-      ...(pane ? unitUserData(onePaneUnit(`${owner}:${key}`, pane)) : {}),
+      // What is only under the pointer yet lights nothing: the bounced light would be worked out anew with every move.
+      ...(thin || !solid ? { [UNTRACED]: true } : {}),
+      ...(pane && solid ? unitUserData(onePaneUnit(`${owner}:${key}`, pane)) : {}),
     }
-  }, [of, thin, pane, owner, key, kind, id])
+  }, [of, thin, pane, owner, key, kind, id, solid])
   const shared = { userData, castShadow: solid && of !== 'glass' && of !== 'edge', receiveShadow: solid }
   // The material is a property, not one of the args: with new args the mesh is made anew, and a stair painted another colour
   // lost its bars, whose places are only set with new parts.
@@ -72,9 +74,8 @@ function PartMeshView({ mesh, material, owner, selection, pickable, solid }: { m
   return <mesh geometry={mesh.geometry} material={material} raycast={pickable ? Mesh.prototype.raycast : noRaycast} {...shared} />
 }
 
-/** An edit that cannot stand, and the tool's ghost: one see-through colour each. */
+/** What cannot stand. */
 const INVALID = new MeshStandardMaterial({ color: COLOR_INVALID, transparent: true, opacity: INVALID_OPACITY, depthWrite: false })
-const GHOST = new MeshStandardMaterial({ color: COLOR_POP, transparent: true, opacity: GHOST_OPACITY, depthWrite: false })
 
 export function StyleParts({ parts, rails = parts, wood, frame, glass, owner, selection, pickable, look = 'solid' }: StylePartsProps) {
   const meshes = useMemo(() => partMeshes(parts), [parts])
@@ -85,9 +86,9 @@ export function StyleParts({ parts, rails = parts, wood, frame, glass, owner, se
   const materials: Record<Stuff, Material> = {
     wood,
     frame,
-    glass: siteGlass(CLASSIC_GLASS, glass ?? DEFAULT_GLASS, drawn),
+    glass: solid ? siteGlass(CLASSIC_GLASS, glass ?? DEFAULT_GLASS, drawn) : CLASSIC_GLASS,
     edge: surfaceMaterial('trim', EDGE.finish, EDGE.look),
-    steel: surfaceMaterial('trim', STEEL.finish, STEEL.look),
+    steel: surfaceMaterial('trim', STEEL.finish, { ...STEEL.look, ...seeThrough(look) }),
   }
   return (
     <group ref={nearby}>
@@ -96,7 +97,7 @@ export function StyleParts({ parts, rails = parts, wood, frame, glass, owner, se
         <PartMeshView
           key={`${look}:${mesh.key}`}
           mesh={mesh}
-          material={solid ? materials[mesh.of] : look === 'invalid' ? INVALID : GHOST}
+          material={look === 'invalid' ? INVALID : materials[mesh.of]}
           owner={owner}
           selection={selection}
           pickable={pickable}

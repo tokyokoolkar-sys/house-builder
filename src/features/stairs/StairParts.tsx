@@ -3,7 +3,7 @@
 import type { ThreeEvent } from '@react-three/fiber'
 import { useEffect, useMemo, type ReactNode } from 'react'
 import { BoxGeometry, ExtrudeGeometry, Mesh, Quaternion, Shape, Vector2, Vector3, type MeshStandardMaterial } from 'three'
-import { COLOR_INVALID, COLOR_POP, HANDRAIL_HEIGHT, INVALID_OPACITY, STAIR_SPIRAL_STEP } from '../../core/constants'
+import { COLOR_INVALID, HANDRAIL_HEIGHT, INVALID_OPACITY, STAIR_SPIRAL_STEP } from '../../core/constants'
 import { DEFAULT_FINISH } from '../../core/finishes'
 import { stairDirection, stairPlan, type StairFlight, type StairLanding, type StairSpiral } from '../../core/stairs'
 import type { Stair, StairFinish } from '../../core/types'
@@ -12,38 +12,30 @@ import { metricUVs } from '../finishes/uv'
 import { LANDING_DEPTH, TREAD_THICKNESS, flightProfile, flightTreads } from './stairGeometry'
 import { HANDRAIL_POST, HANDRAIL_SECTION, stairRails, type OpenSides, type RailPoint, type StairRail } from './handrails'
 import { boxEnds, useNearby, type EndBox } from '../railings/nearby'
+import { seeThrough, type Drawn } from '../stairStyles/ghost'
 import { stairStyleOf } from '../stairStyles/layout'
 import { StyledStairParts } from '../stairStyles/StyledStair'
 
 const STRINGER_WIDTH = 0.05
-const GHOST_OPACITY = 0.45
 // One object for every render: R3F rebuilds a geometry whenever any of its args is a new one.
 const RAIL_EXTRUDE = { depth: STRINGER_WIDTH, bevelEnabled: false }
 const noRaycast = () => null
-
-type StairLook = 'solid' | 'ghost' | 'invalid'
 
 /**
  * Treads and stringers in a stair's finish: wooden treads sit on steel stringers, concrete and metal are all one. v40:
  * the treads wear the finish whole, texture and all.
  */
-function stairMaterials(finish: StairFinish): { tread: MeshStandardMaterial; stringer: MeshStandardMaterial } {
-  const tread = surfaceMaterial('stair', finish)
-  return { tread, stringer: finish.kind === 'wood' ? surfaceMaterial('trim', DEFAULT_FINISH.steel()) : tread }
+function stairMaterials(finish: StairFinish, look: Drawn): { tread: MeshStandardMaterial; stringer: MeshStandardMaterial } {
+  const tread = surfaceMaterial('stair', finish, seeThrough(look))
+  return { tread, stringer: finish.kind === 'wood' ? surfaceMaterial('trim', DEFAULT_FINISH.steel(), seeThrough(look)) : tread }
 }
 
-function StairMaterial({ look, material }: { look: StairLook; material: MeshStandardMaterial }) {
+function StairMaterial({ look, material }: { look: Drawn; material: MeshStandardMaterial }) {
   // Keyed: three.js does not recompile a material that turns transparent after its first frame.
-  return look === 'solid' ? (
-    <primitive key="solid" object={material} attach="material" />
+  return look === 'invalid' ? (
+    <meshStandardMaterial key={look} color={COLOR_INVALID} transparent opacity={INVALID_OPACITY} depthWrite={false} />
   ) : (
-    <meshStandardMaterial
-      key="ghost"
-      color={look === 'invalid' ? COLOR_INVALID : COLOR_POP}
-      transparent
-      opacity={look === 'invalid' ? INVALID_OPACITY : GHOST_OPACITY}
-      depthWrite={false}
-    />
+    <primitive key={look} object={material} attach="material" />
   )
 }
 
@@ -64,7 +56,7 @@ interface StairPartsProps {
   height: number
   /** where its bottom stands: the level's floor, plus the stair's bottom on a platform */
   base: number
-  look: StairLook
+  look: Drawn
   /** whether the treads and rails can be picked */
   pickable?: boolean
   onClick?: (event: ThreeEvent<MouseEvent>) => void
@@ -75,7 +67,7 @@ interface StairPartsProps {
 }
 
 interface PieceProps {
-  look: StairLook
+  look: Drawn
   raycast: Mesh['raycast']
   tread: MeshStandardMaterial
   stringer: MeshStandardMaterial
@@ -98,7 +90,7 @@ function railBox(a: RailPoint, b: RailPoint): (RailBox & { turn: Quaternion }) |
 /** The post at one of its points. */
 const postBox = (p: RailPoint): RailBox => ({ at: [p.f, p.y - HANDRAIL_HEIGHT / 2, p.s], size: [HANDRAIL_POST, HANDRAIL_HEIGHT, HANDRAIL_POST] })
 
-function RailSegment({ a, b, look, raycast, material }: { a: RailPoint; b: RailPoint; look: StairLook; raycast: Mesh['raycast']; material: MeshStandardMaterial }) {
+function RailSegment({ a, b, look, raycast, material }: { a: RailPoint; b: RailPoint; look: Drawn; raycast: Mesh['raycast']; material: MeshStandardMaterial }) {
   const box = railBox(a, b)
   if (!box) return null
   const solid = look === 'solid'
@@ -111,7 +103,7 @@ function RailSegment({ a, b, look, raycast, material }: { a: RailPoint; b: RailP
 }
 
 /** One handrail (SPEC v15 rule 10): its pieces along the stair and a post at each point, from the tread up to the rail. */
-function StairRailMesh({ rail, look, raycast, material }: { rail: StairRail; look: StairLook; raycast: Mesh['raycast']; material: MeshStandardMaterial }) {
+function StairRailMesh({ rail, look, raycast, material }: { rail: StairRail; look: Drawn; raycast: Mesh['raycast']; material: MeshStandardMaterial }) {
   const solid = look === 'solid'
   return (
     <>
@@ -233,7 +225,7 @@ export function StairParts({ stair, open, height, base, look, pickable, ...handl
         <StyledStairParts stair={{ ...stair, style }} height={height} look={look} pickable={pickable ?? false} />
       </group>
     )
-  const { tread, stringer } = stairMaterials(stair.finish ?? DEFAULT_FINISH.stair())
+  const { tread, stringer } = stairMaterials(stair.finish ?? DEFAULT_FINISH.stair(), look)
   const plan = stairPlan({ ...stair, going: stair.going }, height)
   const piece = { look, raycast, tread, stringer }
   const rails = stairRails(stair, plan, open)
