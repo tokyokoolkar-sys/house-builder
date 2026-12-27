@@ -6,6 +6,7 @@ import { useHouse } from '../../core/store'
 import type { HouseDoc, Stair, Vec2 } from '../../core/types'
 import { withStanding } from './landing'
 import { fitAt, snapStairFoot, stairProblem } from './stairRules'
+import { rememberStair } from './stairSettings'
 import { clickSlop, fingerCancelled } from '../../core/pointer'
 
 /** Where a drag's pointer sits for the stair to catch on walls: its reach in metres, and Ctrl (SPEC v11 Q11). */
@@ -24,8 +25,9 @@ export interface StairDrag {
    * that grip, so the stair does not jump to the ground behind the pressed step.
    */
   grip: { y: number; offset: Vec2 }
-  /** set while a side arrow is at work: the stair is shown wider or narrower, and its body does not move */
-  widening?: boolean
+  /** v55: set while an arrow is at work: what its label says (SPEC v55 rule 31), and how far to the right of its place a bend's
+   * cube has gone with the pointer. The stair's body does not move then */
+  arrow?: { says: string; aside: number }
   /** the house the drag began on: a release after an undo or any other change commits nothing */
   doc: HouseDoc
 }
@@ -60,8 +62,8 @@ export function pastClickSlop(drag: StairDrag, event: { clientX: number; clientY
  */
 export function dragStairTo(point: Vec2, snap?: StairSnap): void {
   const { drag } = useStairDrag.getState()
-  // A side arrow's preview is not a move: the pointer over the stair's body must not drag it.
-  if (!drag || drag.widening) return
+  // An arrow's preview is not a move: the pointer over the stair's body must not drag it.
+  if (!drag || drag.arrow) return
   const grid = snapStairFoot(useHouse.getState().doc, { x: point.x + drag.grip.offset.x, z: point.z + drag.grip.offset.z })
   const doc = useHouse.getState().doc
   const width = doc.stairs[drag.stair.id]?.width ?? drag.stair.width
@@ -80,12 +82,15 @@ export function dragStairTo(point: Vec2, snap?: StairSnap): void {
   useStairDrag.setState({ drag: { ...drag, stair: moved } })
 }
 
-/** Shows the stair as a side arrow has it, until endStairDrag(false) drops it (the arrow commits through editStairSide). */
-export function previewStair(stair: Stair): void {
-  // A side arrow ends this with endStairDrag(false) and commits through editStairSide, so this doc is never compared.
+/** Shows the stair as an arrow has it, and what the arrow's label says, until endStairDrag(false) drops it. */
+export function previewStair(stair: Stair, says: string, aside = 0): void {
+  // The arrow commits it itself (saveShaped), so this doc is never compared.
   const { doc } = useHouse.getState()
-  useStairDrag.setState({ drag: { stair, start: { x: 0, y: 0 }, grip: { y: 0, offset: { x: 0, z: 0 } }, widening: true, doc } })
+  useStairDrag.setState({ drag: { stair, start: { x: 0, y: 0 }, grip: { y: 0, offset: { x: 0, z: 0 } }, arrow: { says, aside }, doc } })
 }
+
+/** The stair an arrow holds, as it is shown now, or null; one dragged by its body is not (SPEC v55 rule 31). */
+export const useStairHeld = (): Stair | null => useStairDrag((s) => (s.drag?.arrow ? s.drag.stair : null))
 
 /** Ends the drag in progress. With commit, a moved stair that can stand there is saved; otherwise it reverts. */
 export function endStairDrag(commit: boolean): void {
@@ -117,4 +122,5 @@ function applyMove({ id, at, width }: Stair): void {
   if (JSON.stringify(next) === JSON.stringify(saved)) return
   if (stairProblem(doc, next)) return
   commit('Move stair', (draft) => void (draft.stairs[id] = next))
+  rememberStair(next)
 }

@@ -9,9 +9,10 @@ import type { FloorShape, HouseDoc, Stair, StairBend } from '../../core/types'
 import { useUI } from '../../core/ui'
 import { addWall } from '../voids/testDocs'
 import { landingClimb, withStanding } from './landing'
-import { editStairBends, editStairClimb, editStairGoing, editStairKind, editStairSplit, editStairTurn, editStairWidth, setStairHandrail, setStairStyle, STAIR_NO_FOOTING } from './stairEdit'
+import { editStairBends, editStairClimb, editStairGoing, editStairKind, editStairSplit, editStairTurn, editStairWidth, setStairHandrail, setStairStyle } from './stairEdit'
 import { STAIR_TOO_FEW } from './stairFit'
 import { STAIR_THROUGH_WALL, stairProblem } from './stairRules'
+import { STAIR_NO_FOOTING } from './stairShape'
 
 const right = (steps: number): StairBend => ({ steps, turn: 'right' })
 const left = (steps: number): StairBend => ({ steps, turn: 'left' })

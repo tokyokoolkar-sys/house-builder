@@ -1,23 +1,36 @@
 import { createRoot, events, extend, type ReconcilerRoot } from '@react-three/fiber'
-import { act } from 'react'
+import { act, useEffect } from 'react'
 import * as THREE from 'three'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { COLOR_INVALID } from '../../core/constants'
 import { emptyDoc } from '../../core/doc'
 import { stairRise } from '../../core/levels'
-import { stairPlan } from '../../core/stairs'
+import { stairFootprint, stairPlan } from '../../core/stairs'
 import { useHouse } from '../../core/store'
 import { emitToolKey } from '../../core/toolKeys'
-import type { Stair } from '../../core/types'
+import type { HouseDoc, Stair } from '../../core/types'
 import { useUI } from '../../core/ui'
 import { GroundCatcher } from '../../scene/GroundCatcher'
 import { groundSubscribers } from '../../scene/groundPointer'
+import { useSlabHoles } from '../floors/floorGeometry'
+import * as railing from '../voids/railing'
 import { stairRails } from './handrails'
 import { openSides } from './openSides'
 import { StairsLayer } from './StairsLayer'
-import { useStairSettings } from './stairSettings'
+import { endStairDrag, previewStair } from './stairDrag'
+import { STAIR_OFF_LOT, STAIR_THROUGH_WALL } from './stairRules'
+import { FIRST_STAIR, useStairSettings } from './stairSettings'
+import { bending } from './stairShape'
 
 // The tool's clicks through R3F's real event system, with a renderer that draws nothing (as WallsLayer.test).
-vi.mock('@react-three/drei', () => ({ Edges: () => null }))
+const said = vi.hoisted(() => ({ last: null as unknown }))
+vi.mock('@react-three/drei', () => ({
+  Edges: () => null,
+  Html: ({ children }: { children: unknown }) => {
+    said.last = children
+    return null
+  },
+}))
 extend(THREE as unknown as Parameters<typeof extend>[0])
 Reflect.set(globalThis, 'IS_REACT_ACT_ENVIRONMENT', true)
 
@@ -72,8 +85,8 @@ const target = {
   hasPointerCapture: () => true,
 }
 
-/** Sends one DOM pointer event aimed at a point on the ground. */
-async function send(type: 'Down' | 'Up' | 'Click', [x, z]: Ground) {
+/** Sends one DOM pointer event aimed at a point on the ground; the tool hears a release on the window. */
+async function send(type: 'Down' | 'Move' | 'Up' | 'Click', [x, z]: Ground, keys: { shiftKey?: boolean; pointerType?: string } = {}) {
   const { camera, scene, events: manager } = store.getState()
   scene.updateMatrixWorld(true)
   const ndc = new THREE.Vector3(x, 0, z).project(camera)
@@ -81,11 +94,14 @@ async function send(type: 'Down' | 'Up' | 'Click', [x, z]: Ground) {
   const offsetY = ((1 - ndc.y) / 2) * SIZE
   await act(async () => {
     const name = type === 'Click' ? ('onClick' as const) : (`onPointer${type}` as const)
-    manager.handlers![name]({
+    const event = {
       type: type.toLowerCase(),
       pointerId: 1,
       button: 0,
-      buttons: type === 'Down' ? 1 : 0,
+      buttons: type === 'Down' || (type === 'Move' && held) ? 1 : 0,
+      shiftKey: false,
+      ctrlKey: false,
+      ...keys,
       offsetX,
       offsetY,
       clientX: offsetX,
@@ -93,92 +109,179 @@ async function send(type: 'Down' | 'Up' | 'Click', [x, z]: Ground) {
       target,
       stopPropagation: () => {},
       preventDefault: () => {},
-    } as unknown as PointerEvent)
+    }
+    if (type !== 'Move') held = type === 'Down'
+    manager.handlers![name](event as unknown as PointerEvent)
+    const { clientX, clientY, shiftKey, pointerType } = event as typeof event & { pointerType?: string }
+    if (type === 'Up') window.dispatchEvent(Object.assign(new Event('pointerup'), { button: 0, clientX, clientY, shiftKey, pointerType }))
   })
 }
+let held = false
 
-/** Pressed at `from`, released at `to`: the same spot for a click, apart for a camera drag. */
-async function click(from: Ground, to: Ground = from) {
-  await send('Down', from)
-  await send('Up', to)
-  await send('Click', to)
+/** Pressed at `from` and let go at `to`, by way of it; the browser's click follows. */
+async function drag(from: Ground, to: Ground = from, keys = {}) {
+  await send('Down', from, keys)
+  if (to !== from) await send('Move', to, keys)
+  await send('Up', to, keys)
+  await send('Click', to, keys)
+}
+/** One frame, after which the ghost is where the pointer is. */
+const frame = () => act(async () => store.getState().advance(1))
+/** Hovers there; whether the ghost is red, and what it says. */
+async function hover(at: Ground) {
+  said.last = null
+  useUI.setState({ pointerWorld: new THREE.Vector3(at[0], 0, at[1]) })
+  await send('Move', at)
+  await frame()
+  return said.last
 }
 
 const stairs = () => Object.values(useHouse.getState().doc.stairs)
 const labels = () => useHouse.getState().past.map((entry) => entry.label)
 
+/** The tool in the hand, in this house. */
+async function open(doc: HouseDoc = emptyDoc(), levelId = 'ground') {
+  await act(async () => {
+    useHouse.getState().load(doc)
+    useUI.getState().setActiveLevel(levelId)
+    useUI.getState().setTool('stair')
+  })
+}
+const chalk = { kind: 'plaster' as const, color: 'chalk' as const }
+const wall = (id: string, [x1, z1, x2, z2]: number[], levelId = 'ground') => ({ id, levelId, a: { x: x1, z: z1 }, b: { x: x2, z: z2 }, bulge: 0, finish: { left: chalk, right: chalk } })
+
 beforeEach(async () => {
   vi.stubGlobal('window', new EventTarget())
+  held = false
   useHouse.getState().load(emptyDoc())
+  useStairSettings.setState(FIRST_STAIR, true)
   useUI.getState().setTool('stair')
-  useStairSettings.setState({ width: 1, kind: 'straight', turn: 'left', split: undefined })
   await mount()
 })
 afterEach(async () => {
+  // Out of the hand, so that it forgets the way R chose.
+  await act(async () => useUI.getState().setTool('wall'))
   await act(async () => root.unmount())
   groundSubscribers.clear()
   vi.unstubAllGlobals()
 })
 
-describe('the stair tool', () => {
-  it('places a stair from a foot click and a direction click, as one commit', async () => {
-    await click([1.1, -1.9])
-    expect(stairs()).toEqual([])
-
-    await click([1.4, 3])
-
+describe('the stair tool (SPEC v55 rules 21 to 24)', () => {
+  it('a press and a drag place a whole stair climbing the way dragged, as one step; the hand is empty and the stair selected', async () => {
+    await drag([1.1, -1.9], [1.4, 3])
     expect(labels()).toEqual(['Place stair'])
-    expect(stairs()).toMatchObject([
-      {
-        levelId: 'ground',
-        at: { x: 1, z: -2 },
-        dir: 1,
-        width: 1,
-        finish: { kind: 'wood', color: '#be9060' },
-      },
-    ])
+    const [stair] = stairs()
+    expect(stair).toMatchObject({ levelId: 'ground', at: { x: 1, z: -2 }, dir: 1, width: 1, style: 'classic', handrail: 'auto', railing: true })
+    expect(useUI.getState()).toMatchObject({ tool: 'select', selection: { kind: 'stair', id: stair.id } })
   })
 
-  it('v12: places the shape the card says, with a railing', async () => {
-    useStairSettings.setState({ kind: 'l', turn: 'right', width: 0.9 })
-    await click([-3, -2])
-    await click([3, -2])
-
-    expect(stairs()).toMatchObject([{ at: { x: -3, z: -2 }, dir: 0, width: 0.9, kind: 'l', turn: 'right', railing: true }])
+  it.each([[[5, 0], 0], [[0, 5], 1], [[-5, 0], 2], [[0, -5], 3]] as [Ground, number][])('a drag to %j climbs way %i', async ([x, z], dir) => {
+    await drag([0, 0], [x, z])
+    expect(stairs()).toMatchObject([{ at: { x: 0, z: 0 }, dir }])
   })
 
-  it('drops the foot on Escape, so the next click sets a new one', async () => {
-    await click([1, -2])
+  it('a press without a drag places it as it was shown: along the wall near it, towards more room', async () => {
+    const doc = emptyDoc()
+    doc.walls.w = wall('w', [-6, 5, 6, 5])
+    await open(doc)
+    expect(await hover([3, 4])).toBeNull()
+    await drag([3, 4])
+    // On the grid at z 4, and then against the wall's face at 4.925.
+    expect(stairs()).toMatchObject([{ at: { x: 3, z: 4.425 }, dir: 2 }])
+    expect(useUI.getState().selected).toHaveLength(1)
+  })
+
+  it('R turns it a quarter, wall or no wall, until the tool is left', async () => {
+    const doc = emptyDoc()
+    doc.walls.w = wall('w', [-6, 5, 6, 5])
+    await open(doc)
+    await hover([3, 4])
+    await act(async () => void emitToolKey('R'))
+    await drag([3, 3.5], undefined, { shiftKey: true })
+    await drag([-3, 0], undefined, { shiftKey: true })
+    expect(stairs().map((stair) => stair.dir)).toEqual([3, 3])
+    await act(async () => useUI.getState().setTool('select'))
+    await open(useHouse.getState().doc)
+    await drag([3, 4])
+    expect(stairs().at(-1)).toMatchObject({ dir: 2 })
+  })
+
+  it('Escape while pressed gives it up, and the release places nothing; the tool stays', async () => {
+    await send('Down', [1, -2])
+    await send('Move', [1, 3])
     await act(async () => void emitToolKey('Escape'))
-    await click([-3, 1])
+    await send('Up', [1, 3])
+    await send('Click', [1, 3])
     expect(stairs()).toEqual([])
-
-    await click([-8, 1])
-
-    expect(stairs()).toMatchObject([{ at: { x: -3, z: 1 }, dir: 2 }])
+    expect(useUI.getState().tool).toBe('stair')
+    expect(emitToolKey('Escape')).toBe(false)
   })
 
-  it('ignores a press that travelled: that was a camera drag', async () => {
-    await click([5, 5], [-3, 1])
-    await click([1, -2])
-    await click([1, 3])
-
-    expect(stairs()).toMatchObject([{ at: { x: 1, z: -2 } }])
+  it('with Shift the tool stays, each stair is a step of its own, and leaving it selects them all', async () => {
+    for (const x of [-6, 0, 6]) await drag([x, -4], [x, 2], { shiftKey: true })
+    expect(labels()).toEqual(['Place stair', 'Place stair', 'Place stair'])
+    expect(useUI.getState().tool).toBe('stair')
+    // One is undone before the tool is left: it is not among them.
+    await act(async () => useHouse.getState().undo())
+    await act(async () => useUI.getState().setTool('select'))
+    expect(useUI.getState().selected).toEqual(stairs().map((stair) => ({ kind: 'stair', id: stair.id })))
+    expect(stairs()).toHaveLength(2)
   })
 
-  it('keeps the foot after a direction click where the stair cannot stand', async () => {
-    await click([9, 0])
-    await click([11, 0]) // the head would leave the lot
+  it('left for another tool it selects nothing, and forgets them', async () => {
+    await drag([0, -4], [0, 2], { shiftKey: true })
+    await act(async () => useUI.getState().setTool('wall'))
+    expect(useUI.getState().selected).toEqual([])
+    await act(async () => useUI.getState().setTool('stair'))
+    await drag([6, -4], [6, 2])
+    expect(useUI.getState().selected).toHaveLength(1)
+  })
+
+  it('where it cannot stand it says why, letting go places nothing and the tool stays', async () => {
+    const doc = emptyDoc()
+    doc.walls.w = wall('w', [3, -5, 3, 5])
+    await open(doc)
+    await act(async () => void (await hover([0, 0])))
+    await send('Down', [0, 0])
+    await send('Move', [5, 0])
+    await frame()
+    expect(said.last).toBe(STAIR_THROUGH_WALL)
+    await send('Move', [0, -5])
+    said.last = null
+    await frame()
+    expect(said.last).toBeNull()
+    await send('Move', [5, 0])
+    await send('Up', [5, 0])
+    await send('Click', [5, 0])
     expect(stairs()).toEqual([])
+    expect(useUI.getState().tool).toBe('stair')
+    expect(await hover([12, 12])).toBe(STAIR_OFF_LOT)
+  })
 
-    await click([9, 6])
+  it('takes the shape, the width and the style of the last stair', async () => {
+    useStairSettings.setState({ style: 'plaster', width: 0.9, bends: [{ steps: 9, turn: 'right' }] }, true)
+    await drag([-3, -2], [3, -2])
+    expect(stairs()).toMatchObject([{ at: { x: -3, z: -2 }, dir: 0, width: 0.9, bends: [{ steps: 9, turn: 'right' }], style: 'plaster' }])
+  })
 
-    expect(stairs()).toMatchObject([{ at: { x: 9, z: 0 }, dir: 1 }])
+  it('left while pressed it places nothing', async () => {
+    await send('Down', [0, 0])
+    await act(async () => useUI.getState().setTool('select'))
+    await send('Up', [0, 5])
+    expect(stairs()).toEqual([])
+  })
+
+  it('a finger places by its drag and by its tap', async () => {
+    const finger = { pointerType: 'touch' }
+    await drag([-4, -4], [-4, 2], finger)
+    expect(stairs()).toMatchObject([{ dir: 1 }])
+    await act(async () => useUI.getState().setTool('stair'))
+    await drag([4, -4], undefined, finger)
+    expect(stairs()).toHaveLength(2)
   })
 })
 
 describe('a stair of two landings as it is drawn (SPEC v55 rules 1 and 11)', () => {
-  const chalk = { kind: 'plaster' as const, color: 'chalk' as const }
   const bent: Stair = {
     id: 's',
     levelId: 'ground',
@@ -218,5 +321,81 @@ describe('a stair of two landings as it is drawn (SPEC v55 rules 1 and 11)', () 
       expect(count - none.count).toBe(rails.reduce((sum, { points }) => sum + 2 * points.length - 1, 0))
       expect(rails.find(({ side }) => side === 'right')!.points[0].f > 1).toBe(walled)
     }
+  })
+})
+
+describe('a stair that changes under what stands round it', () => {
+  const plain: Stair = { id: 's', levelId: 'ground', at: { x: 0, z: 0 }, dir: 0, width: 1, finish: { kind: 'wood', color: '#be9060' }, railing: true }
+  /** A room over the ground's, so that there is a floor for a hole. */
+  function twoStoreys(stair = plain) {
+    const doc = emptyDoc()
+    doc.levels.push({ id: 'up', height: 3 })
+    const corners = [[-6, -6], [7, -6], [7, 6], [-6, 6]]
+    for (const levelId of ['ground', 'up']) corners.forEach(([x, z], i) => {
+      const [x2, z2] = corners[(i + 1) % 4]
+      doc.walls[levelId + i] = wall(levelId + i, [x, z, x2, z2], levelId)
+    })
+    doc.stairs.s = stair
+    return doc
+  }
+  /** How many meshes are drawn in the red of what cannot stand. */
+  function red() {
+    let count = 0
+    store.getState().scene.traverse((object) => {
+      const material = (object as THREE.Mesh).material as THREE.MeshStandardMaterial | undefined
+      if (material?.color?.getHexString() === new THREE.Color(COLOR_INVALID).getHexString()) count++
+    })
+    return count
+  }
+
+  it('is drawn red while a wall stands through it, and stays where it is (rule 34)', async () => {
+    await open(twoStoreys())
+    expect(red()).toBe(0)
+    await act(async () => useHouse.getState().commit('Wall', (draft) => void (draft.walls.w = wall('w', [2, -3, 2, 3]))))
+    expect(red()).toBeGreaterThan(10)
+    expect(stairs()).toEqual([plain])
+    await act(async () => useHouse.getState().undo())
+    expect(red()).toBe(0)
+  })
+
+  it('three landings on a storey made too low are red, and as they were when it is high again', async () => {
+    const bends = [{ steps: 4, turn: 'left' as const }, { steps: 4, turn: 'right' as const }, { steps: 6, turn: 'left' as const }]
+    await open(twoStoreys({ ...plain, bends }))
+    expect(red()).toBe(0)
+    await act(async () => useHouse.getState().commit('Level height', (draft) => void (draft.levels[0].height = 2.4)))
+    expect(red()).toBeGreaterThan(0)
+    await act(async () => useHouse.getState().commit('Level height', (draft) => void (draft.levels[0].height = 3)))
+    expect(red()).toBe(0)
+    expect(stairs()).toMatchObject([{ bends }])
+  })
+
+  it('its hole and its railing upstairs go with it while an arrow holds it (rule 31)', async () => {
+    let holes: unknown
+    const Holes = () => {
+      const seen = useSlabHoles('up')
+      useEffect(() => void (holes = seen))
+      return null
+    }
+    const doc = twoStoreys()
+    await act(async () => {
+      useHouse.getState().load(doc)
+      useUI.setState({ activeLevelId: 'up', tool: 'select' })
+      root.render(
+        <>
+          <StairsLayer />
+          <Holes />
+        </>,
+      )
+    })
+    const runs = vi.spyOn(railing, 'stairRuns')
+    const before = holes
+    const bent = bending(doc, plain, 0)(0.5).stair
+    await act(async () => previewStair(bent, 'Quarter turn'))
+    expect(holes).toEqual([stairFootprint(bent, stairRise(doc, bent))])
+    expect(runs.mock.calls.at(-1)?.[1]).toEqual(bent)
+    await act(async () => endStairDrag(false))
+    expect(holes).toEqual(before)
+    expect(useHouse.getState().past).toEqual([])
+    runs.mockRestore()
   })
 })

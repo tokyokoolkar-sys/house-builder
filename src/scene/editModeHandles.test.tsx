@@ -110,7 +110,8 @@ describe('build mode and edit mode', () => {
     ['floor', { kind: 'floor', id: 'f' }, ['arrow:height', ...SIDES(4)]],
     ['void', { kind: 'void', id: 'v' }, SIDES(4)],
     ['column', { kind: 'column', id: 'c' }, ['arrow:height', 'arrow:width']],
-    ['stair', { kind: 'stair', id: 's' }, ['arrow:left', 'arrow:right']],
+    // v55: and a bend over its one flight and the climb at its last step (SPEC v55 rules 26 and 30).
+    ['stair', { kind: 'stair', id: 's' }, ['arrow:bend:0', 'arrow:climb', 'arrow:left', 'arrow:right']],
     ['door or window', { kind: 'opening', id: 'o' }, ['arrow:head', 'arrow:sill']],
     [
       'roof',

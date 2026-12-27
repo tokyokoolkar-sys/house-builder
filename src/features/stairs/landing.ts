@@ -35,10 +35,10 @@ export function headOf(doc: HouseDoc, stair: Standing, climb?: number): Vec2 | n
 }
 
 /**
- * The climb to a platform under the stair's head: the highest one that is above the stair's bottom and below the
- * floor above (or the top of the level, when there is none). Undefined when the head lands on none.
+ * The climbs to the platforms under the stair's head: those above the stair's bottom and below the floor above (or the
+ * top of the level, when there is none).
  */
-export function landingClimb(doc: HouseDoc, stair: Standing): number | undefined {
+export function climbsUnderHead(doc: HouseDoc, stair: Standing): number[] {
   const bottom = bottomOf(stair)
   const ceiling = stairClimb(doc, stair.levelId)
   // v55: each platform is asked with the head where it is when the stair climbs just that high (headOf).
@@ -47,8 +47,13 @@ export function landingClimb(doc: HouseDoc, stair: Standing): number | undefined
     const head = headOf(doc, stair, tidy(floor.height - bottom))
     return head !== null && pointInPolygon(head, floorOutline(floor))
   })
-  if (fits.length === 0) return undefined
-  return tidy(Math.max(...fits.map((floor) => floor.height)) - bottom)
+  return fits.map((floor) => tidy(floor.height - bottom))
+}
+
+/** The climb to the highest platform under the stair's head. Undefined when the head lands on none. */
+export function landingClimb(doc: HouseDoc, stair: Standing): number | undefined {
+  const climbs = climbsUnderHead(doc, stair)
+  return climbs.length > 0 ? Math.max(...climbs) : undefined
 }
 
 /**

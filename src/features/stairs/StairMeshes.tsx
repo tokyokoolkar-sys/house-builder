@@ -10,7 +10,7 @@ import type { Id, Stair } from '../../core/types'
 import { virtualOf } from '../../core/virtual'
 import { StairRailing } from '../voids/RailingMeshes'
 import { useUI } from '../../core/ui'
-import { beginStairDrag, dragStairTo, endStairDrag, pastClickSlop, useStairDrag } from './stairDrag'
+import { beginStairDrag, dragStairTo, endStairDrag, pastClickSlop, useStairDrag, useStairHeld } from './stairDrag'
 import type { OpenSides } from './handrails'
 import { openSides } from './openSides'
 import { StairParts } from './StairParts'
@@ -31,7 +31,8 @@ const hit = new Vector3()
 function StairMesh({ stair }: { stair: Stair }) {
   // While the stair is dragged, it is drawn where the drag has it.
   const drawn = useStairDrag((s) => (s.drag?.stair.id === stair.id ? s.drag.stair : stair))
-  const invalid = useHouse((s) => drawn !== stair && stairProblem(s.doc, drawn) !== null)
+  // v55 (SPEC v55 rule 34): a saved one too, when something has been put or changed round it since. By value: the sentence or null.
+  const problem = useView((view) => stairProblem(view, drawn))
   const { base, relation } = useLevelPlace(stair.levelId)
   // v13: its rise and bottom are its own (a platform under its foot, a climb to one under its head), not the level's.
   const height = useHouse((s) => stairRise(s.doc, drawn))
@@ -80,7 +81,7 @@ function StairMesh({ stair }: { stair: Stair }) {
       open={open}
       height={height}
       base={base + bottomOf(drawn)}
-      look={invalid ? 'invalid' : 'solid'}
+      look={problem ? 'invalid' : 'solid'}
       pickable={live || painting || measuring}
       userData={pickData({ selection: { kind: 'stair', id: stair.id }, part: 'body' })}
       onClick={live ? select : undefined}
@@ -104,7 +105,10 @@ function HoleRailing({ stair, aboveId }: { stair: Stair; aboveId: Id }) {
   )
 }
 
-function StairRailingMount({ stair }: { stair: Stair }) {
+function StairRailingMount({ stair: saved }: { stair: Stair }) {
+  // v55 (SPEC v55 rule 31): while an arrow holds the stair, the railing goes with it.
+  const held = useStairHeld()
+  const stair = held?.id === saved.id ? held : saved
   const aboveId = useHouse((s) => s.doc.levels[levelIndex(s.doc, stair.levelId) + 1]?.id)
   // v13: only a stair whose top reaches the floor above cuts a hole there, so only it has a railing.
   const reaches = useHouse((s) => reachesAbove(s.doc, stair))
