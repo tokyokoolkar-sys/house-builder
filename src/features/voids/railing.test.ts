@@ -283,6 +283,11 @@ describe('stairRuns (v12)', () => {
     expect(stairRuns(withStair(upper), upper)).toEqual([])
   })
 
+  it('v55: goes with a stair an arrow holds: its hole as stored leaves no gap in the railing it has as held', () => {
+    const held: Stair = { ...lStair, at: at(-2.2, -1.2) }
+    expect(stairRuns(withStair(lStair), held)).toEqual(stairRuns(withStair(held), held))
+  })
+
   it('stands none along a wall upstairs, as a void railing', () => {
     // A wall upstairs along the hole's foot edge, x = -2.5.
     const doc = addWall(withStair(lStair), 'up', 'l1', at(-2.5, -2), at(-2.5, 2))

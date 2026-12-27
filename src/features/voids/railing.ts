@@ -240,7 +240,9 @@ const onEdges = ([a, b]: Run, edges: readonly [Vec2, Vec2][]) =>
  * no level above. As a void's railing, except along the edge where one arrives (the head of the last flight; a
  * spiral's last tread).
  */
-export function stairRuns(doc: HouseDoc, stair: Stair): Run[] {
+export function stairRuns(stored: HouseDoc, stair: Stair): Run[] {
+  // v55 (SPEC v55 rule 31): one an arrow holds is stored as it was; the floor is open where it is held, not where it stood.
+  const doc = stored.stairs[stair.id] === stair ? stored : { ...stored, stairs: { ...stored.stairs, [stair.id]: stair } }
   // v13: a stair that ends short of the floor above cuts no hole, so it has no railing either.
   if (!stair.railing || !reachesAbove(doc, stair)) return []
   const above = doc.levels[levelIndex(doc, stair.levelId) + 1]
