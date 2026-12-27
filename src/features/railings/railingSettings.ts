@@ -2,9 +2,9 @@
 // its own key and never in the house file (SPEC v55 rule 49).
 import { create } from 'zustand'
 import { RAILING_HEIGHT } from '../../core/constants'
-import type { RailingKind } from '../../core/types'
-import { clampRailingHeight, RAILING_HEIGHT_STEP, SCREEN_HEIGHT } from './railingKinds'
-import { kindOfLook, RAILING_LOOKS, type RailingLook } from './railingLook'
+import type { Railing, RailingKind } from '../../core/types'
+import { clampRailingHeight, heldRailingHeight, RAILING_HEIGHT_STEP, SCREEN_HEIGHT } from './railingKinds'
+import { kindOfLook, lookOf, RAILING_LOOKS, type RailingLook } from './railingLook'
 
 export interface RailingSettings {
   look: RailingLook
@@ -26,7 +26,7 @@ export function readRailingSettings(text: string | null): RailingSettings {
   }
   const look = RAILING_LOOKS.find((one) => one === kept?.look) ?? FIRST_RAILING.look
   const height = typeof kept?.height === 'number' ? kept.height : FIRST_RAILING.height
-  return { look, height: clampRailingHeight(height, kindOfLook(look)) }
+  return { look, height: heldRailingHeight(height, kindOfLook(look)) }
 }
 
 /** Merely touching localStorage can throw (some browsers block it): then the first railing it is, for this page. */
@@ -48,9 +48,13 @@ useRailingSettings.subscribe((settings) => {
   }
 })
 
-/** v42 (SPEC v42 R6): how the tool places a railing: point by point, or along a whole edge with one click. */
-export type RailingMode = 'points' | 'edge'
-export const useRailingMode = create<{ mode: RailingMode }>()(() => ({ mode: 'points' }))
+/**
+ * SPEC v55 rule 49: a railing just changed by hand is what the tool lays next, as a changed stair is the Stair tool's. Not one
+ * that follows another part: its look and height are that part's.
+ */
+export function rememberRailing(railing: Railing): void {
+  if (railing.follower === undefined) useRailingSettings.setState({ look: lookOf(railing), height: railing.height })
+}
 
 /**
  * The tool's next railing after its look is picked: the height held to the kind; v36: a screen starts at SCREEN_HEIGHT,
@@ -58,7 +62,7 @@ export const useRailingMode = create<{ mode: RailingMode }>()(() => ({ mode: 'po
  */
 export function pickedLook(settings: RailingSettings, look: RailingLook): RailingSettings {
   const kind = kindOfLook(look)
-  return { look, height: clampRailingHeight(kind === 'screen' && kindOfLook(settings.look) !== 'screen' ? SCREEN_HEIGHT : settings.height, kind) }
+  return { look, height: heldRailingHeight(kind === 'screen' && kindOfLook(settings.look) !== 'screen' ? SCREEN_HEIGHT : settings.height, kind) }
 }
 
 /** One step up or down from a height, clamped for the kind. */

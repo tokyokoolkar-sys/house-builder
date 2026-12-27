@@ -55,6 +55,8 @@ export function doubleClick({ selection, doc: before, placing }: FirstPress, ray
     }
   }
 
+  // v55 (SPEC v55 rule 46): the clicks were on a railing they only just missed, not on the wall behind it.
+  if (ui.selection && ['railing', 'stair', 'void'].includes(ui.selection.kind)) return
   const [nearest] = hits
   if (!nearest || !('selection' in nearest.tag)) return
   const { kind, id } = nearest.tag.selection

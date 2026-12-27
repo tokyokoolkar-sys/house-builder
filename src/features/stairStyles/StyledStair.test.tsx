@@ -128,6 +128,8 @@ describe('a styled stair in the scene', () => {
     expect(edges).toHaveLength(2)
     for (const edge of edges) {
       expect(edge.castShadow).toBe(false)
+      // At half size the soft darkening met it at every other pixel.
+      expect((edge.material as MeshStandardMaterial).depthWrite).toBe(false)
       expect(edge.userData[UNTRACED]).toBe(true)
       expect(unitDataOf(edge)).toBeUndefined()
     }

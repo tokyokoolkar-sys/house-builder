@@ -5,6 +5,7 @@ import { Matrix4, Vector2 } from 'three'
 import { usePlacing } from '../../core/groupActions'
 import { useHouse } from '../../core/store'
 import { useUI } from '../../core/ui'
+import { nearMiss } from '../../features/railings/nearMiss'
 import { refParams } from '../refMode'
 import { setHover } from './hoverStore'
 import { pickHit, selectionOf } from './pickMeshes'
@@ -32,7 +33,7 @@ export function HoverTracker() {
     }
   }, [element])
 
-  useFrame(({ pointer, camera, raycaster, scene }) => {
+  useFrame(({ pointer, camera, raycaster, scene, size: { width, height } }) => {
     const { tool, viewing } = useUI.getState()
     const { doc } = useHouse.getState()
     // (0, 0) exactly is a pointer that has never moved.
@@ -51,7 +52,8 @@ export function HoverTracker() {
     seen.state = state
     seen.doc = doc
     raycaster.setFromCamera(pointer, camera)
-    const hit = pickHit(raycaster, scene)
+    const at = { scene, camera, width, height, x: ((pointer.x + 1) / 2) * width, y: ((1 - pointer.y) / 2) * height }
+    const hit = pickHit(raycaster, scene, (hits) => nearMiss(hits, at))
     const selection = hit && selectionOf(doc, hit.tag, hit.point)
     setHover(hit && selection ? { selection, tag: hit.tag, part: hit.part, point: hit.point } : null)
   })
