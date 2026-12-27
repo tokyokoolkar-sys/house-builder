@@ -7,7 +7,7 @@ import { DEFAULT_FINISH } from '../../core/finishes'
 import { stairPlan } from '../../core/stairs'
 import type { Stair } from '../../core/types'
 import { mountScene, type Rig } from '../walls/testRig'
-import { HANDRAIL_POST, HANDRAIL_SECTION } from './handrails'
+import { HANDRAIL_POST, HANDRAIL_SECTION, type OpenSides } from './handrails'
 import { StairParts } from './StairParts'
 import { LANDING_DEPTH, TREAD_THICKNESS } from './stairGeometry'
 
@@ -23,8 +23,8 @@ const HEIGHT = 3.2
 const DEEP = TREAD_THICKNESS + LANDING_DEPTH
 const stairOf = (more: Partial<Stair>): Stair => ({ id: 's', levelId: 'l', at: { x: 0, z: 0 }, dir: 0, width: 0.9, finish: DEFAULT_FINISH.stair(), handrail: 'both', ...more })
 
-async function draw(stair: Stair): Promise<Mesh[]> {
-  rig = await mountScene(<StairParts stair={stair} height={HEIGHT} base={0} look="solid" />)
+async function draw(stair: Stair, open?: OpenSides): Promise<Mesh[]> {
+  rig = await mountScene(<StairParts stair={stair} open={open} height={HEIGHT} base={0} look="solid" />)
   const meshes = rig.find((o): o is Mesh => o instanceof Mesh && (o.geometry instanceof BoxGeometry || o.geometry instanceof ExtrudeGeometry))
   for (const mesh of meshes) mesh.updateWorldMatrix(true, false)
   return meshes
@@ -48,8 +48,8 @@ interface Post {
 const postsOf = (meshes: Mesh[]): Post[] =>
   meshes.flatMap((mesh) => {
     const size = sizeOf(mesh)
-    // Upright, as thick as a post one way and no wider than two the other, and high enough to be one.
-    if (!size || size.height < 0.5 || !near(Math.min(size.width, size.depth), HANDRAIL_POST) || Math.max(size.width, size.depth) > 2 * HANDRAIL_POST + 1e-6) return []
+    // Upright, as thick as a post one way and no wider than two and the gap between them the other, and high enough to be one.
+    if (!size || size.height < 0.5 || !near(Math.min(size.width, size.depth), HANDRAIL_POST) || Math.max(size.width, size.depth) > 2 * HANDRAIL_POST + 0.02) return []
     const { x, y, z } = mesh.getWorldPosition(new Vector3())
     const at = corners(mesh)
     const wide = { x: Math.max(...at.map((p) => p.x)) - Math.min(...at.map((p) => p.x)), z: Math.max(...at.map((p) => p.z)) - Math.min(...at.map((p) => p.z)) }
@@ -112,11 +112,9 @@ describe.each(Object.entries(CASES))('a Plain stair where it turns: %s', (_, mor
     const posts = postsOf(meshes)
     for (const { a, b, across } of railsOf(meshes)) {
       const run = Math.hypot(b.x - a.x, b.z - a.z)
-      if (run < 1e-6) {
-        // A step in its height is inside a post.
-        expect(posts.some((p) => Math.abs(p.x - a.x) < p.wide.x / 2 && Math.abs(p.z - a.z) < p.wide.z / 2 && p.bottom < Math.min(a.y, b.y) && p.top > Math.max(a.y, b.y) - 1e-6)).toBe(true)
-        continue
-      }
+      // Where its height steps up it is inside a post, and not drawn.
+      expect(run).toBeGreaterThan(1e-6)
+      for (const end of [a, b]) expect(posts.some((p) => Math.abs(p.x - end.x) < p.wide.x / 2 && Math.abs(p.z - end.z) < p.wide.z / 2 && p.bottom < end.y && p.top > end.y)).toBe(true)
       expect(Math.abs(b.y - a.y) / run).toBeLessThan(slope + 1e-6)
       expect(across.y).toBeCloseTo(0, 6)
       const [from, to] = [landingAt(own(a), 1e-6), landingAt(own(b), 1e-6)]
@@ -143,7 +141,6 @@ describe.each(Object.entries(CASES))('a Plain stair where it turns: %s', (_, mor
       const at = corners(mesh)
       const [first, last] = [mesh.localToWorld(new Vector3(-sizeOf(mesh)!.width / 2, 0, 0)), mesh.localToWorld(new Vector3(sizeOf(mesh)!.width / 2, 0, 0))]
       const run = Math.hypot(last.x - first.x, last.z - first.z)
-      if (run < 1e-6) continue
       const along = at.map((p) => ((p.x - first.x) * (last.x - first.x) + (p.z - first.z) * (last.z - first.z)) / run)
       for (const t of along) expect(Math.min(Math.abs(t), Math.abs(t - run))).toBeLessThan(1e-6)
     }
@@ -162,14 +159,34 @@ describe.each(Object.entries(CASES))('a Plain stair where it turns: %s', (_, mor
           })
           return Math.min(...there.map(({ y }) => y))
         }
-        // Steep steps need a rail a little deeper than a landing to cover them.
         const rise = (flight.top - flight.bottom) / flight.risers
-        const deep = Math.max(DEEP, rise + TREAD_THICKNESS + 0.015)
-        if (i < plan.landings.length) expect(lowest(length)).toBeCloseTo(plan.landings[i].top - deep, 6)
-        if (i > 0) expect(lowest(0)).toBeCloseTo(flight.bottom + rise - deep, 6)
+        if (i < plan.landings.length) expect(lowest(length)).toBeCloseTo(plan.landings[i].top - DEEP, 6)
+        if (i > 0) expect(lowest(0)).toBeCloseTo(flight.bottom + rise - DEEP, 6)
       }
     })
   })
+})
+
+// Its left side is open but for a few centimetres beside the landing's outer corner, where a wall ends: one rail before it, one after.
+it.each([0.01, 0.04, 0.08])('has one post at a corner a wall leaves %s m of closed', async (gap) => {
+  const stair = stairOf({ bends: [{ steps: 6, turn: 'left' }], width: 1, handrail: 'auto' })
+  const all = stairPlan(stair, HEIGHT).flights.map((flight) => ({ left: [], right: [[0, (flight.risers - 1) * flight.going]] as [number, number][] }))
+  const posts = postsOf(await draw(stair, { flights: all, landings: [[[[0, 1]], [[gap, 1]]]] }))
+  const landing = stairPlan(stair, HEIGHT).landings[0]
+  const corner = { x: Math.max(landing.from.f, landing.to.f), z: Math.max(landing.from.s, landing.to.s) }
+  expect(posts.filter((p) => Math.hypot(p.x - corner.x, p.z - corner.z) < 0.2)).toHaveLength(1)
+})
+
+it('has no post without a rail, for a landing open for less than one', async () => {
+  const stair = stairOf({ bends: [{ steps: 6, turn: 'left' }], width: 1, handrail: 'auto' })
+  const shut = stairPlan(stair, HEIGHT).flights.map((flight, i) => ({ left: i === 0 ? ([[0, (flight.risers - 1) * flight.going]] as [number, number][]) : [], right: [] }))
+  const count = async (open: OpenSides) => {
+    const posts = postsOf(await draw(stair, open)).length
+    await rig?.unmount()
+    rig = undefined
+    return posts
+  }
+  expect(await count({ flights: shut, landings: [[[], [[0, 0.02]]]] })).toBe(await count({ flights: shut, landings: [[[], []]] }))
 })
 
 it('draws nothing between two landings a single step apart', async () => {

@@ -60,8 +60,9 @@ export function flightProfile(risers: number, climb: number, going: number): Pro
 }
 
 /**
- * v55: a side rail of a stair that turns (SPEC v55 rule 14). It is as deep, straight down, as a landing, or as steep steps need
- * to be covered, so that both have one lower edge where it comes to one; off a landing it starts against that one's side.
+ * v55: a side rail of a stair that turns (SPEC v55 rule 14). It is as deep, straight down, as a landing, so that both have one
+ * lower edge where it comes to one; off a landing it starts against that one's side. That covers the treads of steps up to 20 cm;
+ * of the steepest there are, 20.5 cm (stairMaxRise), the last 5 mm show under it.
  */
 export function turningProfile({ risers, bottom, top, going }: Pick<StairFlight, 'risers' | 'bottom' | 'top' | 'going'>, fromLanding: boolean): ProfilePoint[] {
   // One step up is from landing to landing, with nothing between them.
@@ -69,7 +70,7 @@ export function turningProfile({ risers, bottom, top, going }: Pick<StairFlight,
   const climb = top - bottom
   const rise = climb / risers
   const length = (risers - 1) * going
-  const drop = Math.max(TREAD_THICKNESS + LANDING_DEPTH, rise + TREAD_THICKNESS + 0.015)
+  const drop = TREAD_THICKNESS + LANDING_DEPTH
   const foot = fromLanding
     ? [{ along: 0, up: rise - drop }]
     : [

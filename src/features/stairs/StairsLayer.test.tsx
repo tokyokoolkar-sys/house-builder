@@ -353,8 +353,9 @@ describe('a stair of two landings as it is drawn (SPEC v55 rules 1 and 11)', () 
       const rails = stairRails(doc.stairs.s, plan, openSides(doc, bent))
       const drawn = railDraws(doc.stairs.s, plan, openSides(doc, bent))
       expect(drawn).toHaveLength(rails.length)
-      // A piece between every two points, and its posts.
-      expect(count - none.count).toBe(drawn.reduce((sum, { points, posts }) => sum + points.length - 1 + posts.length, 0))
+      // A piece between every two points but where it steps up inside a post, and its posts.
+      const pieces = (points: { f: number; s: number }[]) => points.slice(1).filter((p, i) => Math.hypot(p.f - points[i].f, p.s - points[i].s) > 1e-6).length
+      expect(count - none.count).toBe(drawn.reduce((sum, { points, posts }) => sum + pieces(points) + posts.length, 0))
       expect(rails.find(({ side }) => side === 'right')!.points[0].f > 1).toBe(walled)
     }
   })

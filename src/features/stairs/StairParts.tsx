@@ -87,7 +87,7 @@ interface RailPiece extends RailBox {
   lean: number
 }
 
-/** A handrail's straight piece between two of its points, in the stair's own frame; null for two in one spot. */
+/** A handrail's straight piece between two of its points, in the stair's own frame; null for two in one spot, and for a step up inside a post. */
 function railBox(a: RailPoint, b: RailPoint, round: boolean, plumb: boolean): RailPiece | null {
   const dir = new Vector3(b.f - a.f, b.y - a.y, b.s - a.s)
   const length = dir.length()
@@ -97,9 +97,10 @@ function railBox(a: RailPoint, b: RailPoint, round: boolean, plumb: boolean): Ra
   // v55: its sides stay upright whichever way it climbs; round a spiral it is turned the short way from +x, as it always was.
   const across = new Vector3().crossVectors(dir, new Vector3(0, 1, 0))
   const upright = across.lengthSq() < 1e-9
+  if (plumb && upright) return null
   if (round || upright) turn.setFromUnitVectors(new Vector3(1, 0, 0), dir)
   else turn.setFromRotationMatrix(new Matrix4().makeBasis(dir, new Vector3().crossVectors(across.normalize(), dir), across))
-  return { at: [(a.f + b.f) / 2, (a.y + b.y) / 2, (a.s + b.s) / 2], size: [length, HANDRAIL_SECTION, HANDRAIL_SECTION], turn, lean: plumb && !upright ? dir.y / Math.hypot(dir.x, dir.z) : 0 }
+  return { at: [(a.f + b.f) / 2, (a.y + b.y) / 2, (a.s + b.s) / 2], size: [length, HANDRAIL_SECTION, HANDRAIL_SECTION], turn, lean: plumb ? dir.y / Math.hypot(dir.x, dir.z) : 0 }
 }
 
 const postBox = ({ f, s, wide, bottom, top }: RailPost): RailBox => ({ at: [f, (bottom + top) / 2, s], size: [wide.f, top - bottom, wide.s] })
