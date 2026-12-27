@@ -61,6 +61,7 @@ const SHAPES: [string, Patch][] = [
   ['on a platform', { base: 0.4 }],
   ['one handrail', { handrail: 'left', bends: [right(8)] }],
   ['no handrail', { handrail: undefined }],
+  ['a landing low over the floor, and the flight from it', { bends: [left(2), right(7)] }],
 ]
 /** 40 stairs of 1 to 4 landings that may stand, by chance but always the same ones. */
 function byChance(): [string, Patch][] {
@@ -227,11 +228,12 @@ describe('a styled stair', () => {
 
   it.each(CASES.filter(([style]) => style !== 'steelWood'))('%s, %s: has no closed underside near the floor, where Bounced light would take the grass under it for light', (style, _, patch) => {
     const { drawn } = laid(style, patch)
-    for (const { geometry } of partMeshes(drawn.stair.filter(({ kind, of }) => of === 'frame' && (kind === 'prism' || kind === 'slab' || kind === 'flat')))) {
+    // Flights, landings and Plaster's walls; White classic's slabs are the boards its bars stand on.
+    for (const { geometry } of partMeshes(drawn.stair.filter(({ kind, of }) => of === 'frame' && (kind === 'prism' || kind === 'flat' || (kind === 'slab' && style === 'plaster'))))) {
       const [p, n] = [geometry.getAttribute('position').array, geometry.getAttribute('normal').array]
       for (let i = 0; i < p.length; i += 9) {
         const low = Math.min(p[i + 1], p[i + 4], p[i + 7])
-        if (n[i + 1] < -0.2 && low > 1e-6) expect(low).toBeGreaterThan(0.25)
+        if (n[i + 1] < -0.2 && low > 1e-6) expect(low).toBeGreaterThan(0.49)
       }
     }
   })

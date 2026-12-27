@@ -35,7 +35,7 @@ const postDepth = ({ post, band }: StyleSizes): number => (post ? band / 2 + pos
 
 /** The side view of a flight's body, from `from` metres along it, in metres over its foot. */
 function bodyOutline(flight: FlightShape, from: number, thick: number, last: boolean): [number, number][] {
-  const { going, rise, treads } = flight
+  const { going, rise, treads, bottom } = flight
   const length = flightLength(flight)
   const deep = flightDeep(rise, thick)
   const top: [number, number][] = []
@@ -47,10 +47,10 @@ function bodyOutline(flight: FlightShape, from: number, thick: number, last: boo
   }
   if (last) top.push([length - RISER, (treads + 1) * rise - thick], [length, (treads + 1) * rise - thick])
   const low = (x: number) => rise + (x * rise) / going - deep
-  if (flight.bottom > 0) return [...top, [length, low(length)], [from, low(from)]]
-  // From the floor: a box as far as its underside is low, open behind that.
-  const boxed = Math.max(from, boxedFor(flight, thick))
-  return boxed < length - 1e-6 ? [...top, [length, low(length)], [boxed, low(boxed)], [boxed, 0], [from, 0]] : [...top, [length, 0], [from, 0]]
+  // A box on the floor as far as its underside is low, open behind that.
+  const boxed = boxedFor(flight, thick)
+  if (boxed <= from + 1e-6) return [...top, [length, low(length)], [from, low(from)]]
+  return boxed < length - 1e-6 ? [...top, [length, low(length)], [boxed, low(boxed)], [boxed, -bottom], [from, -bottom]] : [...top, [length, -bottom], [from, -bottom]]
 }
 
 /** A steel plate beside a flight: from the underside to a little over the steps' fronts, ending with the floor upstairs. */

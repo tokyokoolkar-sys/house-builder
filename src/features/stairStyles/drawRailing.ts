@@ -194,7 +194,7 @@ function lowest({ on }: Leg, thick: number, d: number): number {
 function wallFoot(leg: Leg, thick: number, a: number, b: number): [number, number] {
   const { on } = leg
   if (on.kind === 'landing') return [landingLow(on.y), landingLow(on.y)]
-  if (on.kind === 'steps' && on.flight.bottom === 0 && on.from + (a + b) / 2 < boxedFor(on.flight, thick)) return [0, 0]
+  if (on.kind === 'steps' && on.from + (a + b) / 2 < boxedFor(on.flight, thick)) return [0, 0]
   return [lowest(leg, thick, a), lowest(leg, thick, b)]
 }
 
@@ -262,7 +262,7 @@ function wallParts(leg: Leg, starts: readonly [Start, Start], sizes: StyleSizes)
   const high = (d: number) => railTop(leg, d) - sizes.rail.height + 0.004
   for (const piece of piecesOf(line, starts[0].fill, length - starts[1].fill, starts[0].fillSkew, starts[1].fillSkew)) {
     const cuts = [piece.from, piece.from + piece.length]
-    if (on.kind === 'steps' && on.flight.bottom === 0) {
+    if (on.kind === 'steps') {
       // Where the flight leaves the floor the wall does.
       const boxed = boxedFor(on.flight, sizes.thick) - on.from
       if (boxed > cuts[0] + 1e-6 && boxed < cuts[1] - 1e-6) cuts.splice(1, 0, boxed)

@@ -105,11 +105,11 @@ export const flightDeep = (rise: number, thick: number): number => Math.max(LAND
 
 /**
  * A closed body whose underside comes this near to the floor goes straight down to it. So the foot of a stair has no wedge
- * under it that nobody can reach, and no face looks down close to the floor: Bounced light takes that one's light from under
- * the floor, and it shone green with the grass there.
+ * under it that nobody can reach. In that wedge Bounced light has no probe but those under the floor (they stand 0.5 m apart),
+ * and it shone green with the grass there.
  */
-const BOXED = 0.3
-/** how far along a flight from the floor its underside is that high */
-export const boxedFor = ({ rise, going }: { rise: number; going: number }, thick: number): number => ((flightDeep(rise, thick) - rise + BOXED) * going) / rise
+const BOXED = 0.5
+/** how far along a flight its underside is lower than that; none of it, at 0 or less */
+export const boxedFor = ({ rise, going, bottom }: { rise: number; going: number; bottom: number }, thick: number): number => ((flightDeep(rise, thick) - rise - bottom + BOXED) * going) / rise
 /** the underside of a closed landing */
 export const landingLow = (top: number): number => (top - LANDING_DEEP < BOXED ? 0 : top - LANDING_DEEP)

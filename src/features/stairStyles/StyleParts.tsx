@@ -56,8 +56,10 @@ function PartMeshView({ mesh, material, owner, selection, pickable, solid }: { m
     }
   }, [of, thin, pane, owner, key, kind, id])
   const shared = { userData, castShadow: solid && of !== 'glass', receiveShadow: solid }
+  // The material is a property, not one of the args: with new args the mesh is made anew, and a stair painted another colour
+  // lost its bars, whose places are only set with new parts.
   if (at)
-    return <instancedMesh ref={ref} args={[mesh.geometry, material, at.length]} raycast={pickable ? InstancedMesh.prototype.raycast : noRaycast} {...shared} />
+    return <instancedMesh ref={ref} args={[mesh.geometry, undefined, at.length]} material={material} raycast={pickable ? InstancedMesh.prototype.raycast : noRaycast} {...shared} />
   return <mesh geometry={mesh.geometry} material={material} raycast={pickable ? Mesh.prototype.raycast : noRaycast} {...shared} />
 }
 
