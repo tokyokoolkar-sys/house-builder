@@ -25,13 +25,14 @@ function newRailing(levelId: Id, nodes: Vec2[], base: number): Railing | null {
 
 /**
  * Writes the railing through the points: a railing needs two, and (v36 E2 review) a screen a length between them.
- * Returns whether it was written; when not, the points stay to go on with.
+ * Returns whether it was written; when not, the points stay to go on with. v55: one begun on an edge stands where that edge
+ * does (`on`), any other on what is under its first point.
  */
-export function finishRailing(points: readonly Vec2[]): boolean {
+export function finishRailing(points: readonly Vec2[], on?: { levelId: Id; base: number }): boolean {
   if (points.length < 2) return false
   const { doc, commit } = useHouse.getState()
-  const levelId = currentLevel().id
-  const railing = newRailing(levelId, [...points], railingBaseAt(doc, levelId, points[0]))
+  const { levelId, base } = on ?? { levelId: currentLevel().id, base: railingBaseAt(doc, currentLevel().id, points[0]) }
+  const railing = newRailing(levelId, [...points], base)
   if (!railing) return false
   commit('Railing', (draft) => void (draft.railings[railing.id] = railing))
   clearPoints()
@@ -41,7 +42,7 @@ export function finishRailing(points: readonly Vec2[]): boolean {
 export const EDGE_TAKEN = 'This edge already has a railing'
 
 /**
- * v42 (SPEC v42 R6): Edge mode's click: a railing of the tool's kind and height along the whole edge, linked to it, in one
+ * v42 (SPEC v42 R6): a click on an edge: a railing of the tool's look and height along the whole edge, linked to it, in one
  * commit. None, with a toast, where a railing is already linked to that edge; none for a screen too short to stand.
  */
 export function addEdgeRailing(along: RailingAlong): boolean {

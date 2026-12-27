@@ -56,10 +56,6 @@ export function rememberRailing(railing: Railing): void {
   if (railing.follower === undefined) useRailingSettings.setState({ look: lookOf(railing), height: railing.height })
 }
 
-/** v42 (SPEC v42 R6): how the tool places a railing: point by point, or along a whole edge with one click. */
-export type RailingMode = 'points' | 'edge'
-export const useRailingMode = create<{ mode: RailingMode }>()(() => ({ mode: 'points' }))
-
 /**
  * The tool's next railing after its look is picked: the height held to the kind; v36: a screen starts at SCREEN_HEIGHT,
  * and a kind picked after a screen comes down to its own maximum.

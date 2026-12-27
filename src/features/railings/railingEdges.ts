@@ -1,4 +1,4 @@
-// v42 phase 3 (SPEC v42 R6): the Railing tool's Edge mode. The edges a click can put a railing on, and the one nearest
+// v42 phase 3 (SPEC v42 R6; v55 rule 48): the edges a click of the Railing tool can put a railing on, and the one nearest
 // the pointer on screen (each edge where it is drawn: a platform's at its top, a flat roof's at the roof's). Pure.
 import { levelBase, levelBelow } from '../../core/levels'
 import type { HouseDoc, Id, RailingAlong, Vec2 } from '../../core/types'
