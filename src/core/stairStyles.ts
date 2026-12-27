@@ -16,7 +16,8 @@ const wood = (): StyleColours['wood'] => ({ stair: DEFAULT_FINISH.stair(), trim:
 /** Each style's own two colours. */
 export const STYLE_COLOURS: Record<StairStyle, StyleColours> = {
   classic: { wood: wood(), frame: { kind: 'painted', color: '#f3efe7' } },
-  steelWood: { wood: wood(), frame: { kind: 'metal', color: '#2a2c2e' } },
+  // Powder-coated, which is paint: bare metal shows only what it mirrors, and in a room that was a black shape without edges.
+  steelWood: { wood: wood(), frame: { kind: 'painted', color: '#484c50' } },
   glass: { wood: wood(), frame: { kind: 'painted', color: '#f3efe7' } },
   plaster: { wood: wood(), frame: { kind: 'painted', color: '#efe9df' } },
 }

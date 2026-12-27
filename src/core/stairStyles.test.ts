@@ -11,7 +11,7 @@ const red: TrimFinish = { kind: 'painted', color: '#aa2222' }
 
 describe('styles', () => {
   it('a new part takes both colours of the style, and is the record it was once back to Plain', () => {
-    expect(styledStair(stair, 'steelWood')).toEqual({ ...stair, style: 'steelWood', frame: { kind: 'metal', color: '#2a2c2e' } })
+    expect(styledStair(stair, 'steelWood')).toEqual({ ...stair, style: 'steelWood', frame: { kind: 'painted', color: '#484c50' } })
     expect(styledStair(styledStair(styledStair(stair, 'steelWood'), 'plaster'), undefined)).toEqual(stair)
     expect(styledVoid(styledVoid(shape, 'glass'), undefined)).toEqual(shape)
     expect(styledVoid(shape, 'glass')).toMatchObject({ railingStyle: 'glass', railingFinish: STYLE_COLOURS.glass.frame, railingRail: STYLE_COLOURS.glass.wood.trim })
