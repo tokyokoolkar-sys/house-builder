@@ -16,7 +16,7 @@ import { pullBackFromPlainEnds } from '../features/openings/cornerEnd'
 import { keepOpenings } from '../features/openings/stand'
 import { recordsOf } from './collections'
 import { useLastPointer } from './pointer'
-import { changedLists, keepUntouched, sharesTheRest } from './untouched'
+import { changedLists, keepUntouched, letGo, sharesTheRest } from './untouched'
 import { settleWraps } from '../features/facade/wrap/settle'
 import { followEdges } from '../features/railings/railingFollow'
 import { dropStaleFollowers } from '../features/follow/links'
@@ -125,7 +125,8 @@ export const useHouse = create<HouseState>()((set, get) => ({
     // the same. Else (v44) fresh records, so nothing read from the draft while it was being changed is read again for the new
     // house (openings/runs.ts keeps its readings by record); v46: floors and columns too (floors/blend.ts and roundness.ts keep
     // readings by house and check these records).
-    const next = sharesTheRest(changed)
+    const sharing = sharesTheRest(changed)
+    const next = sharing
       ? keepUntouched(doc, draft, changed)
       : Object.assign(draft, {
           walls: { ...draft.walls },
@@ -135,9 +136,10 @@ export const useHouse = create<HouseState>()((set, get) => ({
           floors: { ...draft.floors },
           columns: { ...draft.columns },
         })
-    // The house itself, not a copy: nothing writes to a published one (the tests freeze them), and an undo that brings back the
-    // very house it was finds all that was worked out for it.
-    set({ doc: next, ...stacks([...past, { label, doc }].slice(-HISTORY_LIMIT), []) })
+    // Where the lists are shared the history keeps the house itself: nothing writes to a published one (the tests freeze them), and
+    // an undo that brings back the very house it was finds all that was worked out for it. Else a copy, without all that.
+    const steps = [...past, { label, doc }].slice(-HISTORY_LIMIT)
+    set({ doc: next, ...stacks(sharing ? steps : letGo(steps), []) })
     // v49 (round 1 Q4): a roof that follows, reshaped so a dormer no longer fits, says so as a roof's own edit does.
     if (settled.removedDormers) useUI.getState().toast(removedDormersMessage(settled.removedDormers))
   },
