@@ -4,6 +4,7 @@ import * as THREE from 'three'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { GroundCatcher } from './GroundCatcher'
 import { groundSubscribers } from './groundPointer'
+import { pointUnder } from './walk/pointUnder'
 
 // Drives R3F's real event system, with a renderer that draws nothing.
 extend(THREE as unknown as Parameters<typeof extend>[0])
@@ -193,6 +194,14 @@ describe('GroundCatcher', () => {
       // On the lot all four; off it and in the sky nothing but what a drag from the lot brings.
       expect(alone.map((call) => (call as string[])[0])).toEqual(['move', 'down', 'up', 'click', 'up', 'down', 'move', 'move', 'up'])
       expect(asks.filter((call) => (call as string[])[1] === '1.000').map((call) => (call as string[])[0])).toEqual(['move', 'down', 'click', 'move', 'down', 'click', 'move'])
+    })
+
+    it('puts nothing in the sky for a ray that is not the pointer’s, such as Walk’s first click', async () => {
+      groundSubscribers.clear()
+      groundSubscribers.add(listener([], () => ({ x: 1, z: 2 })))
+      await low()
+      const { camera, scene } = root.render(<GroundCatcher />).getState()
+      expect(pointUnder(camera, scene, new THREE.Vector2(0, 0.8))).toBeNull()
     })
 
     it('has no point left for one that asks when the pointer is on nothing of its own, or leaves the picture', async () => {

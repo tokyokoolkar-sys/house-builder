@@ -1,4 +1,5 @@
-import type { ThreeEvent } from '@react-three/fiber'
+import { useThree, type ThreeEvent } from '@react-three/fiber'
+import { useMemo } from 'react'
 import { Mesh, Plane, Vector3, type Intersection, type Ray, type Raycaster } from 'three'
 import { onLot as onTheLot } from '../core/lot'
 import { useHouse } from '../core/store'
@@ -78,16 +79,22 @@ function onPointerLeave(): void {
   for (const { handlers, point } of groundSubscribers) if (handlers.current.elsewhere) point.current = null
 }
 
-/** The plane, and while a tool asks for it (GroundHandlers.elsewhere) also a ray that misses it, behind everything else. */
-function raycast(this: Mesh, raycaster: Raycaster, hits: Intersection[]): void {
-  const before = hits.length
-  Mesh.prototype.raycast.call(this, raycaster, hits)
-  if (hits.length > before || ![...groundSubscribers].some(({ handlers }) => handlers.current.elsewhere)) return
-  hits.push({ distance: SKY, point: raycaster.ray.at(SKY, new Vector3()), object: this })
-}
+/**
+ * The plane, and while a tool asks for it (GroundHandlers.elsewhere) also the pointer's own ray that misses it, behind everything
+ * else. Any other ray, such as Walk's first click, finds nothing in the sky.
+ */
+const raycastFor = (pointers: Raycaster) =>
+  function (this: Mesh, raycaster: Raycaster, hits: Intersection[]): void {
+    const before = hits.length
+    Mesh.prototype.raycast.call(this, raycaster, hits)
+    if (raycaster !== pointers || hits.length > before || ![...groundSubscribers].some(({ handlers }) => handlers.current.elsewhere)) return
+    hits.push({ distance: SKY, point: raycaster.ray.at(SKY, new Vector3()), object: this })
+  }
 
 /** The one invisible plane behind every useGroundPointer subscription. */
 export function GroundCatcher() {
+  const pointers = useThree((s) => s.raycaster)
+  const raycast = useMemo(() => raycastFor(pointers), [pointers])
   return (
     <mesh
       rotation-x={-Math.PI / 2}
