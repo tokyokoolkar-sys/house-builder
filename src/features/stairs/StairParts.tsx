@@ -2,22 +2,21 @@
 // the saved stairs and the stair tool's ghost; picking, dragging and mounting are StairMeshes'.
 import type { ThreeEvent } from '@react-three/fiber'
 import { useEffect, useMemo, type ReactNode } from 'react'
-import { BoxGeometry, ExtrudeGeometry, Mesh, Quaternion, Shape, Vector2, Vector3, type MeshStandardMaterial } from 'three'
-import { COLOR_INVALID, HANDRAIL_HEIGHT, INVALID_OPACITY, STAIR_SPIRAL_STEP } from '../../core/constants'
+import { BoxGeometry, ExtrudeGeometry, Matrix4, Mesh, Quaternion, Shape, Vector2, Vector3, type MeshStandardMaterial } from 'three'
+import { COLOR_INVALID, INVALID_OPACITY, STAIR_SPIRAL_STEP } from '../../core/constants'
 import { DEFAULT_FINISH } from '../../core/finishes'
-import { stairDirection, stairPlan, type StairFlight, type StairLanding, type StairSpiral } from '../../core/stairs'
+import { stairDirection, stairPlan, type StairFlight, type StairLanding, type StairLocal, type StairSpiral } from '../../core/stairs'
 import type { Stair, StairFinish } from '../../core/types'
 import { surfaceMaterial } from '../finishes/materials'
 import { metricUVs } from '../finishes/uv'
 import { GhostOutline } from '../../scene/highlight/GhostOutline'
-import { LANDING_DEPTH, TREAD_THICKNESS, flightProfile, flightTreads } from './stairGeometry'
-import { HANDRAIL_POST, HANDRAIL_SECTION, stairRails, type OpenSides, type RailPoint, type StairRail } from './handrails'
+import { STRINGER_WIDTH, TREAD_THICKNESS, flightProfile, flightTreads, landingBoxes, turningProfile, type StairBox } from './stairGeometry'
+import { HANDRAIL_POST, HANDRAIL_SECTION, railDraws, type OpenSides, type RailDraw, type RailPoint, type RailPost } from './handrails'
 import { boxEnds, useNearby, type EndBox } from '../railings/nearby'
 import { seeThrough, type Drawn } from '../stairStyles/ghost'
 import { stairStyleOf } from '../stairStyles/layout'
 import { StyledStairParts } from '../stairStyles/StyledStair'
 
-const STRINGER_WIDTH = 0.05
 // One object for every render: R3F rebuilds a geometry whenever any of its args is a new one.
 const RAIL_EXTRUDE = { depth: STRINGER_WIDTH, bevelEnabled: false }
 const noRaycast = () => null
@@ -80,19 +79,23 @@ interface RailBox extends EndBox {
 }
 
 /** A handrail's straight piece between two of its points, in the stair's own frame; null for two in one spot. */
-function railBox(a: RailPoint, b: RailPoint): (RailBox & { turn: Quaternion }) | null {
+function railBox(a: RailPoint, b: RailPoint, round: boolean): (RailBox & { turn: Quaternion }) | null {
   const dir = new Vector3(b.f - a.f, b.y - a.y, b.s - a.s)
   const length = dir.length()
   if (length < 1e-6) return null
-  const turn = new Quaternion().setFromUnitVectors(new Vector3(1, 0, 0), dir.normalize())
+  dir.normalize()
+  const turn = new Quaternion()
+  // v55: its sides stay upright whichever way it climbs; round a spiral it is turned the short way from +x, as it always was.
+  const across = new Vector3().crossVectors(dir, new Vector3(0, 1, 0))
+  if (round || across.lengthSq() < 1e-9) turn.setFromUnitVectors(new Vector3(1, 0, 0), dir)
+  else turn.setFromRotationMatrix(new Matrix4().makeBasis(dir, new Vector3().crossVectors(across.normalize(), dir), across))
   return { at: [(a.f + b.f) / 2, (a.y + b.y) / 2, (a.s + b.s) / 2], size: [length, HANDRAIL_SECTION, HANDRAIL_SECTION], turn }
 }
 
-/** The post at one of its points. */
-const postBox = (p: RailPoint): RailBox => ({ at: [p.f, p.y - HANDRAIL_HEIGHT / 2, p.s], size: [HANDRAIL_POST, HANDRAIL_HEIGHT, HANDRAIL_POST] })
+const postBox = ({ f, s, bottom, top }: RailPost): RailBox => ({ at: [f, (bottom + top) / 2, s], size: [HANDRAIL_POST, top - bottom, HANDRAIL_POST] })
 
-function RailSegment({ a, b, look, raycast, material }: { a: RailPoint; b: RailPoint; look: Drawn; raycast: Mesh['raycast']; material: MeshStandardMaterial }) {
-  const box = railBox(a, b)
+function RailSegment({ a, b, round, look, raycast, material }: { a: RailPoint; b: RailPoint; round: boolean; look: Drawn; raycast: Mesh['raycast']; material: MeshStandardMaterial }) {
+  const box = railBox(a, b, round)
   if (!box) return null
   const solid = look === 'solid'
   return (
@@ -103,15 +106,15 @@ function RailSegment({ a, b, look, raycast, material }: { a: RailPoint; b: RailP
   )
 }
 
-/** One handrail (SPEC v15 rule 10): its pieces along the stair and a post at each point, from the tread up to the rail. */
-function StairRailMesh({ rail, look, raycast, material }: { rail: StairRail; look: Drawn; raycast: Mesh['raycast']; material: MeshStandardMaterial }) {
+/** One handrail (SPEC v15 rule 10): its pieces along the stair and its posts, from the tread or the landing up to the rail. */
+function StairRailMesh({ rail, round, look, raycast, material }: { rail: RailDraw; round: boolean; look: Drawn; raycast: Mesh['raycast']; material: MeshStandardMaterial }) {
   const solid = look === 'solid'
   return (
     <>
       {rail.points.slice(1).map((p, i) => (
-        <RailSegment key={i} a={rail.points[i]} b={p} look={look} raycast={raycast} material={material} />
+        <RailSegment key={i} a={rail.points[i]} b={p} round={round} look={look} raycast={raycast} material={material} />
       ))}
-      {rail.points.map((p, i) => (
+      {rail.posts.map((p, i) => (
         <mesh key={'post' + i} position={postBox(p).at} castShadow={solid} receiveShadow={solid} raycast={raycast}>
           <TreadGeometry size={postBox(p).size} />
           <StairMaterial look={look} material={material} />
@@ -122,22 +125,22 @@ function StairRailMesh({ rail, look, raycast, material }: { rail: StairRail; loo
 }
 
 /** The handrails as one thing, which a click may just miss (SPEC v55 rule 46). `rails` as text: they are worked out anew on every render. */
-function NearRails({ rails, pickable, children }: { rails: string; pickable: boolean; children: ReactNode }) {
+function NearRails({ rails, round, pickable, children }: { rails: string; round: boolean; pickable: boolean; children: ReactNode }) {
   const ends = useMemo(() => {
     if (!pickable) return null
-    return () => {
-      const lines = (JSON.parse(rails) as StairRail[]).map(({ points }) => points)
-      return boxEnds(lines.flatMap((points) => [...points.slice(1).flatMap((p, i) => railBox(points[i], p) ?? []), ...points.map(postBox)]))
-    }
-  }, [rails, pickable])
+    return () => boxEnds((JSON.parse(rails) as RailDraw[]).flatMap(({ points, posts }) => [...points.slice(1).flatMap((p, i) => railBox(points[i], p, round) ?? []), ...posts.map(postBox)]))
+  }, [rails, round, pickable])
   return <group ref={useNearby(ends)}>{children}</group>
 }
 
-/** One straight run of open-riser steps with a rail each side. Local +x climbs from its foot. */
-function FlightParts({ flight, width, ...piece }: PieceProps & { flight: StairFlight; width: number }) {
+/** One straight run of open-riser steps with a rail each side. Local +x climbs from its foot. `turns`: it is part of a stair with a landing. */
+function FlightParts({ flight, width, turns, ...piece }: PieceProps & { flight: StairFlight; width: number; turns: boolean }) {
   const { look, raycast, tread, stringer } = piece
-  const climb = flight.top - flight.bottom
-  const rails = useMemo(() => new Shape(flightProfile(flight.risers, climb, flight.going).map((p) => new Vector2(p.along, p.up))), [flight.risers, climb, flight.going])
+  const { risers, going, bottom, top } = flight
+  const rails = useMemo(() => {
+    const outline = turns ? turningProfile({ risers, going, bottom, top }, bottom > 0) : flightProfile(risers, top - bottom, going)
+    return outline.length > 0 ? new Shape(outline.map((p) => new Vector2(p.along, p.up))) : null
+  }, [risers, going, bottom, top, turns])
   const solid = look === 'solid'
   return (
     <group position={[flight.at.f, 0, flight.at.s]} rotation-y={Math.atan2(-flight.along.s, flight.along.f)}>
@@ -147,9 +150,9 @@ function FlightParts({ flight, width, ...piece }: PieceProps & { flight: StairFl
           <StairMaterial look={look} material={tread} />
         </mesh>
       ))}
-      {[-width / 2, width / 2 - STRINGER_WIDTH].map((z, side) => (
+      {(rails ? [-width / 2, width / 2 - STRINGER_WIDTH] : []).map((z, side) => (
         <mesh key={side} position={[0, flight.bottom, z]} castShadow={solid} receiveShadow={solid} raycast={raycast}>
-          <extrudeGeometry args={[rails, RAIL_EXTRUDE]} />
+          <extrudeGeometry args={[rails!, RAIL_EXTRUDE]} />
           <StairMaterial look={look} material={stringer} />
         </mesh>
       ))}
@@ -157,27 +160,27 @@ function FlightParts({ flight, width, ...piece }: PieceProps & { flight: StairFl
   )
 }
 
-/** A landing: a tread-thick top on a deeper block, the stringers' material. */
-function LandingParts({ landing, ...piece }: PieceProps & { landing: StairLanding }) {
-  const { look, raycast, tread, stringer } = piece
+function UprightBox({ box, look, raycast, material }: { box: StairBox; look: Drawn; raycast: Mesh['raycast']; material: MeshStandardMaterial }) {
+  const { from, to, bottom, top } = box
   const solid = look === 'solid'
-  const size = [Math.abs(landing.to.f - landing.from.f), Math.abs(landing.to.s - landing.from.s)]
-  const middle = [(landing.from.f + landing.to.f) / 2, (landing.from.s + landing.to.s) / 2]
+  return (
+    <mesh position={[(from.f + to.f) / 2, (bottom + top) / 2, (from.s + to.s) / 2]} castShadow={solid} receiveShadow={solid} raycast={raycast}>
+      <TreadGeometry size={[to.f - from.f, top - bottom, to.s - from.s]} />
+      <StairMaterial look={look} material={material} />
+    </mesh>
+  )
+}
+
+/** A landing: a tread-thick top on a deeper block, between edges of the stringers' material. `along`: the way the flight before it climbs. */
+function LandingParts({ landing, along, ...piece }: PieceProps & { landing: StairLanding; along: StairLocal }) {
+  const { look, raycast, tread, stringer } = piece
+  const { board, block, edges } = landingBoxes(landing, along)
   return (
     <>
-      <mesh position={[middle[0], landing.top - TREAD_THICKNESS / 2, middle[1]]} castShadow={solid} receiveShadow={solid} raycast={raycast}>
-        <TreadGeometry size={[size[0], TREAD_THICKNESS, size[1]]} />
-        <StairMaterial look={look} material={tread} />
-      </mesh>
-      <mesh
-        position={[middle[0], landing.top - TREAD_THICKNESS - LANDING_DEPTH / 2, middle[1]]}
-        castShadow={solid}
-        receiveShadow={solid}
-        raycast={raycast}
-      >
-        <TreadGeometry size={[size[0], LANDING_DEPTH, size[1]]} />
-        <StairMaterial look={look} material={stringer} />
-      </mesh>
+      <UprightBox box={board} look={look} raycast={raycast} material={tread} />
+      {[block, ...edges].map((box, i) => (
+        <UprightBox key={i} box={box} look={look} raycast={raycast} material={stringer} />
+      ))}
     </>
   )
 }
@@ -235,20 +238,21 @@ function StairBody({ stair, open, height, base, look, pickable, ...handlers }: S
   const { tread, stringer } = stairMaterials(stair.finish ?? DEFAULT_FINISH.stair(), look)
   const plan = stairPlan({ ...stair, going: stair.going }, height)
   const piece = { look, raycast, tread, stringer }
-  const rails = stairRails(stair, plan, open)
+  const rails = railDraws(stair, plan, open)
+  const round = plan.spiral !== null
 
   return (
     <group position={[stair.at.x, base, stair.at.z]} rotation-y={Math.atan2(-along.z, along.x)} {...handlers}>
       {plan.flights.map((flight, i) => (
-        <FlightParts key={i} flight={flight} width={stair.width} {...piece} />
+        <FlightParts key={i} flight={flight} width={stair.width} turns={plan.landings.length > 0} {...piece} />
       ))}
       {plan.landings.map((landing, i) => (
-        <LandingParts key={i} landing={landing} {...piece} />
+        <LandingParts key={i} landing={landing} along={plan.flights[i].along} {...piece} />
       ))}
       {plan.spiral ? <SpiralParts spiral={plan.spiral} height={height} {...piece} /> : null}
-      <NearRails rails={JSON.stringify(rails)} pickable={pickable ?? false}>
+      <NearRails rails={JSON.stringify(rails)} round={round} pickable={pickable ?? false}>
         {rails.map((rail, i) => (
-          <StairRailMesh key={i} rail={rail} look={look} raycast={raycast} material={stringer} />
+          <StairRailMesh key={i} rail={rail} round={round} look={look} raycast={raycast} material={stringer} />
         ))}
       </NearRails>
     </group>

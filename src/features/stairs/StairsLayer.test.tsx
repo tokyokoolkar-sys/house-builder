@@ -15,7 +15,7 @@ import { GroundCatcher } from '../../scene/GroundCatcher'
 import { groundSubscribers } from '../../scene/groundPointer'
 import { useSlabHoles } from '../floors/floorGeometry'
 import * as railing from '../voids/railing'
-import { stairRails } from './handrails'
+import { railDraws, stairRails } from './handrails'
 import { openSides } from './openSides'
 import { StairsLayer } from './StairsLayer'
 import { endStairDrag, previewStair } from './stairDrag'
@@ -343,15 +343,18 @@ describe('a stair of two landings as it is drawn (SPEC v55 rules 1 and 11)', () 
     await act(async () => useHouse.getState().load(emptyDoc()))
     let bare = 0
     store.getState().scene.traverse((object) => void (bare += (object as THREE.Mesh).isMesh ? 1 : 0))
-    // A tread fewer than steps in each of three flights, two side rails a flight, and two boxes a landing.
+    // A tread fewer than steps in each of three flights, two side rails a flight, and four boxes a landing: its board, its block and two edges.
     const { risers } = stairPlan({ ...bent, going: undefined }, stairRise(none.doc, bent))
-    expect(none.count - bare).toBe(risers - 3 + 6 + 4)
+    expect(none.count - bare).toBe(risers - 3 + 6 + 8)
 
     for (const walled of [false, true]) {
       const { count, doc } = await meshes('auto', walled)
-      const rails = stairRails(doc.stairs.s, stairPlan({ ...bent, going: undefined }, stairRise(doc, bent)), openSides(doc, bent))
-      // A piece between every two points and a post at each.
-      expect(count - none.count).toBe(rails.reduce((sum, { points }) => sum + 2 * points.length - 1, 0))
+      const plan = stairPlan({ ...bent, going: undefined }, stairRise(doc, bent))
+      const rails = stairRails(doc.stairs.s, plan, openSides(doc, bent))
+      const drawn = railDraws(doc.stairs.s, plan, openSides(doc, bent))
+      expect(drawn).toHaveLength(rails.length)
+      // A piece between every two points, and its posts.
+      expect(count - none.count).toBe(drawn.reduce((sum, { points, posts }) => sum + points.length - 1 + posts.length, 0))
       expect(rails.find(({ side }) => side === 'right')!.points[0].f > 1).toBe(walled)
     }
   })

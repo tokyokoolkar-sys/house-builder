@@ -119,9 +119,10 @@ export function landingPath(plan: StairPlan, index: number, inset: number): Stai
   return [at(near, outer), at(far, outer), at(far, back), at(near, back)]
 }
 
-/** One part of the way up a side: a flight, or an outer edge of a landing. */
+/** One part of the way up a side: a flight, or an outer edge of a landing, and which one it is. */
 interface Leg {
   flight: boolean
+  index: number
   length: number
   open: readonly Stretch[]
   /** the rail's point where a stretch of it starts and where one ends, metres along it */
@@ -129,11 +130,18 @@ interface Leg {
   end: (along: number) => RailPoint
 }
 
+/** A rail's point, and where on its way it is: on which flight or landing, and whether at the very foot or head of a flight. */
+interface Spot extends RailPoint {
+  flight: boolean
+  index: number
+  end?: 'foot' | 'head'
+}
+
 /** closer than this, a stretch reaches the end of its leg */
 const REACHES = 1e-6
 
 /** A flight's side: over its nosings, from the front of a stretch's first tread to the back of its last. */
-function flightLeg(flight: StairFlight, z: number, open: readonly Stretch[] | undefined): Leg {
+function flightLeg(flight: StairFlight, index: number, z: number, open: readonly Stretch[] | undefined): Leg {
   const spans = flightTreads(flight)
   const length = spans.length * flight.going
   const step = (along: number) => Math.round(along / flight.going)
@@ -146,7 +154,7 @@ function flightLeg(flight: StairFlight, z: number, open: readonly Stretch[] | un
     return { ...flightPoint(flight, to, z), y: top + HANDRAIL_HEIGHT }
   }
   // One step up has no tread for a rail to stand on.
-  return { flight: true, length, open: spans.length === 0 ? [] : (open ?? [[0, length]]), start, end }
+  return { flight: true, index, length, open: spans.length === 0 ? [] : (open ?? [[0, length]]), start, end }
 }
 
 /** A landing's outer edges, level at its top; a stretch is measured along the edge itself, and the rail runs HANDRAIL_INSET in. */
@@ -166,29 +174,31 @@ function landingLegs(plan: StairPlan, index: number, open: readonly Stretch[][] 
       if (t >= run - REACHES) return { f: b.f, y, s: b.s }
       return { f: a.f + way.f * t, y, s: a.s + way.s * t }
     }
-    return { flight: false, length, open: open?.[i] ?? [[0, length]], start: at, end: at }
+    return { flight: false, index, length, open: open?.[i] ?? [[0, length]], start: at, end: at }
   })
 }
 
 /** The rails along these legs: one goes on from leg to leg while the side stays open, and ends where it closes. */
-function railsAlong(legs: readonly Leg[]): RailPoint[][] {
-  const rails: RailPoint[][] = []
-  let rail: RailPoint[] = []
+function railsAlong(legs: readonly Leg[]): Spot[][] {
+  const rails: Spot[][] = []
+  let rail: Spot[] = []
   // Whether the rail being laid reaches the end of the leg before, and whether that was a landing's edge.
   let reaches = false
   let onLanding = false
   for (const leg of legs) {
+    const { flight, index } = leg
+    const start = (from: number): Spot => ({ ...leg.start(from), flight, index, end: flight && from <= REACHES ? 'foot' : undefined })
     for (const [from, to] of leg.open) {
       if (!reaches || from > REACHES) {
-        rail = [leg.start(from)]
+        rail = [start(from)]
         rails.push(rail)
       } else if (leg.flight) {
         // Off a landing it climbs from its last corner to the first nosing, without a level piece to the landing's end.
         if (onLanding) rail.pop()
-        rail.push(leg.start(0))
+        rail.push(start(0))
       }
-      rail.push(leg.end(to))
       reaches = to >= leg.length - REACHES
+      rail.push({ ...leg.end(to), flight, index, end: flight && reaches ? 'head' : undefined })
     }
     if (leg.open.length === 0) reaches = false
     onLanding = !leg.flight
@@ -214,18 +224,82 @@ export function stairRails(stair: Pick<Stair, 'width' | 'handrail'>, plan: Stair
     if (stair.handrail === 'both') rails.push({ side: 'inner', points: pathRound(treads, post + HANDRAIL_INSET) })
     return rails
   }
+  return railSpots(stair, plan, open).map(({ side, spots }) => ({ side, points: spots.map(({ f, y, s }) => ({ f, y, s })) }))
+}
+
+/** The rails of a stair of flights and landings, each point with where on the way it is. */
+function railSpots(stair: Pick<Stair, 'width' | 'handrail'>, plan: StairPlan, open?: OpenSides): { side: HandrailSide; spots: Spot[] }[] {
   const found = stair.handrail === 'auto' ? open : undefined
-  return sides.flatMap((side) => {
+  return handrailSides(stair.handrail).flatMap((side) => {
     const z = sideZ(side, stair.width)
     const legs = plan.flights.flatMap((flight, i) => {
       const own = found?.flights[i]
       const closed = own !== undefined && own.left.length === 0 && own.right.length === 0
-      const leg = flightLeg(flight, z, closed && side === 'right' ? undefined : own?.[side])
+      const leg = flightLeg(flight, i, z, closed && side === 'right' ? undefined : own?.[side])
       // On the inside of a turn nothing lies between one flight and the next.
       const outside = plan.landings[i] !== undefined && plan.landings[i].turn !== side
       return outside ? [leg, ...landingLegs(plan, i, found?.landings[i])] : [leg]
     })
-    return railsAlong(legs).map((points) => ({ side, points }))
+    return railsAlong(legs).map((spots) => ({ side, spots }))
+  })
+}
+
+/** A post: where its middle stands, on what, and how high it goes. */
+export interface RailPost {
+  f: number
+  s: number
+  bottom: number
+  top: number
+}
+/** A handrail as Plain draws it: its straight pieces, from point to point, and its posts. */
+export interface RailDraw {
+  points: RailPoint[]
+  posts: RailPost[]
+}
+
+/** nearer than this on plan, two points of a rail that follow on each other are one post's; a stair may pass there again higher up */
+const SAME_POST = 1e-6
+
+function postsAt(points: readonly RailPoint[]): RailPost[] {
+  const posts: RailPost[] = []
+  for (const { f, y, s } of points) {
+    const post = posts.at(-1)
+    if (!post || Math.hypot(post.f - f, post.s - s) > SAME_POST) posts.push({ f, s, bottom: y - HANDRAIL_HEIGHT, top: y })
+    else {
+      post.bottom = Math.min(post.bottom, y - HANDRAIL_HEIGHT)
+      post.top = Math.max(post.top, y)
+    }
+  }
+  return posts
+}
+
+/**
+ * v55 (SPEC v55 rule 14): `stairRails` as Plain draws them. Where the stair turns they come together in posts on the landing,
+ * just inside its edges: the rail of the flight that comes up ends there at hand height over the landing, a level one runs round
+ * the outside, and the next flight's starts from the same post, a step higher. `stairRails` itself, which goes slantwise from
+ * the one height to the other, is what Walk keeps the walker from: it covers the same ground.
+ */
+export function railDraws(stair: Pick<Stair, 'width' | 'handrail'>, plan: StairPlan, open?: OpenSides): RailDraw[] {
+  if (plan.spiral) return stairRails(stair, plan, open).map(({ points }) => ({ points, posts: postsAt(points) }))
+  return railSpots(stair, plan, open).map(({ spots }) => {
+    const points: RailPoint[] = []
+    const put = (point: RailPoint) => {
+      const last = points.at(-1)
+      if (!last || Math.hypot(last.f - point.f, last.y - point.y, last.s - point.s) > SAME_POST) points.push(point)
+    }
+    for (const { f, y, s, flight, index, end } of spots) {
+      const landing = flight ? plan.landings[end === 'foot' ? index - 1 : index] : plan.landings[index]
+      if (!landing || (flight && !end)) {
+        put({ f, y, s })
+        continue
+      }
+      // Onto the landing, as far in from its edges as the rail is from the stair's.
+      const within = (at: number, a: number, b: number) => Math.max(Math.min(a, b) + HANDRAIL_INSET, Math.min(Math.max(a, b) - HANDRAIL_INSET, at))
+      const on = { f: within(f, landing.from.f, landing.to.f), s: within(s, landing.from.s, landing.to.s) }
+      put({ ...on, y: landing.top + HANDRAIL_HEIGHT })
+      if (end === 'foot') put({ ...on, y })
+    }
+    return { points, posts: postsAt(points) }
   })
 }
 
