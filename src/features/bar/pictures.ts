@@ -44,11 +44,14 @@ export const RAILING_PICTURES: readonly Picture<RailingLook>[] = [
   ).map(([kind, name]) => ({ look: `plain-${kind}` as const, name, file: `railing-plain-${kind}` })),
 ]
 
-/** The railing round a drawn opening: the styles look as on any railing; its Plain one is its own. */
+/** The railing round a drawn opening, each on its corner of floor; its Plain one is no kind of railing's. */
 export const VOID_PICTURES: readonly Picture<VoidLook>[] = [
   { look: 'none', name: 'None', file: null },
-  ...STYLES.map((style) => ({ ...style, file: `railing-${style.look}` })),
+  ...STYLES.map((style) => ({ ...style, file: `opening-${style.look}` })),
   { look: 'plain', name: 'Plain', file: 'opening-plain' },
 ]
+
+/** The files of the pictures that are not made yet: the strip shows a name in their place, and the script leaves them out. */
+export const WAITING: readonly string[] = [STAIR_PICTURES, RAILING_PICTURES, VOID_PICTURES].flatMap((strip) => strip.flatMap(({ file }) => file ?? []))
 
 export const pictureUrl = (file: string): string => `${import.meta.env.BASE_URL}pictures/${file}.webp`
