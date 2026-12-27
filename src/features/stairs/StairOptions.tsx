@@ -1,6 +1,6 @@
 // The stair cards: the tool's card sets the next stair's width and going; a selected stair's card edits that stair.
 import { STAIR_CLIMB_MIN, STAIR_GOING_MAX, STAIR_GOING_MIN, STAIR_TREAD, STAIR_WIDTH_MAX, STAIR_WIDTH_MIN, STAIR_WIDTH_STEP } from '../../core/constants'
-import { stairPart } from '../../core/finishEdit'
+import { stairFramePart, stairPart } from '../../core/finishEdit'
 import { stairRise, useActiveLevel } from '../../core/levels'
 import { isBent, stairKind, stairRisers, stairSplit, stairSplitRange } from '../../core/stairs'
 import { useHouse } from '../../core/store'
@@ -8,6 +8,7 @@ import type { Side, Stair, StairKind } from '../../core/types'
 import { useUI } from '../../core/ui'
 import { NumberField, OptionButton, OptionGroup } from '../../hud/controls'
 import { FinishPicker } from '../../hud/FinishPicker'
+import { stairStyleOf } from '../stairStyles/layout'
 import { stairEndWarnings } from './stairClearance'
 import { editStairClimb, editStairGoing, editStairKind, editStairSplit, editStairTurn, editStairWidth, setStairHandrail, setStairRailing } from './stairEdit'
 import { stairProblem, stairWidthWarning, stepStairWidth } from './stairRules'
@@ -234,7 +235,18 @@ export function SelectedStairOptions() {
           </OptionButton>
         ))}
       </OptionGroup>
-      <FinishPicker key={stair.id} parts={[{ key: 'stair', label: 'Stair', part: stairPart(stair.id) }]} />
+      <FinishPicker
+        key={stair.id}
+        parts={
+          // v55 (SPEC v55 rule 15): a styled stair has two colours, Plain its one.
+          stairStyleOf(stair)
+            ? [
+                { key: 'stair', label: 'Steps and handrail', part: stairPart(stair.id) },
+                { key: 'frame', label: 'Frame', part: stairFramePart(stair.id) },
+              ]
+            : [{ key: 'stair', label: 'Stair', part: stairPart(stair.id) }]
+        }
+      />
     </>
   )
 }

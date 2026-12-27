@@ -8,6 +8,7 @@ import { STEP_UP } from '../../core/constants'
 import { levelBase, stairRise } from '../../core/levels'
 import { stairPlan, stairPoint } from '../../core/stairs'
 import type { HouseDoc, Stair, StairBend, Vec2 } from '../../core/types'
+import { styledStair } from '../../core/stairStyles'
 import { stairRails } from '../../features/stairs/handrails'
 import { openSides } from '../../features/stairs/openSides'
 import { stairProblem } from '../../features/stairs/stairRules'
@@ -124,23 +125,56 @@ describe('a narrow stair of several landings, handrails and all (v55)', () => {
   })
 })
 
-describe('a stair that passes over itself (v55 rules 7 and 13)', () => {
-  /** A room of 20 x 20 m on two storeys, the lower one `height` high, with this stair in it. */
-  function hall(height: number, patch: Partial<Stair>): { doc: HouseDoc; stair: Stair; top: number } {
-    const doc = emptyDoc()
-    doc.levels = [
-      { id: 'ground', height },
-      { id: 'l1', height: 3 },
-    ]
-    const room = rect(-10, -10, 10, 10)
-    for (const levelId of ['ground', 'l1']) room.forEach((a, i) => addWall(doc, `${levelId}-${i}`, levelId, a, room[(i + 1) % 4]))
-    const stair: Stair = { id: 's', levelId: 'ground', at: at(0, 0), dir: 0, width: 1, finish: { kind: 'wood', color: '#be9060' }, ...patch }
+/** A room of 20 x 20 m on two storeys, the lower one `height` high, with this stair in it. */
+function hall(height: number, patch: Partial<Stair>): { doc: HouseDoc; stair: Stair; top: number } {
+  const doc = emptyDoc()
+  doc.levels = [
+    { id: 'ground', height },
+    { id: 'l1', height: 3 },
+  ]
+  const room = rect(-10, -10, 10, 10)
+  for (const levelId of ['ground', 'l1']) room.forEach((a, i) => addWall(doc, `${levelId}-${i}`, levelId, a, room[(i + 1) % 4]))
+  const stair: Stair = { id: 's', levelId: 'ground', at: at(0, 0), dir: 0, width: 1, finish: { kind: 'wood', color: '#be9060' }, ...patch }
+  doc.stairs.s = stair
+  return { doc, stair, top: levelBase(doc, 'l1') }
+}
+const right = (steps: number): StairBend => ({ steps, turn: 'right' })
+const left = (steps: number): StairBend => ({ steps, turn: 'left' })
+const half = (bend: StairBend): StairBend => ({ ...bend, half: true })
+
+describe('a stair in a finished style (v55 rule 18)', () => {
+  const STYLES = ['classic', 'steelWood', 'glass', 'plaster'] as const
+  const shapes: [string, number, Partial<Stair>][] = [
+    ['straight', 3, {}],
+    ['one quarter turn', 3, { bends: [right(8)] }],
+    ['one half turn', 3, { bends: [half(left(8))] }],
+    ['two landings', 3, { bends: [right(6), left(5)] }],
+    ['passing over itself, three quarter turns', 4, { bends: [right(6), right(5), right(2)] }],
+    ['passing over itself, a quarter and a half turn', 4, { bends: [left(7), half(left(6))] }],
+  ]
+  const cases = STYLES.flatMap((style) => shapes.flatMap(([name, height, patch]) => [0.6, 0.8, 1].map((width) => [style, name, width, height, patch] as const)))
+  it.each(cases)('%s, %s, %f m wide: the walker climbs it and comes down again, handrails both sides and the railing upstairs', (style, _, width, height, patch) => {
+    const { doc, stair: plain, top } = hall(height, { ...patch, width, handrail: 'both', railing: true })
+    const stair = styledStair(plain, style)
     doc.stairs.s = stair
-    return { doc, stair, top: levelBase(doc, 'l1') }
-  }
-  const right = (steps: number): StairBend => ({ steps, turn: 'right' })
-  const left = (steps: number): StairBend => ({ steps, turn: 'left' })
-  const half = (bend: StairBend): StairBend => ({ ...bend, half: true })
+    expect(stairProblem(doc, stair)).toBeNull()
+    expect(stairParts(doc, stair).blockers.length).toBeGreaterThan(0)
+    expect(climb(doc, stair, top)).toBeGreaterThanOrEqual(top - 0.02)
+    expect(descend(doc, stair, top)).toBeLessThanOrEqual(0.2)
+  })
+
+  // Its last flight ends where the well of the turn before it opens beside the arrival: the railing round that corner is held by
+  // the head's post, which must not grow into the way.
+  it.each(STYLES)('%s: off its head and back on, past a corner of the hole beside it', (style) => {
+    const { doc, stair: plain, top } = hall(3, { width: 0.6, going: 0.3, handrail: 'both', railing: true, bends: [right(4), right(6), half(left(6))] })
+    const stair = styledStair(plain, style)
+    doc.stairs.s = stair
+    expect(climb(doc, stair, top)).toBeGreaterThanOrEqual(top - 0.02)
+    expect(descend(doc, stair, top)).toBeLessThanOrEqual(0.2)
+  })
+})
+
+describe('a stair that passes over itself (v55 rules 7 and 13)', () => {
 
   it.each([
     ['1 m wide, three quarter turns, "auto"', { width: 1, handrail: 'auto', bends: [right(6), right(5), right(2)] }],

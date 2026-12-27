@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest'
+import { styledRailing, styledStair, styledVoid } from '../../core/stairStyles'
 import { useHouse } from '../../core/store'
 import type { HouseDoc } from '../../core/types'
 import { docWith } from '../walls/testDocs'
@@ -41,6 +42,44 @@ describe('what the pointer is on', () => {
     expect(partLabel(doc, wall(doc, 'n', 'sideB'))).toBe('Wall · Side B')
     expect(partLabel(doc, wall(doc, 'n', 'bandA'))).toBe('Wall · Lower band A')
     expect(partLabel(doc, room(doc, 'ceiling', 0)!)).toBe('Room · Ceiling')
+  })
+})
+
+describe('a stair or railing in a finished style (v55 rule 15)', () => {
+  const steel = { kind: 'metal', color: '#6e757d' } as const
+  function doc(styled: boolean): HouseDoc {
+    const doc = house()
+    const style = styled ? 'glass' : undefined
+    doc.stairs.s = styledStair({ id: 's', levelId: 'ground', at: { x: 0, z: 0 }, dir: 0, width: 1, finish: { kind: 'wood', color: '#be9060' } }, style)
+    doc.voids.v = styledVoid({ id: 'v', levelId: 'ground', nodes: [], railing: true, railingFinish: steel }, style)
+    doc.railings.r = styledRailing({ id: 'r', levelId: 'ground', nodes: [{ x: 0, z: 0 }, { x: 2, z: 0 }], kind: 'bars', height: 1, finish: steel }, style)
+    return doc
+  }
+  const hit = (doc: HouseDoc, kind: 'stair' | 'void' | 'railing', part: 'body' | 'frame') => targetAt(doc, { selection: { kind, id: kind[0] } }, part, { x: 0, z: 0 })
+  const label = (doc: HouseDoc, ...on: ['stair' | 'void' | 'railing', 'body' | 'frame']) => {
+    const target = hit(doc, ...on)
+    return target && partLabel(doc, target)
+  }
+
+  it('is painted by the part under the brush', () => {
+    const styled = doc(true)
+    expect([label(styled, 'stair', 'body'), label(styled, 'stair', 'frame')]).toEqual(['Stair · Steps and handrail', 'Stair · Frame'])
+    for (const kind of ['void', 'railing'] as const) expect([label(styled, kind, 'body'), label(styled, kind, 'frame')]).toEqual(['Railing · Handrail', 'Railing · Frame'])
+    expect(hit(styled, 'railing', 'frame')!.finish.read(styled)).toEqual(styled.railings.r.finish)
+    expect(hit(styled, 'void', 'body')!.finish.read(styled)).toEqual(styled.voids.v.railingRail)
+  })
+
+  it('is named as Plain when it is a spiral, which is always drawn so', () => {
+    const styled = doc(true)
+    styled.stairs.s = { ...styled.stairs.s, kind: 'spiral' }
+    expect(label(styled, 'stair', 'body')).toBe('Stair')
+  })
+
+  it('in Plain keeps its one part, and a railing of its own takes no paint', () => {
+    const plain = doc(false)
+    expect([label(plain, 'stair', 'body'), label(plain, 'stair', 'frame')]).toEqual(['Stair', null])
+    expect([label(plain, 'void', 'body'), label(plain, 'void', 'frame')]).toEqual(['Railing', null])
+    expect([label(plain, 'railing', 'body'), label(plain, 'railing', 'frame')]).toEqual([null, null])
   })
 })
 

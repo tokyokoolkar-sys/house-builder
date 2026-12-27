@@ -7,19 +7,23 @@ import {
   openingFramePart,
   openingLeafPart,
   railingPart,
+  railingRailPart,
   railingToolPart,
+  railingToolRailPart,
   roofEndsPart,
   roofSlopeKinds,
   roofSlopesPart,
   setBand,
   setPartColor,
   setPartKind,
+  stairFramePart,
   stairPart,
   stepBand,
   wallBandPart,
   wallSidePart,
 } from './finishEdit'
 import { NATURAL } from './finishes'
+import { styledRailing, styledStair, styledVoid } from './stairStyles'
 import { useHouse } from './store'
 import type { HouseDoc } from './types'
 
@@ -230,5 +234,46 @@ describe('lower band', () => {
     setBand('w', 'left', true)
     expect(setPartKind(wallBandPart('w', 'left'), 'stone')).toBe(true)
     expect(house().doc.walls.w.band?.left?.finish.kind).toBe('stone')
+  })
+})
+describe('the two colours of a finished style (v55 rule 15)', () => {
+  /** The stair, the void's railing and the railing of its own, all in White classic. */
+  const styled = () => {
+    const doc = structuredClone(house().doc)
+    doc.stairs.s = styledStair(doc.stairs.s, 'classic')
+    doc.voids.v = styledVoid(doc.voids.v, 'classic')
+    doc.railings.v = styledRailing(doc.railings.v, 'classic')
+    house().load(doc)
+  }
+
+  it('a Plain stair or railing has its one part, and choosing its colour picks nothing', () => {
+    for (const part of [stairFramePart('s'), railingRailPart('v'), railingToolRailPart('v')]) expect(part.read(house().doc)).toBeUndefined()
+    for (const part of [stairPart('s'), railingPart('v'), railingToolPart('v')]) expect(setPartColor(part, 'sage')).toBe(true)
+    const { doc } = house()
+    expect([doc.stairs.s.picked, doc.voids.v.railingPicked, doc.railings.v.picked]).toEqual([undefined, undefined, undefined])
+  })
+
+  it('a stair’s steps and handrail are one part and its frame the other; a hand’s colour stays through the next style', () => {
+    styled()
+    const before = house().doc.stairs.s
+    expect(setPartColor(stairFramePart('s'), 'ink')).toBe(true)
+    expect(house().doc.stairs.s).toMatchObject({ finish: before.finish, frame: { kind: 'painted', color: 'ink' } })
+    expect(house().doc.stairs.s.picked).toEqual({ ...before.picked, frame: true })
+    expect(setPartColor(stairPart('s'), 'sage')).toBe(true)
+    expect(house().doc.stairs.s.picked).toEqual({ wood: true, frame: true })
+    const next = styledStair(house().doc.stairs.s, 'steelWood')
+    expect([next.finish.color, next.frame?.color]).toEqual(['sage', 'ink'])
+  })
+
+  it('so are an opening’s railing and one of its own', () => {
+    styled()
+    setPartColor(railingRailPart('v'), 'sage')
+    setPartColor(railingToolRailPart('v'), 'clay')
+    setPartColor(railingToolPart('v'), 'ink')
+    const { doc } = house()
+    expect(doc.voids.v.railingRail?.color).toBe('sage')
+    expect(doc.voids.v.railingPicked?.wood).toBe(true)
+    expect([doc.railings.v.rail?.color, doc.railings.v.finish.color]).toEqual(['clay', 'ink'])
+    expect(doc.railings.v.picked).toEqual({ wood: true, frame: true })
   })
 })

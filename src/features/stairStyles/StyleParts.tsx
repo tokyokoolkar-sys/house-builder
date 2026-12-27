@@ -1,0 +1,97 @@
+// v55 (SPEC v55 rules 15, 19 and 20): a style's parts as meshes, in whatever frame they were laid out in. The wood is the
+// brush's 'body', the frame its 'frame'; the glass and the steel that holds it take no paint.
+import { useLayoutEffect, useMemo, useRef } from 'react'
+import { InstancedMesh, Mesh, MeshStandardMaterial, type Material } from 'three'
+import { COLOR_INVALID, COLOR_POP, DEFAULT_GLASS, INVALID_OPACITY } from '../../core/constants'
+import { useLook } from '../../core/look'
+import { pickData } from '../../core/pick'
+import type { Glass, Selection } from '../../core/types'
+import { UNTRACED } from '../../scene/gi/giSource'
+import { onePaneUnit, unitUserData } from '../../scene/gi/glass/unitData'
+import { surfaceMaterial } from '../finishes/materials'
+import { siteGlass } from '../glass/glassMaterial'
+import { partMeshes, type PartMesh } from './partGeometry'
+import type { Part, Stuff } from './parts'
+
+/** the window's glass of the Classic look (voids/RailingMeshes) */
+const CLASSIC_GLASS = new MeshStandardMaterial({ color: '#cfe6ef', roughness: 0.85, transparent: true, opacity: 0.35, depthWrite: false })
+/** clamps and brackets: brushed steel in every style and colour */
+const STEEL = { finish: { kind: 'metal', color: '#b9bcbe' }, look: { surface: [0.35, 0.7] as [number, number] } } as const
+const GHOST_OPACITY = 0.45
+const noRaycast = () => null
+
+interface StylePartsProps {
+  /** compared by identity: memoise it on what it was laid out from */
+  parts: readonly Part[]
+  wood: MeshStandardMaterial
+  frame: MeshStandardMaterial
+  glass?: Glass
+  /** whose they are, the start of the panes' keys */
+  owner: string
+  /** the object, where no group round them says it */
+  selection?: Selection
+  pickable: boolean
+  look?: 'solid' | 'ghost' | 'invalid'
+}
+
+/** Raised by `at`'s matrices, or the one geometry as it is. */
+function PartMeshView({ mesh, material, owner, selection, pickable, solid }: { mesh: PartMesh; material: Material; owner: string; selection?: Selection; pickable: boolean; solid: boolean }) {
+  const ref = useRef<InstancedMesh>(null)
+  const { at, of, pane, thin, key } = mesh
+  useLayoutEffect(() => {
+    const instanced = ref.current
+    if (!instanced || !at) return
+    at.forEach((matrix, i) => instanced.setMatrixAt(i, matrix))
+    instanced.instanceMatrix.needsUpdate = true
+    instanced.computeBoundingSphere()
+  }, [at])
+  const kind = selection?.kind
+  const id = selection?.id
+  const userData = useMemo(() => {
+    const part = of === 'wood' ? { part: 'body' as const } : of === 'frame' ? { part: 'frame' as const } : { parts: [null] }
+    return {
+      ...pickData(kind && id ? { selection: { kind, id } as Selection, ...part } : part),
+      ...(thin ? { [UNTRACED]: true } : {}),
+      ...(pane ? unitUserData(onePaneUnit(`${owner}:${key}`, pane)) : {}),
+    }
+  }, [of, thin, pane, owner, key, kind, id])
+  const shared = { userData, castShadow: solid && of !== 'glass', receiveShadow: solid }
+  // The material is a property, not one of the args: with new args the mesh is made anew, and a stair painted another colour
+  // lost its bars, whose places are only set with new parts.
+  if (at)
+    return <instancedMesh ref={ref} args={[mesh.geometry, undefined, at.length]} material={material} raycast={pickable ? InstancedMesh.prototype.raycast : noRaycast} {...shared} />
+  return <mesh geometry={mesh.geometry} material={material} raycast={pickable ? Mesh.prototype.raycast : noRaycast} {...shared} />
+}
+
+/** An edit that cannot stand, and the tool's ghost: one see-through colour each. */
+const INVALID = new MeshStandardMaterial({ color: COLOR_INVALID, transparent: true, opacity: INVALID_OPACITY, depthWrite: false })
+const GHOST = new MeshStandardMaterial({ color: COLOR_POP, transparent: true, opacity: GHOST_OPACITY, depthWrite: false })
+
+export function StyleParts({ parts, wood, frame, glass, owner, selection, pickable, look = 'solid' }: StylePartsProps) {
+  const meshes = useMemo(() => partMeshes(parts), [parts])
+  useLayoutEffect(() => () => meshes.forEach(({ geometry }) => geometry.dispose()), [meshes])
+  const drawn = useLook()
+  const solid = look === 'solid'
+  const materials: Record<Stuff, Material> = {
+    wood,
+    frame,
+    glass: siteGlass(CLASSIC_GLASS, glass ?? DEFAULT_GLASS, drawn),
+    steel: surfaceMaterial('trim', STEEL.finish, STEEL.look),
+  }
+  return (
+    <>
+      {meshes.map((mesh) => (
+        // Keyed by the look too: three.js does not recompile a material that turns transparent after its first frame.
+        <PartMeshView
+          key={`${look}:${mesh.key}`}
+          mesh={mesh}
+          material={solid ? materials[mesh.of] : look === 'invalid' ? INVALID : GHOST}
+          owner={owner}
+          selection={selection}
+          pickable={pickable}
+          solid={solid}
+        />
+      ))}
+    </>
+  )
+}

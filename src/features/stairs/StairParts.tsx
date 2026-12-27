@@ -11,6 +11,8 @@ import { surfaceMaterial } from '../finishes/materials'
 import { metricUVs } from '../finishes/uv'
 import { LANDING_DEPTH, TREAD_THICKNESS, flightProfile, flightTreads } from './stairGeometry'
 import { HANDRAIL_POST, HANDRAIL_SECTION, stairRails, type OpenSides, type RailPoint, type StairRail } from './handrails'
+import { stairStyleOf } from '../stairStyles/layout'
+import { StyledStairParts } from '../stairStyles/StyledStair'
 
 const STRINGER_WIDTH = 0.05
 const GHOST_OPACITY = 0.45
@@ -54,7 +56,7 @@ function TreadGeometry({ size }: { size: [number, number, number] }) {
 
 interface StairPartsProps {
   /** its finish; a new stair's default when left out */
-  stair: Pick<Stair, 'at' | 'dir' | 'width'> & Partial<Pick<Stair, 'finish' | 'kind' | 'turn' | 'split' | 'bends' | 'handrail' | 'going'>>
+  stair: Pick<Stair, 'at' | 'dir' | 'width'> & Partial<Pick<Stair, 'finish' | 'kind' | 'turn' | 'split' | 'bends' | 'handrail' | 'going' | 'id' | 'levelId' | 'base' | 'railing' | 'style' | 'frame'>>
   /** v55 (SPEC v55 rule 11): where a handrail set to "auto" runs (openSides); all along both sides when left out */
   open?: OpenSides
   /** the metres it climbs from its bottom: stairRise (v13) */
@@ -196,6 +198,14 @@ export function StairParts({ stair, open, height, base, look, pickable, ...handl
   const along = stairDirection(stair.dir)
   // Mesh.prototype.raycast is the default; the no-op keeps the stair out of other tools' picks.
   const raycast = pickable ? Mesh.prototype.raycast : noRaycast
+  // v55 (SPEC v55 rule 14): a stair with a style is drawn in it; Plain, and a spiral, as ever.
+  const style = stairStyleOf(stair)
+  if (style)
+    return (
+      <group position={[stair.at.x, base, stair.at.z]} rotation-y={Math.atan2(-along.z, along.x)} {...handlers}>
+        <StyledStairParts stair={{ ...stair, style }} height={height} look={look} pickable={pickable ?? false} />
+      </group>
+    )
   const { tread, stringer } = stairMaterials(stair.finish ?? DEFAULT_FINISH.stair())
   const plan = stairPlan({ ...stair, going: stair.going }, height)
   const piece = { look, raycast, tread, stringer }

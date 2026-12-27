@@ -20,6 +20,7 @@ import { shapeCorners } from '../../features/shapes/geometry'
 import { LANDING_DEPTH, TREAD_THICKNESS, flightTreads } from '../../features/stairs/stairGeometry'
 import { HANDRAIL_SECTION, stairRails } from '../../features/stairs/handrails'
 import { openSides } from '../../features/stairs/openSides'
+import { stairBlockers, stairStyleOf } from '../../features/stairStyles/layout'
 import { railingWalls } from '../../features/railings/railingGeometry'
 import { RAIL_WIDTH, runPieces, stairRuns, voidRuns, type Run } from '../../features/voids/railing'
 import { isMounted } from '../../features/furniture/furnitureKinds'
@@ -148,8 +149,12 @@ export function stairParts(view: HouseDoc, stair: Stair): { surfaces: Solid[]; b
   }
   // Each rail, piece by piece along its polyline, from the treads up to its point's height (rule 11); v55 (SPEC v55 rule 13):
   // the ones an "auto" handrail is drawn with too.
-  const open = stair.handrail === 'auto' ? openSides(view, stair) : undefined
-  for (const rail of stairRails(stair, plan, open)) {
+  // v55 (SPEC v55 rule 18): a styled stair's stand where its own rails, posts and walls do.
+  const style = stairStyleOf(stair)
+  if (style)
+    for (const { outline, bottom, top } of stairBlockers(view, { ...stair, style })) handrails.push(solid(world(outline.map(({ x, z }) => ({ f: x, s: z }))), base + bottom, base + top))
+  const open = !style && stair.handrail === 'auto' ? openSides(view, stair) : undefined
+  for (const rail of style ? [] : stairRails(stair, plan, open)) {
     const h = HANDRAIL_SECTION / 2
     for (let i = 0; i + 1 < rail.points.length; i++) {
       const [a, b] = [rail.points[i], rail.points[i + 1]]

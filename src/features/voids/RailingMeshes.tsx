@@ -24,6 +24,8 @@ import {
   type Run,
 } from './railing'
 import { onePaneUnit, unitUserData, type GlassUnitData } from '../../scene/gi/glass/unitData'
+import { stairStyleOf } from '../stairStyles/layout'
+import { StyledHoleRailing, StyledVoidRailing } from '../stairStyles/StyledStair'
 
 /** the window's glass (openings/OpeningMeshes); it must not hide what lies behind it. v21: the Classic look's. */
 const glass = new MeshStandardMaterial({
@@ -117,10 +119,16 @@ function RailingBars({ runs, steel, pickable, owner }: BarsProps) {
 }
 
 /** `pickable` is false below the active level, where it is only a picture. */
-function RailingView({ shape, pickable }: { shape: Void; pickable: boolean }) {
+function PlainRailing({ shape, pickable }: { shape: Void; pickable: boolean }) {
   // As text, so it re-renders only when the runs move, not on every commit.
   const runs = useHouse((s) => JSON.stringify(voidRuns(s.doc, shape)))
   return <RailingBars runs={runs} steel={surfaceMaterial('trim', shape.railingFinish)} pickable={pickable} owner={`void:${shape.id}`} />
+}
+
+/** v55 (SPEC v55 rule 14): in its style, or Plain. */
+function RailingView({ shape, pickable }: { shape: Void; pickable: boolean }) {
+  if (shape.railingStyle) return <StyledVoidRailing shape={shape} style={shape.railingStyle} pickable={pickable} />
+  return <PlainRailing shape={shape} pickable={pickable} />
 }
 
 export const Railing = memo(RailingView)
@@ -129,9 +137,16 @@ export const Railing = memo(RailingView)
  * v12: the railing round a stair's hole, measured from the floor of the level above, so it goes in a group at that
  * level's base. Posts and rail wear the stair's own finish.
  */
-function StairRailingView({ stair, pickable }: { stair: Stair; pickable: boolean }) {
+function PlainStairRailing({ stair, pickable }: { stair: Stair; pickable: boolean }) {
   const runs = useHouse((s) => JSON.stringify(stairRuns(s.doc, stair)))
   return <RailingBars runs={runs} steel={surfaceMaterial('stair', stair.finish)} pickable={pickable} owner={`stair:${stair.id}`} />
+}
+
+/** v55 (SPEC v55 rule 14): in the stair's style, or Plain. */
+function StairRailingView({ stair, pickable }: { stair: Stair; pickable: boolean }) {
+  const style = stairStyleOf(stair)
+  if (style) return <StyledHoleRailing stair={{ ...stair, style }} pickable={pickable} />
+  return <PlainStairRailing stair={stair} pickable={pickable} />
 }
 
 export const StairRailing = memo(StairRailingView)

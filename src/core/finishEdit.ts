@@ -2,12 +2,13 @@
 // through the same two functions, so each change is one undo step for one object and one part (Q15).
 import { BAND_DEFAULT, BAND_MAX, BAND_MIN, BAND_STEP, FLOOR_FINISH_KINDS, ROOF_FINISH_KINDS, STAIR_FINISH_KINDS, TRIM_FINISH_KINDS, WALL_FINISH_KINDS } from './constants'
 import { DEFAULT_FINISH, NATURAL, rememberCustom, withKind, type FinishFamily } from './finishes'
+import { STYLE_COLOURS } from './stairStyles'
 import { useHouse } from './store'
 import { defaultFurnitureFinish } from '../features/furniture/furnitureKinds'
 import { holdTextureScale, isCatalogId, mayPick, meanHex, sameFinish } from '../features/catalog/catalogRules'
 import { catalogEntry } from '../features/catalog/catalogList'
 import { hexTiled } from '../features/textures/hexRules'
-import type { CatalogTexture, ColorRef, Finish, FloorFinishKind, HouseDoc, Id, RoofStyle, Side, Wall, WallFinish } from './types'
+import type { CatalogTexture, ColorRef, Finish, FloorFinishKind, HouseDoc, Id, PickedColours, RoofStyle, Side, Wall, WallFinish } from './types'
 
 /** A finish as the cards handle it: any family's kind is a string here. */
 export type AnyFinish = Finish<string>
@@ -292,6 +293,10 @@ export const columnPart = (id: Id): FinishPart =>
     (column, finish) => void (column.finish = finish as never),
   )
 
+/** v55 (SPEC v55 rule 15): a colour a hand puts on a styled thing is its own from then on, whatever style comes after. */
+const byHand = (picked: PickedColours | undefined, which: keyof PickedColours): PickedColours => ({ ...picked, [which]: true })
+
+/** A stair's one finish; v55: with a style, its steps and handrail. */
 export const stairPart = (id: Id): FinishPart =>
   part(
     'Stair',
@@ -299,7 +304,24 @@ export const stairPart = (id: Id): FinishPart =>
     STAIR_FINISH_KINDS,
     (doc) => own(doc.stairs, id),
     (stair) => stair.finish,
-    (stair, finish) => void (stair.finish = finish as never),
+    (stair, finish) => {
+      stair.finish = finish as never
+      if (stair.style) stair.picked = byHand(stair.picked, 'wood')
+    },
+  )
+
+/** v55: all of a styled stair but its wood and glass; undefined (so no edit) for a Plain one, which has no such part. */
+export const stairFramePart = (id: Id): FinishPart =>
+  part(
+    'Stair frame',
+    'trim',
+    TRIM_FINISH_KINDS,
+    (doc) => own(doc.stairs, id),
+    (stair) => stair.style && (stair.frame ?? STYLE_COLOURS[stair.style].frame),
+    (stair, finish) => {
+      stair.frame = finish as never
+      stair.picked = byHand(stair.picked, 'frame')
+    },
   )
 
 export const railingPart = (id: Id): FinishPart =>
@@ -309,7 +331,24 @@ export const railingPart = (id: Id): FinishPart =>
     TRIM_FINISH_KINDS,
     (doc) => own(doc.voids, id),
     (shape) => shape.railingFinish,
-    (shape, finish) => void (shape.railingFinish = finish as never),
+    (shape, finish) => {
+      shape.railingFinish = finish as never
+      if (shape.railingStyle) shape.railingPicked = byHand(shape.railingPicked, 'frame')
+    },
+  )
+
+/** v55: the handrail of an opening's styled railing; undefined (so no edit) for a Plain one, which is all one part. */
+export const railingRailPart = (id: Id): FinishPart =>
+  part(
+    'Handrail',
+    'trim',
+    TRIM_FINISH_KINDS,
+    (doc) => own(doc.voids, id),
+    (shape) => shape.railingStyle && (shape.railingRail ?? STYLE_COLOURS[shape.railingStyle].wood.trim),
+    (shape, finish) => {
+      shape.railingRail = finish as never
+      shape.railingPicked = byHand(shape.railingPicked, 'wood')
+    },
   )
 
 /** v40: a railing drawn with the railing tool, its own finish (railingPart above is a void's edge railing). */
@@ -320,7 +359,24 @@ export const railingToolPart = (id: Id): FinishPart =>
     TRIM_FINISH_KINDS,
     (doc) => own(doc.railings, id),
     (railing) => railing.finish,
-    (railing, finish) => void (railing.finish = finish as never),
+    (railing, finish) => {
+      railing.finish = finish as never
+      if (railing.style) railing.picked = byHand(railing.picked, 'frame')
+    },
+  )
+
+/** v55: the handrail of a styled railing on its own, as railingRailPart is of an opening's. */
+export const railingToolRailPart = (id: Id): FinishPart =>
+  part(
+    'Handrail',
+    'trim',
+    TRIM_FINISH_KINDS,
+    (doc) => own(doc.railings, id),
+    (railing) => railing.style && (railing.rail ?? STYLE_COLOURS[railing.style].wood.trim),
+    (railing, finish) => {
+      railing.rail = finish as never
+      railing.picked = byHand(railing.picked, 'wood')
+    },
   )
 
 /**

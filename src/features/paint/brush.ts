@@ -8,10 +8,14 @@ import {
   openingFramePart,
   openingLeafPart,
   railingPart,
+  railingRailPart,
+  railingToolPart,
+  railingToolRailPart,
   roofEndsPart,
   roofSlopesPart,
   shapePart,
   slabEdgePart,
+  stairFramePart,
   stairPart,
   wallBandPart,
   wallSidePart,
@@ -153,8 +157,11 @@ function finishPartFor(doc: HouseDoc, selection: Selection, part: PartName): Fin
     case 'column':
       return part === 'body' ? columnPart(id) : null
     case 'stair':
+      // v55 (SPEC v55 rule 15): a styled one's 'body' is its wood, its 'frame' the rest; so are a styled railing's.
+      if (part === 'frame') return stairFramePart(id)
       return part === 'body' ? stairPart(id) : null
     case 'void':
+      if (doc.voids[id]?.railingStyle) return part === 'body' ? railingRailPart(id) : part === 'frame' ? railingPart(id) : null
       return part === 'body' ? railingPart(id) : null
     case 'room':
       return part === 'floor' || part === 'ceiling' ? roomPart(selection, part) : null
@@ -162,6 +169,7 @@ function finishPartFor(doc: HouseDoc, selection: Selection, part: PartName): Fin
       // A repeat's copies are painted through their members (v12, the repeat track).
       return null
     case 'railing':
+      if (doc.railings[id]?.style) return part === 'body' ? railingToolRailPart(id) : part === 'frame' ? railingToolPart(id) : null
       // v15 track R: a railing's parts are not painted yet. v36: a screen's pattern is, all of it at once.
       return part === 'body' && doc.railings[id]?.kind === 'screen' ? patternPart(screenHost(id)) : null
     case 'furniture':
@@ -243,6 +251,9 @@ export function partLabel(doc: HouseDoc, target: Target, brush?: Pick<Brush, 'te
   return brush?.texture && !takesTexture(target) ? `${name} · no texture` : name
 }
 
+/** v55: a styled railing's two parts. */
+const railingLabel = (part: PartName) => (part === 'frame' ? 'Railing · Frame' : 'Railing · Handrail')
+
 function partName(doc: HouseDoc, target: Target): string {
   // The number is the one the level picker shows.
   if (!('selection' in target)) return `Level ${levelIndex(doc, target.levelId)} · Slab edge`
@@ -261,9 +272,14 @@ function partName(doc: HouseDoc, target: Target): string {
     case 'roof':
     case 'room':
       return `${capital(selection.kind)} · ${capital(part)}`
+    case 'stair':
+      // A spiral is drawn Plain whatever its style (rule 14).
+      if (!doc.stairs[selection.id]?.style || doc.stairs[selection.id].kind === 'spiral') return 'Stair'
+      return part === 'frame' ? 'Stair · Frame' : 'Stair · Steps and handrail'
     case 'void':
-      return 'Railing'
+      return doc.voids[selection.id]?.railingStyle ? railingLabel(part) : 'Railing'
     case 'railing':
+      if (doc.railings[selection.id]?.style) return railingLabel(part)
       return doc.railings[selection.id]?.kind === 'screen' ? 'Screen' : 'Railing'
     default:
       return capital(selection.kind)

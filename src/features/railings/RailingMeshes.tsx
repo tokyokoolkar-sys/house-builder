@@ -24,6 +24,7 @@ import { useRailingEditDraft } from './railingDrag'
 import { groupBySize, groupGeometry, placeInstances, type SizedGroup } from './railingInstances'
 import { onePaneUnit, unitUserData } from '../../scene/gi/glass/unitData'
 import { ScreenView } from './screen/ScreenView'
+import { StyledPlacedRailing } from '../stairStyles/StyledStair'
 
 const noRaycast = () => null
 /** the clear glass the openings use; v21: the Classic look's (SPEC v21 rule R1) */
@@ -110,6 +111,14 @@ function RailingView({ railing, body, pickable, selecting }: { railing: Railing;
       </group>
     )
   }
+  // v55 (SPEC v55 rule 16): in its style, drawn from its foot.
+  if (railing.style) {
+    return (
+      <group position-y={base} onClick={selecting ? select : undefined}>
+        <StyledPlacedRailing railing={railing} style={railing.style} pickable={pickable} />
+      </group>
+    )
+  }
   const steel = surfaceMaterial('trim', railing.finish)
   const parts: { part: RailingBox['part']; material: MeshStandardMaterial }[] = [
     { part: 'steel', material: steel },
@@ -166,7 +175,8 @@ export function RailingMeshes() {
   return (
     <>
       {shown.map((railing) => (
-        <MemoRailing key={railing.id} railing={railing} body={bodies.get(railing.id)} pickable={pickable} selecting={selecting} />
+        // v55 (SPEC v55 rule 15): the brush paints a styled railing's two parts, so it must find them.
+        <MemoRailing key={railing.id} railing={railing} body={bodies.get(railing.id)} pickable={pickable || (tool === 'paint' && railing.style !== undefined)} selecting={selecting} />
       ))}
     </>
   )

@@ -1,7 +1,7 @@
 // The railing cards (SPEC v15 rule 8): the tool's card sets the next railing; a selected railing's card edits it, one
 // commit per change.
 import { RAILING_MIN } from '../../core/constants'
-import { railingToolPart } from '../../core/finishEdit'
+import { railingToolPart, railingToolRailPart } from '../../core/finishEdit'
 import { useHouse } from '../../core/store'
 import type { RailingKind } from '../../core/types'
 import { NumberField, OptionButton, OptionGroup } from '../../hud/controls'
@@ -124,7 +124,18 @@ export function SelectedRailingOptions() {
       {railing.kind === 'glass' ? (
         <GlassControls key={'glass:' + railing.id} glass={glassOfItem(railing)} onChange={(glass) => editRailingGlass(railing.id, glass)} />
       ) : null}
-      <FinishPicker key={'finish:' + railing.id} parts={[{ key: 'railing', label: 'Railing', part: railingToolPart(railing.id) }]} />
+      <FinishPicker
+        key={'finish:' + railing.id}
+        parts={
+          // v55 (SPEC v55 rule 15): a styled railing has two colours, Plain its one.
+          railing.style
+            ? [
+                { key: 'railing', label: 'Frame', part: railingToolPart(railing.id) },
+                { key: 'rail', label: 'Handrail', part: railingToolRailPart(railing.id) },
+              ]
+            : [{ key: 'railing', label: 'Railing', part: railingToolPart(railing.id) }]
+        }
+      />
     </>
   )
 }
