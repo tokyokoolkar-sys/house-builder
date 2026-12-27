@@ -118,6 +118,56 @@ describe('openSides (rule 11)', () => {
     expect(openSides(house([], short), short).flights[0]).toEqual({ left: [[0, 0.28]], right: [[0, 0.28]] })
   })
 
+  it('beside a short flight a wall counts by its own length, past the flight too', () => {
+    // One tread, from 0 to 0.28; the wall runs on past both its ends.
+    const short: Stair = { ...straight, bends: [{ steps: 2, turn: 'right' }] }
+    const along = (z: number, stair = short, from = -1, to = 1.3) => openSides(house([wall('w', at(from, z), at(to, z))], stair), stair)
+    expect(along(-RIGHT).flights[0]).toEqual({ left: [], right: [[0, 0.28]] })
+    expect(along(RIGHT).flights[0]).toEqual({ left: [[0, 0.28]], right: [] })
+    // As deep as the 0.3 m a wall's end may be.
+    const deep: Stair = { ...short, going: 0.3 }
+    expect(along(-RIGHT, deep).flights[0]).toEqual({ left: [], right: [[0, 0.3]] })
+    // Two treads, 0.56 m.
+    expect(along(-RIGHT, { ...short, bends: [{ steps: 3, turn: 'right' }] }).flights[0].left).toEqual([])
+  })
+
+  it('beside a landing and the last step before it: the handrail ends at that step', () => {
+    // 9 steps along x: treads to 2.24, the landing on to 3.24.
+    const turning: Stair = { ...straight, bends: [{ steps: 9, turn: 'right' }] }
+    const { flights, landings } = openSides(house([wall('w', at(1.96, -RIGHT), at(3.4, -RIGHT))], turning), turning)
+    expect(flights[0].left).toHaveLength(1)
+    expect(flights[0].left[0][1]).toBeCloseTo(1.96)
+    expect(landings[0][0]).toEqual([])
+  })
+
+  it('beside a flight of 2 steps in the middle and at the end', () => {
+    // To x 1.4, a landing to 2.4, one tread along z from 0.5 to 0.78, a landing to 1.78, and on along x.
+    const middle: Stair = { ...straight, bends: [{ steps: 6, turn: 'right' }, { steps: 2, turn: 'left' }] }
+    const found = openSides(house([wall('w', at(1.325, 0.5), at(1.325, 1.78))], middle), middle)
+    expect(found.flights[1].right).toEqual([])
+    expect(found.flights[1].left).toHaveLength(1)
+    // 16 steps to x 4.2, a landing to 5.2, and the last tread along z.
+    const last: Stair = { ...straight, bends: [{ steps: 16, turn: 'right' }] }
+    const end = openSides(house([wall('w', at(5.275, -1), at(5.275, 3))], last), last)
+    expect(end.flights[1].left).toEqual([])
+    expect(end.flights[1].right).toHaveLength(1)
+  })
+
+  it('a wall that only ends at a side, square to it, closes nothing', () => {
+    const short: Stair = { ...straight, bends: [{ steps: 2, turn: 'right' }] }
+    for (const stair of [straight, short]) {
+      const [{ left, right }] = openSides(house([wall('w', at(0.14, -0.5), at(0.14, -3)), wall('v', at(0.14, 0.5), at(0.14, 3))], stair), stair).flights
+      expect([left.length, right.length]).toEqual([1, 1])
+      expect([left[0][0], right[0][0]]).toEqual([0, 0])
+    }
+  })
+
+  it('a wall along the line of the side that stops where the flight starts closes none of it', () => {
+    const [{ right }] = openSides(house([wall('w', at(-3, RIGHT), at(0, RIGHT))]), straight).flights
+    expect(right[0][0]).toBe(0)
+    expect(right[0][1]).toBeCloseTo(LENGTH)
+  })
+
   it('a spiral has its outer handrail', () => {
     const spiral: Stair = { ...straight, kind: 'spiral' }
     expect(rails(house([], spiral)).map(({ side }) => side)).toEqual(['outer'])

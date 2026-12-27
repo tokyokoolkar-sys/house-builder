@@ -11,7 +11,7 @@ import { bodyInFrame } from './stairRules'
 /** a wall this near a side closes it, where it rises this far over the step */
 const NEAR = 0.15
 const OVER = 0.9
-/** with no more than this left open a side is closed; and no more than this of a wall is its end, not a wall alongside */
+/** with no more than this left open a side is closed; and no more than this of a wall along the side's line is its end, not a wall alongside */
 const SHORT = 0.3
 /** a wall may reach this far into the stair and still only touch it (stairRules TOUCH_SLACK) */
 const TOUCH = 0.01
@@ -48,23 +48,25 @@ function merged(stretches: Stretch[]): Stretch[] {
 
 /**
  * The parts of a side a → b that walls close, for a step at `height`. The side runs along f or s, and the stair lies on its
- * other side from `out`.
+ * other side from `out`. A wall is measured along the side's whole line, past both ends: beside one step it is still a wall.
  */
 function closedAlong(walls: readonly Standing[], a: StairLocal, b: StairLocal, out: StairLocal): (height: number) => Stretch[] {
   const length = Math.hypot(b.f - a.f, b.s - a.s)
   const way = { f: (b.f - a.f) / length, s: (b.s - a.s) / length }
   const corners = [a, b].flatMap((p) => [-TOUCH, NEAR + EPSILON].map((d) => ({ f: p.f + out.f * d, s: p.s + out.s * d })))
   const [fs, ss] = [corners.map((p) => p.f), corners.map((p) => p.s)]
-  const box = { x0: Math.min(...fs), x1: Math.max(...fs), z0: Math.min(...ss), z1: Math.max(...ss) }
+  const line = out.f ? { x0: Math.min(...fs), x1: Math.max(...fs), z0: -Infinity, z1: Infinity } : { x0: -Infinity, x1: Infinity, z0: Math.min(...ss), z1: Math.max(...ss) }
   const beside = walls.flatMap(({ quads, bottom, top }) =>
     quads.flatMap((quad) => {
-      const along = clipToRect(quad, box).map((p) => (p.x - a.f) * way.f + (p.z - a.s) * way.s)
+      const along = clipToRect(quad, line).map((p) => (p.x - a.f) * way.f + (p.z - a.s) * way.s)
       return along.length < 3 ? [] : [{ from: Math.min(...along), to: Math.max(...along), bottom, top }]
     }),
   )
   return (height) => {
     const closing = beside.filter(({ bottom, top }) => bottom <= height + EPSILON && top >= height + OVER - EPSILON)
-    return merged(closing.map(({ from, to }): Stretch => [from, to])).filter(([from, to]) => to - from > SHORT + EPSILON)
+    return merged(closing.map(({ from, to }): Stretch => [from, to]))
+      .filter(([from, to]) => to - from > SHORT + EPSILON && to > 0 && from < length)
+      .map(([from, to]) => [Math.max(0, from), Math.min(length, to)])
   }
 }
 
