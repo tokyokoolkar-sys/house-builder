@@ -1,0 +1,185 @@
+/* v55 (SPEC v55 rules 36 to 53): the bar beside a selected stair, railing or opening, its panels, More and the strip. The cards'
+   cream and sand; nothing here is under 14 px, and every button is 40 px high or more. */
+.hud {
+  --bar-in: 0.15s cubic-bezier(0.23, 1, 0.32, 1);
+  --bar-out: 0.1s cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+/* Moved by BarTracker, which says where it stands; unseen until then. */
+.bar {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 1;
+  visibility: hidden;
+  will-change: transform;
+  font-size: 16px;
+}
+
+.bar[data-spot] {
+  visibility: visible;
+}
+
+.bar[data-away] {
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.bar-body {
+  display: grid;
+  gap: 4px;
+  padding: 6px;
+  border-radius: 18px;
+  background: var(--cream);
+  box-shadow: var(--shadow);
+  white-space: nowrap;
+}
+
+.bar-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.bar-name {
+  padding: 0 8px 0 10px;
+  font-weight: 700;
+}
+
+.bar-icons {
+  display: flex;
+}
+
+.hud .bar-icon {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border-radius: 12px;
+}
+
+.bar-icon svg {
+  width: 20px;
+  height: 20px;
+}
+
+.hud .bar-button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 0 12px;
+  border-radius: 12px;
+  background: var(--sand);
+  font-size: 16px;
+}
+
+.bar-button b {
+  font-weight: 700;
+}
+
+.bar-chevron {
+  width: 7px;
+  height: 7px;
+  margin-top: -4px;
+  border: solid currentColor;
+  border-width: 0 2px 2px 0;
+  rotate: 45deg;
+}
+
+.hud .bar-icon[aria-pressed='true'],
+.hud .bar-button[aria-expanded='true'] {
+  background: var(--sage);
+}
+
+.bar-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  padding: 0 10px 4px;
+  font-size: 14px;
+  color: var(--ink-soft);
+}
+
+/* It never makes the bar wider: a long reason goes on to a second line. */
+.bar-line {
+  width: 0;
+  min-width: 100%;
+  white-space: normal;
+}
+
+.bar-line:empty {
+  display: none;
+}
+
+.bar-line p {
+  margin: 0;
+}
+
+/* As the cards say what is wrong: a soft amber, not the red of a refusal. */
+.bar-line .bar-problem {
+  padding: 6px 10px;
+  border-radius: 10px;
+  background: rgb(240 170 40 / 0.2);
+  color: var(--ink);
+  font-weight: 600;
+}
+
+/* The panels of the bar's buttons. */
+.bar-slot {
+  position: relative;
+}
+
+.hud .bar-pop {
+  position: absolute;
+  left: 0;
+  z-index: 2;
+  overflow: auto;
+  padding: 8px;
+  outline: none;
+  white-space: normal;
+}
+
+.bar-pop[data-up='true'] {
+  bottom: calc(100% + 12px);
+}
+
+.bar-pop[data-up='false'] {
+  top: calc(100% + 12px);
+}
+
+.hud .bar-pop[data-end='true'] {
+  right: 0;
+  left: auto;
+}
+
+.bar-choices {
+  display: grid;
+  gap: 2px;
+}
+
+.hud .bar-choice {
+  min-height: 40px;
+  padding: 0 12px;
+  border-radius: 12px;
+  font-size: 16px;
+  text-align: left;
+}
+
+.hud .bar-choice[aria-checked='true'] {
+  background: var(--sage);
+  font-weight: 600;
+}
+
+@media (hover: hover) {
+  .hud .bar-icon:hover:not(:disabled, [aria-pressed='true']),
+  .hud .bar-choice:hover:not([aria-checked='true']) {
+    background: var(--sand);
+  }
+
+  .hud .bar-button:hover:not(:disabled, [aria-expanded='true'], [aria-pressed='true']) {
+    background: color-mix(in srgb, var(--sand) 60%, var(--cream));
+  }
+}

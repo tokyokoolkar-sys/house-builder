@@ -1,12 +1,15 @@
 import { useUI } from '../core/ui'
+import { measured } from '../features/bar/barLayout'
 import { toolIcons } from './icons'
 import { tools } from './tools'
+
+const row = measured('tools')
 
 export function Toolbar() {
   const active = useUI((s) => s.tool)
   const setTool = useUI((s) => s.setTool)
   return (
-    <div className="toolbar glass" role="toolbar" aria-label="Build tools">
+    <div ref={row} className="toolbar glass" role="toolbar" aria-label="Build tools">
       {tools.map((tool) => (
         <button
           key={tool.id}
