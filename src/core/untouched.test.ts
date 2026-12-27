@@ -141,6 +141,40 @@ describe('the same with a repeat, in the house as shown', () => {
   })
 })
 
+describe('the rooms of a level', () => {
+  const closed = () => docWith({ a: [0, 0, 6, 0], b: [6, 0, 6, 5], c: [6, 5, 0, 5], d: [0, 5, 0, 0] })
+  beforeEach(() => store().load(Object.assign(closed(), { stairs: { s: stair('s', 2) } })))
+
+  it('are found without looking at a wall again after a change of a stair', () => {
+    const rooms = roomsFor(store().doc)
+    expect(rooms).toHaveLength(1)
+    store().commit('Edit stair', (d) => void (d.stairs.s.width = 1.2))
+    // Each list as a sealed box: the very same one is all that is asked.
+    const looked: string[] = []
+    const { walls, levels } = store().doc
+    const watched = new Proxy(store().doc, { get: (of, list) => (looked.push(String(list)), of[list as 'walls']), ownKeys: () => expect.unreachable('copied the house') })
+    expect(watched.walls).toBe(walls)
+    expect(watched.levels).toBe(levels)
+    expect(roomsFor(watched)).toBe(rooms)
+    expect(new Set(looked)).toEqual(new Set(['walls', 'levels']))
+  })
+
+  it('follow the walls, in the middle of a change and after it', () => {
+    const wide = (doc: HouseDoc) => Math.max(...roomsFor(doc)[0].polygon.map((p) => p.x))
+    const seen: number[] = []
+    store().commit('Move a wall, twice', (d) => {
+      for (const x of [8, 9]) {
+        d.walls.a.b = d.walls.b.a = at(x, 0)
+        d.walls.b.b = d.walls.c.a = at(x, 5)
+        seen.push(wide(d))
+      }
+    })
+    expect([...seen, wide(store().doc)]).toEqual([8, 9, 9])
+    store().undo()
+    expect(wide(store().doc)).toBe(6)
+  })
+})
+
 describe('what the walls, openings and rooms are drawn from', () => {
   // The scene keeps these by the walls, the openings and the levels alone (WallMeshes, OpeningMeshes, AutoFloors, runs.ts).
   it('never looks at a stair or a railing', () => {
