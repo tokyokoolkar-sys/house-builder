@@ -3,11 +3,13 @@
 import { Html } from '@react-three/drei'
 import { useFrame } from '@react-three/fiber'
 import { useMemo, useRef, useState } from 'react'
-import { Group, Matrix4, Mesh, Quaternion, Shape, Vector2, Vector3, type Intersection, type Raycaster } from 'three'
+import { Group, Matrix4, Mesh, Quaternion, Shape, Vector2, Vector3 } from 'three'
 import { useUI } from '../core/ui'
 import { labelStyle } from '../features/walls/label'
 import { alongLine, snapValue, type Point3, type ValueRule } from './arrowMath'
 import { handleColor, HANDLE_RIM_COLOR, HANDLE_RIM_OPACITY, pixelsPerMetre } from './handleLook'
+import { useInCrowd, type HandleCrowd } from './handleCrowd'
+import { HandleCatch, HandleDrawing, type HandlePiece } from './HandleParts'
 import { useHandleSession } from './handleSession'
 
 /** how long an arrow is on screen, whatever the distance */
@@ -42,13 +44,18 @@ const HIT_WIDTH = 0.8
  */
 const BALL_RADIUS = 0.28
 const BALL_HIT = 0.8
+/** v55 (SPEC v55 rule 27): an arrow with a head at both ends, centred on `at` as the ball is. */
+const DOUBLE_ARROW: HandlePiece[] = [
+  { solid: 'rod', radius: SHAFT_RADIUS, length: 0.44, at: [0, 0, 0] },
+  { solid: 'cone', radius: HEAD_RADIUS, length: 0.36, at: [0, 0.38, 0] },
+  { solid: 'cone', radius: HEAD_RADIUS, length: 0.36, at: [0, -0.38, 0], turn: [Math.PI, 0, 0] },
+]
 /** at most this many steps are tried between the last value allowed and a refused one */
 const MAX_WALK = 400
 
 const UP = new Vector3(0, 1, 0)
 const FORWARD = new Vector3(0, 0, 1)
 const seen = new Vector3()
-const centre = new Vector3()
 
 /**
  * The turn that points a wedge's tip along `unit` and its thin side as near straight up as that allows, so a
@@ -63,20 +70,14 @@ function lyingTurn(unit: Vector3): Quaternion {
   return new Quaternion().setFromRotationMatrix(new Matrix4().makeBasis(side, unit, thin))
 }
 
-/** Handles are drawn over everything, so they are picked before everything; among them the nearest centre wins. */
-function raycastFirst(this: Mesh, raycaster: Raycaster, intersects: Intersection[]): void {
-  const own: Intersection[] = []
-  Mesh.prototype.raycast.call(this, raycaster, own)
-  if (!own.length) return
-  const miss = raycaster.ray.distanceToPoint(this.getWorldPosition(centre))
-  intersects.push({ ...own[0], distance: miss / 1000 })
-}
-
 export interface ArrowHandleProps {
   /** names the arrow among the object's, e.g. "height" or "side:2"; the hit mesh is named `arrow:${name}` */
   name: string
-  /** what it looks like: the arrow, a wedge (a prism with a triangular end) for an overhang, or a ball centred on `at`. All drag alike */
-  shape?: 'arrow' | 'wedge' | 'ball'
+  /**
+   * What it looks like: the arrow, a wedge (a prism with a triangular end) for an overhang, a ball centred on `at`, or v55
+   * an arrow with two heads, centred too. All drag alike.
+   */
+  shape?: 'arrow' | 'wedge' | 'ball' | 'double'
   /** where the arrow's tail sits, in world metres */
   at: Point3
   /** the way it points (any length; made unit here). Dragging this way makes the value larger */
@@ -100,13 +101,19 @@ export interface ArrowHandleProps {
   format: (value: number) => string
   /**
    * Every new value while held, for the preview. Return a message to refuse it: the drag then stays
-   * at the last value accepted, and the message is shown as a toast once per drag.
+   * at the last value accepted, and the message is shown as a toast once per drag. v55: `fine` is given, and true, while
+   * Shift is held.
    */
-  onDrag: (value: number) => string | null | void
+  onDrag: (value: number, fine?: true) => string | null | void
   /** On release: the last accepted value, or null when nothing changed or the drag was abandoned. */
   onEnd: (value: number | null) => void
   /** the undo step's name, for screen readers: "Change wall height" */
   label: string
+  /** v55 (SPEC v55 rule 32): how wide the area that catches the pointer is, in the handle's own units; left out: about the drawing's */
+  catchSize?: number
+  /** v55 (SPEC v55 rule 32): the handles it stands among, and its rank there: the lower is left out where two come too close */
+  crowd?: HandleCrowd
+  rank?: number
 }
 
 /** What a press on the arrow holds until it ends. */
@@ -121,15 +128,18 @@ interface Held {
 }
 
 export function ArrowHandle(props: ArrowHandleProps) {
-  const { name, shape = 'arrow', at, direction, gapPx = 0, value, rule, valueAt, format, onDrag, onEnd, label } = props
+  const { name, shape = 'arrow', at, direction, gapPx = 0, value, rule, valueAt, format, onDrag, onEnd, label, catchSize, crowd, rank = 0 } = props
   const group = useRef<Group>(null)
+  const hit = useRef<Mesh>(null)
   const [hovered, setHovered] = useState(false)
   const [held, setHeld] = useState<number | null>(null)
+  useInCrowd(crowd, rank, group, hit, held !== null)
 
   const unit = useMemo(() => new Vector3(direction.x, direction.y, direction.z).normalize(), [direction.x, direction.y, direction.z])
   const turn = useMemo(() => (shape === 'wedge' ? lyingTurn(unit) : new Quaternion().setFromUnitVectors(UP, unit)), [shape, unit])
   // How far along its direction the shape reaches, in its own units: what the pointer box covers.
   const reach = shape === 'wedge' ? WEDGE_LENGTH : 1
+  const centred = shape === 'ball' || shape === 'double'
 
   useFrame(({ camera, size }) => {
     const arrow = group.current
@@ -152,7 +162,8 @@ export function ArrowHandle(props: ArrowHandleProps) {
       const raw = valueAt ? valueAt(along, current.start) : current.start + along
       const next = snapValue(raw, rule, event.shiftKey)
       if (next === current.accepted) return setHeld(next)
-      const refusal = onDrag(next)
+      const ask = (asked: number) => (event.shiftKey ? onDrag(asked, true) : onDrag(asked))
+      const refusal = ask(next)
       if (!refusal) {
         current.accepted = next
         return setHeld(next)
@@ -165,11 +176,11 @@ export function ArrowHandle(props: ArrowHandleProps) {
       for (let i = 0; i < MAX_WALK; i++) {
         const toward = snapValue(current.accepted + by, rule, event.shiftKey)
         if (toward === current.accepted || Math.sign(next - toward) === -Math.sign(by)) break
-        if (onDrag(toward)) break
+        if (ask(toward)) break
         current.accepted = toward
       }
       // The last call may have been refused: show the value that stands.
-      onDrag(current.accepted)
+      ask(current.accepted)
       setHeld(current.accepted)
     },
     end: (current, kept) => {
@@ -195,6 +206,8 @@ export function ArrowHandle(props: ArrowHandleProps) {
               <meshBasicMaterial color={color} transparent depthTest={false} depthWrite={false} />
             </mesh>
           </>
+        ) : shape === 'double' ? (
+          <HandleDrawing pieces={DOUBLE_ARROW} color={color} />
         ) : shape === 'wedge' ? (
           <>
             {/* The rim first, as the arrow's is: a larger dark prism, so a white wedge reads on pale plaster. */}
@@ -228,25 +241,15 @@ export function ArrowHandle(props: ArrowHandleProps) {
             </mesh>
           </>
         )}
-        <mesh
-          name={`arrow:${name}`}
-          position-y={shape === 'ball' ? 0 : reach / 2}
-          raycast={raycastFirst}
-          {...events}
-          onPointerOver={(event) => {
-            event.stopPropagation()
-            setHovered(true)
-          }}
-          onPointerOut={() => setHovered(false)}
-          // The release is the arrow's too: the ground behind must not hear it.
-          onPointerUp={(event) => event.stopPropagation()}
-          // Otherwise the ground behind hears the click and drops the selection.
-          onClick={(event) => event.stopPropagation()}
-          userData={{ label }}
-        >
-          <boxGeometry args={shape === 'ball' ? [BALL_HIT, BALL_HIT, BALL_HIT] : [HIT_WIDTH, reach, HIT_WIDTH]} />
-          <meshBasicMaterial transparent opacity={0} depthTest={false} depthWrite={false} />
-        </mesh>
+        <HandleCatch
+          ref={hit}
+          name={name}
+          label={label}
+          height={centred ? 0 : reach / 2}
+          size={catchSize ? [catchSize, catchSize, catchSize] : shape === 'ball' ? [BALL_HIT, BALL_HIT, BALL_HIT] : [HIT_WIDTH, reach, HIT_WIDTH]}
+          events={events}
+          onHover={setHovered}
+        />
         {held !== null ? (
           // zIndexRange keeps the label under the HUD.
           <Html position={[0, 1.4, 0]} center zIndexRange={[0, 0]} style={labelStyle}>
