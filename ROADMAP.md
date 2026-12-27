@@ -287,7 +287,7 @@ Once everything above is built, build the Optical Glass House (Hiroshima, Hirosh
 
 # E. The user's list after building on the live version (2026-12-28)
 
-The user built a whole house on the live version (v54) and wrote down what went wrong and what they wished for. F2, F3 and F4 are not from the user's words: they were found afterwards in pictures of that house. "Today" was read from the code on 2026-12-28; nothing was measured in the running game. The order at the end is proposed, not agreed; each step still starts with its own grilling round.
+The user built a whole house on the live version (v54) and wrote down what went wrong and what they wished for. F2, F3 and F4 are not from the user's words: they were found afterwards in pictures of that house. "Today" was read from the code on 2026-12-28; nothing was measured in the running game. The order at the end is agreed (the user, 2026-12-28: "Yes, that order"); each step still starts with its own grilling round.
 
 ## Faults
 
@@ -321,7 +321,7 @@ The user built a whole house on the live version (v54) and wrote down what went 
 | W14 | Facades placed by themselves, with no wall behind | Only as a railing of the kind Screen, up to 6 m; it closes no room | Looks |
 | W15 | More variety in trees and bushes (read as a wish; to be confirmed) | Six shapes for trees, four for shrubs, each plant grown on its own (v52) | Looks |
 
-## Proposed order
+## Order (agreed 2026-12-28)
 
 1. **v55, the stairs**, goes live once the user says so.
 2. **Repairs and limits**: F1 to F5, W1, W2, W3 and the key of W4. The causes of F3 and F4 are still to be found.
