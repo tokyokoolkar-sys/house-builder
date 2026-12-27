@@ -2,7 +2,7 @@
 // sliding and, in edit mode only (SPEC v9 Q7), the turning ring. No DOM and no three.js here: the scene
 // layer hands in the events and a View, and keeps from the rest of the app whatever these say they took.
 import { create } from 'zustand'
-import { extractGroup, insertClip, isEmptyClip, QUARTER_ONLY, type Clip, type Placement } from '../../core/group'
+import { extractGroup, insertClip, isEmptyClip, QUARTER_ONLY, type Clip, type Landed, type Placement } from '../../core/group'
 import { clipCentre, moveGroup, movingClip, rotateGroup, usePlacing } from '../../core/groupActions'
 import { activeLevel, levelBase } from '../../core/levels'
 import { sameSelection, type PickTag } from '../../core/pick'
@@ -54,6 +54,8 @@ interface Preview {
   clip: Clip
   placement: Placement
   invalid: boolean
+  /** the house with the group where it is now; none before its first move, nor where it cannot go */
+  landed?: Landed
 }
 export type Drag = Preview & ({ kind: 'slide' } | { kind: 'turn'; degrees: number })
 
@@ -223,7 +225,9 @@ export function createGestures(view: View) {
       if (drag.kind !== 'turn' || degrees === drag.degrees) return
       next = { ...drag, degrees, placement: { centre: clipCentre(live.clip), angle: (degrees * Math.PI) / 180 } }
     }
-    next.invalid = 'error' in insertClip(live.doc, live.clip, next.placement, { replace: true })
+    const landing = insertClip(live.doc, live.clip, next.placement, { replace: true })
+    next.landed = 'doc' in landing ? landing : undefined
+    next.invalid = !next.landed
     useGroupDrag.setState({ drag: next })
   }
 

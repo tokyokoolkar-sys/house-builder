@@ -27,7 +27,7 @@ import { ScreenView } from './screen/ScreenView'
 import { screenBoxes } from './screen/screenFace'
 import { nearBoxes, useNearby } from './nearby'
 import { keepsPress, selects } from './railingPress'
-import { seeThrough, type Drawn } from '../stairStyles/ghost'
+import { INVALID, seeThrough, type Drawn } from '../stairStyles/ghost'
 import { StyledPlacedRailing } from '../stairStyles/StyledStair'
 import { UNTRACED } from '../../scene/gi/giSource'
 
@@ -98,7 +98,18 @@ function SolidBody({ outlines, height, base, material, pickable, railingId, leve
   )
 }
 
-function RailingView({ railing, body, pickable, selecting, drawn = 'solid' }: { railing: Railing; body?: Vec2[][]; pickable: boolean; selecting: boolean; drawn?: Drawn }) {
+interface RailingViewProps {
+  railing: Railing
+  /** a solid one's, fitted to the house (solidOutlines) */
+  body?: Vec2[][]
+  /** the walls one in a style meets, as text (railingWallsNear), where the house as shown is not the one it is to stand in */
+  walls?: string
+  pickable: boolean
+  selecting: boolean
+  drawn?: Drawn
+}
+
+export function RailingView({ railing, body, walls, pickable, selecting, drawn = 'solid' }: RailingViewProps) {
   const place = useLevelPlace(railing.levelId)
   const solid = drawn === 'solid'
   const boxes = useMemo(() => (solid || railing.kind !== 'screen' ? railingBoxes(railing) : screenBoxes(railing).map((b) => ({ ...b, part: 'steel' as const }))), [railing, solid])
@@ -116,7 +127,8 @@ function RailingView({ railing, body, pickable, selecting, drawn = 'solid' }: { 
     if (!solid) return {}
     return { userData: pickData({ selection }), ...(selecting ? { onClick: selects(selection), onPointerDown: keepsPress } : {}) }
   }, [railing.id, selecting, solid])
-  if (place.relation === 'above' || hidden) return null
+  // What is in the hand shows on any level, as the rest of its group does.
+  if ((place.relation === 'above' && solid) || hidden) return null
   // v36 (SPEC v36 rule 14): a screen draws its pattern, never posts, rails or glass. Under the pointer it is its face alone.
   if (kind === 'screen' && solid) {
     return (
@@ -129,14 +141,14 @@ function RailingView({ railing, body, pickable, selecting, drawn = 'solid' }: { 
   if (style) {
     return (
       <group position-y={base} {...own}>
-        <StyledPlacedRailing railing={railing} style={style} pickable={pickable} look={drawn} />
+        <StyledPlacedRailing railing={railing} style={style} walls={walls} pickable={pickable} look={drawn} />
       </group>
     )
   }
-  const steel = surfaceMaterial('trim', railing.finish, seeThrough(drawn))
+  const steel = drawn === 'invalid' ? INVALID : surfaceMaterial('trim', railing.finish, seeThrough(drawn))
   const parts: { part: RailingBox['part']; material: MeshStandardMaterial }[] = [
     { part: 'steel', material: steel },
-    { part: 'glass', material: solid ? siteGlass(GLASS, glassOfItem(railing), look) : GLASS },
+    { part: 'glass', material: drawn === 'invalid' ? INVALID : solid ? siteGlass(GLASS, glassOfItem(railing), look) : GLASS },
     { part: 'body', material: steel },
   ]
   return (

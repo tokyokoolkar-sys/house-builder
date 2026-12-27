@@ -2,7 +2,7 @@
 // brush's 'body', the frame its 'frame'; the glass, its edges and the steel that holds it take no paint.
 import { useLayoutEffect, useMemo, useRef } from 'react'
 import { InstancedMesh, Mesh, MeshStandardMaterial, type Material } from 'three'
-import { COLOR_INVALID, DEFAULT_GLASS, INVALID_OPACITY } from '../../core/constants'
+import { DEFAULT_GLASS } from '../../core/constants'
 import { useLook } from '../../core/look'
 import { pickData } from '../../core/pick'
 import type { Glass, Selection } from '../../core/types'
@@ -11,7 +11,7 @@ import { onePaneUnit, unitUserData } from '../../scene/gi/glass/unitData'
 import { surfaceMaterial } from '../finishes/materials'
 import { siteGlass } from '../glass/glassMaterial'
 import { nearParts, useNearby } from '../railings/nearby'
-import { seeThrough, type Drawn } from './ghost'
+import { INVALID, seeThrough, type Drawn } from './ghost'
 import { partMeshes, type PartMesh } from './partGeometry'
 import type { Part, Stuff } from './parts'
 
@@ -73,9 +73,6 @@ function PartMeshView({ mesh, material, owner, selection, pickable, solid }: { m
     return <instancedMesh ref={ref} args={[mesh.geometry, undefined, at.length]} material={material} raycast={pickable ? InstancedMesh.prototype.raycast : noRaycast} {...shared} />
   return <mesh geometry={mesh.geometry} material={material} raycast={pickable ? Mesh.prototype.raycast : noRaycast} {...shared} />
 }
-
-/** What cannot stand. */
-const INVALID = new MeshStandardMaterial({ color: COLOR_INVALID, transparent: true, opacity: INVALID_OPACITY, depthWrite: false })
 
 export function StyleParts({ parts, rails = parts, wood, frame, glass, owner, selection, pickable, look = 'solid' }: StylePartsProps) {
   const meshes = useMemo(() => partMeshes(parts), [parts])

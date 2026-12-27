@@ -81,11 +81,10 @@ function PlacingGhost({ placing, last }: { placing: Placing; last: RefObject<Poi
   }, [get, clip, verb, levels, centre, last])
 
   const placement = useMemo<Placement | null>(() => offset && { centre: { x: 0, z: 0 }, offset }, [offset])
-  const invalid = useMemo(
-    () => placement !== null && 'error' in insertClip(doc, clip, placement, { freshIds: true, levels }),
-    [doc, clip, placement, levels],
-  )
-  return placement ? <GroupGhost clip={clip} placement={placement} levels={levels} invalid={invalid} /> : null
+  const landing = useMemo(() => placement && insertClip(doc, clip, placement, { freshIds: true, levels }), [doc, clip, placement, levels])
+  if (!placement || !landing) return null
+  const landed = 'doc' in landing ? landing : undefined
+  return <GroupGhost clip={clip} placement={placement} levels={levels} invalid={!landed} landed={landed} />
 }
 
 export function PlacingLayer() {

@@ -304,7 +304,7 @@ function withDormerIds(roof: RoofShape, fresh: boolean): RoofShape {
   return { ...roof, dormers: roof.dormers.map((d) => ({ ...d, id: crypto.randomUUID() })) }
 }
 
-function placeStair(stair: Stair, placement: Placement): Stair {
+export function placeStair(stair: Stair, placement: Placement): Stair {
   let dir: number = stair.dir
   if (placement.mirror === 'x' && dir % 2 === 0) dir = 2 - dir
   if (placement.mirror === 'z' && dir % 2 === 1) dir = 4 - dir
@@ -377,7 +377,12 @@ export function placeStep(step: Step3, { mirror, angle }: Placement): Step3 {
   return { x, y: step.y, z }
 }
 
-export type InsertClipResult = { doc: HouseDoc; selected: Selection[] } | { error: string }
+/** the house with the group in it, and the group's parts there, each kind in the clip's order */
+export interface Landed {
+  doc: HouseDoc
+  selected: Selection[]
+}
+export type InsertClipResult = Landed | { error: string }
 
 export interface InsertOptions {
   /** move, rotate, mirror: the group's own objects (by id, in `doc`) are taken out first */

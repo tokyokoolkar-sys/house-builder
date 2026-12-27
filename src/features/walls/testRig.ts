@@ -97,6 +97,7 @@ export async function mountScene(content: ReactNode) {
       })
       return found
     },
+    render: (next: ReactNode) => act(async () => void root.render(createElement(Fragment, null, createElement(GroundCatcher), next))),
     unmount: () => act(async () => root.unmount()),
   }
 }
