@@ -309,6 +309,39 @@ describe('the BVH buffers (v35)', () => {
       return mesh
     })
 
+  it('v55: a rebuild does one piece of its work a picture, and goes on without pictures on a hidden page', async () => {
+    const pictures: (() => void)[] = []
+    vi.stubGlobal('document', { hidden: false })
+    vi.stubGlobal('requestAnimationFrame', (callback: () => void) => pictures.push(callback))
+    // Every piece takes long enough to be the last of its picture.
+    let clock = 0
+    const now = vi.spyOn(performance, 'now').mockImplementation(() => (clock += 10))
+    try {
+      const some = boxes(3)
+      const bvh = new GIBVH(some, { attributes: { position: 'vec4f' } })
+      bvh.allowed = new Set(some)
+      let done = false
+      const run = bvh.refresh().then((ok) => (done = ok))
+      let drawn = 0
+      for (; !done && drawn < 100; drawn++) {
+        // Waiting for one picture at a time, and doing nothing before it is drawn.
+        await new Promise((resolve) => setTimeout(resolve, 5))
+        expect(pictures.length).toBe(done ? 0 : 1)
+        pictures.shift()?.()
+        await new Promise((resolve) => setTimeout(resolve, 5))
+      }
+      // Three trees of boxes, the cluster tree, what to pack, and the packing.
+      expect(drawn).toBeGreaterThan(5)
+      await run
+      vi.stubGlobal('document', { hidden: true })
+      expect(await bvh.refresh()).toBe(true)
+      expect(pictures.length).toBe(0)
+    } finally {
+      now.mockRestore()
+      vi.unstubAllGlobals()
+    }
+  })
+
   it('a buffer that must grow keeps its storage node and swaps its value: no new trace kernel', async () => {
     type Kept = Record<'nodes' | 'objects' | 'geometry', { attribute: { array: Uint32Array; addEventListener(type: string, fn: () => void): void }; node: { value: unknown } }>
     const first = boxes(2)

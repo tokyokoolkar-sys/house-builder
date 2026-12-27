@@ -1,10 +1,12 @@
 // v43 (SPEC v43 J3): where the walls standing on an upper level's floor meet that level's slabs. A slab's side gives way
 // above the floor to the walls' faces there, and a wall's rest (the slab-thick piece it stands on) to the slab under it.
+import { byList } from '../../core/byList'
 import { SLAB_THICKNESS } from '../../core/constants'
 import polygonClipping, { type Polygon } from 'polygon-clipping'
 import { pointInPolygon, signedArea } from '../../core/geometry'
 import { bottomOf, levelBase, levelIndex, levelTop } from '../../core/levels'
 import { isHidden } from '../../core/lockFlags'
+import { useHouse } from '../../core/store'
 import type { FloorFinish, HouseDoc, Id, Vec2, Wall } from '../../core/types'
 import { houseView } from '../../core/view'
 import { roomLook } from '../finishes/roomFinishes'
@@ -19,7 +21,7 @@ import { wallPrisms, type OpenEnd, type Prism } from '../walls/footprint'
 import { wallBands, type Band } from '../walls/joins'
 import { roomsFor } from '../walls/useRooms'
 import { drawnOf, levelSlabOutlines } from './fit'
-import { slabHoles, stairHoles } from './slab'
+import { stairHoles, voidHoles } from './slab'
 
 /** how far a wall's face may lie off a slab's side and still be in it */
 export const BESIDE_TOUCH = 0.001
@@ -191,19 +193,37 @@ export function wallRests(doc: HouseDoc): Map<Id, RestLeft> {
   const view = houseView(doc)
   let found = restsOf.get(view)
   if (found) return found
-  found = new Map()
-  for (const level of view.levels.slice(1)) {
-    const walls = standing(view, level.id)
-    if (!walls.length) continue
-    const rooms = roomsFor(view, level.id)
-    const outlines = levelSlabOutlines(view, level.id).filter((_, i) => !isGlass(roomLook(view, level.id, rooms[i]).floor))
-    const holes = slabHoles(view, level.id)
+  // Kept for the house as shown only, never for the copy a change is being made in: that one is written to.
+  const shown = houseView(useHouse.getState().doc) === view
+  found = new Map(
+    view.levels.slice(1).flatMap(({ id }) => {
+      const stairs = stairHoles(view, id)
+      return [...(shown ? keptRests([...besidesStairs(view), id, JSON.stringify(stairs)], view, id, stairs) : levelRests(view, id, stairs))]
+    }),
+  )
+  restsOf.set(view, found)
+  return found
+}
+
+/** Every list of a house but its stairs and railings. */
+const besidesStairs = (view: HouseDoc): unknown[] => Object.entries(view).flatMap(([list, items]) => (list === 'stairs' || list === 'railings' ? [] : [items]))
+
+/** v55: a change of a stair or a railing leaves a level's rests as they were, unless it changes the stairs' holes in it. */
+const keptRests = byList((_, view: HouseDoc, levelId: Id, stairs: Vec2[][]) => levelRests(view, levelId, stairs))
+
+/** The rests of one level's walls. `stairs`: the holes of the stairs into it, all that is read of them; of railings, nothing is. */
+function levelRests(view: HouseDoc, levelId: Id, stairs: Vec2[][]): Map<Id, RestLeft> {
+  const found = new Map<Id, RestLeft>()
+  const walls = standing(view, levelId)
+  if (walls.length) {
+    const rooms = roomsFor(view, levelId)
+    const outlines = levelSlabOutlines(view, levelId).filter((_, i) => !isGlass(roomLook(view, levelId, rooms[i]).floor))
+    const holes = [...stairs, ...voidHoles(view, levelId)]
     const drawn = Object.values(view.floors)
-      .filter((floor) => floor.levelId === level.id && floor.height === 0 && floor.nodes.length >= 3 && !isHidden(view, 'floor', floor) && !isGlass(floor.finish))
+      .filter((floor) => floor.levelId === levelId && floor.height === 0 && floor.nodes.length >= 3 && !isHidden(view, 'floor', floor) && !isGlass(floor.finish))
       // The outline each floor is drawn with, worked out once per doc (drawnOf): the floors' meshes ask for it too.
       .map((floor) => drawnOf(view, floor))
-    const stairs = stairHoles(view, level.id)
-    const tall = [...throughWallBodies(view, level.id), ...terraces(view, level.id), ...windowBodies(throughPieces(view, level.id))]
+    const tall = [...throughWallBodies(view, levelId), ...terraces(view, levelId), ...windowBodies(throughPieces(view, levelId))]
     const on = (p: Vec2) =>
       (outlines.some((o) => pointInPolygon(p, o)) && !holes.some((h) => pointInPolygon(p, h))) ||
       (drawn.some((o) => pointInPolygon(p, o)) && !stairs.some((h) => pointInPolygon(p, h))) ||
@@ -236,7 +256,6 @@ export function wallRests(doc: HouseDoc): Map<Id, RestLeft> {
       }
     }
   }
-  restsOf.set(view, found)
   return found
 }
 
