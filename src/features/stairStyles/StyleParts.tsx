@@ -10,6 +10,7 @@ import { UNTRACED } from '../../scene/gi/giSource'
 import { onePaneUnit, unitUserData } from '../../scene/gi/glass/unitData'
 import { surfaceMaterial } from '../finishes/materials'
 import { siteGlass } from '../glass/glassMaterial'
+import { partEnds, useNearby } from '../railings/nearby'
 import { partMeshes, type PartMesh } from './partGeometry'
 import type { Part, Stuff } from './parts'
 
@@ -29,6 +30,8 @@ const noRaycast = () => null
 interface StylePartsProps {
   /** compared by identity: memoise it on what it was laid out from */
   parts: readonly Part[]
+  /** those of them that are a railing or a handrail, which a click may just miss; all when left out */
+  rails?: readonly Part[]
   wood: MeshStandardMaterial
   frame: MeshStandardMaterial
   glass?: Glass
@@ -73,10 +76,11 @@ function PartMeshView({ mesh, material, owner, selection, pickable, solid }: { m
 const INVALID = new MeshStandardMaterial({ color: COLOR_INVALID, transparent: true, opacity: INVALID_OPACITY, depthWrite: false })
 const GHOST = new MeshStandardMaterial({ color: COLOR_POP, transparent: true, opacity: GHOST_OPACITY, depthWrite: false })
 
-export function StyleParts({ parts, wood, frame, glass, owner, selection, pickable, look = 'solid' }: StylePartsProps) {
+export function StyleParts({ parts, rails = parts, wood, frame, glass, owner, selection, pickable, look = 'solid' }: StylePartsProps) {
   const meshes = useMemo(() => partMeshes(parts), [parts])
   useLayoutEffect(() => () => meshes.forEach(({ geometry }) => geometry.dispose()), [meshes])
   const drawn = useLook()
+  const nearby = useNearby(useMemo(() => (pickable ? () => partEnds(rails) : null), [pickable, rails]))
   const solid = look === 'solid'
   const materials: Record<Stuff, Material> = {
     wood,
@@ -86,7 +90,7 @@ export function StyleParts({ parts, wood, frame, glass, owner, selection, pickab
     steel: surfaceMaterial('trim', STEEL.finish, STEEL.look),
   }
   return (
-    <>
+    <group ref={nearby}>
       {meshes.map((mesh) => (
         // Keyed by the look too: three.js does not recompile a material that turns transparent after its first frame.
         <PartMeshView
@@ -99,6 +103,6 @@ export function StyleParts({ parts, wood, frame, glass, owner, selection, pickab
           solid={solid}
         />
       ))}
-    </>
+    </group>
   )
 }

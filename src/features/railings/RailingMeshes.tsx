@@ -1,7 +1,6 @@
 // The saved railings, copies included (a repeat's copies are in the view). Under the select tool a click selects one; under
 // the measure tool its parts can be hit. Each railing's parts are drawn as InstancedMeshes, one per part and size, so a
 // textured finish lays its texture in metres (SPEC v15 rule 7, as columns do).
-import type { ThreeEvent } from '@react-three/fiber'
 import { memo, useLayoutEffect, useMemo, useRef } from 'react'
 import { InstancedMesh, Mesh, MeshStandardMaterial } from 'three'
 import { useLevelPlace } from '../../core/levels'
@@ -24,6 +23,9 @@ import { useRailingEditDraft } from './railingDrag'
 import { groupBySize, groupGeometry, placeInstances, type SizedGroup } from './railingInstances'
 import { onePaneUnit, unitUserData } from '../../scene/gi/glass/unitData'
 import { ScreenView } from './screen/ScreenView'
+import { screenBoxes } from './screen/screenFace'
+import { boxEnds, useNearby } from './nearby'
+import { keepsPress, selects } from './railingPress'
 import { StyledPlacedRailing } from '../stairStyles/StyledStair'
 
 const noRaycast = () => null
@@ -97,25 +99,29 @@ function RailingView({ railing, body, pickable, selecting }: { railing: Railing;
   const hidden = useIsHidden('railing', railing)
   // v21: the look drawn, Classic or New (Plan and Elevation are Classic).
   const look = useLook()
-  const select = (event: ThreeEvent<MouseEvent>) => {
-    if (!selecting || event.delta > 4) return
-    event.stopPropagation()
-    useUI.getState().setSelection({ kind: 'railing', id: railing.id })
-  }
+  const { kind, style } = railing
+  // A style's parts say themselves where they are.
+  const ends = useMemo(() => (pickable && !style ? () => boxEnds((kind === 'screen' ? screenBoxes(railing) : boxes).map((b) => ({ at: [b.x, base + b.y, b.z], size: [b.length, b.height, b.thickness], yaw: b.yaw }))) : null), [pickable, style, kind, railing, boxes, base])
+  const nearby = useNearby(ends)
+  // The tag is on the group too: a pane of glass has none of its own.
+  const own = useMemo(() => {
+    const selection = { kind: 'railing' as const, id: railing.id }
+    return { userData: pickData({ selection }), ...(selecting ? { onClick: selects(selection), onPointerDown: keepsPress } : {}) }
+  }, [railing.id, selecting])
   if (place.relation === 'above' || hidden) return null
   // v36 (SPEC v36 rule 14): a screen draws its pattern, never posts, rails or glass.
-  if (railing.kind === 'screen') {
+  if (kind === 'screen') {
     return (
-      <group onClick={selecting ? select : undefined}>
+      <group ref={nearby} {...own}>
         <ScreenView railing={railing} base={base} pickable={pickable} selecting={selecting} />
       </group>
     )
   }
   // v55 (SPEC v55 rule 16): in its style, drawn from its foot.
-  if (railing.style) {
+  if (style) {
     return (
-      <group position-y={base} onClick={selecting ? select : undefined}>
-        <StyledPlacedRailing railing={railing} style={railing.style} pickable={pickable} />
+      <group position-y={base} {...own}>
+        <StyledPlacedRailing railing={railing} style={style} pickable={pickable} />
       </group>
     )
   }
@@ -126,7 +132,7 @@ function RailingView({ railing, body, pickable, selecting }: { railing: Railing;
     { part: 'body', material: steel },
   ]
   return (
-    <group onClick={selecting ? select : undefined}>
+    <group ref={nearby} {...own}>
       {body && <SolidBody outlines={body} height={railing.height} base={base} material={steel} pickable={pickable} railingId={railing.id} levelId={railing.levelId} />}
       {parts.map(({ part, material }) =>
         groupBySize(boxes.filter((b) => b.part === part && !(body && b.part === 'body'))).map((group) => (

@@ -33,8 +33,8 @@ const stairFrame = (stair: AnyStair & { style: StairStyle }) => surfaceMaterial(
 
 /** A styled stair, in the group StairParts places at its foot. */
 export function StyledStairParts({ stair, height, look, pickable }: { stair: AnyStair & { style: StairStyle }; height: number; look: 'solid' | 'ghost' | 'invalid'; pickable: boolean }) {
-  const { stair: parts } = useStairLayout(stair, height)
-  return <StyleParts parts={parts} wood={stairWood(stair)} frame={stairFrame(stair)} owner={`stair:${stair.id ?? 'new'}`} pickable={pickable} look={look} />
+  const { stair: parts, rails } = useStairLayout(stair, height)
+  return <StyleParts parts={parts} rails={rails} wood={stairWood(stair)} frame={stairFrame(stair)} owner={`stair:${stair.id ?? 'new'}`} pickable={pickable} look={look} />
 }
 
 /** The railing round a styled stair's hole; in a group at the base of the level above. */

@@ -1,7 +1,7 @@
 // A stair as it is drawn, from its plan: treads, side rails, landings, a spiral's post and wedges, and its handrails. Shared by
 // the saved stairs and the stair tool's ghost; picking, dragging and mounting are StairMeshes'.
 import type { ThreeEvent } from '@react-three/fiber'
-import { useEffect, useMemo } from 'react'
+import { useEffect, useMemo, type ReactNode } from 'react'
 import { BoxGeometry, ExtrudeGeometry, Mesh, Quaternion, Shape, Vector2, Vector3, type MeshStandardMaterial } from 'three'
 import { COLOR_INVALID, COLOR_POP, HANDRAIL_HEIGHT, INVALID_OPACITY, STAIR_SPIRAL_STEP } from '../../core/constants'
 import { DEFAULT_FINISH } from '../../core/finishes'
@@ -11,6 +11,7 @@ import { surfaceMaterial } from '../finishes/materials'
 import { metricUVs } from '../finishes/uv'
 import { LANDING_DEPTH, TREAD_THICKNESS, flightProfile, flightTreads } from './stairGeometry'
 import { HANDRAIL_POST, HANDRAIL_SECTION, stairRails, type OpenSides, type RailPoint, type StairRail } from './handrails'
+import { boxEnds, useNearby, type EndBox } from '../railings/nearby'
 import { stairStyleOf } from '../stairStyles/layout'
 import { StyledStairParts } from '../stairStyles/StyledStair'
 
@@ -80,16 +81,30 @@ interface PieceProps {
   stringer: MeshStandardMaterial
 }
 
-/** A handrail's straight piece between two of its points, and a post at each point; in the stair's own frame. */
-function RailSegment({ a, b, look, raycast, material }: { a: RailPoint; b: RailPoint; look: StairLook; raycast: Mesh['raycast']; material: MeshStandardMaterial }) {
+interface RailBox extends EndBox {
+  at: [number, number, number]
+  size: [number, number, number]
+}
+
+/** A handrail's straight piece between two of its points, in the stair's own frame; null for two in one spot. */
+function railBox(a: RailPoint, b: RailPoint): (RailBox & { turn: Quaternion }) | null {
   const dir = new Vector3(b.f - a.f, b.y - a.y, b.s - a.s)
   const length = dir.length()
   if (length < 1e-6) return null
   const turn = new Quaternion().setFromUnitVectors(new Vector3(1, 0, 0), dir.normalize())
+  return { at: [(a.f + b.f) / 2, (a.y + b.y) / 2, (a.s + b.s) / 2], size: [length, HANDRAIL_SECTION, HANDRAIL_SECTION], turn }
+}
+
+/** The post at one of its points. */
+const postBox = (p: RailPoint): RailBox => ({ at: [p.f, p.y - HANDRAIL_HEIGHT / 2, p.s], size: [HANDRAIL_POST, HANDRAIL_HEIGHT, HANDRAIL_POST] })
+
+function RailSegment({ a, b, look, raycast, material }: { a: RailPoint; b: RailPoint; look: StairLook; raycast: Mesh['raycast']; material: MeshStandardMaterial }) {
+  const box = railBox(a, b)
+  if (!box) return null
   const solid = look === 'solid'
   return (
-    <mesh position={[(a.f + b.f) / 2, (a.y + b.y) / 2, (a.s + b.s) / 2]} quaternion={turn} castShadow={solid} receiveShadow={solid} raycast={raycast}>
-      <TreadGeometry size={[length, HANDRAIL_SECTION, HANDRAIL_SECTION]} />
+    <mesh position={box.at} quaternion={box.turn} castShadow={solid} receiveShadow={solid} raycast={raycast}>
+      <TreadGeometry size={box.size} />
       <StairMaterial look={look} material={material} />
     </mesh>
   )
@@ -104,13 +119,25 @@ function StairRailMesh({ rail, look, raycast, material }: { rail: StairRail; loo
         <RailSegment key={i} a={rail.points[i]} b={p} look={look} raycast={raycast} material={material} />
       ))}
       {rail.points.map((p, i) => (
-        <mesh key={'post' + i} position={[p.f, p.y - HANDRAIL_HEIGHT / 2, p.s]} castShadow={solid} receiveShadow={solid} raycast={raycast}>
-          <TreadGeometry size={[HANDRAIL_POST, HANDRAIL_HEIGHT, HANDRAIL_POST]} />
+        <mesh key={'post' + i} position={postBox(p).at} castShadow={solid} receiveShadow={solid} raycast={raycast}>
+          <TreadGeometry size={postBox(p).size} />
           <StairMaterial look={look} material={material} />
         </mesh>
       ))}
     </>
   )
+}
+
+/** The handrails as one thing, which a click may just miss (SPEC v55 rule 46). `rails` as text: they are worked out anew on every render. */
+function NearRails({ rails, pickable, children }: { rails: string; pickable: boolean; children: ReactNode }) {
+  const ends = useMemo(() => {
+    if (!pickable) return null
+    return () => {
+      const lines = (JSON.parse(rails) as StairRail[]).map(({ points }) => points)
+      return boxEnds(lines.flatMap((points) => [...points.slice(1).flatMap((p, i) => railBox(points[i], p) ?? []), ...points.map(postBox)]))
+    }
+  }, [rails, pickable])
+  return <group ref={useNearby(ends)}>{children}</group>
 }
 
 /** One straight run of open-riser steps with a rail each side. Local +x climbs from its foot. */
@@ -209,6 +236,7 @@ export function StairParts({ stair, open, height, base, look, pickable, ...handl
   const { tread, stringer } = stairMaterials(stair.finish ?? DEFAULT_FINISH.stair())
   const plan = stairPlan({ ...stair, going: stair.going }, height)
   const piece = { look, raycast, tread, stringer }
+  const rails = stairRails(stair, plan, open)
 
   return (
     <group position={[stair.at.x, base, stair.at.z]} rotation-y={Math.atan2(-along.z, along.x)} {...handlers}>
@@ -219,9 +247,11 @@ export function StairParts({ stair, open, height, base, look, pickable, ...handl
         <LandingParts key={i} landing={landing} {...piece} />
       ))}
       {plan.spiral ? <SpiralParts spiral={plan.spiral} height={height} {...piece} /> : null}
-      {stairRails(stair, plan, open).map((rail, i) => (
-        <StairRailMesh key={i} rail={rail} look={look} raycast={raycast} material={stringer} />
-      ))}
+      <NearRails rails={JSON.stringify(rails)} pickable={pickable ?? false}>
+        {rails.map((rail, i) => (
+          <StairRailMesh key={i} rail={rail} look={look} raycast={raycast} material={stringer} />
+        ))}
+      </NearRails>
     </group>
   )
 }

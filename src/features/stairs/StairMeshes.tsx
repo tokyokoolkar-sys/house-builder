@@ -19,7 +19,7 @@ import { reachesAbove } from './landing'
 import { pickData } from '../../core/pick'
 import { useIsHidden } from '../../core/visibility'
 import { eventSnapRadius } from '../snapping'
-import { clickSlop } from '../../core/pointer'
+import { keepsPress, selects } from '../railings/railingPress'
 
 // The stair tool draws its ghost with them.
 export { StairParts }
@@ -51,11 +51,6 @@ function StairMesh({ stair }: { stair: Stair }) {
   // Any shown stair answers the select tool and the brush, whatever the active level.
   const live = selecting
 
-  const select = (event: ThreeEvent<MouseEvent>) => {
-    if (event.delta > clickSlop()) return
-    event.stopPropagation()
-    useUI.getState().setSelection({ kind: 'stair', id: stair.id })
-  }
   // Only a selected stair moves. A press on an unselected one selects it on click.
   const press = (event: ThreeEvent<PointerEvent>) => {
     if (event.button !== 0 || !selected) return
@@ -86,7 +81,7 @@ function StairMesh({ stair }: { stair: Stair }) {
       look={problem ? 'invalid' : 'solid'}
       pickable={live || painting || measuring}
       userData={pickData({ selection: { kind: 'stair', id: stair.id }, part: 'body' })}
-      onClick={live ? select : undefined}
+      onClick={live ? selects({ kind: 'stair', id: stair.id }) : undefined}
       onPointerDown={live ? press : undefined}
       onPointerMove={live ? move : undefined}
     />
@@ -100,8 +95,10 @@ function HoleRailing({ stair, aboveId }: { stair: Stair; aboveId: Id }) {
   // The brush paints it, and the measure tool's rays land on it (SPEC v14 rule 12).
   const reading = useUI((s) => s.tool === 'paint' || s.tool === 'measure')
   if (relation === 'above') return null
+  const selection = { kind: 'stair' as const, id: stair.id }
   return (
-    <group position-y={base} userData={pickData({ selection: { kind: 'stair', id: stair.id } })}>
+    // v55 (SPEC v55 rule 46): a click on it selects the stair; pulling at it moves nothing.
+    <group position-y={base} userData={pickData({ selection })} {...(selecting ? { onClick: selects(selection), onPointerDown: keepsPress } : {})}>
       <StairRailing stair={stair} pickable={relation === 'active' || selecting || reading} />
     </group>
   )

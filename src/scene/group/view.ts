@@ -1,18 +1,10 @@
 // The gestures' eyes: page points into the 3D scene and back.
-import { Mesh, Plane, Vector2, Vector3, type Camera, type Object3D, type Raycaster, type Scene } from 'three'
+import { Plane, Vector2, Vector3, type Camera, type Raycaster, type Scene } from 'three'
 import { pickOf } from '../../core/pick'
+import { railingAround } from '../../features/railings/nearby'
+import { withRailing } from '../../features/railings/nearMiss'
+import { isHandle } from '../isHandle'
 import type { View } from './gestures'
-
-/**
- * Handles are drawn over everything: either they are painted without a depth test, or (the stair's
- * turn button) they push their own way to the front of the ray with a raycast of their own.
- */
-function isHandle(object: Object3D): boolean {
-  if (!(object instanceof Mesh)) return false
-  if (Object.hasOwn(object, 'raycast') && object.raycast !== Mesh.prototype.raycast) return true
-  const material = Array.isArray(object.material) ? object.material[0] : object.material
-  return material.depthTest === false
-}
 
 interface Three {
   camera: Camera
@@ -35,11 +27,13 @@ export function createView(three: () => Three, canvas: () => Box): View {
   }
   return {
     under(at) {
-      const hits = aim(at).intersectObjects(three().scene.children, true)
+      const box = canvas()
+      const hits = withRailing(aim(at).intersectObjects(three().scene.children, true), { ...three(), width: box.width, height: box.height, x: at.x - box.left, y: at.y - box.top })
       const nearest = hits.find(({ object }) => pickOf(object))
       return {
         // Any handle on the ray: R3F hands it the press even from behind a wall.
-        handle: hits.some(({ object }) => isHandle(object)),
+        // A railing's equal parts are one mesh with a raycast of its own, and no handle.
+        handle: hits.some(({ object }) => isHandle(object) && !railingAround(object)),
         tag: nearest ? pickOf(nearest.object) : null,
         point: nearest ? { x: nearest.point.x, z: nearest.point.z } : null,
       }
