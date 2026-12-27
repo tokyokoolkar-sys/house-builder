@@ -68,6 +68,15 @@ describe('More of a stair', () => {
     expect(more(doc, stair)).toContain('Tight at the foot: 0.42 m clear (0.6 m is comfortable)')
   })
 
+  // The card stands on its lower edge: under the numbers a warning that went would move the + away from the pointer.
+  it('its warnings stand over its numbers, so a press on + is never followed by one on something else', () => {
+    const html = ofStair({ width: 0.85, going: 0.23 })
+    for (const warning of [STAIR_NARROW, STAIR_STEEP]) {
+      expect(html).toContain(warning)
+      expect(html.indexOf(warning)).toBeLessThan(html.indexOf('<legend>Width</legend>'))
+    }
+  })
+
   it('its step depth is one step to undo; 28 cm leaves the field out again; one that would cross a wall is refused', () => {
     open(barHouse(), stair)
     editStairGoing('s', 0.23)
