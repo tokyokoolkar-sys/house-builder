@@ -361,6 +361,19 @@ const _record = new Matrix4()
 /** thrown inside GIBVH's update when a later update or dispose has replaced it */
 const SUPERSEDED = Symbol('superseded')
 const nextTask = () => new Promise<void>((resolve) => setTimeout(resolve, 0))
+/** a page hidden while it waited draws no picture, and nobody sees one held up */
+const NO_PICTURE_MS = 100
+/** v55: once the coming picture is drawn (at once where none are), so that two pieces of a rebuild never stand in one picture. */
+const nextPicture = () => {
+  if (typeof requestAnimationFrame !== 'function' || document.hidden) return nextTask()
+  return new Promise<void>((resolve) => {
+    const late = setTimeout(resolve, NO_PICTURE_MS)
+    requestAnimationFrame(() => {
+      clearTimeout(late)
+      setTimeout(resolve, 0)
+    })
+  })
+}
 
 type BVHRoots = { _roots: ArrayBuffer[]; indirect?: boolean; geometry: BufferGeometry }
 /** shadingOffset: v35, where the geometry's vertex 0 sits in the shading buffer (vertices), when one is written */
@@ -448,8 +461,8 @@ function opaqueAnyHitFn(view: { storage: { objects: unknown }; fns: { getTriangl
 /**
  * BVHComputeData for a scene that is edited while it is traced. Three changes from the library:
  * - its update (`update` below) is the library's (BVHComputeData.update in three-mesh-bvh 0.10.1, pinned), done in
- *   slices: the changed geometries' BVHs, the cluster tree, then the geometry and node packing, yielding to the page
- *   whenever a slice has run SLICE_MS, and the buffers swapped in one step at the end. One update in one go held the
+ *   slices: the changed geometries' BVHs, the cluster tree, then the geometry and node packing, waiting for the next
+ *   picture whenever a slice has run SLICE_MS, and the buffers swapped in one step at the end. One update in one go held the
  *   main thread for about 55 ms on the 40-room house even when one wall had changed; its longest piece is now the
  *   cluster tree (about 25 ms). Each geometry's BVH is kept across updates (the library clears its own cache). v36: a
  *   mesh of one material has one root over its whole geometry (indirect, see oneRoot), not one per group.
@@ -567,7 +580,7 @@ export class GIBVH extends BVHComputeData {
       const spent = performance.now() - start
       if (spent < SLICE_MS) return
       longest = Math.max(longest, spent)
-      await nextTask()
+      await nextPicture()
       current()
       start = performance.now()
     }
@@ -2424,7 +2437,7 @@ export class DDGISystem implements GlassHost {
       const mergeStart = performance.now()
       const proxy = panes ? mergeGlass(panes) : null
       this.lastProxyMs = panes ? performance.now() - mergeStart : 0
-      if (panes || repainted) await nextTask()
+      if (panes || repainted) await nextPicture()
       if (this.disposed) return
       if (!this.bvh) this.bvh = new GIBVH(meshes, { attributes: { position: 'vec4f' } })
       const bvh = this.bvh
