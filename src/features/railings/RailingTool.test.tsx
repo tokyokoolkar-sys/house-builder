@@ -189,6 +189,46 @@ describe('point by point', () => {
   })
 })
 
+describe('a press that the house or the storey changes under', () => {
+  const pull = async () => {
+    await send('Down', [-3, 0.6, 0.05], { buttons: 1 })
+    await send('Move', [2, 0.6, 0.05], { buttons: 1 })
+    await advance()
+  }
+
+  it('lays nothing after an undo, dragged or not, and the redo stays', async () => {
+    for (const dragged of [true, false]) {
+      useHouse.getState().load(emptyDoc())
+      useHouse.getState().commit('Floor', (draft) => void (draft.floors.p = platform(0.6)))
+      await mount(<><GroundCatcher /><RailingTool /></>)
+      if (dragged) await pull()
+      else await send('Down', [1, 0.6, 0.05], { buttons: 1 })
+      await act(async () => useHouse.getState().undo())
+      await act(async () => letGoOnWindow())
+      if (!dragged) await send('Click', [1, 0.6, 0.05])
+      expect(railings()).toEqual([])
+      expect(useRailingDraft.getState().points).toEqual([])
+      await act(async () => useHouse.getState().redo())
+      expect(Object.keys(useHouse.getState().doc.floors)).toEqual(['p'])
+      await unmount()
+    }
+    await open()
+  })
+
+  it('lays nothing once another storey is shown', async () => {
+    const doc = emptyDoc()
+    doc.levels.push({ id: 'up', height: 3 })
+    await show(doc)
+    await pull()
+    await act(async () => useUI.setState({ activeLevelId: 'up' }))
+    await advance()
+    expect(useGhostMeshes.getState().meshes).toEqual([])
+    await send('Move', [3, 0.6, 0.05], { buttons: 1 })
+    await act(async () => letGoOnWindow())
+    expect(railings()).toEqual([])
+  })
+})
+
 describe('drawn where it will stand', () => {
   const at = (x: number, z: number, y = 1.2): World => [x, y, z]
 

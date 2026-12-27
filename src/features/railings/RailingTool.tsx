@@ -7,9 +7,9 @@
 import { useFrame, useThree } from '@react-three/fiber'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Plane, Vector3, type Ray } from 'three'
-import { useActiveLevel } from '../../core/levels'
+import { currentLevel, useActiveLevel } from '../../core/levels'
 import { useToolKey } from '../../core/toolKeys'
-import type { Id, Vec2 } from '../../core/types'
+import type { HouseDoc, Id, Vec2 } from '../../core/types'
 import { useUI } from '../../core/ui'
 import { clearSnapMark, useSnapRadius } from '../snapping'
 import { SizeBox } from '../sizes/SizeBox'
@@ -75,12 +75,18 @@ interface Aim {
 }
 
 interface Press extends RailingPress {
+  /** the house and the storey it was made on: on another it means nothing any more */
+  doc: HouseDoc
+  levelId: Id
   /** the edge it began on, also at its corner: the piece keeps to the edges at that height */
   on: EdgeCandidate | null
   /** where it would end now */
   to: Vec2
   client: { x: number; y: number }
 }
+
+/** Whether it was made on another house (an undo while the button is held) or another storey than there is now. */
+const stale = ({ doc, levelId }: Press): boolean => doc !== useHouse.getState().doc || levelId !== currentLevel().id
 
 /** What is drawn: the first point of a straight piece being pulled, the edge it began on or the one lit, and the pointer's spot. */
 interface Shown {
@@ -165,7 +171,7 @@ export function RailingTool() {
   const release = () => {
     const held = press.current
     press.current = null
-    const laid = held && letGo(held, held.to)
+    const laid = held && !stale(held) ? letGo(held, held.to) : null
     if (laid?.lay === 'edge') addEdgeRailing(laid.edge.along)
     else if (laid?.lay === 'piece') finishRailing(laid.nodes, laid.edge ?? undefined)
     else if (laid) addPoint(laid.at)
@@ -200,7 +206,7 @@ export function RailingTool() {
       ctrl.current = event.nativeEvent.ctrlKey
       if (!tapAllowed(event) || useRailingDraft.getState().points.length > 0) return
       const { at, edge: lit, on } = aim(point, ctrl.current)
-      press.current = { from: at, to: at, edge: lit, on, dragged: false, client: { x: event.clientX, y: event.clientY } }
+      press.current = { from: at, to: at, edge: lit, on, dragged: false, doc: useHouse.getState().doc, levelId: active.id, client: { x: event.clientX, y: event.clientY } }
     },
     onMove: (_point, event) => {
       ctrl.current = event.nativeEvent.ctrlKey
@@ -208,7 +214,7 @@ export function RailingTool() {
       const held = press.current
       if (!held) return
       // The button is no longer down, so the release went unseen: give the press up.
-      if (!(event.buttons & 1)) return void (press.current = null)
+      if (!(event.buttons & 1) || stale(held)) return void (press.current = null)
       held.dragged ||= pastClickSlop(held.client, event)
       if (held.dragged) held.to = endOf(held)
     },
@@ -265,6 +271,7 @@ export function RailingTool() {
 
   // Read per frame: moves stop at the HUD and off the lot, and what is shown must go when the pointer does.
   useFrame(() => {
+    if (press.current && stale(press.current)) press.current = null
     const held = press.current
     const point = pointer.current
     let next = NOTHING
