@@ -34,6 +34,8 @@ export interface BarPlace {
 export const CLEAR = 12
 /** between the bar and everything that stands at the window's edges */
 export const EDGE_GAP = 12
+/** at its two ends, as the strip has */
+export const SIDE_GAP = 16
 /** in a window narrower than this it always stands over the row of tools */
 export const NARROW = 1024
 /** a thing wider or higher than this share of the view fills it */
@@ -50,7 +52,7 @@ const clamp = (value: number, low: number, high: number) => Math.max(low, Math.m
  */
 export function barPlace({ target, bar, view, left, ceiling, floor, last }: BarPlaceInput): BarPlace {
   const [low, high] = [ceiling + EDGE_GAP, floor - EDGE_GAP - bar.height]
-  const across = (middle: number) => Math.round(clamp(middle - bar.width / 2, left + EDGE_GAP, view.width - bar.width - EDGE_GAP))
+  const across = (middle: number) => Math.round(clamp(middle - bar.width / 2, left + SIDE_GAP, view.width - bar.width - SIDE_GAP))
   const docked: BarPlace = { x: across(view.width / 2), y: Math.round(high), spot: 'docked' }
   if (!target || view.width < NARROW) return docked
 

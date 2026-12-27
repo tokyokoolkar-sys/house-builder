@@ -40,11 +40,24 @@ function Keys({ kind }: { kind: 'stair' | 'railing' }) {
   return drawing ? DRAFT_BUTTONS.map((button) => <KeyButton key={button.label} button={button} />) : null
 }
 
+/** what the buttons at its ends cover */
+const PAGE_BUTTON = 48
+
 /** Marks on the line which ends of it have more to show; nothing is drawn anew by scrolling. */
 function markEnds(line: HTMLElement): void {
   const { scrollLeft, clientWidth, scrollWidth, parentElement } = line
   parentElement?.toggleAttribute('data-before', scrollLeft > 1)
   parentElement?.toggleAttribute('data-after', scrollLeft + clientWidth < scrollWidth - 1)
+}
+
+/** Brings the framed picture into view, in the middle, where it is not whole in it. */
+function reveal(line: HTMLElement): void {
+  const framed = line.querySelector<HTMLElement>('[aria-current="true"]')
+  if (framed) {
+    const { offsetLeft: left, offsetWidth: width } = framed
+    if (left < line.scrollLeft + PAGE_BUTTON || left + width > line.scrollLeft + line.clientWidth - PAGE_BUTTON) line.scrollLeft = left - (line.clientWidth - width) / 2
+  }
+  markEnds(line)
 }
 
 const WALK: Record<string, (at: number, count: number) => number> = {
@@ -71,18 +84,14 @@ function Pictures({ label, pictures, framed, refused, onPick }: PicturesProps) {
   const measure = useCallback((element: HTMLDivElement | null) => {
     line.current = element
     if (!element) return
-    const observer = new ResizeObserver(() => markEnds(element))
+    const observer = new ResizeObserver(() => reveal(element))
     observer.observe(element)
     return () => observer.disconnect()
   }, [])
-  // It opens with the framed picture in view.
+  // The framed picture is in view as it opens, and when another is framed by a pick or an undo.
   useLayoutEffect(() => {
-    const element = line.current
-    const shown = element?.querySelector<HTMLElement>('[aria-current="true"]')
-    if (!element || !shown) return
-    element.scrollLeft = shown.offsetLeft - (element.clientWidth - shown.offsetWidth) / 2
-    markEnds(element)
-  }, [])
+    if (line.current) reveal(line.current)
+  }, [framed])
 
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     const all = [...event.currentTarget.querySelectorAll<HTMLElement>('.picture')]

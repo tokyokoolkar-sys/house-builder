@@ -1,6 +1,8 @@
 // v55 (SPEC v55 rule 37): the sizes the bar's place depends on. They are measured when one of them changes and only read in the
 // frame loop: reading a size there would have the browser lay the page out again every frame.
 
+import { SIDE_GAP } from './barPlace'
+
 /** What of the page the bar goes by; the whole overlay is the window. */
 type Part = 'hud' | 'top' | 'levels' | 'tools' | 'strip' | 'more' | 'bar'
 
@@ -39,6 +41,8 @@ function measure(): void {
   // What else stands in the middle at the bottom stands over these: the toasts, and More in a window with no room beside them.
   const over = height - layout.floor + GAP + (docked ? layout.bar.height + GAP : 0)
   hud.style.setProperty('--above-bar', `${over}px`)
+  // Where the bar does not fit in one row beside More it goes on in a second (bar.css).
+  hud.style.setProperty('--bar-room', `${width - layout.left - 2 * SIDE_GAP}px`)
 }
 
 /** The ref of one of the parts: from then on its size, and that it is there, count. */

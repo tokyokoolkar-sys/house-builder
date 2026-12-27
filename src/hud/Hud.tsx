@@ -5,6 +5,7 @@ import { TexturePanel } from '../features/catalog/TexturePanel'
 import { ChallengeBrief } from '../features/sitediagram/ChallengeBrief'
 import { measured } from '../features/bar/barLayout'
 import { BarKeys } from '../features/bar/BarKeys'
+import { More } from '../features/bar/More'
 import { SelectionBar } from '../features/bar/SelectionBar'
 import { Strip } from '../features/bar/Strip'
 import { ElevationArrows } from './ElevationArrows'
@@ -27,6 +28,7 @@ export function Hud() {
       {viewing ? null : <SelectionBar />}
       {viewing ? null : <OptionsCard />}
       {viewing ? null : <Strip />}
+      {viewing ? null : <More />}
       {viewing ? null : <TexturePanel />}
       <ElevationArrows />
       <WalkHud />

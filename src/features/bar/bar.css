@@ -37,7 +37,9 @@
 
 .bar-row {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
+  max-width: calc(var(--bar-room, 100vw) - 12px);
   gap: 6px;
 }
 
@@ -119,7 +121,8 @@
 }
 
 /* As the cards say what is wrong: a soft amber, not the red of a refusal. */
-.bar-line .bar-problem {
+.hud .bar-problem {
+  margin: 0;
   padding: 6px 10px;
   border-radius: 10px;
   background: rgb(240 170 40 / 0.2);
@@ -136,18 +139,10 @@
   position: absolute;
   left: 0;
   z-index: 2;
-  overflow: auto;
+  overflow: hidden auto;
   padding: 8px;
   outline: none;
   white-space: normal;
-}
-
-.bar-pop[data-up='true'] {
-  bottom: calc(100% + 12px);
-}
-
-.bar-pop[data-up='false'] {
-  top: calc(100% + 12px);
 }
 
 .hud .bar-pop[data-end='true'] {
@@ -171,6 +166,122 @@
 .hud .bar-choice[aria-checked='true'] {
   background: var(--sage);
   font-weight: 600;
+}
+
+.bar-pop-title {
+  margin: 0 4px 8px;
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.bar-swatch {
+  position: relative;
+  overflow: hidden;
+  width: 28px;
+  height: 28px;
+  border-radius: 999px;
+  box-shadow: inset 0 0 0 1px rgb(36 27 19 / 0.3);
+}
+
+/* As the picker's tiles: the pattern is grey on white and takes the colour under it; a texture has its own. */
+.bar-swatch img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  mix-blend-mode: multiply;
+}
+
+.bar-swatch[data-texture] img {
+  mix-blend-mode: normal;
+}
+
+.hud .bar-icon[aria-expanded='true'] {
+  background: var(--sage);
+}
+
+.hud :is(.bar-more, .bar-pop) {
+  scrollbar-width: thin;
+  scrollbar-color: var(--ink-soft) transparent;
+}
+
+/* More stands where the card of anything else stands, and over the row of tools where that would run into it. */
+.hud .bar-more {
+  width: 300px;
+  outline: none;
+}
+
+.bar-more-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: -6px -6px 6px 0;
+}
+
+.bar-more-head h2 {
+  margin: 0;
+  font-size: 16px;
+}
+
+@media (max-width: 1599.98px) {
+  .hud .bar-more {
+    bottom: var(--above-toolbar);
+    max-height: calc(100% - var(--above-toolbar) - 190px);
+  }
+}
+
+/* The strip stays in the middle while there is room for More beside it, and ends at it where there is not. */
+.hud:has(.bar-more) .strip {
+  max-width: calc(100% - 300px - 3 * var(--edge));
+  translate: max(-50%, calc(300px + 2 * var(--edge) - 50vw)) 0;
+}
+
+@media (max-width: 760px) {
+  .hud .bar-more {
+    bottom: var(--above-bar);
+    max-height: 40%;
+  }
+
+  .hud:has(.bar-more) .strip {
+    max-width: calc(100% - 2 * var(--edge));
+    translate: -50% 0;
+  }
+}
+
+/* What the cards share is smaller there (12 px words, 28 px chips): here nothing is under 14 px and 40 px (rule 52). */
+.hud :is(.bar-more, .bar-pop) :is(button, input, select, label, legend, p, span, output) {
+  font-size: 14px;
+}
+
+.hud .bar-more :is(button, select, input:not([type='checkbox'])) {
+  min-height: 40px;
+}
+
+.hud :is(.bar-more, .bar-pop) :is(.option-button, .stepper input, .bar-choice, .texture-current) {
+  font-size: 16px;
+}
+
+.hud :is(.bar-close, .strip-close) span {
+  font-size: 24px;
+  line-height: 1;
+}
+
+.bar-more .option-group .option-row {
+  align-items: center;
+}
+
+.bar-more > .bar-problem {
+  margin-top: 8px;
+}
+
+.bar-pop .finish-chips {
+  grid-template-columns: repeat(7, 40px);
+  gap: 4px;
+  justify-content: space-between;
+}
+
+.bar-pop .finish-custom {
+  min-height: 40px;
 }
 
 /* A picture on its ground. Where it does not come its name stands on that ground instead. */

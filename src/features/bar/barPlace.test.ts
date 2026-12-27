@@ -1,6 +1,6 @@
 // v55 (SPEC v55 rule 37): where the bar stands.
 import { describe, expect, it } from 'vitest'
-import { barPlace, CLEAR, EDGE_GAP, STAY_PX, type BarPlaceInput, type BarSpot } from './barPlace'
+import { barPlace, CLEAR, EDGE_GAP, SIDE_GAP, STAY_PX, type BarPlaceInput, type BarSpot } from './barPlace'
 
 const view = { width: 1600, height: 900 }
 const bar = { width: 700, height: 52 }
@@ -32,15 +32,15 @@ describe('where the bar stands', () => {
   })
 
   it('keeps clear of the edges, of the storeys and More at the left, and of the row of tools', () => {
-    expect(barPlace({ ...base, target: box(0, 400, 60, 500) }).x).toBe(EDGE_GAP)
-    expect(barPlace({ ...base, left: 340, target: box(0, 400, 60, 500) }).x).toBe(340 + EDGE_GAP)
-    expect(barPlace({ ...base, target: box(1500, 400, 1590, 500) }).x).toBe(1600 - 700 - EDGE_GAP)
+    expect(barPlace({ ...base, target: box(0, 400, 60, 500) }).x).toBe(SIDE_GAP)
+    expect(barPlace({ ...base, left: 340, target: box(0, 400, 60, 500) }).x).toBe(340 + SIDE_GAP)
+    expect(barPlace({ ...base, target: box(1500, 400, 1590, 500) }).x).toBe(1600 - 700 - SIDE_GAP)
     // Its top just over the window's foot: the bar stays over the tools all the same.
     expect(barPlace({ ...base, target: box(600, 880, 900, 1200) }).y).toBeLessThanOrEqual(DOCKED.y)
   })
 
   it('a bar wider than its room starts at the left of it', () => {
-    expect(barPlace({ ...base, bar: { width: 1500, height: 52 }, left: 340, target: null }).x).toBe(340 + EDGE_GAP)
+    expect(barPlace({ ...base, bar: { width: 1500, height: 52 }, left: 340, target: null }).x).toBe(340 + SIDE_GAP)
   })
 })
 

@@ -13,12 +13,13 @@ import { useFollowerOf } from '../follow/useFollower'
 import { setStairHandrail } from '../stairs/stairEdit'
 import { stairProblem } from '../stairs/stairRules'
 import { measured } from './barLayout'
-import { setMenu, toggleChange, useBar } from './barStore'
+import { setMenu, setMore, toggleChange, useBar } from './barStore'
 import { BAR_NAMES, useBarThing, type BarThing } from './barThing'
 import { useLeaving } from './leaving'
 import { Look } from './Look'
 import { pictureOf, thingLook } from './looks'
 import { Choices, Popover } from './Popover'
+import { Swatches } from './Swatches'
 import './bar.css'
 
 const HANDRAILS = [
@@ -168,6 +169,15 @@ function Line({ thing }: { thing: BarThing }) {
   )
 }
 
+function MoreButton() {
+  const open = useBar((s) => s.more)
+  return (
+    <button type="button" className="bar-button bar-more-button" aria-expanded={open} title="Sizes and the rest" onClick={() => setMore(!open)}>
+      More
+    </button>
+  )
+}
+
 function Bar({ thing }: { thing: BarThing }) {
   const { kind, id, count } = thing
   const stair = useHouse((s) => (kind === 'stair' && Object.hasOwn(s.doc.stairs, id) ? s.doc.stairs[id] : undefined))
@@ -189,6 +199,8 @@ function Bar({ thing }: { thing: BarThing }) {
           <SmallPicture thing={thing} />
           <Actions />
           {stair ? <Handrail stair={stair} /> : null}
+          <Swatches thing={thing} />
+          <MoreButton />
         </div>
         <Line thing={thing} />
       </div>

@@ -13,28 +13,34 @@ interface Room {
   /** the panel's right end at the button's, where it would leave the window otherwise */
   end: boolean
   height: number
+  /** from the button's end to the bar's: more than the row's margin where the bar has two rows */
+  clear: number
 }
 
 /** Where a panel this wide has room beside the button. */
 function roomAt(button: HTMLElement, width: number): Room {
-  const { top, bottom, left } = button.getBoundingClientRect()
-  const above = top - layout.ceiling
-  const below = layout.view.height - bottom
+  const own = button.getBoundingClientRect()
+  const bar = (button.closest('.bar-body') ?? button).getBoundingClientRect()
+  const above = bar.top - layout.ceiling
+  const below = layout.view.height - bar.bottom
   const up = above >= FAIR_ROOM || above >= below
-  return { up, end: left + width > layout.view.width - GAP, height: Math.max(160, (up ? above : below) - 3 * GAP) }
+  const clear = GAP + (up ? own.top - bar.top : bar.bottom - own.bottom)
+  return { up, end: own.left + width > layout.view.width - GAP, height: Math.max(160, (up ? above : below) - 2 * GAP), clear }
 }
 
 /** The panels a picker may open in turn, which belong to it: a press or the focus there does not close it. */
 const belongs = (target: EventTarget | null) => target instanceof Element && target.closest('.texture-panel') !== null
 
 interface PanelProps {
+  /** a picker's name; a list has its own */
+  label: string | undefined
   room: Room
   width: number
   opener: () => HTMLElement | null
   children: ReactNode
 }
 
-function Panel({ room, width, opener, children }: PanelProps) {
+function Panel({ label, room, width, opener, children }: PanelProps) {
   const panel = useRef<HTMLDivElement>(null)
   useLeaving(panel, opener)
   useEffect(() => {
@@ -45,7 +51,7 @@ function Panel({ room, width, opener, children }: PanelProps) {
   }, [])
   return (
     // `level-card`: the texture panel stands beside the card it was opened from.
-    <div ref={panel} className="bar-pop level-card" tabIndex={-1} data-up={room.up} data-end={room.end} style={{ width, maxHeight: room.height }}>
+    <div ref={panel} className="bar-pop level-card" role={label ? 'dialog' : undefined} aria-label={label} tabIndex={-1} data-up={room.up} data-end={room.end} style={{ width, maxHeight: room.height, [room.up ? 'bottom' : 'top']: `calc(100% + ${room.clear}px)` }}>
       {children}
     </div>
   )
@@ -68,7 +74,7 @@ export function Popover({ menu, kind, label, className, width, face, children }:
   const open = useBar((s) => s.menu === menu)
   const slot = useRef<HTMLDivElement>(null)
   const button = useRef<HTMLButtonElement>(null)
-  const [room, setRoom] = useState<Room>({ up: true, end: false, height: 320 })
+  const [room, setRoom] = useState<Room>({ up: true, end: false, height: 320, clear: GAP })
 
   // A press anywhere else closes it, one on the scene or the wheel over it too: the bar goes along with the camera.
   useEffect(() => {
@@ -103,7 +109,7 @@ export function Popover({ menu, kind, label, className, width, face, children }:
         {face}
       </button>
       {open ? (
-        <Panel room={room} width={width} opener={() => button.current}>
+        <Panel label={kind === 'dialog' ? label : undefined} room={room} width={width} opener={() => button.current}>
           {children}
         </Panel>
       ) : null}
