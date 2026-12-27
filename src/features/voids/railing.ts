@@ -12,6 +12,7 @@ import { edgeOf } from '../roofs/outline'
 import { arcLength, arcOf, closestAlong, pointAt, subBulge, tangentAt, type Curve } from '../walls/arc'
 import { SLAB_PROUD, slabTest, stairHoles } from '../floors/slab'
 import { reachesAbove } from '../stairs/landing'
+import { TOUCH } from '../stairs/stairFit'
 
 export const POST_SIZE = 0.04
 export const POST_GAP_MAX = 1.2
@@ -266,11 +267,13 @@ export function stairRuns(doc: HouseDoc, stair: Stair): Run[] {
   const feet = upstairs.flatMap((other) => stairFoot(other, stairRise(doc, other)))
   const treads = upstairs.flatMap((other) => firstTread(other, stairRise(doc, other)))
   // v55 (SPEC v55 rules 5 and 6): with `bends` the arrival can be a part of a longer edge, where the outline took floor in.
-  const gaps = isBent(stair) ? [...feet, ...arrival] : feet
+  // A part beside the head may reach a touch past it, and the edge of the hole with it.
+  const heads = isBent(stair) ? arrival : []
   return railingRuns(nodes, walls)
     .filter((run) => !onEdges(run, arrival))
     .flatMap((run) => guarded(run, nodes, floor, open, beyond))
-    .flatMap((run) => offFeet(run, gaps))
+    .flatMap((run) => offFeet(run, feet))
+    .flatMap((run) => offFeet(run, heads, TOUCH + ON_EDGE))
     .flatMap((run) => offTreads(run, treads))
 }
 
@@ -286,8 +289,8 @@ function stairFoot(stair: Stair, height: number): [Vec2, Vec2][] {
   return [[stairPoint(stair, { f: first.at.f, s: first.at.s - half }), stairPoint(stair, { f: first.at.f, s: first.at.s + half })]]
 }
 
-/** The parts of a run left once every foot edge lying along it is taken out; parts shorter than a post are dropped. */
-export function offFeet(run: Run, feet: readonly [Vec2, Vec2][]): Run[] {
+/** The parts of a run left once every foot edge lying along it, `near` its line, is taken out; parts shorter than a post are dropped. */
+export function offFeet(run: Run, feet: readonly [Vec2, Vec2][], near = ON_LINE): Run[] {
   const [a, b] = run
   const length = distance(a, b)
   if (length === 0 || feet.length === 0) return [run]
@@ -296,7 +299,7 @@ export function offFeet(run: Run, feet: readonly [Vec2, Vec2][]): Run[] {
   const off = (p: Vec2) => Math.abs((p.x - a.x) * u.z - (p.z - a.z) * u.x)
   // The stretches of the run each foot covers, as [from, to] along it.
   const taken = feet
-    .filter(([p, q]) => off(p) <= ON_LINE && off(q) <= ON_LINE)
+    .filter(([p, q]) => off(p) <= near && off(q) <= near)
     .map(([p, q]): [number, number] => [Math.min(along(p), along(q)), Math.max(along(p), along(q))])
     .filter(([s, t]) => t > 0 && s < length)
     .sort((p, q) => p[0] - q[0])

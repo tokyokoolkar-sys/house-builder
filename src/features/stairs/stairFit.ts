@@ -15,7 +15,7 @@ const HEADROOM = 2
 /** from a part's walking surface to its underside: a tread or landing top, and what carries it */
 const DEPTH = TREAD_THICKNESS + LANDING_DEPTH
 /** two parts this little over each other only touch */
-const TOUCH = 0.02
+export const TOUCH = 0.02
 
 /** A box on plan: its middle and half its size each way. */
 interface Box {

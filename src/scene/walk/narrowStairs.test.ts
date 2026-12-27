@@ -17,14 +17,14 @@ import { standAt, walkStep, walkWorld, type WalkInput, type WalkState } from './
 
 const still: WalkInput = { forward: false, back: false, left: false, right: false, run: false, look: { dx: 0, dy: 0 } }
 
-/** The stair's route: along the middle of each flight, the landing's middle between them, and on past the arrival. */
+/** The stair's route: along the middle of each flight, the landing's middle between them, and on past the arrival, within the 0.6 m a stair keeps clear there. */
 function routeOf(doc: HouseDoc, stair: Stair): Vec2[] {
   const plan = stairPlan(stair, stairRise(doc, stair))
   const route: Vec2[] = []
   plan.flights.forEach((flight, i) => {
     const length = (flight.risers - 1) * flight.going
     const last = i === plan.flights.length - 1
-    for (let t = 0; t <= length + (last ? 0.8 : 0) + 1e-9; t += 0.1) {
+    for (let t = 0; t <= length + (last ? 0.5 : 0) + 1e-9; t += 0.1) {
       route.push(stairPoint(stair, { f: flight.at.f + flight.along.f * t, s: flight.at.s + flight.along.s * t }))
     }
     if (plan.landings[i]) {
@@ -35,21 +35,28 @@ function routeOf(doc: HouseDoc, stair: Stair): Vec2[] {
   return route
 }
 
-/** Walks the route point by point, on to the next one within 0.4 m of it; the feet it ends on, at most 25 s later in steps of `dt`. */
-function climb(doc: HouseDoc, stair: Stair, top: number, dt = 1 / 60): number {
+/** Walks the route point by point, on to the next one within 0.4 m of it; the feet it ends on, `there` or at most 25 s later in steps of `dt`. */
+function walk(doc: HouseDoc, start: Vec2, below: number, route: Vec2[], there: (feet: number) => boolean, dt: number): number {
   const world = walkWorld(doc)
-  const foot = stairPoint(stair, { f: -0.4, s: 0 })
-  let state: WalkState = standAt(world, foot, STEP_UP)!
-  const route = routeOf(doc, stair)
+  let state: WalkState = standAt(world, start, below)!
   let k = 0
   const near = (j: number) => Math.hypot(route[j].x - state.position.x, route[j].z - state.position.z)
-  for (let i = 0; i * dt < 25 && state.position.y < top - 0.02; i++) {
+  for (let i = 0; i * dt < 25 && !there(state.position.y); i++) {
     while (k < route.length - 1 && near(k) < 0.4) k++
     const target = route[k]
     state = { ...state, yaw: Math.atan2(-(target.x - state.position.x), -(target.z - state.position.z)) }
     state = walkStep(world, state, { ...still, forward: true }, dt)
   }
   return state.position.y
+}
+
+const climb = (doc: HouseDoc, stair: Stair, top: number, dt = 1 / 60): number =>
+  walk(doc, stairPoint(stair, { f: -0.4, s: 0 }), STEP_UP, routeOf(doc, stair), (feet) => feet >= top - 0.02, dt)
+
+/** From the end of the route upstairs back to its foot, where the first step is under the body. */
+function descend(doc: HouseDoc, stair: Stair, top: number, dt = 1 / 60): number {
+  const route = [stairPoint(stair, { f: -0.4, s: 0 }), ...routeOf(doc, stair)].reverse()
+  return walk(doc, route[0], top + STEP_UP, route, (feet) => feet <= 0.2, dt)
 }
 
 /** house() (a 6 x 4 room on the ground and on 'l1'), with an L or U stair on the ground climbing +x to 'l1'. */
@@ -145,7 +152,21 @@ describe('a stair that passes over itself (v55 rules 7 and 13)', () => {
     expect(climb(doc, stair, top)).toBeGreaterThanOrEqual(top - 0.02)
   })
 
-  it('the walker climbs every one of 300 random stairs of 2 to 4 landings, handrail "auto" and "both"', () => {
+  it.each(['auto', 'both', undefined] as const)('down under a flight that climbs the same way, 2.36 m over its steps: handrail %s', (handrail) => {
+    const { doc, stair, top } = hall(4.2, { width: 1.8, going: 0.23, handrail, bends: [half(left(8)), half(left(6)), half(right(6))] })
+    expect(stairProblem(doc, stair)).toBeNull()
+    expect(climb(doc, stair, top)).toBeGreaterThanOrEqual(top - 0.02)
+    expect(descend(doc, stair, top)).toBeLessThanOrEqual(0.2)
+  })
+
+  it('off its head and back on where a landing below reaches 1 cm past it: no railing stands across', () => {
+    const { doc, stair, top } = hall(3.75, { width: 0.7, going: 0.23, railing: true, bends: [left(3), left(2), half(left(6))] })
+    expect(stairProblem(doc, stair)).toBeNull()
+    expect(climb(doc, stair, top)).toBeGreaterThanOrEqual(top - 0.02)
+    expect(descend(doc, stair, top)).toBeLessThanOrEqual(0.2)
+  })
+
+  it('the walker climbs every one of 300 random stairs of 2 to 4 landings and comes down again, handrail "auto" and "both"', () => {
     let seed = 55
     const next = (count: number) => {
       seed = (Math.imul(seed, 1103515245) + 12345) >>> 0
@@ -164,9 +185,11 @@ describe('a stair that passes over itself (v55 rules 7 and 13)', () => {
       if (stairProblem(doc, stair)) continue
       walked++
       for (const handrail of ['auto', 'both'] as const) {
-        const railed = hall(height, { ...patch, handrail })
+        const railed = hall(height, { ...patch, handrail, railing: true })
         const reached = climb(railed.doc, railed.stair, top, 1 / 30)
         if (reached < top - 0.02) stopped.push(`${JSON.stringify({ height, ...patch, handrail })} at ${reached.toFixed(2)} m`)
+        const back = descend(railed.doc, railed.stair, top, 1 / 30)
+        if (back > 0.2) stopped.push(`${JSON.stringify({ height, ...patch, handrail })} at ${back.toFixed(2)} m on the way down`)
       }
     }
     expect(stopped).toEqual([])

@@ -2583,7 +2583,7 @@ The stair and the railing are finished parts: placed without filling anything in
 
 11. `handrail` may also be "auto". Then a handrail runs along every open side of the stair, landings included. A step's side is closed when a wall stands within 0.15 m of it and rises at least 0.9 m over that step, on a flight of two steps as on a long one; a wall that only ends there, with 0.3 m or less of it along the line of that side, past the flight's ends too, closes nothing; a side of a flight or of a landing is closed when at most 0.3 m of its length is open. A flight closed on both sides has one handrail all the same, on the right going up. Where the side turns from open to closed the handrail ends with a post.
 12. None, left, right and both are choices by hand and stay as chosen. Their handrails run where they ran before v55, carried on round every landing.
-13. Walk is stopped by the handrails drawn, whichever way they were chosen, and by nothing where none is drawn: under a flight that passes over another the walker has the headroom of rule 7.
+13. Walk is stopped by the handrails drawn, whichever way they were chosen, and by nothing where none is drawn: under a flight that passes over another the walker has the headroom of rule 7, on the way up and on the way down.
 
 ### The styles
 

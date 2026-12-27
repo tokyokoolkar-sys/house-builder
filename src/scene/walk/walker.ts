@@ -58,6 +58,8 @@ const SUB_STEP = WALKER_RADIUS / 2
 /** standAt looks this far round a point inside a body, on a grid this fine */
 const SEARCH_REACH = 2
 const SEARCH_STEP = 0.05
+/** the points round a body's rim whose ground is read for its headroom */
+const RIM_POINTS = 8
 
 const worlds = new WeakMap<HouseDoc, WalkWorld>()
 
@@ -78,9 +80,21 @@ export function walkWorld(doc: HouseDoc): WalkWorld {
 export const heightAt = (world: WalkWorld, x: number, z: number, below: number, radius = 0): number =>
   topUnder(world.surfaces, { x, z }, below, radius)
 
-/** What stops a body with its feet here: bodies in its height, and surfaces too high to step onto (a step too high is a wall). */
-function stops(world: WalkWorld, feet: number): Solid[] {
-  const head = feet + WALKER_HEIGHT
+/**
+ * v55 (SPEC v55 rule 13): the lowest ground under a body's middle and its rim, at most two steps up below its feet. A body
+ * keeps the height of the step behind it until all of it has left that step, and by then its front is over a lower one.
+ */
+function lowestUnder(world: WalkWorld, p: Vec2, feet: number): number {
+  let lowest = Math.min(feet, heightAt(world, p.x, p.z, feet + STEP_UP))
+  for (let i = 0; i < RIM_POINTS; i++) {
+    const angle = (i / RIM_POINTS) * 2 * Math.PI
+    lowest = Math.min(lowest, heightAt(world, p.x + WALKER_RADIUS * Math.cos(angle), p.z + WALKER_RADIUS * Math.sin(angle), feet + STEP_UP))
+  }
+  return Math.max(lowest, feet - 2 * STEP_UP)
+}
+
+/** What stops a body with its feet and its head here: bodies in its height, and surfaces too high to step onto (a step too high is a wall). */
+function stops(world: WalkWorld, feet: number, head = feet + WALKER_HEIGHT): Solid[] {
   const low = feet + FOOT_SLACK
   return [
     ...world.blockers.filter((b) => b.bottom < head && b.top > low),
@@ -137,10 +151,11 @@ export function walkStep(world: WalkWorld, state: WalkState, input: WalkInput, d
     const dz = (-Math.cos(yaw) * ahead - Math.sin(yaw) * aside) * metres
     // In sub-steps shorter than half the body, each slid on its own: one long step could land past a thin wall,
     // and be pushed out on its far side.
-    const stoppers = stops(world, feet)
     const parts = Math.max(1, Math.ceil(Math.hypot(dx, dz) / SUB_STEP))
     for (let i = 0; i < parts; i++) {
-      const moved = slide(stoppers, { x, z }, { x: x + dx / parts, z: z + dz / parts })
+      const to = { x: x + dx / parts, z: z + dz / parts }
+      // What hangs overhead is asked of the lowest ground it stands over: the headroom of a stair is measured over each step.
+      const moved = slide(stops(world, feet, lowestUnder(world, to, feet) + WALKER_HEIGHT), { x, z }, to)
       x = moved.x
       z = moved.z
     }
