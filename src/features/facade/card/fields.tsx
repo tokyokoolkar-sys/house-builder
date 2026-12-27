@@ -27,7 +27,7 @@ export function CardNumber({ label, value, rule, format, onCommit, disabled, bar
   }
   const name = label.toLowerCase()
   const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
-    if (event.key === 'Enter') rest.current?.focus()
+    if (event.key === 'Enter') rest.current?.focus({ preventScroll: true })
     else if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
       event.preventDefault()
       send({ type: 'step', direction: event.key === 'ArrowUp' ? 1 : -1 })
@@ -36,7 +36,7 @@ export function CardNumber({ label, value, rule, format, onCommit, disabled, bar
       event.stopPropagation()
       event.currentTarget.dataset.cancelled = 'true'
       setDraft(null)
-      rest.current?.focus()
+      rest.current?.focus({ preventScroll: true })
     }
   }
   return (

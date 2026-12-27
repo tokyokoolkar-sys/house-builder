@@ -35,8 +35,8 @@ export function StairMore({ id }: { id: Id }) {
   const warnings = [stairWidthWarning(stair.width), stair.kind !== 'spiral' && going < STEEP_GOING - 1e-9 ? STAIR_STEEP : null, ...stairEndWarnings(doc, stair)]
   return (
     <>
-      {/* Over the numbers: the card stands on its lower edge, so a warning that comes or goes under them would move the + that is being pressed. */}
-      {warnings.map((warning) => (warning ? <Warning key={warning}>{warning}</Warning> : null))}
+      {/* Over the numbers: the card stands on its lower edge, so a warning that comes or goes under them would move the + that is being pressed. A full card keeps room for one (bar.css). */}
+      <div className="bar-warnings">{warnings.map((warning) => (warning ? <Warning key={warning}>{warning}</Warning> : null))}</div>
       <OptionGroup label="Width">
         <NumberField
           label="Width"

@@ -79,14 +79,14 @@ export function NumberField({ label, value, rule, format, onCommit, onStep, text
   }
   const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
     // Leaving the box is what commits.
-    if (event.key === 'Enter') rest.current?.focus()
+    if (event.key === 'Enter') rest.current?.focus({ preventScroll: true })
     if (event.key === 'Escape') {
       // Back to the value as it was; leaving then commits nothing. Only that: the card it sits on
       // stays open (a second Escape, outside the box, closes it).
       event.stopPropagation()
       setDraft(null)
       event.currentTarget.dataset.cancelled = 'true'
-      rest.current?.focus()
+      rest.current?.focus({ preventScroll: true })
     }
   }
   return (
