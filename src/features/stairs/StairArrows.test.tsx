@@ -1,5 +1,6 @@
 // The stair's arrows: which there are and where, what a pull shows, says and commits, and where it stops (SPEC v55 rules 25 to 32).
 import { act } from 'react'
+import { Vector3, type BoxGeometry, type Mesh } from 'three'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { GROUND_LEVEL_ID } from '../../core/constants'
 import { emptyDoc } from '../../core/doc'
@@ -7,7 +8,7 @@ import { useHouse } from '../../core/store'
 import { emitToolKey } from '../../core/toolKeys'
 import type { HouseDoc, Stair } from '../../core/types'
 import { useUI } from '../../core/ui'
-import { arrowCentre, dragArrow, sideView } from '../../scene/arrowTestKit'
+import { arrowCentre, dragArrow, pixelsApart, sideView } from '../../scene/arrowTestKit'
 import { groundSubscribers } from '../../scene/groundPointer'
 import { docWith } from '../walls/testDocs'
 import { mountScene, type Rig, type World } from '../walls/testRig'
@@ -131,6 +132,17 @@ describe('the width', () => {
     expect(useUI.getState().toasts).toEqual([])
   })
 
+  it('goes in steps of 0.05 m, and of 0.01 m with Shift held (rule 31)', async () => {
+    await open()
+    await hold('right', [0, 0, 0.13])
+    expect(said.last).toBe('1.15 m wide')
+    const at = arrowCentre(rig, 'right')!
+    await rig.send('Move', [at[0], at[1], at[2] - 0.15 + 0.13], 1, false, true)
+    expect(said.last).toBe('1.13 m wide')
+    await release()
+    expect(stair().width).toBe(1.13)
+  })
+
   it('at the last flight the arrow stays under the pointer: the stair gains twice the pull, half on either side', async () => {
     await open({ bends: [{ steps: 9, turn: 'left' }] })
     await hold('head-right', [0.2, 0, 0])
@@ -225,6 +237,20 @@ describe('the landing, the swing and the climb', () => {
 })
 
 describe('arrows that stand close together (rule 32)', () => {
+  it('each is caught by an area at least 44 px across', async () => {
+    await open({ bends: [{ steps: 9, turn: 'left' }] })
+    await rig.frame()
+    for (const name of names()) {
+      const [hit] = rig.find((o): o is Mesh => o.name === `arrow:${name}`)
+      const { width, height, depth } = (hit.geometry as BoxGeometry).parameters
+      const [least] = [width, height, depth].sort((p, q) => p - q)
+      // Its shortest side in metres, laid across the view of the camera, which looks straight down.
+      const side = least * hit.getWorldScale(new Vector3()).x
+      const [x, y, z] = arrowCentre(rig, name)!
+      expect(pixelsApart(rig, [x - side / 2, y, z], [x + side / 2, y, z]), name).toBeGreaterThanOrEqual(43.9)
+    }
+  })
+
   it('from far off only the first in rank is left; the others are neither drawn nor caught', async () => {
     await open({ bends: [{ steps: 9, turn: 'left' }] })
     // At 20 m the whole stair is a few arrows wide on this 100 px screen.
