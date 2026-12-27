@@ -169,6 +169,19 @@ describe('a click just beside a railing', () => {
     expect(await clicked(up(1.5, 3 + 4 * PIXEL))).not.toEqual(railing)
   })
 
+  it('is never on a locked one: it goes to what it hits', async () => {
+    for (const style of [undefined, 'glass'] as const) {
+      const doc = house(style)
+      doc.railings.r.locked = true
+      doc.voids.v.locked = true
+      await open(doc)
+      expect(await clicked(up(1.5, 3 + 4 * PIXEL))).toMatchObject({ kind: 'room' })
+      expect(await clicked(up(5 + 2 * PIXEL, -1.5))).toMatchObject({ kind: 'room' })
+      await rig.unmount()
+    }
+    await open(house())
+  })
+
   it('is not on one a floor hides', async () => {
     const doc = house()
     doc.railings.r.levelId = 'ground'
