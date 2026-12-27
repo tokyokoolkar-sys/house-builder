@@ -78,6 +78,49 @@ describe('bending a flight (rule 26)', () => {
     expectHeadKept(doc, stair, upper.stair)
   })
 
+  describe('the foot goes to the side pulled to, whatever lies under it', () => {
+    /** How far the foot stands to the right of where `by` is pulled from, seen climbing the flight. */
+    const across = (doc: HouseDoc, stair: Stair, flight: number, by: number) => {
+      const { along } = stairPlan(stair, stairRise(doc, stair)).flights[flight]
+      const way = stairDirection(stair.dir)
+      const to = { x: way.x * along.f - way.z * along.s, z: way.z * along.f + way.x * along.s }
+      const shaped = bending(doc, stair, flight)(by)
+      expect(shaped.stopped).toBeNull()
+      return (shaped.stair.at.x - stair.at.x) * -to.z + (shaped.stair.at.z - stair.at.z) * to.x
+    }
+    const narrow: Stair = { ...base, width: 0.8 }
+    /** The platform's corners from the foot, turned with the climb. */
+    const under = ({ x, z }: Stair['at'], dir: Stair['dir'], [back, on, wide]: number[]): [number, number[]] => {
+      const { x: fx, z: fz } = stairDirection(dir)
+      const xs = [x - fx * back - fz * wide, x + fx * on + fz * wide]
+      const zs = [z - fz * back - fx * wide, z + fz * on + fx * wide]
+      return [1, [Math.min(...xs), Math.min(...zs), Math.max(...xs), Math.max(...zs)]]
+    }
+
+    it.each(DIRS)('off a platform its foot leaves, climbing way %i, near the middle of the lot and far from it', (dir) => {
+      for (const at of [{ x: 0, z: 0 }, { x: 5, z: -5 }, { x: -5, z: 5 }]) {
+        const doc = house([], [under(at, dir, [2, 1, 2])])
+        const stair: Stair = { ...narrow, at, dir, base: 1 }
+        for (const by of [0.5, 1.5]) {
+          expect(across(doc, stair, 0, by)).toBeGreaterThan(0.5)
+          expect(across(doc, stair, 0, -by)).toBeLessThan(-0.5)
+        }
+      }
+    })
+
+    it.each(DIRS)('with no platform, a flight that is not the first too, climbing way %i', (dir) => {
+      const doc = house()
+      for (const at of [{ x: 0, z: 0 }, { x: 4, z: -4 }]) {
+        for (const by of [0.5, 1.5]) {
+          expect(across(doc, { ...narrow, at, dir }, 0, by)).toBeGreaterThan(0.5)
+          expect(across(doc, { ...narrow, at, dir }, 0, -by)).toBeLessThan(-0.5)
+          const bent: Stair = { ...narrow, at, dir, bends: [quarter(6, 'left')] }
+          expect(across(doc, bent, 1, by)).toBeGreaterThan(across(doc, bent, 1, -by))
+        }
+      }
+    })
+  })
+
   it('takes the nearest step at which the landing fits when the middle does not', () => {
     // Straight up from x 0 to 4.76; a wall across at x 2.6 leaves the middle's landing (1.24 to 2.24, seen from the foot) no way to the right.
     const doc = house([[1.5, 1.2, 1.5, 4]])

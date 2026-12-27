@@ -114,19 +114,21 @@ export function bending(doc: HouseDoc, stair: Stair, flight: number): (pull: num
   const places = Array.from({ length: Math.max(0, risers - BEND_STEPS_MIN + 1) }, (_, i) => i + STAIR_SPLIT_MIN).sort(
     (p, q) => Math.abs(p - risers / 2) - Math.abs(q - risers / 2) || p - q,
   )
-  /** how far to the right of the flight the foot comes to stand */
-  const footAt = (turn: Side, half: boolean) => {
-    const next = withHeadKept(doc, stair, bent(places[0], turn, half))
-    return next ? next.at.x * right.x + next.at.z * right.z : 0
+  // Which way the landing turns for the foot to go to one side: the shape alone says it, whatever lies under the foot there.
+  const turnTo = (side: Side, steps: number, half: boolean): Side => {
+    const [r, l] = (['right', 'left'] as const).map((turn) => keepHead(stair, bent(steps, turn, half), rise).at)
+    const further = (r.x - l.x) * right.x + (r.z - l.z) * right.z
+    // Level with each other, as far as a stored foot tells: the turn that brings the flight below in from that side.
+    if (Math.abs(further) < 1e-5) return side
+    return further > 0 === (side === 'right') ? 'right' : 'left'
   }
   const landingTo = once((key: 'left' | 'right' | 'half left' | 'half right'): Tried => {
     const half = key.startsWith('half')
-    const toRight = key.endsWith('right')
+    const side = key.endsWith('right') ? 'right' : 'left'
     if (places.length === 0) return STAIR_TOO_FEW
-    const turn = footAt('right', half) > footAt('left', half) === toRight ? 'right' : 'left'
     let why: string | null = null
     for (const steps of places) {
-      const next = tried(doc, withHeadKept(doc, stair, bent(steps, turn, half)))
+      const next = tried(doc, withHeadKept(doc, stair, bent(steps, turnTo(side, steps, half), half)))
       if (typeof next !== 'string') return next
       why ??= next
     }
