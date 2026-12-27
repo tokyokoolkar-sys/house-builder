@@ -7,7 +7,8 @@ import type { HouseDoc, Railing, Selection, Stair } from '../../core/types'
 import { useUI } from '../../core/ui'
 import { selectFollower } from '../follow/followEdit'
 import { screenFacade } from '../railings/screen/screenFace'
-import { STAIR_NARROW } from '../stairs/stairRules'
+import { editStairGoing } from '../stairs/stairEdit'
+import { STAIR_NARROW, STAIR_REFUSED } from '../stairs/stairRules'
 import { pressEscape, setMenu, setMore, toggleChange, useBar } from './barStore'
 import { coloursOf } from './colours'
 import { More } from './More'
@@ -67,6 +68,22 @@ describe('More of a stair', () => {
     expect(more(doc, stair)).toContain('Tight at the foot: 0.42 m clear (0.6 m is comfortable)')
   })
 
+  it('its step depth is one step to undo; 28 cm leaves the field out again; one that would cross a wall is refused', () => {
+    open(barHouse(), stair)
+    editStairGoing('s', 0.23)
+    expect(useHouse.getState().doc.stairs.s.going).toBe(0.23)
+    expect(useHouse.getState().past.map(({ label }) => label)).toEqual(['Edit stair'])
+    editStairGoing('s', 0.28)
+    expect(useHouse.getState().doc.stairs.s).not.toHaveProperty('going')
+    // A wall across the way 5.1 m on: at 0.30 m it climbs 19 risers to 5.4 m, out past it.
+    useHouse.getState().commit('Wall', (draft) => {
+      draft.walls.w = { id: 'w', levelId: draft.levels[0].id, a: { x: 1.1, z: -6 }, b: { x: 1.1, z: -2 }, bulge: 0, finish: { left: DEFAULT_FINISH.wall(), right: DEFAULT_FINISH.wall() } }
+    })
+    editStairGoing('s', 0.3)
+    expect(useHouse.getState().doc.stairs.s).not.toHaveProperty('going')
+    expect(useUI.getState().toasts.map(({ message }) => message)).toContain(STAIR_REFUSED)
+  })
+
   it('its climb stops at the floor above; on the top level it does not (v14 rule 22)', () => {
     const larger = (doc: HouseDoc) => /aria-label="Larger climb"[^>]*disabled/.test(more(doc, stair))
     expect(larger(barHouse())).toBe(true)
@@ -95,8 +112,9 @@ describe('More of a railing and of an opening', () => {
     const html = ofRailing({ kind: 'screen', height: 6, facade: screenFacade() })
     expect(html).toContain('value="6.00 m"')
     expect(html).toMatch(/aria-label="Larger height"[^>]*disabled/)
-    expect(html).toContain('pattern-card')
-    expect(html).not.toContain('Frosted')
+    for (const text of ['aria-label="Pattern: Slats"', 'Edit cell', 'Add rule']) expect(html).toContain(text)
+    for (const text of ['Gap', 'At openings', 'Frosted']) expect(html).not.toContain(text)
+    expect(ofRailing()).not.toContain('Edit cell')
   })
 
   it('of what follows a floor, selected together: what it follows, and no height, which is its source’s', () => {
