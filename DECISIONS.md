@@ -1732,3 +1732,6 @@ Grown plants were sketched in the page first and shown in four pictures: today a
 - The card's Shape, Turn and "Landing after" still write `kind`, `turn` and `split` on a stair without `bends`, so nothing in the game changes yet; the arrows will write `bends`.
 - A file that asks for more than 99 steps before a landing gets 99, as `split` may hold.
 - Painting does not set `picked` yet: a colour painted on a part that has a style is lost at the next change of style, until the brief that shows the styles does it.
+- "auto" does not know about doorways: a wall with a door beside the steps counts as a wall, and no handrail runs across the doorway.
+- Headroom (rule 7) is measured to the underside of a landing's block, taken for a step too. The plates at a flight's sides hang lower than its steps, so beside them it can be up to 0.02 m less than 2 m.
+- A stair refused as part of a group, moved or pasted, is named in the message ("A stair cannot stand there. It would go through a wall"): of all that moves, "it" alone would not say what.

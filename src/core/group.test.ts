@@ -70,6 +70,16 @@ describe('moving a group', () => {
   })
 })
 
+describe('moving a stair with a group', () => {
+  it('says why it cannot stand there, in words for the player', () => {
+    const doc = room()
+    doc.stairs.s = { id: 's', levelId: 'ground', at: { x: 1, z: 6 }, dir: 0, width: 1, finish: { kind: 'wood', color: '#be9060' } }
+    const { clip } = extractGroup(doc, [{ kind: 'stair', id: 's' }])
+    expect(insertClip(doc, clip, move(0, -3), { replace: true })).toEqual({ error: 'A stair cannot stand there. It would go through a wall' })
+    expect(insertClip(doc, clip, move(8, 0), { replace: true })).toEqual({ error: 'A stair cannot stand there. It would leave the lot' })
+  })
+})
+
 describe('turning and mirroring', () => {
   it('turns +x toward +z, and a stair with it', () => {
     expect(placePoint({ x: 1, z: 0 }, { centre: { x: 0, z: 0 }, angle: Math.PI / 2 })).toEqual({ x: 0, z: 1 })

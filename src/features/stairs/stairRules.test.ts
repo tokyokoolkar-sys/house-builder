@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { emptyDoc } from '../../core/doc'
 import type { HouseDoc, Stair, Vec2, Wall } from '../../core/types'
-import { crossesOutline, dirToward, snapStairFoot, STAIR_ABOVE_FLOOR, STAIR_UPSTAIRS_WALL, stairProblem, stepStairWidth } from './stairRules'
+import { crossesOutline, dirToward, snapStairFoot, STAIR_ABOVE_FLOOR, STAIR_THROUGH_WALL, STAIR_UPSTAIRS_WALL, stairProblem, stepStairWidth } from './stairRules'
 import { stairRise } from '../../core/levels'
 import { stairFootprint } from '../../core/stairs'
 import { LOT_DEFAULT } from '../../core/constants'
@@ -44,7 +44,7 @@ describe('stairProblem: a wall whose body lies to one side of its line (v12)', (
   for (const [offset, refused] of [[0.15, true], [-0.15, false]] as const) {
     it(`${refused ? 'refuses' : 'accepts'} a stair 10 cm from the line when the 30 cm body is on ${refused ? 'its' : 'the other'} side`, () => {
       const doc = docWithWall(at(-1, 0.6), at(6, 0.6), { thickness: 0.3, offset })
-      expect(stairProblem(doc, stair)).toBe(refused ? 'crosses a wall' : null)
+      expect(stairProblem(doc, stair)).toBe(refused ? STAIR_THROUGH_WALL : null)
     })
   }
 })
@@ -180,25 +180,25 @@ describe('stairProblem: a wall under a flight or landing (v25 V17-V19)', () => {
   it('allows a 1.0 m low wall where the 3 m stair is high above it, and refuses a 2.6 m one there', () => {
     // At x = 2.925 (the wall's near face) the stringers' underside is about 1.74 m up.
     expect(stairProblem(lowAcross(3, 1), stair)).toBeNull()
-    expect(stairProblem(lowAcross(3, 2.6), stair)).toBe('crosses a wall')
+    expect(stairProblem(lowAcross(3, 2.6), stair)).toBe(STAIR_THROUGH_WALL)
   })
 
   it('refuses any wall within the first 0.19 m, where the stringers reach the floor', () => {
-    expect(stairProblem(lowAcross(0.1, 0.3), stair)).toBe('crosses a wall')
-    expect(stairProblem(lowAcross(0.15, 0.3), stair)).toBe('crosses a wall')
+    expect(stairProblem(lowAcross(0.1, 0.3), stair)).toBe(STAIR_THROUGH_WALL)
+    expect(stairProblem(lowAcross(0.15, 0.3), stair)).toBe(STAIR_THROUGH_WALL)
   })
 
   it('refuses a wall that rises to the roof, however low it would be', () => {
-    expect(stairProblem(lowAcross(3, 1, { toRoof: true }), stair)).toBe('crosses a wall')
+    expect(stairProblem(lowAcross(3, 1, { toRoof: true }), stair)).toBe(STAIR_THROUGH_WALL)
   })
 
   it('refuses a full-height wall under the flight', () => {
-    expect(stairProblem(docWithWall(at(3, -2), at(3, 2)), stair)).toBe('crosses a wall')
+    expect(stairProblem(docWithWall(at(3, -2), at(3, 2)), stair)).toBe(STAIR_THROUGH_WALL)
   })
 
   it('refuses any wall under a spiral', () => {
     const spiral: Stair = { ...stair, kind: 'spiral' }
-    expect(stairProblem(docWithWall(at(0.5, -2), at(0.5, 2), { low: 0.3 }), spiral)).toBe('crosses a wall')
+    expect(stairProblem(docWithWall(at(0.5, -2), at(0.5, 2), { low: 0.3 }), spiral)).toBe(STAIR_THROUGH_WALL)
   })
 
   it('refuses a full-height wall at 45 degrees whose face reaches 0.012 m into the foot corner (as before v25)', () => {
@@ -208,8 +208,8 @@ describe('stairProblem: a wall under a flight or landing (v25 V17-V19)', () => {
     const centre = at(inward.x * (0.012 - 0.075), -0.5 + inward.z * (0.012 - 0.075))
     const a = at(centre.x - tangent.x * 2, centre.z - tangent.z * 2)
     const b = at(centre.x + tangent.x * 2, centre.z + tangent.z * 2)
-    expect(stairProblem(docWithWall(a, b, { low: 2.6 }), stair)).toBe('crosses a wall')
-    expect(stairProblem(docWithWall(b, a, { low: 2.6 }), stair)).toBe('crosses a wall')
+    expect(stairProblem(docWithWall(a, b, { low: 2.6 }), stair)).toBe(STAIR_THROUGH_WALL)
+    expect(stairProblem(docWithWall(b, a, { low: 2.6 }), stair)).toBe(STAIR_THROUGH_WALL)
   })
 
   it('allows a wall that only touches the outline', () => {
@@ -219,12 +219,12 @@ describe('stairProblem: a wall under a flight or landing (v25 V17-V19)', () => {
 
   it('allows a curved low wall under the high part', () => {
     expect(stairProblem(docWithWall(at(3.5, -2), at(3.5, 2), { low: 1, bulge: 0.2 }), stair)).toBeNull()
-    expect(stairProblem(docWithWall(at(3.5, -2), at(3.5, 2), { low: 2.6, bulge: 0.2 }), stair)).toBe('crosses a wall')
+    expect(stairProblem(docWithWall(at(3.5, -2), at(3.5, 2), { low: 2.6, bulge: 0.2 }), stair)).toBe(STAIR_THROUGH_WALL)
   })
 
   it('follows a steeper going: 0.23 lifts the underside', () => {
     // At x = 1.925 the underside is about 1.09 m up at going 0.28 and 1.52 m at 0.23.
-    expect(stairProblem(lowAcross(2, 1.4), stair)).toBe('crosses a wall')
+    expect(stairProblem(lowAcross(2, 1.4), stair)).toBe(STAIR_THROUGH_WALL)
     expect(stairProblem(lowAcross(2, 1.4), { ...stair, going: 0.23 })).toBeNull()
   })
 
@@ -240,14 +240,14 @@ describe('stairProblem: a wall under a flight or landing (v25 V17-V19)', () => {
 
     it('allows a 1.50 m low wall under the landing and refuses a 1.55 m one', () => {
       expect(stairProblem(ogh(at(-3.3, -5), at(-3.3, -2), 1.5), u)).toBeNull()
-      expect(stairProblem(ogh(at(-3.3, -5), at(-3.3, -2), 1.55), u)).toBe('crosses a wall')
+      expect(stairProblem(ogh(at(-3.3, -5), at(-3.3, -2), 1.55), u)).toBe(STAIR_THROUGH_WALL)
     })
 
     it('allows about 1.9 m under the second flight, 0.46 m along it', () => {
       // The second flight climbs +x from the landing (x = -2.87); its near face 0.46 m along is at x = -2.41.
       const x = -2.87 + 0.46 + 0.075
       expect(stairProblem(ogh(at(x, -3.35), at(x, -1.5), 1.9), u)).toBeNull()
-      expect(stairProblem(ogh(at(x, -3.35), at(x, -1.5), 2), u)).toBe('crosses a wall')
+      expect(stairProblem(ogh(at(x, -3.35), at(x, -1.5), 2), u)).toBe(STAIR_THROUGH_WALL)
     })
   })
 
@@ -280,8 +280,8 @@ describe('stairProblem: a wall under a flight or landing (v25 V17-V19)', () => {
       const bare = docWithWall(at(100, 100), at(101, 100))
       delete bare.walls.w1
       const rise = stairRise(doc, s)
-      const old = stairProblem(bare, s) ?? (crossesOutline(doc.walls.w1, stairFootprint(s, rise)) ? 'crosses a wall' : null)
-      if (old === 'crosses a wall') refused++
+      const old = stairProblem(bare, s) ?? (crossesOutline(doc.walls.w1, stairFootprint(s, rise)) ? STAIR_THROUGH_WALL : null)
+      if (old === STAIR_THROUGH_WALL) refused++
       expect(stairProblem(doc, s), `stair ${i}`).toBe(old)
     }
     // The walls do reach the stairs often enough to test something.

@@ -17,6 +17,9 @@ import { stairUndersides } from './stairGeometry'
 
 export const STAIR_REFUSED = 'The stair would cross a wall or leave the lot'
 export const STAIR_NARROW = 'Narrower than 0.9 m: fine for a loft, tight for a home'
+/** v55 (SPEC v55 rule 24): these two and the others below are shown as they are, to who places, bends or moves the stair. */
+export const STAIR_THROUGH_WALL = 'It would go through a wall'
+export const STAIR_OFF_LOT = 'It would leave the lot'
 /** v13 rule 18: a wall of the level above crossing the hole a stair cuts there. */
 export const STAIR_UPSTAIRS_WALL = 'A wall upstairs stands over this stair'
 /** v13: a stair whose bottom is at or above the floor it climbs to has no step to take. */
@@ -68,11 +71,11 @@ export function stairProblem(doc: HouseDoc, stair: Stair): string | null {
   const own = isBent(stair) ? ownProblem(stairPlan(stair, rise)) : null
   if (own) return own
   const footprint = stairFootprint(stair, rise)
-  if (!footprint.every((p) => onLot(doc, p, EPSILON))) return 'off the lot'
+  if (!footprint.every((p) => onLot(doc, p, EPSILON))) return STAIR_OFF_LOT
 
   // v25 (V17): one that crosses it may still stand under a flight or landing, where it is lower than the stair's underside.
   const crossing = (wall: Wall) => crossesOutline(wall, footprint) && !underStair(doc, stair, rise, wall)
-  if (Object.values(doc.walls).some((wall) => wall.levelId === stair.levelId && crossing(wall))) return 'crosses a wall'
+  if (Object.values(doc.walls).some((wall) => wall.levelId === stair.levelId && crossing(wall))) return STAIR_THROUGH_WALL
   // The hole it cuts in the floor above must be clear of that level's walls (rule 18).
   const above = levelAbove(doc, stair.levelId)
   if (above && reachesAbove(doc, stair) && wallsOnLevel(doc, above.id).some((wall) => crossesOutline(wall, footprint))) return STAIR_UPSTAIRS_WALL

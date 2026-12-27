@@ -9,7 +9,7 @@ import { useUI } from '../../core/ui'
 import { slabTest, stairHoles } from '../floors/slab'
 import { addWall, house } from '../voids/testDocs'
 import { editStairKind, editStairSplit, editStairTurn, placeStair, setStairRailing } from './stairEdit'
-import { STAIR_NARROW, STAIR_REFUSED, stairProblem, stairWidthWarning } from './stairRules'
+import { STAIR_NARROW, STAIR_OFF_LOT, STAIR_REFUSED, STAIR_THROUGH_WALL, stairProblem, stairWidthWarning } from './stairRules'
 
 const at = (x: number, z: number): Vec2 => ({ x, z })
 const finish = { kind: 'wood', color: '#be9060' } as const
@@ -39,7 +39,7 @@ describe('stairProblem with the real outline', () => {
 
   it('refuses an L whose second flight a wall crosses', () => {
     // From the origin, turning right: the second flight covers x 2.24 … 3.14, z 0.45 … 2.69.
-    expect(stairProblem(doc(at(-1, 1.5), at(2.6, 1.5)), lStair(0, 0))).toBe('crosses a wall')
+    expect(stairProblem(doc(at(-1, 1.5), at(2.6, 1.5)), lStair(0, 0))).toBe(STAIR_THROUGH_WALL)
   })
 
   it('accepts a wall standing in the L\'s notch, which a box round it would have refused', () => {
@@ -48,12 +48,12 @@ describe('stairProblem with the real outline', () => {
 
   it('refuses a spiral whose circle a wall cuts, and not one clear of it', () => {
     const spiral: Stair = { id: 's', levelId: 'ground', at: at(0, 0), dir: 0, width: 0.9, finish, kind: 'spiral' }
-    expect(stairProblem(doc(at(-3, 0.9), at(3, 0.9)), spiral)).toBe('crosses a wall')
+    expect(stairProblem(doc(at(-3, 0.9), at(3, 0.9)), spiral)).toBe(STAIR_THROUGH_WALL)
     expect(stairProblem(doc(at(-3, 1.2), at(3, 1.2)), spiral)).toBeNull()
   })
 
   it('refuses an L that would leave the lot round its turn', () => {
-    expect(stairProblem(emptyDoc(), lStair(0, 10))).toBe('off the lot')
+    expect(stairProblem(emptyDoc(), lStair(0, 10))).toBe(STAIR_OFF_LOT)
   })
 })
 

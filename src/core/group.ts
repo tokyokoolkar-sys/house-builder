@@ -564,7 +564,8 @@ export function insertClip(doc: HouseDoc, clip: Clip, placement: Placement, opti
   for (const stair of Object.values(next.stairs)) {
     if (!selected.some((s) => s.kind === 'stair' && s.id === stair.id)) continue
     const trouble = stairProblem(next, stair)
-    if (trouble) return { error: trouble }
+    // Of all that moves it is the stair that does not fit.
+    if (trouble) return { error: `A stair cannot stand there. ${trouble}` }
   }
   for (const color of [...clip.customColors].reverse()) next.customColors = rememberCustom(next.customColors, color as ColorRef)
 

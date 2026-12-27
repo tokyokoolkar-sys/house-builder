@@ -7,10 +7,11 @@ import { useHouse } from '../../core/store'
 import { stairArrival, stairPlan } from '../../core/stairs'
 import type { FloorShape, HouseDoc, Stair, StairBend } from '../../core/types'
 import { useUI } from '../../core/ui'
+import { addWall } from '../voids/testDocs'
 import { landingClimb, withStanding } from './landing'
-import { editStairBends, editStairKind, editStairSplit, editStairTurn, editStairWidth, setStairHandrail, setStairStyle, STAIR_NO_FOOTING } from './stairEdit'
+import { editStairBends, editStairClimb, editStairGoing, editStairKind, editStairSplit, editStairTurn, editStairWidth, setStairHandrail, setStairStyle, STAIR_NO_FOOTING } from './stairEdit'
 import { STAIR_TOO_FEW } from './stairFit'
-import { stairProblem } from './stairRules'
+import { STAIR_THROUGH_WALL, stairProblem } from './stairRules'
 
 const right = (steps: number): StairBend => ({ steps, turn: 'right' })
 const left = (steps: number): StairBend => ({ steps, turn: 'left' })
@@ -178,7 +179,32 @@ describe('standing and walls (rule 7, v13, v25)', () => {
       house.walls.w = { id: 'w', levelId: 'ground', a: { x: x - 0.3, z }, b: { x: x + 0.3, z }, bulge: 0, low, finish: { left: chalk, right: chalk } }
       return stairProblem(house, stair)
     }
-    expect([under(0.7, 1.9, 0), under(1, 1.9, 0)]).toEqual([null, 'crosses a wall'])
-    expect([under(2, 1.9, 3), under(2.5, 1.9, 3)]).toEqual([null, 'crosses a wall'])
+    expect([under(0.7, 1.9, 0), under(1, 1.9, 0)]).toEqual([null, STAIR_THROUGH_WALL])
+    expect([under(2, 1.9, 3), under(2.5, 1.9, 3)]).toEqual([null, STAIR_THROUGH_WALL])
+  })
+})
+
+describe('why a stair is refused, in words for the player (rule 7)', () => {
+  it('a wall in the way', () => {
+    load({ bends: [] })
+    // Clear of the straight stair, across the first flight of one that turns.
+    useHouse.getState().commit('wall', (draft) => void addWall(draft, 'w', 'ground', { x: -6, z: 0.8 }, { x: 6, z: 0.8 }))
+    editStairBends('s', [right(6)])
+    expect(toasts()).toEqual(['It would go through a wall'])
+    // The card's width asks another way.
+    useUI.setState({ toasts: [] })
+    editStairWidth('s', 2)
+    expect(toasts()).toEqual(['It would go through a wall'])
+    expect(saved()).toMatchObject({ width: 1, bends: [] })
+  })
+
+  it('the edge of the lot', () => {
+    load({ at: { x: 7, z: 0 }, bends: [] })
+    editStairGoing('s', 0.3)
+    expect(toasts()).toEqual(['It would leave the lot'])
+    // The climb of a stair from before v55 says its reason too.
+    load({ at: { x: 7.2, z: 0 } })
+    editStairClimb('s', 3.6)
+    expect(toasts()).toEqual(['It would leave the lot'])
   })
 })
