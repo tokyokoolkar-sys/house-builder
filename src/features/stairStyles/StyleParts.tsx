@@ -1,5 +1,5 @@
 // v55 (SPEC v55 rules 15, 19 and 20): a style's parts as meshes, in whatever frame they were laid out in. The wood is the
-// brush's 'body', the frame its 'frame'; the glass and the steel that holds it take no paint.
+// brush's 'body', the frame its 'frame'; the glass, its edges and the steel that holds it take no paint.
 import { useLayoutEffect, useMemo, useRef } from 'react'
 import { InstancedMesh, Mesh, MeshStandardMaterial, type Material } from 'three'
 import { COLOR_INVALID, COLOR_POP, DEFAULT_GLASS, INVALID_OPACITY } from '../../core/constants'
@@ -17,6 +17,8 @@ import type { Part, Stuff } from './parts'
 const CLASSIC_GLASS = new MeshStandardMaterial({ color: '#cfe6ef', roughness: 0.85, transparent: true, opacity: 0.35, depthWrite: false })
 /** clamps and brackets: light brushed steel in every style and colour. Hardly any metal: a room mirrors too little, and more of it stood there navy blue. */
 const STEEL = { finish: { kind: 'metal', color: '#d8d5cf' }, look: { surface: [0.4, 0.1] as [number, number] } } as const
+/** a pane's cut edges: lighter than a dark floor, a little darker and greener than a white wall */
+const EDGE = { finish: { kind: 'painted', color: '#b4ccc0' }, look: { surface: [0.4, 0] as [number, number], plain: true, doubleSided: true } } as const
 const GHOST_OPACITY = 0.45
 const noRaycast = () => null
 
@@ -55,7 +57,7 @@ function PartMeshView({ mesh, material, owner, selection, pickable, solid }: { m
       ...(pane ? unitUserData(onePaneUnit(`${owner}:${key}`, pane)) : {}),
     }
   }, [of, thin, pane, owner, key, kind, id])
-  const shared = { userData, castShadow: solid && of !== 'glass', receiveShadow: solid }
+  const shared = { userData, castShadow: solid && of !== 'glass' && of !== 'edge', receiveShadow: solid }
   // The material is a property, not one of the args: with new args the mesh is made anew, and a stair painted another colour
   // lost its bars, whose places are only set with new parts.
   if (at)
@@ -76,6 +78,7 @@ export function StyleParts({ parts, wood, frame, glass, owner, selection, pickab
     wood,
     frame,
     glass: siteGlass(CLASSIC_GLASS, glass ?? DEFAULT_GLASS, drawn),
+    edge: surfaceMaterial('trim', EDGE.finish, EDGE.look),
     steel: surfaceMaterial('trim', STEEL.finish, STEEL.look),
   }
   return (

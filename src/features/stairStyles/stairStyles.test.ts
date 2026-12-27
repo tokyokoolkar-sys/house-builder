@@ -107,6 +107,7 @@ function outline(part: Part): P2[] {
   if (part.kind === 'prism') return box(Math.min(...part.outline.map(([x]) => x)), Math.max(...part.outline.map(([x]) => x)), part.width / 2)
   const across = (part.kind === 'rail' ? part.section.width : part.thick) / 2
   const cut = (x: number, skew: number, z: number) => spot(x + skew * z, z)
+  if (part.kind === 'rim') return box(0, part.length, across)
   return [cut(0, part.skew[0], -across), cut(part.length, part.skew[1], -across), cut(part.length, part.skew[1], across), cut(0, part.skew[0], across)]
 }
 
@@ -411,6 +412,38 @@ describe('the railing round a drawn opening', () => {
         expect(y + head[0]).toBeCloseTo(AUTO_FLOOR_Y)
       }
     }
+  })
+})
+
+describe('the cut edges of the glass', () => {
+  const panes = (parts: readonly Part[]) => parts.filter((part): part is Extract<Part, { kind: 'slab' }> => part.kind === 'slab' && part.of === 'glass')
+  const rims = (parts: readonly Part[]) => parts.filter((part): part is Extract<Part, { kind: 'rim' }> => part.kind === 'rim')
+
+  it('are drawn on every pane, in one thin mesh for a stair and one for the railing round its hole, and are no unit of glass', () => {
+    const { drawn } = laid('glass', { bends: [right(6), left(5)] })
+    for (const parts of [drawn.stair, drawn.hole]) {
+      expect(panes(parts).length).toBeGreaterThan(1)
+      expect(rims(parts).map(({ at: place, length }) => [place, length])).toEqual(panes(parts).map(({ at: place, length }) => [place, length]))
+      expect(rims(parts).every(({ ends }) => ends[0] && ends[1])).toBe(true)
+      const meshes = partMeshes(parts).filter(({ of }) => of === 'edge')
+      expect(meshes).toHaveLength(1)
+      expect(meshes[0].thin).toBe(true)
+      expect(meshes[0].pane).toBeUndefined()
+    }
+  })
+
+  it('stand round an opening and on a railing of its own too; round a curve only at its two ends', () => {
+    const { doc } = hall('glass', { at: at(-8, -8) })
+    const shape = styledVoid({ id: 'v', levelId: 'l1', nodes: [at(2, 2), at(5, 2), at(5, 4), at(3, 5)], railing: true, railingFinish: { kind: 'metal', color: '#8d9296' } } as Void, 'glass')
+    doc.voids.v = shape
+    for (const parts of [voidLayout('glass', voidSite(doc, shape)), railingLayout('glass', { nodes: [at(0, 0), at(3, 0)], height: 1 }, [])]) {
+      expect(rims(parts).length).toBeGreaterThan(1)
+      expect(rims(parts)).toHaveLength(panes(parts).length)
+    }
+    const arc = Array.from({ length: 33 }, (_, i) => at(3 * Math.cos((i / 32) * Math.PI), 3 * Math.sin((i / 32) * Math.PI)))
+    const round = rims(railingLayout('glass', { nodes: arc, height: 1 }, []))
+    expect(round.flatMap(({ ends }) => ends).filter(Boolean)).toHaveLength(2)
+    expect([round[0].ends[0], round[round.length - 1].ends[1]]).toEqual([true, true])
   })
 })
 

@@ -1,7 +1,7 @@
 // v55 (SPEC v55 rules 15 and 20): the shapes of a style's parts, laid in metres with the grain along each piece. Equal boxes,
 // bars and panes are instances of one shape; all the rest of one stuff is one geometry. Pure three.js.
 import { BufferAttribute, BufferGeometry, Euler, Matrix4, Quaternion, ShapeUtils, Vector2, Vector3 } from 'three'
-import type { BoxPart, FlatPart, NosePart, Part, Place, PointPart, PrismPart, RailPart, RoundPart, SlabPart, Stuff } from './parts'
+import type { BoxPart, FlatPart, NosePart, Part, Place, PointPart, PrismPart, RailPart, RimPart, RoundPart, SlabPart, Stuff } from './parts'
 
 export interface PartMesh {
   key: string
@@ -238,6 +238,18 @@ function slab(out: Triangles, { length, foot, head, thick, skew, from }: SlabPar
   out.face([at(1, 0, 1), at(1, 0, -1), at(1, 1, -1), at(1, 1, 1)], (p) => [p[2], p[1]])
 }
 
+/** how far a pane's drawn edge stands out of the glass, whose own face lies there too */
+const PROUD = 0.0003
+
+function rim(out: Triangles, { length, foot, head, thick, ends }: RimPart): void {
+  const t = thick / 2
+  const flat = (p: Vec): UV => [p[2], p[1]]
+  if (ends[0]) out.face([[-PROUD, foot[0], -t], [-PROUD, foot[0], t], [-PROUD, head[0], t], [-PROUD, head[0], -t]], flat)
+  if (ends[1]) out.face([[length + PROUD, foot[1], t], [length + PROUD, foot[1], -t], [length + PROUD, head[1], -t], [length + PROUD, head[1], t]], flat)
+  const [y0, y1] = [foot[0] - PROUD, foot[1] - PROUD]
+  out.face([[0, y0, -t], [length, y1, -t], [length, y1, t], [0, y0, t]], (p) => [p[0], p[2]])
+}
+
 function prism(out: Triangles, { outline, width }: PrismPart): void {
   extrude(out, outline, -width / 2, width / 2, (p) => [p[0], p[1]], (p, run) => [p[2], run])
 }
@@ -269,6 +281,7 @@ function shape(part: Part): Triangles {
   else if (part.kind === 'nose') nose(out, part)
   else if (part.kind === 'rail') rail(out, part)
   else if (part.kind === 'slab') slab(out, part)
+  else if (part.kind === 'rim') rim(out, part)
   else if (part.kind === 'prism') prism(out, part)
   else flat(out, part)
   return out

@@ -11,6 +11,7 @@ import { useHouse } from '../../core/store'
 import type { HouseDoc, StairStyle } from '../../core/types'
 import { useUI } from '../../core/ui'
 import { UNTRACED } from '../../scene/gi/giSource'
+import { unitDataOf } from '../../scene/gi/glass/unitData'
 import { RailingMeshes } from '../railings/RailingMeshes'
 import { StairMeshes } from '../stairs/StairMeshes'
 import { useStairDrag } from '../stairs/stairDrag'
@@ -79,6 +80,18 @@ describe('a styled stair in the scene', () => {
     const tags = meshes().flatMap((mesh) => (mesh.userData.pick ? [mesh.userData.pick as PartTag] : []))
     const parts = new Set(tags.flatMap(({ part, parts }): unknown[] => [...(parts ?? [part])]))
     expect(parts).toEqual(new Set(['body', 'frame', null]))
+  })
+
+  it('shows the cut edges of its glass, which cast no shadow, are not in the light’s rays and are no pane of the traced glass', async () => {
+    await show('glass')
+    const edges = meshes().filter(({ material }) => (material as MeshStandardMaterial).color.getHexString() === 'b4ccc0')
+    // The stair's and those of the railing on its own.
+    expect(edges).toHaveLength(2)
+    for (const edge of edges) {
+      expect(edge.castShadow).toBe(false)
+      expect(edge.userData[UNTRACED]).toBe(true)
+      expect(unitDataOf(edge)).toBeUndefined()
+    }
   })
 
   it('keeps its bars and handrails out of the light’s rays, and its steps and posts in', async () => {

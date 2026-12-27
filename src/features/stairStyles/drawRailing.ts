@@ -222,7 +222,8 @@ function paneParts(leg: Leg, starts: readonly [Start, Start], sizes: StyleSizes)
     const middle = plus(at, right, ((outer - inner) / 2) * out)
     for (const lower of [0, 0.095]) parts.push({ kind: 'round', of: 'steel', thin: true, at: place(middle, y - lower, dir), radius: CLAMP.radius, length: outer + inner, axis: 'across' })
   }
-  for (const piece of piecesOf(line, starts[0].fill, length - starts[1].fill, 0, 0)) {
+  const pieces = piecesOf(line, starts[0].fill, length - starts[1].fill, 0, 0)
+  for (const piece of pieces) {
     // Round a curve every straight piece is a pane, a touch apart so that they do not cross on the inside.
     const [s, t] = curved ? [piece.from + 0.002, piece.from + piece.length - 0.002] : [piece.from, piece.from + piece.length]
     if (t - s < 0.03) continue
@@ -232,7 +233,11 @@ function paneParts(leg: Leg, starts: readonly [Start, Start], sizes: StyleSizes)
       const [a, b] = [s + i * (wide + PANE_GAP), s + i * (wide + PANE_GAP) + wide]
       const { at, dir } = pointAlong(line, a)
       const y = lowEdge(a)
-      parts.push({ kind: 'slab', of: 'glass', at: place(at, y, dir), length: b - a, foot: [0, lowEdge(b) - y], head: [highEdge(a) - y, highEdge(b) - y], thick: sizes.pane!, skew: [0, 0], from: 0 })
+      const pane = { at: place(at, y, dir), length: b - a, foot: [0, lowEdge(b) - y] as [number, number], head: [highEdge(a) - y, highEdge(b) - y] as [number, number], thick: sizes.pane! }
+      parts.push({ kind: 'slab', of: 'glass', ...pane, skew: [0, 0], from: 0 })
+      // The cut edges, without which the pane is not seen at all in a room; round a curve only where the glass ends, or every
+      // one of its many pieces would show.
+      parts.push({ kind: 'rim', of: 'edge', thin: true, ...pane, ends: curved ? [piece === pieces[0], piece === pieces[pieces.length - 1]] : [true, true] })
       if (on.kind === 'steps') {
         // Behind a step's front the side is as high as it gets, so there is room for two.
         const { flight, from } = on
