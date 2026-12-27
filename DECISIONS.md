@@ -1745,3 +1745,9 @@ Grown plants were sketched in the page first and shown in four pictures: today a
 - The fences stay with the railings until Garden gets its strip in v56.
 - Width, climb and height keep their numbers in More. Typing a value at its arrow (2026-12-16, round 1 Q2) comes with the new screen, for every part at once.
 - Several selected of one kind keep the group's card. That a picture or an arrow changes them all is in the plan, for v56.
+
+## v55 arrow fixes: choices where the brief left room (2026-12-27)
+- **A wall over a stair (rule 7)** was to be 1.8 m over the highest step under it. Measured with Walk on a straight stair of 3.2 m: over step 1 from 2.0 m neither up nor down, from 2.2 m up but not down, from 2.34 m both; over step 3 from 2.4 m neither, from 2.6 m up only, from 2.69 m both; a door of 2.1 m at step 1 neither, of 2.4 m both. A body meets the wall 0.25 m before its middle and keeps the height of the highest step under any of it, 0.25 m behind, so the steps within 0.5 m of the wall count too. With that, 400 random walls the rule allows over random stairs are walked both ways. So 2.2 m over the first steps and a door of 2.1 m there stay refused; walker.ts was not changed.
+- "No room to walk under the wall" is said where no step, landing or plate of the stair meets the wall; handrails are not asked. A curved wall, a round window and fixed glass are refused as before, as "It would go through a wall". For a wall upstairs the one sentence stays, "A wall upstairs stands over this stair", as it is true either way.
+- A door in a wall that itself hangs 1.8 m or more over its floor does not count: Walk takes such a wall for whole.
+- A bend goes to the side it is pulled to, and at a tie of heights the lower flight is turned in from that side. Making the first flight wider stops where the middle of its foot would leave the platform it stands on; coming onto a platform from the ground is not stopped.

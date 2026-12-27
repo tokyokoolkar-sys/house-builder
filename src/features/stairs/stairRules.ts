@@ -13,12 +13,15 @@ import { wallPolyline } from '../walls'
 import { fitLandings, fitStair } from './fit'
 import { reachesAbove, standingRise } from './landing'
 import { ownProblem } from './stairFit'
+import { areaOf, wallOverStair } from './stairPassage'
 import { stairUndersides } from './stairGeometry'
 
 export const STAIR_REFUSED = 'The stair would cross a wall or leave the lot'
 export const STAIR_NARROW = 'Narrower than 0.9 m: fine for a loft, tight for a home'
 /** v55 (SPEC v55 rule 24): these two and the others below are shown as they are, to who places, bends or moves the stair. */
 export const STAIR_THROUGH_WALL = 'It would go through a wall'
+/** v55 (SPEC v55 rule 7): the stair touches no wall, but one over it, or the top of a door it goes through, is too low for a walker. */
+export const STAIR_LOW_WALL = 'No room to walk under the wall'
 export const STAIR_OFF_LOT = 'It would leave the lot'
 /** v13 rule 18: a wall of the level above crossing the hole a stair cuts there. */
 export const STAIR_UPSTAIRS_WALL = 'A wall upstairs stands over this stair'
@@ -86,12 +89,21 @@ export function stairProblem(doc: HouseDoc, stair: Stair): string | null {
   const footprint = stairFootprint(stair, rise)
   if (!footprint.every((p) => onLot(doc, p, EPSILON))) return STAIR_OFF_LOT
 
-  // v25 (V17): one that crosses it may still stand under a flight or landing, where it is lower than the stair's underside.
-  const crossing = (wall: Wall) => crossesOutline(wall, footprint) && !underStair(doc, stair, rise, wall)
-  if (Object.values(doc.walls).some((wall) => wall.levelId === stair.levelId && crossing(wall))) return STAIR_THROUGH_WALL
+  // v55: a wall that crosses it stops nobody where a walker on the stair passes under it, or through a door in it.
+  const over = (wall: Wall) => (crossesOutline(wall, footprint) ? wallOverStair(doc, stair, stairPlan(stair, rise), wall) : 'free')
+  let low = false
+  for (const wall of Object.values(doc.walls)) {
+    if (wall.levelId !== stair.levelId) continue
+    const is = over(wall)
+    // v25 (V17): one may also stand under a flight or landing, where it is lower than the stair's underside.
+    if (is === 'free' || underStair(doc, stair, rise, wall)) continue
+    if (is === 'meets') return STAIR_THROUGH_WALL
+    low = true
+  }
+  if (low) return STAIR_LOW_WALL
   // The hole it cuts in the floor above must be clear of that level's walls (rule 18).
   const above = levelAbove(doc, stair.levelId)
-  if (above && reachesAbove(doc, stair) && wallsOnLevel(doc, above.id).some((wall) => crossesOutline(wall, footprint))) return STAIR_UPSTAIRS_WALL
+  if (above && reachesAbove(doc, stair) && wallsOnLevel(doc, above.id).some((wall) => over(wall) !== 'free')) return STAIR_UPSTAIRS_WALL
   return null
 }
 
@@ -115,9 +127,6 @@ export function bodyInFrame(wall: Wall, stair: Pick<Stair, 'at' | 'dir'>): Vec2[
     return [[side(a, sides.left), side(b, sides.left), side(b, -sides.right), side(a, -sides.right)].map(toFrame)]
   })
 }
-
-const areaOf = (points: readonly Vec2[]): number =>
-  Math.abs(points.reduce((sum, a, i) => sum + a.x * points[(i + 1) % points.length].z - points[(i + 1) % points.length].x * a.z, 0)) / 2
 
 /**
  * v25 (SPEC V17): whether a wall that reaches into the stair's outline stands wholly under it, with headroom: for each
