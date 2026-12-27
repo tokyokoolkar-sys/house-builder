@@ -372,6 +372,17 @@ describe('the ring', () => {
     expect(gestures.down(at(2.4, 2))).toBe(true)
   })
 
+  it('leaves a lone piece of furniture its own drag there too', () => {
+    house().load({ ...house().doc, furniture: { k: { id: 'k', kind: 'coffee-table', levelId: 'ground', at: { x: 2, z: 2 }, rotationDeg: 0, width: 0.8, depth: 0.8, height: 0.4 } } })
+    const table: Selection = { kind: 'furniture', id: 'k' }
+    select(table)
+    const { x, z } = { x: 2 + Math.hypot(0.4, 0.4) + 0.4, z: 2 }
+    under = nothing
+    expect(gestures.down(at(x, z))).toBe(true)
+    under = on(table)
+    expect(drag(at(x, z), at(2, 3))).toEqual({ down: false, moves: [false], click: false })
+  })
+
   it('yields to a handle lying over it', () => {
     select(wall('a'), wall('b'))
     under = { ...nothing, handle: true }

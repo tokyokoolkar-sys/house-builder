@@ -1,7 +1,6 @@
 // The gestures' eyes: page points into the 3D scene and back.
 import { Plane, Vector2, Vector3, type Camera, type Raycaster, type Scene } from 'three'
 import { pickOf } from '../../core/pick'
-import { railingAround } from '../../features/railings/nearby'
 import { withRailing } from '../../features/railings/nearMiss'
 import { isHandle } from '../isHandle'
 import type { View } from './gestures'
@@ -32,8 +31,7 @@ export function createView(three: () => Three, canvas: () => Box): View {
       const nearest = hits.find(({ object }) => pickOf(object))
       return {
         // Any handle on the ray: R3F hands it the press even from behind a wall.
-        // A railing's equal parts are one mesh with a raycast of its own, and no handle.
-        handle: hits.some(({ object }) => isHandle(object) && !railingAround(object)),
+        handle: hits.some(isHandle),
         tag: nearest ? pickOf(nearest.object) : null,
         point: nearest ? { x: nearest.point.x, z: nearest.point.z } : null,
       }

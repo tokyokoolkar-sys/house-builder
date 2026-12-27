@@ -46,7 +46,7 @@ function seen({ point }: Near, { scene, camera }: Aim): number | null {
   const there = point.clone().project(camera)
   caster.setFromCamera(spot.set(there.x, there.y), camera)
   const away = caster.ray.origin.distanceTo(point)
-  const before = caster.intersectObject(scene, true).find(({ object }) => object instanceof Mesh && shown(object) && drawnMaterial(object) && !isHandle(object) && !railingAround(object))
+  const before = caster.intersectObject(scene, true).find((hit) => hit.object instanceof Mesh && shown(hit.object) && drawnMaterial(hit.object) && !isHandle(hit) && !railingAround(hit.object))
   return before && before.distance < away - HIDES ? null : away
 }
 
@@ -57,7 +57,7 @@ function seen({ point }: Near, { scene, camera }: Aim): number | null {
 export function nearMiss(hits: readonly Intersection[], aim: Aim): Intersection | null {
   const { tool, viewing } = useUI.getState()
   if (tool !== 'select' || viewing) return null
-  if (hits.some(({ object }) => isHandle(object) && !railingAround(object))) return null
+  if (hits.some(isHandle)) return null
   const first = hits.find(({ object }) => shown(object) && pickOf(object))
   if (first && keepsClick(first.object)) return null
 
