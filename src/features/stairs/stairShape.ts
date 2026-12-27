@@ -166,7 +166,8 @@ export function sliding(doc: HouseDoc, stair: Stair, landing: number): (steps: n
  * sentence says why.
  */
 export function swinging(doc: HouseDoc, stair: Stair): (foot: Vec2) => Shaped {
-  const [first, ...rest] = stairBends(stair, stairRise(doc, stair))
+  const rise = stairRise(doc, stair)
+  const [first, ...rest] = stairBends(stair, rise)
   if (!first) return () => ({ stair, stopped: null })
   const turned = (turn: Side, half: boolean): StairBend[] => {
     // A U from before v55 keeps its flights side by side on either side.
@@ -175,10 +176,12 @@ export function swinging(doc: HouseDoc, stair: Stair): (foot: Vec2) => Shaped {
   }
   const now = (bend: StairBend) => bend.turn === first.turn && !bend.half === !first.half
   const straightOn = rest.length > 0 ? [{ ...rest[0], steps: rest[0].steps + first.steps }, ...rest.slice(1)] : []
-  const places = [turned('left', false), turned('right', false), turned('left', true), turned('right', true), straightOn].flatMap((bends, i) => {
-    if (i < 4 && now(bends[0])) return [{ at: stair.at, stair, problem: stairProblem(doc, stair) }]
-    const next = withHeadKept(doc, stair, withBends(stair, bends))
-    return next ? [{ at: next.at, stair: next, problem: stairProblem(doc, next) }] : []
+  const places = [turned('left', false), turned('right', false), turned('left', true), turned('right', true), straightOn].map((bends, i) => {
+    if (i < 4 && now(bends[0])) return { at: stair.at, stair, problem: stairProblem(doc, stair) }
+    const shaped = withBends(stair, bends)
+    const next = withHeadKept(doc, stair, shaped)
+    // One that finds no footing is where its foot would be, to say so when the pointer is nearest to that.
+    return next ? { at: next.at, stair: next, problem: stairProblem(doc, next) } : { at: keepHead(stair, shaped, rise).at, stair, problem: STAIR_NO_FOOTING }
   })
   return (foot) => {
     const off = ({ at }: { at: Vec2 }) => Math.hypot(at.x - foot.x, at.z - foot.z)
@@ -194,9 +197,14 @@ export function swinging(doc: HouseDoc, stair: Stair): (foot: Vec2) => Shaped {
  */
 export function widening(doc: HouseDoc, stair: Stair, end: StairEnd, side: Side): (width: number, step: number) => Shaped {
   const fits = stairProblem(doc, stair) === null
-  const wide = once((width: number): Tried =>
-    end === 'head' ? tried(doc, withHeadKept(doc, stair, { ...stair, width })) : tried(doc, { ...stair, ...widenSide(stair, side, width) }),
-  )
+  // The middle of the foot moves with the side: on a platform it may not come off it. One that stands on none is not asked.
+  const footed = (next: Stair) => withStanding(doc, next).base === stair.base
+  const seated = stair.base !== undefined && footed(stair)
+  const wide = once((width: number): Tried => {
+    if (end === 'head') return tried(doc, withHeadKept(doc, stair, { ...stair, width }))
+    const next = { ...stair, ...widenSide(stair, side, width) }
+    return seated && !footed(next) ? STAIR_NO_FOOTING : tried(doc, next)
+  })
   return (width, step) => goThrough(stair, fits, stepsTo(stair.width, Math.min(STAIR_WIDTH_MAX, Math.max(STAIR_WIDTH_MIN, width)), step), wide)
 }
 

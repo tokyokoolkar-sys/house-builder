@@ -147,9 +147,10 @@ export function StairTool() {
     press.current = null
     return true
   })
-  // Rule 21: from then on it keeps that way, until the tool is left.
+  // Rule 21: from then on it keeps that way, until the tool is left. A drag picks the way itself (rule 22): R does nothing then.
   useToolKey('R', () => {
-    chosenWay = ((way.current + 1) % 4) as Way
+    if (press.current?.dragged) return true
+    chosenWay = (((press.current?.way ?? way.current) + 1) % 4) as Way
     if (press.current) press.current.way = chosenWay
     return true
   })

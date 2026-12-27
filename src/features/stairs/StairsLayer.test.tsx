@@ -282,6 +282,21 @@ describe('the stair tool (SPEC v55 rules 21 to 24)', () => {
     expect(amiss).toEqual([])
   })
 
+  it('R while a drag picks the way does nothing, then or later; pressed and not yet dragged it turns the stair', async () => {
+    await send('Down', [-6, -4], { shiftKey: true })
+    await send('Move', [-6, 2], { shiftKey: true })
+    await act(async () => void emitToolKey('R'))
+    await send('Up', [-6, 2], { shiftKey: true })
+    await send('Click', [-6, 2], { shiftKey: true })
+    // The next one goes the way the last one did, not one R chose.
+    await drag([0, -4], undefined, { shiftKey: true })
+    await send('Down', [6, 0])
+    await act(async () => void emitToolKey('R'))
+    await send('Up', [6, 0])
+    await send('Click', [6, 0])
+    expect(stairs().map((stair) => stair.dir)).toEqual([1, 1, 2])
+  })
+
   it('left while pressed it places nothing', async () => {
     await send('Down', [0, 0])
     await act(async () => useUI.getState().setTool('select'))

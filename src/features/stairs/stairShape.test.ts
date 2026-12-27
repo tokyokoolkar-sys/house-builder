@@ -7,7 +7,7 @@ import { stairArrival, stairBends, stairDirection, stairFootprint, stairPlan } f
 import type { FloorShape, HouseDoc, Stair, StairBend } from '../../core/types'
 import { STAIR_TOO_FEW } from './stairFit'
 import { STAIR_OFF_LOT, STAIR_THROUGH_WALL, stairProblem } from './stairRules'
-import { bending, climbing, shapeName, shapeWords, sliding, swinging, widening, widenSide, type Shaped } from './stairShape'
+import { bending, climbing, shapeName, shapeWords, sliding, STAIR_NO_FOOTING, swinging, widening, widenSide, type Shaped } from './stairShape'
 
 const quarter = (steps: number, turn: 'left' | 'right'): StairBend => ({ steps, turn })
 const half = (steps: number, turn: 'left' | 'right'): StairBend => ({ steps, turn, half: true })
@@ -258,6 +258,15 @@ describe('swinging the first flight (rule 28)', () => {
     expect(stairProblem(doc, stair)).toBeNull()
   })
 
+  it('says so where the nearest place has no footing for it', () => {
+    // On the platform its climb is shorter and its foot further on, past the edge; off it the foot is back over the platform.
+    const doc = house([], [[1, [0, -4, 2, -1]]])
+    const stair: Stair = { ...base, bends: [quarter(9, 'left')] }
+    const { stair: next, stopped } = swinging(doc, stair)({ x: 1.64, z: -2.74 })
+    expect(stopped).toBe(STAIR_NO_FOOTING)
+    expect(stairProblem(doc, next)).toBeNull()
+  })
+
   it('an old U swings to its other side with its flights side by side still', () => {
     const doc = house()
     const u: Stair = { ...base, kind: 'u', turn: 'left', split: 9 }
@@ -300,6 +309,19 @@ describe('the width (rule 29)', () => {
       expect(next.stopped).toBeNull()
       expectHeadKept(doc, stair, next.stair)
     }
+  })
+
+  it('at the first flight it stops where the middle of the foot would leave its platform, and says so', () => {
+    // The platform ends 0.1 m to the right of the foot's middle: 0.2 m wider the middle is at its edge.
+    const doc = house([], [[0.6, [-1, -2, 1, 0.1]]])
+    const stair: Stair = { ...base, base: 0.6 }
+    const pulled = widening(doc, stair, 'foot', 'right')
+    expect(pulled(1.15, 0.05)).toMatchObject({ stair: { width: 1.15, base: 0.6 }, stopped: null })
+    const { stair: last, stopped } = pulled(1.6, 0.05)
+    expect(stopped).toBe(STAIR_NO_FOOTING)
+    expect(last.at.z).toBeLessThanOrEqual(0.1)
+    expect(last.width).toBeGreaterThanOrEqual(1.15)
+    expect(widening(doc, stair, 'foot', 'left')(1.6, 0.05)).toMatchObject({ stair: { width: 1.6 }, stopped: null })
   })
 
   it('a spiral grows round its post', () => {
