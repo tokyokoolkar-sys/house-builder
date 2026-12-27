@@ -1,5 +1,5 @@
 // The card of a selected void: its railing switch.
-import { railingPart } from '../../core/finishEdit'
+import { railingPart, railingRailPart } from '../../core/finishEdit'
 import { useHouse } from '../../core/store'
 import { useUI } from '../../core/ui'
 import { OptionButton, OptionGroup } from '../../hud/controls'
@@ -20,7 +20,20 @@ export function VoidOptions() {
           Off
         </OptionButton>
       </OptionGroup>
-      {shape.railing ? <FinishPicker key={shape.id} parts={[{ key: 'railing', label: 'Railing', part: railingPart(shape.id) }]} /> : null}
+      {shape.railing ? (
+        <FinishPicker
+          key={shape.id}
+          parts={
+            // v55 (SPEC v55 rule 15): a styled railing has two colours, Plain its one.
+            shape.railingStyle
+              ? [
+                  { key: 'railing', label: 'Frame', part: railingPart(shape.id) },
+                  { key: 'rail', label: 'Handrail', part: railingRailPart(shape.id) },
+                ]
+              : [{ key: 'railing', label: 'Railing', part: railingPart(shape.id) }]
+          }
+        />
+      ) : null}
     </>
   )
 }
