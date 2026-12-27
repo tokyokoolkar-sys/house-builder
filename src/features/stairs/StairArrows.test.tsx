@@ -16,6 +16,7 @@ import { mountScene, type Rig, type World } from '../walls/testRig'
 import { useStairDrag } from './stairDrag'
 import { StairArrows } from './StairArrows'
 import { STAIR_THROUGH_WALL } from './stairRules'
+import { StairsLayer } from './StairsLayer'
 
 const said = vi.hoisted(() => ({ last: null as unknown }))
 vi.mock('@react-three/drei', () => ({
@@ -189,6 +190,20 @@ describe('the bend', () => {
     await act(async () => void emitToolKey('Escape'))
     expect(useUI.getState().selection).toBeNull()
     await select.unmount()
+  })
+
+  it('Escape ends an arrow’s own pull, also where the stair was selected as its tool was left: moving on shows nothing more', async () => {
+    await open()
+    await rig.unmount()
+    rig = await mountScene(<StairsLayer />)
+    await hold('right', [0, 0, 0.5])
+    expect(useStairDrag.getState().drag).not.toBeNull()
+    await act(async () => void emitToolKey('Escape'))
+    const from = arrowCentre(rig, 'right')!
+    await rig.send('Move', [from[0], from[1], from[2] + 9], 1)
+    expect(useStairDrag.getState().drag).toBeNull()
+    await release()
+    expect(commits()).toBe(0)
   })
 
   it('a second pull right after the first starts from the stair the first one left', async () => {

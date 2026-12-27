@@ -12,11 +12,13 @@ import { endStairDrag, useStairDrag } from './stairDrag'
 
 /** Mounted only under the select tool. Leaving the tool, or deselecting, drops a drag in progress. */
 function SelectedStair() {
-  // Esc takes back a drag in progress and, asked first, keeps the select tool's own Escape from clearing the selection.
+  // Esc takes back a drag of its body and, asked first, keeps the select tool's own Escape from clearing the selection. An arrow
+  // has a session of its own to end (scene/handleSession), which must hear it.
   useToolKey(
     'Escape',
     () => {
-      if (!useStairDrag.getState().drag) return false
+      const { drag } = useStairDrag.getState()
+      if (!drag || drag.arrow) return false
       endStairDrag(false)
       return true
     },

@@ -15,17 +15,15 @@ export function subscribeToolKey(key: ToolKey, handler: ToolKeyHandler, first = 
   return () => void set.delete(handler)
 }
 
-/** Runs every subscriber; true if any of them consumed the key. A first subscriber that consumes it ends it there. */
+const takes = (handler: ToolKeyHandler) => handler() === true
+
+/**
+ * True if any subscriber consumed the key. v55: the first ones are asked one by one, the newest before the older, for what was
+ * begun last is given up first (SPEC v55 rule 51); one that consumes it ends it there. All the others hear it, whoever consumes it.
+ */
 export function emitToolKey(key: ToolKey): boolean {
-  let consumed = false
-  for (const handler of [...firstHandlers[key]]) {
-    if (handler() === true) consumed = true
-  }
-  if (consumed) return true
-  for (const handler of [...handlers[key]]) {
-    if (handler() === true) consumed = true
-  }
-  return consumed
+  if ([...firstHandlers[key]].reverse().some(takes)) return true
+  return [...handlers[key]].filter(takes).length > 0
 }
 
 /**
