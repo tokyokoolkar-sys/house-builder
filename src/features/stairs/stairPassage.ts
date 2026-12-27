@@ -1,6 +1,7 @@
 // v55 (SPEC v55 rules 7 and 34): where a wall that crosses a stair's outline is in nobody's way: one that hangs over the steps,
 // or has an opening the whole stair goes through. Pure, tested.
-import { STAIR_SPIRAL_STEP, WALKER_HEIGHT, WALKER_RADIUS } from '../../core/constants'
+import { STAIR_SPIRAL_STEP, STEP_UP, WALKER_HEIGHT, WALKER_RADIUS } from '../../core/constants'
+import { pointInPolygon } from '../../core/geometry'
 import { bottomOf, hangsOver, levelBase } from '../../core/levels'
 import { archRise, glassFixed, openingShape, springing } from '../../core/openingShape'
 import { stairDirection, stairPoint, type StairLocal, type StairPlan } from '../../core/stairs'
@@ -17,8 +18,11 @@ const SIDE_SLACK = 0.01
 /**
  * How far past the wall a step still counts, metres: the body meets the wall with its front, a radius before its middle, and
  * keeps the height of the highest step under any of it, a radius behind (walker.ts). Without it Walk stops on stairs allowed here.
+ * A millimetre more: pushed back from the wall, the body stands a hair further off, on a step that begins just there.
  */
-const BODY_REACH = 2 * WALKER_RADIUS
+const BODY_REACH = 2 * WALKER_RADIUS + 0.001
+/** how far beside a wall's face Walk looks for the floor a door opens onto (meets.ts) */
+const FLOOR_PROBE = 0.1
 
 /** A part of a stair: what it covers on plan, its walking surface, and how high its underside and its highest edge are at a point. */
 interface Part {
@@ -98,13 +102,15 @@ export function wallOverStair(doc: HouseDoc, stair: Stair, plan: StairPlan, wall
   const body = { x0: -more, x1: length + more, z0: -right, z1: left }
   const wide = { x0: body.x0 - BODY_REACH, x1: body.x1 + BODY_REACH, z0: body.z0 - BODY_REACH, z1: body.z1 + BODY_REACH }
   // The wall's underside, in metres over the stair's bottom.
-  const floor = levelBase(doc, wall.levelId) - levelBase(doc, stair.levelId) + bottomOf(wall) - bottomOf(stair)
+  const level = levelBase(doc, wall.levelId) - levelBase(doc, stair.levelId) - bottomOf(stair)
+  const floor = level + bottomOf(wall)
 
   // The highest step a walker has under it at the wall; the stair's own highest and lowest part in it, and how far along it they go.
   let step = -Infinity
   let [low, high, from, to] = [Infinity, -Infinity, Infinity, -Infinity]
-  for (const part of partsOf(plan)) {
-    const ring = part.ring.map(toWall)
+  const parts = partsOf(plan).map((part) => ({ ...part, plan: part.ring.map(toWall) }))
+  for (const part of parts) {
+    const ring = part.plan
     if (areaOf(clipToRect(ring, wide)) > NO_AREA) step = Math.max(step, part.top)
     const within = clipToRect(ring, body)
     if (areaOf(within) <= NO_AREA) continue
@@ -124,8 +130,16 @@ export function wallOverStair(doc: HouseDoc, stair: Stair, plan: StairPlan, wall
     const beside = Math.max(-first, last) <= opening.width / 2 + SIDE_SLACK
     return beside && bottom <= low + EPSILON && bottom + headAt(opening, Math.min(opening.width / 2, Math.max(-first, last))) >= high - EPSILON
   })
-  // Walk takes a wall that hangs over its own floor for whole, doors and all, and an arch to where its sides end.
-  const walked = (opening: Opening) => !hangsOver(doc, wall, wall.levelId) && floor + opening.sill + springing(opening) - step >= WALKER_HEIGHT - EPSILON
+  // Walk takes a door for one only where, beside its middle, a floor or a step lies at most a step under its bottom.
+  const reached = (opening: Opening) => {
+    const bottom = floor + opening.sill
+    if (bottom - level <= STEP_UP + EPSILON) return true
+    const beside = [left + FLOOR_PROBE, -(right + FLOOR_PROBE)].map((z): Vec2 => ({ x: opening.offset, z }))
+    return parts.some((part) => Math.abs(bottom - part.top) <= STEP_UP + EPSILON && beside.some((p) => pointInPolygon(p, part.plan)))
+  }
+  // It takes a wall that hangs over its own floor for whole, doors and all, and an arch to where its sides end.
+  const walked = (opening: Opening) =>
+    !hangsOver(doc, wall, wall.levelId) && reached(opening) && floor + opening.sill + springing(opening) - step >= WALKER_HEIGHT - EPSILON
   if (through.some(walked)) return 'free'
   return through.length > 0 || floor >= high - EPSILON ? 'low' : 'meets'
 }
