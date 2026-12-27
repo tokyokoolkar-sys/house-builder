@@ -75,9 +75,6 @@ interface Aim {
 }
 
 interface Press extends RailingPress {
-  /** the house and the storey it was made on: on another it means nothing any more */
-  doc: HouseDoc
-  levelId: Id
   /** the edge it began on, also at its corner: the piece keeps to the edges at that height */
   on: EdgeCandidate | null
   /** where it would end now */
@@ -85,8 +82,8 @@ interface Press extends RailingPress {
   client: { x: number; y: number }
 }
 
-/** Whether it was made on another house (an undo while the button is held) or another storey than there is now. */
-const stale = ({ doc, levelId }: Press): boolean => doc !== useHouse.getState().doc || levelId !== currentLevel().id
+/** The house and the storey a press is made on: on another (an undo while the button is held, PageUp) it means nothing any more. */
+const ground = (): { doc: HouseDoc; levelId: Id } => ({ doc: useHouse.getState().doc, levelId: currentLevel().id })
 
 /** What is drawn: the first point of a straight piece being pulled, the edge it began on or the one lit, and the pointer's spot. */
 interface Shown {
@@ -107,6 +104,12 @@ export function RailingTool() {
   const doc = useHouse((s) => s.doc)
   const candidates = useMemo(() => edgeCandidates(doc, active.id), [doc, active.id])
   const press = useRef<Press | null>(null)
+  /** what the last press was made on, one that adds a point too */
+  const began = useRef<ReturnType<typeof ground> | null>(null)
+  const stale = () => {
+    const now = ground()
+    return began.current !== null && (began.current.doc !== now.doc || began.current.levelId !== now.levelId)
+  }
   /** a finger has no hover: once it lifts no edge is lit until the next press */
   const lifted = useRef(false)
   // Ctrl turns object snapping off; the frame loop has no event, so it reads the last move's.
@@ -171,7 +174,7 @@ export function RailingTool() {
   const release = () => {
     const held = press.current
     press.current = null
-    const laid = held && !stale(held) ? letGo(held, held.to) : null
+    const laid = held && !stale() ? letGo(held, held.to) : null
     if (laid?.lay === 'edge') addEdgeRailing(laid.edge.along)
     else if (laid?.lay === 'piece') finishRailing(laid.nodes, laid.edge ?? undefined)
     else if (laid) addPoint(laid.at)
@@ -203,10 +206,11 @@ export function RailingTool() {
   const pointer = useGroundPointer(drawnAt, {
     onDown: (point, event) => {
       lifted.current = false
+      began.current = ground()
       ctrl.current = event.nativeEvent.ctrlKey
       if (!tapAllowed(event) || useRailingDraft.getState().points.length > 0) return
       const { at, edge: lit, on } = aim(point, ctrl.current)
-      press.current = { from: at, to: at, edge: lit, on, dragged: false, doc: useHouse.getState().doc, levelId: active.id, client: { x: event.clientX, y: event.clientY } }
+      press.current = { from: at, to: at, edge: lit, on, dragged: false, client: { x: event.clientX, y: event.clientY } }
     },
     onMove: (_point, event) => {
       ctrl.current = event.nativeEvent.ctrlKey
@@ -214,13 +218,13 @@ export function RailingTool() {
       const held = press.current
       if (!held) return
       // The button is no longer down, so the release went unseen: give the press up.
-      if (!(event.buttons & 1) || stale(held)) return void (press.current = null)
+      if (!(event.buttons & 1) || stale()) return void (press.current = null)
       held.dragged ||= pastClickSlop(held.client, event)
       if (held.dragged) held.to = endOf(held)
     },
     onClick: (point, event) => {
       // v20 rule 2: a touch a second finger joined was the camera's.
-      if (event.delta > clickSlop() || !tapAllowed(event)) return void (press.current = null)
+      if (event.delta > clickSlop() || !tapAllowed(event) || stale()) return void (press.current = null)
       ctrl.current = event.nativeEvent.ctrlKey
       // The second press of a double-click finishes, at the point the first one set, and does nothing after a click on an edge.
       // A finger finishes on its double-tap alone (v20 rule 1): its count says nothing of how far apart the two taps were.
@@ -271,7 +275,7 @@ export function RailingTool() {
 
   // Read per frame: moves stop at the HUD and off the lot, and what is shown must go when the pointer does.
   useFrame(() => {
-    if (press.current && stale(press.current)) press.current = null
+    if (stale()) press.current = null
     const held = press.current
     const point = pointer.current
     let next = NOTHING

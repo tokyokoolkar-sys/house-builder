@@ -215,6 +215,18 @@ describe('a press that the house or the storey changes under', () => {
     await open()
   })
 
+  it('adds no point to those set', async () => {
+    await show(withRaised())
+    await press([-5, 1.2, 3], undefined, { ctrlKey: true })
+    const { points } = useRailingDraft.getState()
+    expect(points).toHaveLength(1)
+    await send('Down', [2, 1.2, 3], { buttons: 1 })
+    await act(async () => useHouse.getState().commit('Other', (draft) => void delete draft.floors.p))
+    await act(async () => letGoOnWindow())
+    await send('Click', [2, 1.2, 3])
+    expect(useRailingDraft.getState().points).toEqual(points)
+  })
+
   it('lays nothing once another storey is shown', async () => {
     const doc = emptyDoc()
     doc.levels.push({ id: 'up', height: 3 })
