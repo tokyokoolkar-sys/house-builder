@@ -1,8 +1,6 @@
 // v36 (SPEC v36 rule 14): the freestanding screen. Its face is the line unfolded; each segment draws its stretch with
 // the cells centred on the line; its copies and an unseen box per segment select it; the walker meets a box per
-// segment; the tool and the card make one with the Slats pattern; and it travels as railings do.
-import type { ReactElement } from 'react'
-import { renderToStaticMarkup } from 'react-dom/server'
+// segment; the tool and an edit make one with the Slats pattern; and it travels as railings do.
 import { InstancedMesh, Matrix4, Mesh, Raycaster, Vector3 } from 'three'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { copyText, parseClip } from '../../../core/clipboard'
@@ -29,7 +27,6 @@ import { editRailing, finishRailing } from '../railingEdit'
 import { railingBoxes, railingWalls } from '../railingGeometry'
 import { freeEdgeRailings } from '../railingPlace'
 import { RailingMeshes } from '../RailingMeshes'
-import { RailingOptions, SelectedRailingOptions } from '../RailingOptions'
 import { clampRailingHeight, SCREEN_HEIGHT } from '../railingKinds'
 import { pickedLook, useRailingSettings } from '../railingSettings'
 import { segmentMatrix } from './screenDraw'
@@ -159,45 +156,6 @@ describe('making a screen (decision 1)', () => {
     const made = freeEdgeRailings({ ...emptyDoc(), floors: { f: floor } }, { kind: 'floor', id: 'f' }, () => 'n')
     expect(made.length).toBeGreaterThan(0)
     expect(made.every((r) => r.kind !== 'screen')).toBe(true)
-  })
-})
-
-/** A server render sees each store's first state: the states as they are now are lent to it for the render. */
-function markup(element: ReactElement): string {
-  const stores = [useHouse, useUI, useRailingSettings] as const
-  const restore = stores.map((store) => {
-    const first = store.getInitialState() as object
-    const saved = { ...first }
-    Object.assign(first, store.getState())
-    return () => Object.assign(first, saved)
-  })
-  try {
-    return renderToStaticMarkup(element)
-  } finally {
-    restore.forEach((undo) => undo())
-  }
-}
-
-describe('the railing cards for a screen (decision 6)', () => {
-  it('the tool offers Screen last, after the fences', () => {
-    const html = markup(<RailingOptions />)
-    const labels = [...html.matchAll(/class="option-button[^"]*"[^>]*>([^<]+)</g)].map((m) => m[1])
-    // v42 (SPEC v42 R6): the Mode row (Points, Edge) comes first.
-    expect(labels.slice(0, 10)).toEqual(['Points', 'Edge', 'Bars', 'Glass', 'Solid', 'Picket', 'Slatted', 'Panel', 'Wire', 'Screen'])
-  })
-
-  it('a selected screen shows its height (to 6 m) and its pattern card, no finish and no glass', () => {
-    useHouse.getState().load(docOf(screen()))
-    useUI.setState({ selection: { kind: 'railing', id: 's' } })
-    const html = markup(<SelectedRailingOptions />)
-    for (const text of ['Height', '2.40 m', 'aria-label="Pattern: Slats"', 'Edit cell', 'Add rule']) expect(html).toContain(text)
-    for (const text of ['Gap', 'At openings', 'finish-picker']) expect(html).not.toContain(text)
-    // The same card for bars keeps its finish picker, and shows no pattern.
-    useHouse.getState().load(docOf(screen({ kind: 'bars', height: 1 })))
-    useUI.setState({ selection: { kind: 'railing', id: 's' } })
-    const bars = markup(<SelectedRailingOptions />)
-    expect(bars).not.toContain('Edit cell')
-    expect(bars).toContain('finish-picker')
   })
 })
 

@@ -3,8 +3,8 @@
 import type { ToolKey } from '../core/toolKeys'
 import type { ToolId } from '../core/types'
 
-/** The tools whose drawing a finger has to finish or undo by button. */
-export const DRAFT_TOOLS: readonly ToolId[] = ['wall', 'floor', 'roof', 'shape', 'railing', 'measure']
+/** The tools whose drawing a finger has to finish or undo by a button of their card. v55: a railing's are in the strip. */
+export const DRAFT_TOOLS: readonly ToolId[] = ['wall', 'floor', 'roof', 'shape', 'measure']
 
 /** The tools whose R turns what is being placed or drawn: a finger has no R, so the card shows Turn (v20 20c). */
 export const TURN_TOOLS: readonly ToolId[] = ['opening', 'furniture', 'roof', 'wall', 'room']

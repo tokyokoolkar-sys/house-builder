@@ -1,7 +1,7 @@
 // The storey stack: top level at the top, "+" above it. A level's button makes it active;
 // the active level's button opens its card (height, where it starts, delete). PageUp/PageDown also switch.
 // v13: under each level above the ground, where it starts ("+1.5 m"), in base order as the list is kept.
-import { useEffect, useRef, type KeyboardEvent } from 'react'
+import { useCallback, useEffect, useRef, type KeyboardEvent } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import { LEVEL_HEIGHT_MAX, LEVEL_HEIGHT_MIN, LEVEL_HEIGHT_STEP, MAX_LEVELS } from '../core/constants'
 import {
@@ -21,10 +21,13 @@ import { useHouse } from '../core/store'
 import type { HouseDoc, Id } from '../core/types'
 import { useUI } from '../core/ui'
 import { isLocked, type VisKind } from '../core/visibility'
+import { measured } from '../features/bar/barLayout'
 import { SlabEdgeRow } from '../features/floors/SlabEdgeRow'
 import { METRE_STEPS } from '../scene/arrowMath'
 import { NumberField, OptionGroup } from './controls'
 import { setLevelPanel, useLevelCard, type OpenPanel } from './levelCardStore'
+
+const place = measured('levels')
 
 /** A level's base as the list shows it: "+1.5 m", "+3.2 m". */
 const baseLabel = (base: number): string => `+${Number(base.toFixed(2))} m`
@@ -134,6 +137,11 @@ export function LevelPicker() {
   const open = useLevelCard((s) => s.open)
   const panel = open?.levelId === active.id ? open.panel : null
   const root = useRef<HTMLDivElement>(null)
+  // The bar beside a selected thing keeps clear of it (SPEC v55 rule 37).
+  const levels = useCallback((element: HTMLDivElement | null) => {
+    root.current = element
+    return place(element)
+  }, [])
 
   // A press anywhere else closes the open panel.
   useEffect(() => {
@@ -158,7 +166,7 @@ export function LevelPicker() {
   const full = ids.length >= MAX_LEVELS
 
   return (
-    <div className="level-picker" ref={root} onKeyDown={onKeyDown}>
+    <div className="level-picker" ref={levels} onKeyDown={onKeyDown}>
       <nav className="level-stack glass" aria-label="Levels">
         <button
           type="button"
