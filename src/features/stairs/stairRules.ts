@@ -101,9 +101,11 @@ export function stairProblem(doc: HouseDoc, stair: Stair): string | null {
     low = true
   }
   if (low) return STAIR_LOW_WALL
-  // The hole it cuts in the floor above must be clear of that level's walls (rule 18).
+  // The hole it cuts in the floor above must be clear of that level's walls (v13 rule 18): one that stands on that floor keeps the
+  // floor under it, however high it is over the steps; one that hangs over it is asked as those down here are.
   const above = levelAbove(doc, stair.levelId)
-  if (above && reachesAbove(doc, stair) && wallsOnLevel(doc, above.id).some((wall) => over(wall) !== 'free')) return STAIR_UPSTAIRS_WALL
+  const stands = (wall: Wall) => bottomOf(wall) <= EPSILON && crossesOutline(wall, footprint)
+  if (above && reachesAbove(doc, stair) && wallsOnLevel(doc, above.id).some((wall) => stands(wall) || over(wall) !== 'free')) return STAIR_UPSTAIRS_WALL
   return null
 }
 
