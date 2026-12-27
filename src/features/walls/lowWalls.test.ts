@@ -51,8 +51,9 @@ describe('the Height control below the level (rule 8)', () => {
   })
 
   it('clears a tall height and "up to roof" when made low', () => {
-    useHouse.getState().load(house({ w: [0, 0, 4, 0] }))
-    doc().walls.w.toRoof = true
+    const raised = house({ w: [0, 0, 4, 0] })
+    raised.walls.w.toRoof = true
+    useHouse.getState().load(raised)
     setWallHeight('w', 1.2)
     expect(doc().walls.w).toMatchObject({ low: 1.2 })
     expect(doc().walls.w.toRoof).toBeUndefined()
