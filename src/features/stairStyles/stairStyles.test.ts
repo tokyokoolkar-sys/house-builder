@@ -225,6 +225,17 @@ describe('a styled stair', () => {
     }
   })
 
+  it.each(CASES.filter(([style]) => style !== 'steelWood'))('%s, %s: has no closed underside near the floor, where Bounced light would take the grass under it for light', (style, _, patch) => {
+    const { drawn } = laid(style, patch)
+    for (const { geometry } of partMeshes(drawn.stair.filter(({ kind, of }) => of === 'frame' && (kind === 'prism' || kind === 'slab' || kind === 'flat')))) {
+      const [p, n] = [geometry.getAttribute('position').array, geometry.getAttribute('normal').array]
+      for (let i = 0; i < p.length; i += 9) {
+        const low = Math.min(p[i + 1], p[i + 4], p[i + 7])
+        if (n[i + 1] < -0.2 && low > 1e-6) expect(low).toBeGreaterThan(0.25)
+      }
+    }
+  })
+
   it('meets the railing upstairs in one post that the stair owns, as tall as the higher rail needs', () => {
     for (const style of STYLES)
       for (const width of [0.6, 0.8, 1, 2])

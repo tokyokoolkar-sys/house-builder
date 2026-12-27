@@ -4,7 +4,7 @@ import type { P2, Part, Place } from './parts'
 import { along as pointAlong, endView, flightLength, lengthOf, mitre, nosingAt, stepAt, type Leg, type Railing } from './legs'
 import { formOf, startOf, wider, type Form, type Spot, type Start } from './forms'
 import { between, dot, place, plus, rightOf, wayTo } from './parts'
-import { flightDeep, LANDING_DEEP, type StyleSizes } from './sizes'
+import { boxedFor, flightDeep, LANDING_DEEP, landingLow, type StyleSizes } from './sizes'
 
 /** no two bars, nor a bar and a post, leave as much as this between them (rule 19) */
 const GAP = 0.0985
@@ -190,6 +190,14 @@ function lowest({ on }: Leg, thick: number, d: number): number {
   return flight.bottom === 0 ? Math.max(0, low) : low
 }
 
+/** Where a plaster wall ends below, over a piece of its leg from `a` to `b`: with the body beside it, on the floor where that is a box. */
+function wallFoot(leg: Leg, thick: number, a: number, b: number): [number, number] {
+  const { on } = leg
+  if (on.kind === 'landing') return [landingLow(on.y), landingLow(on.y)]
+  if (on.kind === 'steps' && on.flight.bottom === 0 && on.from + (a + b) / 2 < boxedFor(on.flight, thick)) return [0, 0]
+  return [lowest(leg, thick, a), lowest(leg, thick, b)]
+}
+
 /** Glass: the panes of a leg and what holds them. */
 function paneParts(leg: Leg, starts: readonly [Start, Start], sizes: StyleSizes): Part[] {
   const { on, line, out } = leg
@@ -255,20 +263,19 @@ function wallParts(leg: Leg, starts: readonly [Start, Start], sizes: StyleSizes)
   for (const piece of piecesOf(line, starts[0].fill, length - starts[1].fill, starts[0].fillSkew, starts[1].fillSkew)) {
     const cuts = [piece.from, piece.from + piece.length]
     if (on.kind === 'steps' && on.flight.bottom === 0) {
-      // Where the flight's underside leaves the floor the wall's does.
-      const { flight, from } = on
-      const lifts = ((flightDeep(flight.rise, sizes.thick) - flight.rise) * flight.going) / flight.rise - from
-      if (lifts > cuts[0] + 1e-6 && lifts < cuts[1] - 1e-6) cuts.splice(1, 0, lifts)
+      // Where the flight leaves the floor the wall does.
+      const boxed = boxedFor(on.flight, sizes.thick) - on.from
+      if (boxed > cuts[0] + 1e-6 && boxed < cuts[1] - 1e-6) cuts.splice(1, 0, boxed)
     }
     for (let i = 1; i < cuts.length; i++) {
       const [a, b] = [cuts[i - 1], cuts[i]]
-      const y = lowest(leg, sizes.thick, a)
+      const [y, end] = wallFoot(leg, sizes.thick, a, b)
       parts.push({
         kind: 'slab',
         of: 'frame',
         at: place(plus(piece.at, piece.dir, a - piece.from), y, piece.dir),
         length: b - a,
-        foot: [0, lowest(leg, sizes.thick, b) - y],
+        foot: [0, end - y],
         head: [high(a) - y, high(b) - y],
         thick: sizes.wall!,
         skew: [i === 1 ? piece.skew[0] : 0, i === cuts.length - 1 ? piece.skew[1] : 0],
@@ -326,7 +333,7 @@ function jointParts(railing: Railing, index: number, form: Form, all: Sizes): Pa
     case 'block': {
       const lid = sizes.rail.height
       const parts = [upright(form.cap, form.top - lid, form.top, { of: 'wood', bevel: 0.004 })]
-      if (joint.on !== 'step') return [upright(form.spot, form.foot - (joint.on === 'landing' ? LANDING_DEEP : 0), form.top - lid + 0.004, { of: 'frame' }), ...parts]
+      if (joint.on !== 'step') return [upright(form.spot, joint.on === 'landing' ? landingLow(form.foot) : form.foot, form.top - lid + 0.004, { of: 'frame' }), ...parts]
       parts.push(upright(form.spot, form.foot, form.top - lid + 0.004, { of: 'frame' }))
       // Under it the wall goes on beside the last step, down to the flight's underside.
       for (const { leg: at, end } of joint.ends) {
@@ -339,8 +346,8 @@ function jointParts(railing: Railing, index: number, form: Form, all: Sizes): Pa
         const middle = dot({ x: form.spot.middle.x - leg.line[0].x, z: form.spot.middle.z - leg.line[0].z }, dir)
         const [a, b] = end === 1 ? [middle - half, Math.min(middle + half, flightLength(flight) - from)] : [middle - half, middle + half]
         if (b - a < 1e-6 || length < 1e-6) continue
-        const y = lowest(leg, sizes.thick, a)
-        parts.push({ kind: 'slab', of: 'frame', at: place(plus(leg.line[0], dir, a), y, dir), length: b - a, foot: [0, lowest(leg, sizes.thick, b) - y], head: [form.foot - y, form.foot - y], thick: sizes.wall!, skew: [0, 0], from: a })
+        const [y, low] = wallFoot(leg, sizes.thick, a, b)
+        parts.push({ kind: 'slab', of: 'frame', at: place(plus(leg.line[0], dir, a), y, dir), length: b - a, foot: [0, low - y], head: [form.foot - y, form.foot - y], thick: sizes.wall!, skew: [0, 0], from: a })
       }
       return parts
     }

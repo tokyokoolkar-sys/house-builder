@@ -102,3 +102,14 @@ export const LANDING_DEEP = 0.24
 
 /** How deep a flight is under the line over its steps' fronts, measured straight down: a landing's depth, and more under steep steps. */
 export const flightDeep = (rise: number, thick: number): number => Math.max(LANDING_DEEP, rise + thick + 0.015)
+
+/**
+ * A closed body whose underside comes this near to the floor goes straight down to it. So the foot of a stair has no wedge
+ * under it that nobody can reach, and no face looks down close to the floor: Bounced light takes that one's light from under
+ * the floor, and it shone green with the grass there.
+ */
+const BOXED = 0.3
+/** how far along a flight from the floor its underside is that high */
+export const boxedFor = ({ rise, going }: { rise: number; going: number }, thick: number): number => ((flightDeep(rise, thick) - rise + BOXED) * going) / rise
+/** the underside of a closed landing */
+export const landingLow = (top: number): number => (top - LANDING_DEEP < BOXED ? 0 : top - LANDING_DEEP)

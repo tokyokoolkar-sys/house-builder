@@ -4,7 +4,7 @@
 import type { StairPlan } from '../../core/stairs'
 import { flightLength, type FlightShape } from './legs'
 import { dot, place, plus, rightOf, type P2, type Part } from './parts'
-import { flightDeep, LANDING_DEEP, type StyleSizes } from './sizes'
+import { boxedFor, flightDeep, LANDING_DEEP, landingLow, type StyleSizes } from './sizes'
 import { flightShapes, type FlightMarks, type SideMark, type StairMarks } from './stairLegs'
 
 /** how far a closed side stands back under the boards' ends, where no wall is */
@@ -48,9 +48,9 @@ function bodyOutline(flight: FlightShape, from: number, thick: number, last: boo
   if (last) top.push([length - RISER, (treads + 1) * rise - thick], [length, (treads + 1) * rise - thick])
   const low = (x: number) => rise + (x * rise) / going - deep
   if (flight.bottom > 0) return [...top, [length, low(length)], [from, low(from)]]
-  // The floor cuts the underside off.
-  const lifts = ((deep - rise) * going) / rise
-  return lifts < length ? [...top, [length, low(length)], [Math.max(from, lifts), low(Math.max(from, lifts))], [from, 0]] : [...top, [length, 0], [from, 0]]
+  // From the floor: a box as far as its underside is low, open behind that.
+  const boxed = Math.max(from, boxedFor(flight, thick))
+  return boxed < length - 1e-6 ? [...top, [length, low(length)], [boxed, low(boxed)], [boxed, 0], [from, 0]] : [...top, [length, 0], [from, 0]]
 }
 
 /** A steel plate beside a flight: from the underside to a little over the steps' fronts, ending with the floor upstairs. */
@@ -170,7 +170,7 @@ function landingParts(plan: StairPlan, index: number, flight: FlightShape, marks
   const { thick } = sizes
   const grain = (full > width) === (along.x !== 0) ? 'z' : 'x'
   parts.push({ kind: 'flat', of: 'wood', outline: outline('board'), top: landing.top, thick, grain })
-  parts.push({ kind: 'flat', of: 'frame', outline: outline('body'), top: landing.top - thick, thick: LANDING_DEEP - thick, grain })
+  parts.push({ kind: 'flat', of: 'frame', outline: outline('body'), top: landing.top - thick, thick: landing.top - thick - (steel ? landing.top - LANDING_DEEP : landingLow(landing.top)), grain })
   if (inner === 'corner' && sizes.post) {
     // The post goes on through the landing, and a little under it, in the corner left open for it.
     const cut = postDepth(sizes)
