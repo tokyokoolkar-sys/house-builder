@@ -42,6 +42,11 @@ export interface Leg {
   out: 1 | -1
   /** a held rail's brackets: metres along it, and from its middle to the wall's face */
   brackets?: { d: number; reach: number }[]
+  /**
+   * Glass: where its pane begins at either end, metres in from it (less than 0: past it), when not by the joint there;
+   * `sunk`: it stands in the board under it instead of hanging beside that. 'none': only the rail.
+   */
+  pane?: { 0?: number; 1?: number; sunk?: true } | 'none'
   /** whose part it is: a stair's own, or the railing's round its hole */
   owner: 'stair' | 'hole'
 }

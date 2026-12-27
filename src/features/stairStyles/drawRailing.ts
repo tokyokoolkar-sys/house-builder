@@ -18,6 +18,8 @@ const SHOE = { width: 0.07, height: 0.03 }
 /** a pane's widest, and the 10 mm between two in one line */
 const PANE_MOST = 1.3
 const PANE_GAP = 0.01
+/** how deep a pane without clamps stands in the board under it */
+const SUNK = 0.006
 const CLAMP = { radius: 0.022, high: 0.12 }
 /** the brackets of a rail on a wall */
 const BRACKET = { radius: 0.007, plate: 0.024, drop: 0.045 }
@@ -204,11 +206,17 @@ function wallFoot(leg: Leg, thick: number, a: number, b: number): [number, numbe
 
 /** Glass: the panes of a leg and what holds them. */
 function paneParts(leg: Leg, starts: readonly [Start, Start], sizes: StyleSizes): Part[] {
-  const { on, line, out } = leg
+  const { on, line, out, pane: own = {} } = leg
+  if (own === 'none') return []
   const length = lengthOf(line)
   const curved = line.length > 2
   const parts: Part[] = []
-  const lowEdge = (d: number) => (on.kind === 'floor' ? on.y + 0.05 : Math.max(lowest(leg, sizes.thick, d) + 0.01, on.kind === 'steps' && on.flight.bottom === 0 ? 0.015 : -Infinity))
+  // On the floor's clamps, in the board, or hanging down beside the steps or the landing.
+  const lowEdge = (d: number) => {
+    if (on.kind === 'floor') return on.y + 0.05
+    if (on.kind === 'landing' && own.sunk) return on.y - SUNK
+    return Math.max(lowest(leg, sizes.thick, d) + 0.01, on.kind === 'steps' && on.flight.bottom === 0 ? 0.015 : -Infinity)
+  }
   // Up into the handrail, which has a groove for it.
   const highEdge = (d: number) => railTop(leg, d) - sizes.rail.height + 0.01
   const floorClamps = (places: readonly number[]) => {
@@ -226,7 +234,7 @@ function paneParts(leg: Leg, starts: readonly [Start, Start], sizes: StyleSizes)
     const middle = plus(at, right, ((outer - inner) / 2) * out)
     for (const lower of [0, 0.095]) parts.push({ kind: 'round', of: 'steel', thin: true, at: place(middle, y - lower, dir), radius: CLAMP.radius, length: outer + inner, axis: 'across' })
   }
-  const pieces = piecesOf(line, starts[0].fill, length - starts[1].fill, 0, 0)
+  const pieces = piecesOf(line, own[0] ?? starts[0].fill, length - (own[1] ?? starts[1].fill), 0, 0)
   for (const piece of pieces) {
     // Round a curve every straight piece is a pane, a touch apart so that they do not cross on the inside.
     const [s, t] = curved ? [piece.from + 0.002, piece.from + piece.length - 0.002] : [piece.from, piece.from + piece.length]
@@ -251,7 +259,7 @@ function paneParts(leg: Leg, starts: readonly [Start, Start], sizes: StyleSizes)
         const inset = Math.min(0.2, wide / 4)
         const places = wide < 0.3 ? [(a + b) / 2] : [a + inset, b - inset]
         if (on.kind === 'floor') floorClamps(places)
-        else for (const d of places) sideClamps(d, on.y - 0.075)
+        else if (!own.sunk) for (const d of places) sideClamps(d, on.y - 0.075)
       }
     }
   }

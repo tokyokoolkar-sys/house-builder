@@ -40,6 +40,10 @@ const BRACKETS = 0.9
 /** a wall across a rail's end is looked for this far past it: as far as a wall may stand from the side it closes, and a little */
 const TO_WALL = 0.17
 
+/** Glass across the inside of a half turn: how far in on the landing it stands, and how far before that the flights' panes end */
+const LINK_IN = 0.012
+const LINK_CLEAR = 0.004
+
 const p2 = ({ f, s }: StairLocal): P2 => ({ x: f, z: s })
 
 export function flightShapes(plan: StairPlan): FlightShape[] {
@@ -63,6 +67,9 @@ interface Element {
   ground: (d: number) => Ground
   runs: { from: number; to: number; held: Leg['held'] }[]
 }
+
+/** a leg's own places for its pane so far */
+const own = ({ pane }: Leg) => (pane === 'none' ? undefined : pane)
 
 /** The stretches with a rail under this choice: the open ones, and where a hand put a handrail beside a wall those on the wall. */
 function runsOf(open: readonly Stretch[] | undefined, length: number, byHand: boolean): Element['runs'] {
@@ -204,10 +211,12 @@ export function stairLegs(plan: StairPlan, handrail: Stair['handrail'], open: Op
             from = -inset
             ends = before.length - inset
           } else {
-            // Across the inside of a turn: on the landing's corner, or at a half turn on both sides of the well.
-            from = -inset
-            ends = before.length + inset
+            // Across the inside of a turn: on the landing's corner, or at a half turn on both sides of the well. Glass stands on
+            // the landing's edge there: hanging beside it as elsewhere it would leave a slot in the landing.
             link = plan.landings[before.index].half
+            const on = link && sizes.pane ? LINK_IN : inset
+            from = -on
+            ends = before.length + on
             if (prior === 'open' || held === 'open') marks.inner[before.index] = link ? 'link' : 'corner'
           }
           last.to = ends
@@ -216,10 +225,24 @@ export function stairLegs(plan: StairPlan, handrail: Stair['handrail'], open: Op
           const [arrive, leave] = [last.element.at(ends), element.at(from)]
           if (link && !(sizes.wall || (sizes.post && between(arrive, leave) < 1.9 * sizes.post.size))) {
             // A short level rail from the one flight's side to the other's.
-            const y = last.element.y(ends)
             const { along } = flights[before.index]
-            legs.push({ line: [arrive, leave], y: [y, y], on: { kind: 'landing', y: on.stand }, held: 'open', out: dot(rightOf(wayTo(arrive, leave)), along) < 0 ? 1 : -1, owner: 'stair' })
-            joints.push({ ...joint, ...on, ends: [{ leg: last.leg, end: 1 }, { leg: leg + 1, end: 0 }] }, { ...joint, ...on, ends: [{ leg: leg + 1, end: 1 }, { leg, end: 0 }] })
+            const level = { on: { kind: 'landing', y: on.stand }, held: 'open', owner: 'stair' } as const
+            let up = last.leg
+            let y = last.element.y(ends)
+            if (sizes.pane) {
+              // The rail that comes up lies level for its last few centimetres: only two level ones can be cut on each other.
+              const turn = ends - sizes.rail.width / 2 - 0.004
+              lay(last.leg, last.element, last.from, turn)
+              y = last.element.y(turn)
+              legs[last.leg].pane = { ...own(legs[last.leg]), 1: turn - before.length + LINK_CLEAR }
+              up = legs.push({ ...level, line: [last.element.at(turn), arrive], y: [y, y], out: sign, pane: 'none' }) - 1
+              joints.push({ ...joint, ...on, ends: [{ leg: last.leg, end: 1 }, { leg: up, end: 0 }] })
+              legs[leg].pane = { 0: LINK_IN + LINK_CLEAR }
+            }
+            // Its pane covers the ends of the other two.
+            const cover = sizes.pane && { pane: { 0: -sizes.pane / 2, 1: -sizes.pane / 2, sunk: true as const } }
+            const across = legs.push({ ...level, line: [arrive, leave], y: [y, y], out: dot(rightOf(wayTo(arrive, leave)), along) < 0 ? 1 : -1, ...cover }) - 1
+            joints.push({ ...joint, ...on, ends: [{ leg: up, end: 1 }, { leg: across, end: 0 }] }, { ...joint, ...on, ends: [{ leg: across, end: 1 }, { leg, end: 0 }] })
           } else {
             joints.push({ ...joint, ...on, ends: [{ leg: last.leg, end: 1 }, { leg, end: 0 }] })
           }

@@ -324,6 +324,31 @@ describe('a styled stair', () => {
     }
   })
 
+  it.each([
+    ['an old U, close', { kind: 'u', turn: 'right' }],
+    ['a half turn', { bends: [half(right(9))] }],
+    ['a half turn to the left, 0.6 m', { width: 0.6, bends: [half(left(8))] }],
+  ] as [string, Patch][])('Glass, %s: the landing is whole on the turn’s inside, and the rail across it is mitred on the one that comes up', (_, patch) => {
+    const { drawn, plan, stair } = laid('glass', patch)
+    const [{ top, from, to, turn }] = plan.landings
+    // The board has no slot: four corners, back from the panes only at its three outer edges.
+    const [board] = drawn.stair.filter((part): part is Extract<Part, { kind: 'flat' }> => part.kind === 'flat' && part.of === 'wood' && part.top === top)
+    expect(board.outline).toHaveLength(4)
+    const edge = Math.min(from.f, to.f)
+    expect(Math.min(...board.outline.map(({ x }) => x))).toBeCloseTo(edge)
+    // No flight's pane reaches into it, and the one across stands in the board.
+    const panes = drawn.stair.filter((part): part is Extract<Part, { kind: 'slab' }> => part.kind === 'slab' && part.of === 'glass')
+    const middle = ((turn === 'right' ? 1 : -1) * (Math.abs(to.s - from.s) - stair.width)) / 2
+    const inside = panes.filter((part) => outline(part).every(({ z }) => Math.abs(z - middle) < 0.2))
+    const across = inside.filter((part) => Math.abs(Math.sin(part.at.yaw)) > 0.5)
+    expect(across).toHaveLength(1)
+    expect(across[0].at.y).toBeLessThan(top)
+    expect(across[0].at.y).toBeGreaterThan(top - 0.035)
+    for (const part of inside) if (part !== across[0]) expect(Math.max(...outline(part).map(({ x }) => x))).toBeLessThan(edge)
+    // One upright piece of rail, where the next flight starts higher; none where the first one ends.
+    expect(drawn.stair.filter((part) => part.kind === 'box' && part.of === 'wood' && Math.abs(part.at.z - middle) < 0.2 && Math.abs(part.at.x - edge) < 0.2 && Math.abs(part.at.y - top - 0.95) < 0.3)).toHaveLength(1)
+  })
+
   it('takes the corner between two panes 10 mm wide', () => {
     const { railing, starts } = laid('glass', { bends: [right(9)] })
     const corner = railing.joints.find((joint) => joint.owner === 'stair' && joint.ends.length === 2 && joint.on === 'landing')!

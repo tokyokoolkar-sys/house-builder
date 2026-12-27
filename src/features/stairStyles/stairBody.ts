@@ -155,14 +155,14 @@ function landingParts(plan: StairPlan, index: number, flight: FlightShape, marks
 
   const outline = (which: 'body' | 'board'): P2[] => {
     const [side, far, back] = [0, 1, 2].map((e) => (edges[e] ? insets(edges[e], sizes)[which] : 0))
-    // Where the railing of the turn's inside stands: a post's own size at the corner, the pane's or the wall's band.
+    // Where the railing of the turn's inside stands (Glass's at a half turn stands on the landing, which is whole there): a post's own size at the corner, the pane's or the wall's band.
     const railed = { open: true, railed: true }
     const cut = inner === 'none' ? 0 : sizes.post ? postDepth(sizes) : insets(railed, sizes)[which]
     // Under the next flight Plaster's block goes on in one face.
     const set = which === 'body' && sizes.wall ? (sizes.band - sizes.wall) / 2 : 0
     const line = [at(0, side)]
     if (inner === 'corner') line.push(at(0, full - cut), at(cut, full - cut), at(cut, full - set), at(width - far, full - set))
-    else if (inner === 'link' && !sizes.post) line.push(at(0, width - cut), at(cut, width - cut), at(cut, full - width + cut), at(set, full - width + cut), at(set, full - back), at(width - far, full - back))
+    else if (inner === 'link' && sizes.wall) line.push(at(0, width - cut), at(cut, width - cut), at(cut, full - width + cut), at(set, full - width + cut), at(set, full - back), at(width - far, full - back))
     else line.push(at(0, full - back), at(width - far, full - back))
     line.push(at(width - far, side))
     return line
