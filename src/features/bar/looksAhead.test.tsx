@@ -1,6 +1,6 @@
 // v55 (SPEC v55 rule 39): what the strip makes ahead is what a pick then draws, whatever it is of, and it leaves nothing in the scene.
 import { act } from 'react'
-import { DoubleSide, InstancedMesh, Mesh, BoxGeometry, MeshStandardMaterial, type Group } from 'three'
+import { Color, DoubleSide, InstancedMesh, Mesh, BoxGeometry, MeshStandardMaterial, type Group } from 'three'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { HouseDoc, Selection } from '../../core/types'
 import { setAheadCompiler, meshSort, standInsFor } from '../../scene/gi/shapesAhead'
@@ -11,11 +11,12 @@ import { isMesh, mountScene, type Rig } from '../walls/testRig'
 import { toggleChange } from './barStore'
 import { barThing } from './barThing'
 import { LooksAhead } from './LooksAhead'
-import { pickChange } from './looks'
+import { pickChange, type AnyLook } from './looks'
 import { barHouse, open } from './testBar'
 
 const wait = (ms: number) => act(async () => new Promise((resolve) => setTimeout(resolve, ms)))
-const sortsIn = (rig: Rig) => rig.find((o): o is Mesh => isMesh(o) && !!o.geometry.attributes.position && !Array.isArray(o.material)).map(meshSort)
+/** the sorts of what is seen: no lines of a selection, nor what only catches the pointer */
+const sortsIn = (rig: Rig) => rig.find((o): o is Mesh => isMesh(o) && !!o.geometry.attributes.position && !Array.isArray(o.material) && o.material.visible && o.material.depthTest).map(meshSort)
 
 /** The bar's house with walls round both its storeys: a railing stands round a hole only where there is a floor beside it. */
 function walled(): HouseDoc {
@@ -45,12 +46,13 @@ afterEach(async () => {
 })
 
 describe('the shaders of the strip’s styles', () => {
-  const things: [Selection, () => React.ReactNode][] = [
-    [{ kind: 'stair', id: 's' }, () => <StairMeshes />],
-    [{ kind: 'railing', id: 'r' }, () => <RailingMeshes />],
-    [{ kind: 'void', id: 'v' }, () => <StoredVoids />],
+  // Not a Screen, whose pattern comes later, nor plain glass: it has the windows' shader.
+  const things: [Selection, () => React.ReactNode, AnyLook[]][] = [
+    [{ kind: 'stair', id: 's' }, () => <StairMeshes />, ['plain']],
+    [{ kind: 'railing', id: 'r' }, () => <RailingMeshes />, ['plain-solid', 'plain-picket', 'plain-bars']],
+    [{ kind: 'void', id: 'v' }, () => <StoredVoids />, ['plain']],
   ]
-  for (const [thing, Layer] of things)
+  for (const [thing, Layer, plain] of things)
     it(`of a ${thing.kind}: each one a pick draws was made while the strip was open`, async () => {
       open(walled(), thing)
       rig = await mountScene(
@@ -64,12 +66,26 @@ describe('the shaders of the strip’s styles', () => {
       await wait(400)
       expect(made.size).toBeGreaterThan(3)
       expect(sortsIn(rig)).toEqual(before)
-      for (const look of ['classic', 'steelWood', 'glass', 'plaster'] as const) {
+      for (const look of ['classic', 'steelWood', 'glass', 'plaster', ...plain] as const) {
         await act(async () => pickChange(barThing()!, look))
-        const missing = sortsIn(rig).filter((sort) => !made.has(sort) && !before.includes(sort))
-        expect(missing, look).toEqual([])
+        expect(sortsIn(rig).filter((sort) => !made.has(sort)), look).toEqual([])
       }
     })
+
+  it('of what the thing wears are kept, for when a pick is taken back', async () => {
+    open(barHouse({ stair: { kind: 'spiral' } }), { kind: 'stair', id: 's' })
+    rig = await mountScene(
+      <>
+        <StairMeshes />
+        <LooksAhead />
+      </>,
+    )
+    await act(async () => toggleChange('stair'))
+    await wait(400)
+    // No style is a spiral: all that is made is what it wears.
+    expect([...made].sort()).toEqual([...new Set(sortsIn(rig))].sort())
+    expect(made.size).toBeGreaterThan(0)
+  })
 
   it('are not made before the strip is open, nor without anything to make them ahead', async () => {
     open(barHouse(), { kind: 'stair', id: 's' })
@@ -90,7 +106,12 @@ describe('the sorts of meshes', () => {
   it('another colour or roughness is the same sort; another side, see-through or many copies is not', () => {
     expect(meshSort(mesh(new MeshStandardMaterial({ color: '#123456', roughness: 0.85 })))).toBe(meshSort(plain))
     for (const material of [new MeshStandardMaterial({ side: DoubleSide }), new MeshStandardMaterial({ transparent: true }), new MeshStandardMaterial({ roughness: 0 })]) expect(meshSort(mesh(material))).not.toBe(meshSort(plain))
-    expect(meshSort(new InstancedMesh(plain.geometry, plain.material, 3))).not.toBe(meshSort(plain))
+    const copies = new InstancedMesh(plain.geometry, plain.material, 3)
+    expect(meshSort(copies)).not.toBe(meshSort(plain))
+    const coloured = new InstancedMesh(plain.geometry, plain.material, 3)
+    coloured.setColorAt(0, new Color('#123456'))
+    expect(meshSort(coloured)).not.toBe(meshSort(copies))
+    expect(meshSort(standInsFor(coloured)[0])).toBe(meshSort(coloured))
   })
 
   it('one stands in for all of its sort, with a geometry of its own', () => {
