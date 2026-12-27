@@ -31,8 +31,10 @@ const hit = new Vector3()
 function StairMesh({ stair }: { stair: Stair }) {
   // While the stair is dragged, it is drawn where the drag has it.
   const drawn = useStairDrag((s) => (s.drag?.stair.id === stair.id ? s.drag.stair : stair))
-  // v55 (SPEC v55 rule 34): a saved one too, when something has been put or changed round it since. By value: the sentence or null.
-  const problem = useView((view) => stairProblem(view, drawn))
+  // v55 (SPEC v55 rule 34): a saved one too, when something has been put or changed round it since. By value: the sentence or
+  // null. Asked of the house as stored, as its card, its arrows and the tool ask, so that red never comes without its reason:
+  // no copy of a repeat counts, and a copy of a stair is never red itself.
+  const problem = useHouse((s) => (virtualOf(stair.id) ? null : stairProblem(s.doc, drawn)))
   const { base, relation } = useLevelPlace(stair.levelId)
   // v13: its rise and bottom are its own (a platform under its foot, a climb to one under its head), not the level's.
   const height = useHouse((s) => stairRise(s.doc, drawn))

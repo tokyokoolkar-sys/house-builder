@@ -376,6 +376,20 @@ describe('a stair that changes under what stands round it', () => {
     expect(red()).toBe(0)
   })
 
+  it('goes by the house as stored, as its card, its arrows and the tool do: a repeat makes nothing red', async () => {
+    const doc = twoStoreys()
+    doc.walls.w = wall('w', [2, 4, 2, 5])
+    doc.repeats.r = { id: 'r', members: [{ kind: 'wall', id: 'w' }], along: { x: 0, y: 0, z: -4 }, count: 2 }
+    await open(doc)
+    expect(red()).toBe(0)
+    // Nor is a copy of a stair, wherever it comes to stand.
+    const other = twoStoreys()
+    other.walls.w = wall('w', [2, 3, 2, 5])
+    other.repeats.r = { id: 'r', members: [{ kind: 'stair', id: 's' }], along: { x: 0, y: 0, z: 4 }, count: 2 }
+    await open(other)
+    expect(red()).toBe(0)
+  })
+
   it('three landings on a storey made too low are red, and as they were when it is high again', async () => {
     const bends = [{ steps: 4, turn: 'left' as const }, { steps: 4, turn: 'right' as const }, { steps: 6, turn: 'left' as const }]
     await open(twoStoreys({ ...plain, bends }))
