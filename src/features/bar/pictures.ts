@@ -44,10 +44,10 @@ export const RAILING_PICTURES: readonly Picture<RailingLook>[] = [
   ).map(([kind, name]) => ({ look: `plain-${kind}` as const, name, file: `railing-plain-${kind}` })),
 ]
 
-/** The railing round a drawn opening: the styles look as on any railing; its Plain one is its own. */
+/** The railing round a drawn opening, each on its corner of floor; its Plain one is no kind of railing's. */
 export const VOID_PICTURES: readonly Picture<VoidLook>[] = [
   { look: 'none', name: 'None', file: null },
-  ...STYLES.map((style) => ({ ...style, file: `railing-${style.look}` })),
+  ...STYLES.map((style) => ({ ...style, file: `opening-${style.look}` })),
   { look: 'plain', name: 'Plain', file: 'opening-plain' },
 ]
 
