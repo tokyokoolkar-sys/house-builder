@@ -11,7 +11,7 @@
 //   --browser <file>   a Chromium (default CHROME_PATH, else the newest one Playwright has on this machine)
 //   --out <folder>     where the pictures go (default public/pictures)
 //   --sheet <file.png> also all pictures there now, side by side as small as the strip shows them, to judge them by
-// A picture that waits (WAITING in pictures.ts) is not made. When a style changes, run it again and look at the sheet.
+// When a style changes, run it again and look at the sheet.
 import { spawn } from 'node:child_process'
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
@@ -26,8 +26,8 @@ const QUALITY = 0.86
 /** where each strip's camera stands and looks, metres; `fov` in degrees: on the sun's side, so that what one sees is lit */
 const VIEWS = {
   stair: { from: [-3.5, 3, 5.3], to: [-0.12, 1.05, 0], fov: 27 },
-  railing: { from: [-1.9, 1.75, 3.9], to: [0, 0.5, 0], fov: 25 },
-  opening: { from: [-2.2, 2.3, 3.9], to: [0, 0.3, 0], fov: 27 },
+  railing: { from: [-2.3, 3.1, 4.7], to: [0, 0.8, 0], fov: 25 },
+  opening: { from: [-2.7, 2.8, 4.7], to: [0.1, 0.3, -0.1], fov: 27 },
 }
 
 function parseArgs(argv) {
@@ -186,11 +186,13 @@ async function prepare(views) {
     const doc = emptyDoc()
     const levelId = doc.levels[0].id
     if (strip === 'stair') {
-      // Eight steps on to nothing: `climb` is what a stair on to a platform has.
-      const stair = newStair(doc, { id: 'part', levelId, at: p(-1, 0), dir: 0, width: 0.95 }, { width: 0.95 })
+      // Eight steps on to nothing: `climb` is what a stair on to a platform has. A spiral turns round another place than a flight
+      // starts at, so it is put where it stands in the middle.
+      const stair = newStair(doc, { id: 'part', levelId, at: look === 'spiral' ? p(-0.24, 0.48) : p(-1, 0), dir: 0, width: 0.95 }, { width: 0.95 })
       doc.stairs.part = { ...stair, climb: 1.44, handrail: 'right', railing: false }
     } else if (strip === 'railing') {
-      doc.railings.part = newRailing('part', { levelId, base: 0 }, [p(-0.85, -0.75), p(-0.85, 0.55), p(1.05, 0.55)], pickedLook(FIRST_RAILING, look))
+      // A screen is made 2.4 m high: at its lower 1.8 m the others need not be drawn so small.
+      doc.railings.part = newRailing('part', { levelId, base: 0 }, [p(-0.85, -0.75), p(-0.85, 0.55), p(1.05, 0.55)], { ...pickedLook(FIRST_RAILING, look), ...(look === 'plain-screen' && { height: 1.8 }) })
     } else {
       const upper = 'upper'
       doc.levels.push({ id: upper, height: doc.levels[0].height })
@@ -235,7 +237,7 @@ async function prepare(views) {
   }
 
   const strips = { stair: pictures.STAIR_PICTURES, railing: pictures.RAILING_PICTURES, opening: pictures.VOID_PICTURES }
-  const files = Object.entries(strips).flatMap(([strip, all]) => all.filter(({ file }) => file).map(({ look, name, file }) => ({ strip, look, name, file, waits: pictures.WAITING.includes(file) })))
+  const files = Object.entries(strips).flatMap(([strip, all]) => all.filter(({ file }) => file).map(({ look, name, file }) => ({ strip, look, name, file })))
   return { files, cream: `#${cream.getHexString()}` }
 }
 
@@ -318,7 +320,7 @@ mkdirSync(options.out, { recursive: true })
 let files = null
 let cream = null
 const drawn = new Set()
-const left = (strip) => files.filter((one) => one.strip === strip && !one.waits && !drawn.has(one.file) && (words.length === 0 || words.some((word) => one.file.includes(word))))
+const left = (strip) => files.filter((one) => one.strip === strip && !drawn.has(one.file) && (words.length === 0 || words.some((word) => one.file.includes(word))))
 for (const strip of Object.keys(VIEWS)) {
   let lives = 3
   while (files === null || left(strip).length > 0) {
@@ -339,7 +341,7 @@ for (const strip of Object.keys(VIEWS)) {
     }
   }
 }
-if (drawn.size === 0) throw new Error(words.length ? 'no picture that is made has any of these words in its name' : 'every picture waits (WAITING in pictures.ts)')
+if (drawn.size === 0) throw new Error('no picture has any of these words in its name')
 
 const there = files.map((one) => ({ ...one, path: join(options.out, `${one.file}.webp`) })).filter(({ path }) => existsSync(path))
 if (options.sheet) {

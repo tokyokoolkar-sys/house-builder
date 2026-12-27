@@ -51,7 +51,4 @@ export const VOID_PICTURES: readonly Picture<VoidLook>[] = [
   { look: 'plain', name: 'Plain', file: 'opening-plain' },
 ]
 
-/** The files of the pictures that are not made yet: the strip shows a name in their place, and the script leaves them out. */
-export const WAITING: readonly string[] = [STAIR_PICTURES, RAILING_PICTURES, VOID_PICTURES].flatMap((strip) => strip.flatMap(({ file }) => file ?? []))
-
 export const pictureUrl = (file: string): string => `${import.meta.env.BASE_URL}pictures/${file}.webp`
