@@ -34,6 +34,29 @@ describe('styles', () => {
     expect(styledVoid({ ...shape, railingFinish: red }, 'classic')).toMatchObject({ railingFinish: red, railingPicked: { frame: true } })
   })
 
+  // In the finish picker one can choose a second colour; Plain has no use for it and must not forget it either.
+  it('a second colour a hand chose is kept through Plain, unused, and the rest of the record is as before', () => {
+    const chosen = { ...styledStair(stair, 'classic'), frame: red, picked: { frame: true as const } }
+    expect(styledStair(chosen, undefined)).toEqual({ ...stair, frame: red, picked: { frame: true } })
+    expect(styledStair(styledStair(chosen, undefined), 'classic')).toEqual(chosen)
+    const both = { ...chosen, finish: { kind: 'wood' as const, color: '#112233' as const }, picked: { wood: true as const, frame: true as const } }
+    expect(styledStair(both, undefined)).toEqual({ ...stair, finish: both.finish, frame: red, picked: { frame: true } })
+    expect(styledStair(styledStair(both, undefined), 'classic')).toEqual(both)
+
+    const rail = { ...styledRailing(railing, 'classic'), rail: red, picked: { wood: true as const } }
+    const plain = styledRailing(rail, undefined)
+    expect(plain).toEqual({ ...railing, kind: 'bars', height: 1.5, rail: red, picked: { wood: true } })
+    expect(styledRailing(plain, 'glass')).toMatchObject({ rail: red, finish: STYLE_COLOURS.glass.frame, picked: { wood: true } })
+
+    const hole = { ...styledVoid(shape, 'classic'), railingRail: red, railingPicked: { wood: true as const } }
+    expect(styledVoid(hole, undefined)).toEqual({ ...shape, railingRail: red, railingPicked: { wood: true } })
+    expect(styledVoid(styledVoid(hole, undefined), 'classic')).toEqual(hole)
+  })
+
+  it('a second colour that says no hand chose it is not taken along', () => {
+    expect(styledStair({ ...stair, frame: red }, 'classic').frame).toEqual(STYLE_COLOURS.classic.frame)
+  })
+
   it("a placed railing takes the nearest kind, its height held to that kind's", () => {
     const kinds = (['classic', 'steelWood', 'glass', 'plaster'] as const).map((style) => styledRailing(railing, style).kind)
     expect(kinds).toEqual(['bars', 'bars', 'glass', 'solid'])

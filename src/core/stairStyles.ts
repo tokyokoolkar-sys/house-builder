@@ -37,6 +37,9 @@ function kept(picked: PickedColours): PickedColours | undefined {
   return wood || frame ? { ...(wood ? { wood } : {}), ...(frame ? { frame } : {}) } : undefined
 }
 
+/** The second colour as a Plain part carries it: only one a hand chose. Nothing draws it there; the next style takes it up (rule 15). */
+const carried = (colour: TrimFinish | undefined, picked: true | undefined) => (picked ? colour : undefined)
+
 /** The part without the fields that are undefined, so one put back to Plain is the record it was. */
 function tidied<T extends object>(part: T): T {
   const next = { ...part }
@@ -46,18 +49,20 @@ function tidied<T extends object>(part: T): T {
 
 /**
  * The stair in this style, or Plain. A colour no hand chose becomes the style's own; a Plain stair's one colour, its
- * wood, counts as chosen when it is not the one a new stair gets (rule 15).
+ * wood, counts as chosen when it is not the one a new stair gets, and a frame it carries always was (rule 15).
  */
 export function styledStair(stair: Stair, style: StairStyle | undefined): Stair {
-  const picked = stair.style ? (stair.picked ?? {}) : { wood: same(stair.finish, DEFAULT_FINISH.stair()) ? undefined : (true as const) }
-  if (!style) return tidied({ ...stair, style, frame: undefined, picked: undefined, finish: picked.wood ? stair.finish : DEFAULT_FINISH.stair() })
+  const frame = carried(stair.frame, stair.picked?.frame)
+  const wood = stair.style ? stair.picked?.wood : same(stair.finish, DEFAULT_FINISH.stair()) ? undefined : (true as const)
+  const chosen = { frame: frame && (true as const) }
+  if (!style) return tidied({ ...stair, style, frame, picked: kept(chosen), finish: wood ? stair.finish : DEFAULT_FINISH.stair() })
   const own = STYLE_COLOURS[style]
   return tidied({
     ...stair,
     style,
-    finish: picked.wood ? stair.finish : { ...own.wood.stair },
-    frame: picked.frame && stair.frame ? stair.frame : { ...own.frame },
-    picked: kept(picked),
+    finish: wood ? stair.finish : { ...own.wood.stair },
+    frame: frame ?? { ...own.frame },
+    picked: kept({ wood, ...chosen }),
   })
 }
 
@@ -69,16 +74,18 @@ interface Colours {
   picked?: PickedColours
 }
 
-/** A railing's colours in this style; a Plain one's one colour is its frame. */
+/** A railing's colours in this style; a Plain one's one colour is its frame, and a handrail's it carries a hand chose. */
 function styledColours(now: Colours, style: StairStyle | undefined): Colours {
-  const picked = now.style ? (now.picked ?? {}) : { frame: same(now.frame, DEFAULT_FINISH.steel()) ? undefined : (true as const) }
-  if (!style) return { frame: picked.frame ? now.frame : DEFAULT_FINISH.steel() }
+  const rail = carried(now.rail, now.picked?.wood)
+  const frame = now.style ? now.picked?.frame : same(now.frame, DEFAULT_FINISH.steel()) ? undefined : (true as const)
+  const chosen = { wood: rail && (true as const) }
+  if (!style) return { frame: frame ? now.frame : DEFAULT_FINISH.steel(), rail, picked: kept(chosen) }
   const own = STYLE_COLOURS[style]
   return {
     style,
-    frame: picked.frame ? now.frame : { ...own.frame },
-    rail: picked.wood && now.rail ? now.rail : { ...own.wood.trim },
-    picked: kept(picked),
+    frame: frame ? now.frame : { ...own.frame },
+    rail: rail ?? { ...own.wood.trim },
+    picked: kept({ ...chosen, frame }),
   }
 }
 

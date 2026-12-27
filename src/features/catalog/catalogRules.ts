@@ -38,13 +38,21 @@ const isFinishWithTexture = (value: unknown): value is Finish<string> & { textur
   return typeof v.kind === 'string' && typeof v.color === 'string' && typeof v.texture?.id === 'string'
 }
 
+/** v55 (SPEC v55 rule 15): the second colour that a stair, a railing or an opening without a style only carries: nothing wears it. */
+function unworn(part: object): readonly unknown[] {
+  const { picked, style, frame, rail, railingPicked, railingStyle, railingRail } = part as Record<string, unknown>
+  if (picked && !style) return [frame, rail]
+  return railingPicked && !railingStyle ? [railingRail] : []
+}
+
 /** Every texture id the house's finishes carry, on every level, once each, in id order. */
 export function textureIds(doc: HouseDoc): string[] {
   const ids = new Set<string>()
   const walk = (value: unknown): void => {
     if (typeof value !== 'object' || value === null) return
     if (isFinishWithTexture(value)) ids.add(value.texture.id)
-    for (const child of Array.isArray(value) ? value : Object.values(value)) walk(child)
+    const left = unworn(value)
+    for (const child of Array.isArray(value) ? value : Object.values(value)) if (!left.includes(child)) walk(child)
   }
   walk(doc)
   return [...ids].sort()
