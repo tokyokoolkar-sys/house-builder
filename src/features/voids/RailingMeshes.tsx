@@ -23,6 +23,7 @@ import {
   voidRuns,
   type Run,
 } from './railing'
+import { boxEnds, useNearby, type EndBox } from '../railings/nearby'
 import { onePaneUnit, unitUserData, type GlassUnitData } from '../../scene/gi/glass/unitData'
 import { stairStyleOf } from '../stairStyles/layout'
 import { StyledHoleRailing, StyledVoidRailing } from '../stairStyles/StyledStair'
@@ -93,8 +94,17 @@ function RailingBars({ runs, steel, pickable, owner }: BarsProps) {
   const { posts, rails, panels } = useMemo(() => railingParts(JSON.parse(runs) as Run[]), [runs])
   // v21: void and stair railings have no glass of their own, so New draws the default glass (SPEC v21 rule R2).
   const pane = siteGlass(glass, DEFAULT_GLASS, useLook())
+  const ends = useMemo(() => {
+    const box = ({ at, turn }: { at: Vec2; turn: number }, bottom: number, size: [number, number, number]): EndBox => ({ at: [at.x, bottom + size[1] / 2, at.z], size, yaw: turn })
+    const boxes = () => [
+      ...posts.map((post) => box(post, 0, [POST_SIZE, POST_HEIGHT, POST_SIZE])),
+      ...rails.map((rail) => box(rail, POST_HEIGHT, [rail.length, RAIL_HEIGHT, RAIL_WIDTH])),
+      ...panels.map((panel) => box(panel, GLASS_BOTTOM, [panel.length, GLASS_TOP - GLASS_BOTTOM, GLASS_THICKNESS])),
+    ]
+    return pickable ? () => boxEnds(boxes()) : null
+  }, [posts, rails, panels, pickable])
   return (
-    <>
+    <group ref={useNearby(ends)}>
       {posts.map(({ at, turn }, i) => (
         <Part key={`post-${i}`} at={at} turn={turn} bottom={0} size={[POST_SIZE, POST_HEIGHT, POST_SIZE]} material={steel} pickable={pickable} />
       ))}
@@ -114,7 +124,7 @@ function RailingBars({ runs, steel, pickable, owner }: BarsProps) {
           pane={onePaneUnit(`${owner}:${at.x.toFixed(3)},${at.z.toFixed(3)}`, GLASS_THICKNESS)}
         />
       ))}
-    </>
+    </group>
   )
 }
 

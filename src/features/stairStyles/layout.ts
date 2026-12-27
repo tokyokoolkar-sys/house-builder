@@ -111,15 +111,19 @@ export function stairRailing(stair: StyledStair & { style: StairStyle }, plan: S
   return railing
 }
 
-/** Every part of a styled stair (`stair`) and of the railing round its hole (`hole`), both measured from the stair's foot. */
-export function stairLayout(stair: StyledStair & { style: StairStyle }, height: number, site: StairSite = NOWHERE): Drawn {
+/**
+ * Every part of a styled stair (`stair`), those of them that are its handrails (`rails`), and the railing round its hole
+ * (`hole`), all measured from the stair's foot.
+ */
+export function stairLayout(stair: StyledStair & { style: StairStyle }, height: number, site: StairSite = NOWHERE): Drawn & { rails: Part[] } {
   const sizes = sizesOf(stair.style, stair.width)
   const plan = stairPlan({ ...stair, going: stair.going }, height)
   const railing = stairRailing(stair, plan, height, site)
   const drawn = drawRailing(railing, (owner) => (owner === 'stair' ? sizes : sizesOf(stair.style)))
+  const rails = [...drawn.stair]
   drawn.stair.push(...bodyParts(plan, railing.marks, sizes, { lift: site.hole?.lift ?? 0 }))
   if (site.hole) drawn.hole.push(...edgeBoards(tracksOf(site.hole.boards), site.hole.way, height, site.hole.lift))
-  return drawn
+  return { ...drawn, rails }
 }
 
 /** What of a styled stair's railing stops the walker, in the stair's own frame. */

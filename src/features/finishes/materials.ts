@@ -43,6 +43,8 @@ export interface Look {
   tint?: string
   /** below 1: translucent, and not written to the depth buffer */
   opacity?: number
+  /** v55: translucent and in the depth all the same: a thing of many parts, seen through as one */
+  inDepth?: boolean
   doubleSided?: boolean
   /** leaves the pattern out: a membrane on a pitched roof draws plain */
   plain?: boolean
@@ -381,12 +383,12 @@ function watchCatalogPaint(): void {
 
 /** The shared material for this finish. The same object comes back for the same arguments. */
 export function surfaceMaterial(family: FinishFamily, finish: Finish<string>, look: Look = {}): MeshStandardMaterial {
-  const { unit = 1, glow, tint, opacity = 1, doubleSided = false, plain = false, surface } = look
+  const { unit = 1, glow, tint, opacity = 1, doubleSided = false, plain = false, inDepth = false, surface } = look
   const color = resolveColor(finish.color)
   // v40: a texture adds to the key; a finish with none keeps the key it had. v47: and its hex tiling as stored.
   const texture = finish.texture
   const textured = texture ? `:${texture.id}@${texture.scale}@${texture.turn}@${texture.hex ?? ''}` : ''
-  const key = [family, finish.kind, color, unit, glow ?? '', tint ?? '', opacity, doubleSided, plain, surface ?? ''].join(':') + textured
+  const key = [family, finish.kind, color, unit, glow ?? '', tint ?? '', opacity, doubleSided, plain, surface ?? '', inDepth].join(':') + textured
   let material = cache.get(key)
   if (!material) {
     watchLook()
@@ -404,7 +406,7 @@ export function surfaceMaterial(family: FinishFamily, finish: Finish<string>, lo
       emissiveIntensity: glow ? GLOW : 0,
       transparent: fade,
       opacity,
-      depthWrite: !fade,
+      depthWrite: !fade || inDepth,
       side: doubleSided ? DoubleSide : FrontSide,
     })
     // v40: the node slots as own properties now, on every finish material, before anything else is added: their place is

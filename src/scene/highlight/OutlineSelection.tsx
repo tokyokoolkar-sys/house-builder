@@ -6,6 +6,7 @@ import { useHouse } from '../../core/store'
 import { useUI } from '../../core/ui'
 import { followedSources } from '../../features/follow/group'
 import { useCutStore } from '../../features/walls/cutStore'
+import { useGhostMeshes } from './ghostMeshes'
 import { useHover } from './hoverStore'
 import { meshesOf } from './pickMeshes'
 
@@ -23,10 +24,11 @@ export function OutlineSelection({ strong, soft }: { strong: OutlineTarget | nul
   const cutaway = useUI((s) => s.cutaway)
   const cut = useCutStore((s) => s.cut)
   const hovered = useHover((s) => s.hover)
+  const ghost = useGhostMeshes((s) => s.meshes)
 
   // An effect, so that the meshes of this very change are mounted when the scene is walked.
   useEffect(() => {
-    const chosen = meshesOf(scene, doc, selected)
+    const chosen = [...meshesOf(scene, doc, selected), ...ghost]
     strong?.selection.set(chosen)
     // A selected object under the pointer keeps its strong glow alone. v48 (SPEC v48 rule 10): a selected follower's
     // source glows faintly too, as a hovered object does.
@@ -37,7 +39,7 @@ export function OutlineSelection({ strong, soft }: { strong: OutlineTarget | nul
       strong?.selection.clear()
       soft?.selection.clear()
     }
-  }, [scene, doc, selected, tool, level, cutaway, cut, hovered, strong, soft])
+  }, [scene, doc, selected, tool, level, cutaway, cut, hovered, ghost, strong, soft])
 
   return null
 }

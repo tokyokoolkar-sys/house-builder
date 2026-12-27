@@ -19,9 +19,16 @@ export const isFence = (kind: RailingKind): boolean => FENCE_KINDS.includes(kind
 /** The tallest a railing of this kind may be, metres from its foot: fences RAILING_FENCE_MAX, v36: a screen SCREEN_MAX, the rest RAILING_MAX. */
 export const railingMax = (kind: RailingKind): number => (kind === 'screen' ? SCREEN_MAX : isFence(kind) ? RAILING_FENCE_MAX : RAILING_MAX)
 
+/**
+ * v55: a height held to RAILING_MIN..railingMax(kind) and otherwise as it is, to the millimetre: Shift pulls one to a centimetre,
+ * and what a house or the tool remembers stays (SPEC v55 rules 42, 47 and 49).
+ */
+export const heldRailingHeight = (height: number, kind: RailingKind): number =>
+  Math.min(railingMax(kind), Math.max(RAILING_MIN, Math.round(height * 1000) / 1000))
+
 export const RAILING_HEIGHT_STEP = 0.05
 
-/** A height in RAILING_MIN..railingMax(kind) (v19: a fence goes higher), in 0.05 steps as the card shows them. */
+/** A height in RAILING_MIN..railingMax(kind) (v19: a fence goes higher), in the 0.05 steps the card's two buttons take. */
 export const clampRailingHeight = (height: number, kind: RailingKind): number =>
   // Divided by the steps per metre (20, exact), so 2.4 comes out 2.4, not 2.4000000000000004.
   Math.min(railingMax(kind), Math.max(RAILING_MIN, Math.round(height / RAILING_HEIGHT_STEP) / Math.round(1 / RAILING_HEIGHT_STEP)))

@@ -1,0 +1,209 @@
+// The Railing tool without modes (SPEC v55 rule 48), driven through the real events: along an edge, a straight piece, point by point.
+import * as THREE from 'three'
+import { act } from 'react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { COLOR_INVALID, COLOR_POP } from '../../core/constants'
+import { emptyDoc } from '../../core/doc'
+import { onWindow } from '../../core/fingerTestKit'
+import { forgetFingers, initPointerKind, useLastPointer } from '../../core/pointer'
+import { useHouse } from '../../core/store'
+import { emitToolKey } from '../../core/toolKeys'
+import type { FloorShape, Vec2 } from '../../core/types'
+import { useUI } from '../../core/ui'
+import { GroundCatcher } from '../../scene/GroundCatcher'
+import { groundSubscribers } from '../../scene/groundPointer'
+import { giMeshes, glassPanes } from '../../scene/gi/giSource'
+import { useGhostMeshes } from '../../scene/highlight/ghostMeshes'
+import { advance, mount, scene, send, unmount, type World } from '../sizes/pointerHarness'
+import { clearPoints, useRailingDraft } from './railingDraft'
+import type { RailingLook } from './railingLook'
+import { useRailingSettings } from './railingSettings'
+import { RailingTool } from './RailingTool'
+
+const lines: unknown[] = []
+vi.mock('@react-three/drei', () => ({ Html: () => null, Line: () => null }))
+vi.mock('../../scene/lines/Line', () => ({ Line: ({ points }: { points: unknown }) => (lines.push(points), null) }))
+
+let stop = () => {}
+const railings = () => Object.values(useHouse.getState().doc.railings)
+const steps = () => useHouse.getState().past.length
+const rounded = (nodes: readonly Vec2[]) => nodes.map(({ x, z }) => [x, z].map((n) => Math.round(n * 1e3) / 1e3 + 0))
+
+/** A platform 0.6 m high, x -4..4, z 0..6: its front edge lies across the middle of the screen. */
+const platform = (height: number): FloorShape => ({
+  id: 'p', levelId: 'ground', height,
+  nodes: [{ x: -4, z: 0 }, { x: 4, z: 0 }, { x: 4, z: 6 }, { x: -4, z: 6 }],
+  finish: { kind: 'oak', color: '#b98a5e' }, sideFinish: { kind: 'plaster', color: 'chalk' },
+})
+
+async function open(height = 0) {
+  const doc = emptyDoc()
+  doc.floors.p = platform(height)
+  useHouse.getState().load(doc)
+  await mount(<><GroundCatcher /><RailingTool /></>)
+}
+
+/** The page tells the window of each press and release too; a click follows one let go near where it was made. */
+async function press(from: World, to: World = from, { kind = 'mouse', ctrlKey = false, detail = 1, through = [] as World[] } = {}) {
+  useLastPointer.setState({ kind: kind as 'mouse' | 'touch' })
+  if (kind === 'touch') onWindow('pointerdown', 1, 50, 50)
+  await send('Down', from, { buttons: 1, ctrlKey })
+  for (const at of [...through, ...(to === from ? [] : [to])]) await send('Move', at, { buttons: 1, ctrlKey })
+  await advance()
+  await send('Up', to, { ctrlKey })
+  await act(async () => {
+    if (kind === 'touch') onWindow('pointerup', 1, 50, 50)
+    else letGoOnWindow()
+  })
+  if (to === from) await send('Click', to, { ctrlKey, detail })
+}
+const letGoOnWindow = () => void window.dispatchEvent(Object.assign(new Event('pointerup'), { button: 0 }))
+
+beforeEach(() => {
+  vi.stubGlobal('window', new EventTarget())
+  stop = initPointerKind(window)
+  lines.length = 0
+  useRailingSettings.setState({ look: 'classic', height: 1 })
+  useUI.setState({ tool: 'railing', activeLevelId: 'ground', selection: null, selected: [], toasts: [], objectSnap: false, pointerWorld: new THREE.Vector3() })
+})
+afterEach(async () => {
+  await unmount()
+  groundSubscribers.clear()
+  clearPoints()
+  stop()
+  forgetFingers()
+  useLastPointer.setState({ kind: 'mouse' })
+  vi.unstubAllGlobals()
+})
+
+describe('with no point set', () => {
+  it('lights the edge under the pointer, and a click lays the railing along all of it, following it', async () => {
+    await open()
+    await send('Move', [1, 0, 0.1])
+    await advance()
+    expect(lines.at(-1)).toEqual([[-4, 0.02, 0], [4, 0.02, 0]])
+    await press([1, 0, 0.1])
+    expect(railings()).toHaveLength(1)
+    expect(railings()[0]).toMatchObject({ style: 'classic', along: { kind: 'floor', id: 'p', edge: 0 } })
+    expect(steps()).toBe(1)
+    expect(useRailingDraft.getState().points).toEqual([])
+  })
+
+  it('does nothing more for the second press of a double-click on an edge', async () => {
+    await open()
+    await press([1, 0, 0.1])
+    await press([1, 0, 0.1], undefined, { detail: 2 })
+    expect(railings()).toHaveLength(1)
+    expect(useUI.getState().toasts).toEqual([])
+  })
+
+  it('draws one straight piece on part of an edge, both ends caught by it, with no link', async () => {
+    await open()
+    await press([-1, 0, 0.1], [2, 0, 0.1])
+    expect(railings()).toHaveLength(1)
+    expect(rounded(railings()[0].nodes)).toEqual([[-1, 0], [2, 0]])
+    expect(railings()[0].along).toBeUndefined()
+    expect(steps()).toBe(1)
+    expect(useRailingDraft.getState().points).toEqual([])
+  })
+
+  it('stands a piece begun on a platform’s edge on the platform', async () => {
+    await open(0.6)
+    await press([-1, 0.6, 0.05], [2, 0.6, 0.05])
+    expect(rounded(railings()[0].nodes)).toEqual([[-1, 0], [2, 0]])
+    expect(railings()[0].base).toBe(0.6)
+  })
+
+  it('draws one straight piece away from every edge, and a finger does the same', async () => {
+    await open()
+    await press([-2, 0, -4], [2, 0, -4])
+    await press([-2, 0, -5], [2, 0, -5], { kind: 'touch' })
+    expect(railings().map((r) => rounded(r.nodes))).toEqual([[[-2, -4], [2, -4]], [[-2, -5], [2, -5]]])
+  })
+
+  it('sets the first point at a corner that points catch, and away from every edge', async () => {
+    await open()
+    await press([3.9, 0, 0.1])
+    expect(rounded(useRailingDraft.getState().points)).toEqual([[4, 0]])
+    await act(async () => clearPoints())
+    await press([0, 0, -4])
+    expect(rounded(useRailingDraft.getState().points)).toEqual([[0, -4]])
+    expect(railings()).toEqual([])
+  })
+
+  it('lights no edge with Ctrl held: the click is a first point', async () => {
+    await open()
+    await press([1, 0, 0.1], undefined, { ctrlKey: true })
+    expect(railings()).toEqual([])
+    expect(useRailingDraft.getState().points).toHaveLength(1)
+  })
+
+  it('lays nothing when Esc is pressed while pulling, or the hand comes back', async () => {
+    await open()
+    await send('Down', [-2, 0, -4], { buttons: 1 })
+    await send('Move', [2, 0, -4], { buttons: 1 })
+    await act(async () => void emitToolKey('Escape'))
+    await act(async () => letGoOnWindow())
+    expect(railings()).toEqual([])
+    const back: World = [1, 0, 0.1]
+    await press(back, back, { through: [[3, 0, 0.1], back] })
+    expect(railings()).toEqual([])
+    expect(useRailingDraft.getState().points).toEqual([])
+  })
+})
+
+describe('point by point', () => {
+  it('no edge lights once a point is set, and a drag then lays nothing', async () => {
+    await open()
+    await press([0, 0, -4])
+    lines.length = 0
+    await send('Move', [1, 0, 0.1])
+    await advance()
+    expect(lines).toEqual([])
+    await press([-2, 0, -4], [2, 0, -4])
+    expect(railings()).toEqual([])
+    expect(useRailingDraft.getState().points).toHaveLength(1)
+    await press([1, 0, 0.1])
+    await act(async () => void emitToolKey('Enter'))
+    expect(rounded(railings()[0].nodes)).toEqual([[0, -4], [1, 0]])
+  })
+})
+
+describe('what is under the pointer (SPEC v55 rule 21)', () => {
+  const colours = () => new Set(useGhostMeshes.getState().meshes.map((mesh) => `#${(mesh.material as THREE.MeshStandardMaterial).color.getHexString()}`))
+
+  it.each<RailingLook>(['classic', 'steelWood', 'glass', 'plaster', 'plain-bars', 'plain-glass', 'plain-solid', 'plain-screen'])('is %s in its own colours, a little see-through, and lights nothing', async (look) => {
+    await open()
+    await act(async () => useRailingSettings.setState({ look, height: 1 }))
+    const lit = giMeshes(scene()).length
+    await send('Down', [-2, 0, -4], { buttons: 1 })
+    await send('Move', [2, 0, -4], { buttons: 1 })
+    await advance()
+    const { meshes } = useGhostMeshes.getState()
+    expect(meshes.length).toBeGreaterThan(0)
+    expect(colours()).not.toContain(COLOR_POP)
+    expect(colours()).not.toContain(COLOR_INVALID)
+    for (const { material, castShadow } of meshes) {
+      expect((material as THREE.Material).transparent).toBe(true)
+      expect(castShadow).toBe(false)
+    }
+    expect(giMeshes(scene())).toHaveLength(lit)
+    expect(glassPanes(scene())).toEqual([])
+    await act(async () => void emitToolKey('Escape'))
+    await send('Move', [30, 0, 30])
+    await advance()
+    expect(useGhostMeshes.getState().meshes).toEqual([])
+  })
+
+  it('stands along the whole lit edge, and not where one stands already', async () => {
+    await open()
+    await send('Move', [1, 0, 0.1])
+    await advance()
+    expect(useGhostMeshes.getState().meshes.length).toBeGreaterThan(0)
+    await press([1, 0, 0.1])
+    await send('Move', [1.2, 0, 0.1])
+    await advance()
+    expect(lines.length).toBeGreaterThan(0)
+    expect(useGhostMeshes.getState().meshes).toEqual([])
+  })
+})

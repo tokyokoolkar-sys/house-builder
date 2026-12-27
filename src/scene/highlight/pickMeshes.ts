@@ -1,6 +1,6 @@
 // The scene seen through its pick tags: what a ray hits, which meshes draw an object, and the
 // faces of one part. Scene walks here happen on a change or a pointer move, never as a matter of course.
-import { BufferGeometry, Float32BufferAttribute, InstancedMesh, Matrix4, Mesh, Vector3, type Material, type Object3D, type Raycaster } from 'three'
+import { BufferGeometry, Float32BufferAttribute, InstancedMesh, Matrix4, Mesh, Vector3, type Intersection, type Material, type Object3D, type Raycaster } from 'three'
 import { partOf, pickOf, sameSelection, type PartName, type PickTag } from '../../core/pick'
 import type { HouseDoc, Selection, Vec2 } from '../../core/types'
 import { useUI } from '../../core/ui'
@@ -9,7 +9,8 @@ import { roomAt, roomSelectionAt } from '../../features/rooms/roomFinish'
 import { roomsFor } from '../../features/walls/useRooms'
 
 export interface PickHit {
-  mesh: Mesh
+  /** what is drawn there; the group of a railing that was only just missed */
+  mesh: Object3D
   tag: PickTag
   part: PartName | undefined
   /** where on the ground plane the ray met it */
@@ -24,9 +25,16 @@ function shown(object: Object3D): boolean {
 /** A mesh's first material; undefined for a mesh with none (an empty list). */
 const materialOf = (mesh: Mesh): Material | undefined => (Array.isArray(mesh.material) ? mesh.material[0] : mesh.material)
 
-/** The nearest tagged mesh along the ray. A void is taken by its unseen pick surface, as a click takes it. */
-export function pickHit(raycaster: Raycaster, scene: Object3D): PickHit | null {
-  for (const hit of raycaster.intersectObject(scene, true)) {
+/**
+ * The nearest tagged mesh along the ray. A void is taken by its unseen pick surface, as a click takes it. v55: `beside` finds
+ * what a click that hits only these is on all the same (railings/nearMiss).
+ */
+export function pickHit(raycaster: Raycaster, scene: Object3D, beside?: (hits: readonly Intersection[]) => Intersection | null): PickHit | null {
+  const hits = raycaster.intersectObject(scene, true)
+  const near = beside?.(hits)
+  const nearTag = near && pickOf(near.object)
+  if (near && nearTag) return { mesh: near.object, tag: nearTag, part: partOf(near), point: { x: near.point.x, z: near.point.z } }
+  for (const hit of hits) {
     const mesh = hit.object
     if (!(mesh instanceof Mesh) || !shown(mesh)) continue
     if (!materialOf(mesh)?.visible && mesh.name !== 'void-pick') continue

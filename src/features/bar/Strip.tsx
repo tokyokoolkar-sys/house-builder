@@ -19,7 +19,7 @@ const NOUNS: Record<BarKind, string> = { stair: 'stair', railing: 'railing', voi
 /** How to place one, in a sentence: the two tools have no card. */
 const HOW: Record<'stair' | 'railing', string> = {
   stair: 'Press where it starts and drag the way it climbs; Shift places more than one.',
-  railing: 'Click its points one after the other; Done or a double-click finishes.',
+  railing: 'Click an edge for all of it, drag one straight piece, or click point after point; Done finishes.',
 }
 const ANOTHER = 'Pick one to place another.'
 
