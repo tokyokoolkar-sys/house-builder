@@ -11,7 +11,7 @@ import { surfaceMaterial } from '../finishes/materials'
 import { metricUVs } from '../finishes/uv'
 import { GhostOutline } from '../../scene/highlight/GhostOutline'
 import { STRINGER_WIDTH, TREAD_THICKNESS, flightProfile, flightTreads, landingBoxes, turningProfile, type StairBox } from './stairGeometry'
-import { HANDRAIL_POST, HANDRAIL_SECTION, railDraws, type OpenSides, type RailDraw, type RailPoint, type RailPost } from './handrails'
+import { HANDRAIL_SECTION, railDraws, type OpenSides, type RailDraw, type RailPoint, type RailPost } from './handrails'
 import { boxEnds, useNearby, type EndBox } from '../railings/nearby'
 import { seeThrough, type Drawn } from '../stairStyles/ghost'
 import { stairStyleOf } from '../stairStyles/layout'
@@ -39,10 +39,14 @@ function StairMaterial({ look, material }: { look: Drawn; material: MeshStandard
   )
 }
 
-/** A tread, its texture laid in metres. */
-function TreadGeometry({ size }: { size: [number, number, number] }) {
+/** A tread, its texture laid in metres. `lean`: how far its upper side is pushed along x for each metre of its height. */
+function TreadGeometry({ size, lean = 0 }: { size: [number, number, number]; lean?: number }) {
   const [x, y, z] = size
-  const geometry = useMemo(() => metricUVs(new BoxGeometry(x, y, z)), [x, y, z])
+  const geometry = useMemo(() => {
+    const box = new BoxGeometry(x, y, z)
+    if (lean !== 0) box.applyMatrix4(new Matrix4().makeShear(0, 0, lean, 0, 0, 0))
+    return metricUVs(box)
+  }, [x, y, z, lean])
   useEffect(() => () => geometry.dispose(), [geometry])
   return <primitive object={geometry} attach="geometry" />
 }
@@ -77,9 +81,14 @@ interface RailBox extends EndBox {
   at: [number, number, number]
   size: [number, number, number]
 }
+interface RailPiece extends RailBox {
+  turn: Quaternion
+  /** what makes its cut ends upright (TreadGeometry) */
+  lean: number
+}
 
 /** A handrail's straight piece between two of its points, in the stair's own frame; null for two in one spot. */
-function railBox(a: RailPoint, b: RailPoint, round: boolean): (RailBox & { turn: Quaternion }) | null {
+function railBox(a: RailPoint, b: RailPoint, round: boolean, plumb: boolean): RailPiece | null {
   const dir = new Vector3(b.f - a.f, b.y - a.y, b.s - a.s)
   const length = dir.length()
   if (length < 1e-6) return null
@@ -87,20 +96,21 @@ function railBox(a: RailPoint, b: RailPoint, round: boolean): (RailBox & { turn:
   const turn = new Quaternion()
   // v55: its sides stay upright whichever way it climbs; round a spiral it is turned the short way from +x, as it always was.
   const across = new Vector3().crossVectors(dir, new Vector3(0, 1, 0))
-  if (round || across.lengthSq() < 1e-9) turn.setFromUnitVectors(new Vector3(1, 0, 0), dir)
+  const upright = across.lengthSq() < 1e-9
+  if (round || upright) turn.setFromUnitVectors(new Vector3(1, 0, 0), dir)
   else turn.setFromRotationMatrix(new Matrix4().makeBasis(dir, new Vector3().crossVectors(across.normalize(), dir), across))
-  return { at: [(a.f + b.f) / 2, (a.y + b.y) / 2, (a.s + b.s) / 2], size: [length, HANDRAIL_SECTION, HANDRAIL_SECTION], turn }
+  return { at: [(a.f + b.f) / 2, (a.y + b.y) / 2, (a.s + b.s) / 2], size: [length, HANDRAIL_SECTION, HANDRAIL_SECTION], turn, lean: plumb && !upright ? dir.y / Math.hypot(dir.x, dir.z) : 0 }
 }
 
-const postBox = ({ f, s, bottom, top }: RailPost): RailBox => ({ at: [f, (bottom + top) / 2, s], size: [HANDRAIL_POST, top - bottom, HANDRAIL_POST] })
+const postBox = ({ f, s, wide, bottom, top }: RailPost): RailBox => ({ at: [f, (bottom + top) / 2, s], size: [wide.f, top - bottom, wide.s] })
 
-function RailSegment({ a, b, round, look, raycast, material }: { a: RailPoint; b: RailPoint; round: boolean; look: Drawn; raycast: Mesh['raycast']; material: MeshStandardMaterial }) {
-  const box = railBox(a, b, round)
+function RailSegment({ a, b, round, plumb, look, raycast, material }: { a: RailPoint; b: RailPoint; round: boolean; plumb: boolean; look: Drawn; raycast: Mesh['raycast']; material: MeshStandardMaterial }) {
+  const box = railBox(a, b, round, plumb)
   if (!box) return null
   const solid = look === 'solid'
   return (
     <mesh position={box.at} quaternion={box.turn} castShadow={solid} receiveShadow={solid} raycast={raycast}>
-      <TreadGeometry size={box.size} />
+      <TreadGeometry size={box.size} lean={box.lean} />
       <StairMaterial look={look} material={material} />
     </mesh>
   )
@@ -112,7 +122,7 @@ function StairRailMesh({ rail, round, look, raycast, material }: { rail: RailDra
   return (
     <>
       {rail.points.slice(1).map((p, i) => (
-        <RailSegment key={i} a={rail.points[i]} b={p} round={round} look={look} raycast={raycast} material={material} />
+        <RailSegment key={i} a={rail.points[i]} b={p} round={round} plumb={rail.plumb} look={look} raycast={raycast} material={material} />
       ))}
       {rail.posts.map((p, i) => (
         <mesh key={'post' + i} position={postBox(p).at} castShadow={solid} receiveShadow={solid} raycast={raycast}>
@@ -128,7 +138,7 @@ function StairRailMesh({ rail, round, look, raycast, material }: { rail: RailDra
 function NearRails({ rails, round, pickable, children }: { rails: string; round: boolean; pickable: boolean; children: ReactNode }) {
   const ends = useMemo(() => {
     if (!pickable) return null
-    return () => boxEnds((JSON.parse(rails) as RailDraw[]).flatMap(({ points, posts }) => [...points.slice(1).flatMap((p, i) => railBox(points[i], p, round) ?? []), ...posts.map(postBox)]))
+    return () => boxEnds((JSON.parse(rails) as RailDraw[]).flatMap(({ points, posts, plumb }) => [...points.slice(1).flatMap((p, i) => railBox(points[i], p, round, plumb) ?? []), ...posts.map(postBox)]))
   }, [rails, round, pickable])
   return <group ref={useNearby(ends)}>{children}</group>
 }

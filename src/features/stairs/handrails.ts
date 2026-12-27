@@ -244,10 +244,11 @@ function railSpots(stair: Pick<Stair, 'width' | 'handrail'>, plan: StairPlan, op
   })
 }
 
-/** A post: where its middle stands, on what, and how high it goes. */
+/** A post: where its middle stands, how wide it is each way, on what it stands, and how high it goes. */
 export interface RailPost {
   f: number
   s: number
+  wide: StairLocal
   bottom: number
   top: number
 }
@@ -255,21 +256,58 @@ export interface RailPost {
 export interface RailDraw {
   points: RailPoint[]
   posts: RailPost[]
+  /** its pieces are cut upright where they meet, and its posts close over the cuts: a stair with a landing */
+  plumb: boolean
 }
 
+/** a post's top over the rail's upper face, so that the two never lie in one plane */
+const POST_PROUD = 0.001
 /** nearer than this on plan, two points of a rail that follow on each other are one post's; a stair may pass there again higher up */
 const SAME_POST = 1e-6
 
-function postsAt(points: readonly RailPoint[]): RailPost[] {
+/** how far a point is on plan from the nearest a post's own points came */
+const fromPost = (post: RailPost, { f, s }: StairLocal) =>
+  Math.hypot(...([[f - post.f, post.wide.f], [s - post.s, post.wide.s]] as const).map(([off, wide]) => Math.max(0, Math.abs(off) - (wide - HANDRAIL_POST) / 2)))
+
+/** A post for each point of a rail; points that follow on each other and are no more than `reach` apart have one between them. */
+function postsAt(points: readonly RailPoint[], reach = SAME_POST): RailPost[] {
   const posts: RailPost[] = []
   for (const { f, y, s } of points) {
     const post = posts.at(-1)
-    if (!post || Math.hypot(post.f - f, post.s - s) > SAME_POST) posts.push({ f, s, bottom: y - HANDRAIL_HEIGHT, top: y })
+    if (!post || fromPost(post, { f, s }) > reach) posts.push({ f, s, wide: { f: HANDRAIL_POST, s: HANDRAIL_POST }, bottom: y - HANDRAIL_HEIGHT, top: y })
     else {
+      for (const [axis, at] of [['f', f], ['s', s]] as const) {
+        const half = post.wide[axis] / 2
+        const [low, high] = [Math.min(post[axis] - half, at - HANDRAIL_POST / 2), Math.max(post[axis] + half, at + HANDRAIL_POST / 2)]
+        // A point it already holds leaves it to the last digit where it was.
+        if (high - low <= post.wide[axis] + SAME_POST) continue
+        post[axis] = (low + high) / 2
+        post.wide = { ...post.wide, [axis]: high - low }
+      }
       post.bottom = Math.min(post.bottom, y - HANDRAIL_HEIGHT)
       post.top = Math.max(post.top, y)
     }
   }
+  return posts
+}
+
+/**
+ * The posts of a rail cut upright: as high as the rail's upper face anywhere inside them, so that nothing sticks out over one.
+ * Where two flights lie side by side their posts would touch: one holds both rails.
+ */
+function flushPosts(points: readonly RailPoint[]): RailPost[] {
+  const posts = postsAt(points, HANDRAIL_POST + SAME_POST)
+  points.slice(1).forEach((b, i) => {
+    const a = points[i]
+    const run = Math.hypot(b.f - a.f, b.s - a.s)
+    if (run < SAME_POST) return
+    const slope = (b.y - a.y) / run
+    const above = (HANDRAIL_SECTION / 2) * Math.hypot(1, slope) + POST_PROUD
+    for (const [end, climbs] of [[a, slope], [b, -slope]] as const) {
+      const post = posts.find((p) => fromPost(p, end) <= SAME_POST && end.y >= p.bottom && end.y <= p.top + HANDRAIL_POST)
+      if (post) post.top = Math.max(post.top, end.y + above + Math.max(0, climbs) * (HANDRAIL_POST / 2))
+    }
+  })
   return posts
 }
 
@@ -280,7 +318,8 @@ function postsAt(points: readonly RailPoint[]): RailPost[] {
  * the one height to the other, is what Walk keeps the walker from: it covers the same ground.
  */
 export function railDraws(stair: Pick<Stair, 'width' | 'handrail'>, plan: StairPlan, open?: OpenSides): RailDraw[] {
-  if (plan.spiral) return stairRails(stair, plan, open).map(({ points }) => ({ points, posts: postsAt(points) }))
+  if (plan.spiral) return stairRails(stair, plan, open).map(({ points }) => ({ points, posts: postsAt(points), plumb: false }))
+  const plumb = plan.landings.length > 0
   return railSpots(stair, plan, open).map(({ spots }) => {
     const points: RailPoint[] = []
     const put = (point: RailPoint) => {
@@ -299,7 +338,7 @@ export function railDraws(stair: Pick<Stair, 'width' | 'handrail'>, plan: StairP
       put({ ...on, y: landing.top + HANDRAIL_HEIGHT })
       if (end === 'foot') put({ ...on, y })
     }
-    return { points, posts: postsAt(points) }
+    return { points, posts: plumb ? flushPosts(points) : postsAt(points), plumb }
   })
 }
 

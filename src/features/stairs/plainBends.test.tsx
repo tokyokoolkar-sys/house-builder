@@ -40,15 +40,20 @@ const sizeOf = (mesh: Mesh) => (mesh.geometry instanceof BoxGeometry ? mesh.geom
 interface Post {
   x: number
   z: number
+  /** how wide it is along the world's x and z */
+  wide: { x: number; z: number }
   bottom: number
   top: number
 }
 const postsOf = (meshes: Mesh[]): Post[] =>
   meshes.flatMap((mesh) => {
     const size = sizeOf(mesh)
-    if (!size || !near(size.width, HANDRAIL_POST) || !near(size.depth, HANDRAIL_POST)) return []
+    // Upright, as thick as a post one way and no wider than two the other, and high enough to be one.
+    if (!size || size.height < 0.5 || !near(Math.min(size.width, size.depth), HANDRAIL_POST) || Math.max(size.width, size.depth) > 2 * HANDRAIL_POST + 1e-6) return []
     const { x, y, z } = mesh.getWorldPosition(new Vector3())
-    return [{ x, z, bottom: y - size.height / 2, top: y + size.height / 2 }]
+    const at = corners(mesh)
+    const wide = { x: Math.max(...at.map((p) => p.x)) - Math.min(...at.map((p) => p.x)), z: Math.max(...at.map((p) => p.z)) - Math.min(...at.map((p) => p.z)) }
+    return [{ x, z, wide, bottom: y - size.height / 2, top: y + size.height / 2 }]
   })
 /** a handrail's pieces: their two ends, and which way their upper face looks */
 const railsOf = (meshes: Mesh[]) =>
@@ -89,12 +94,14 @@ describe.each(Object.entries(CASES))('a Plain stair where it turns: %s', (_, mor
     const posts = postsOf(await draw(stair))
     expect(posts.length).toBeGreaterThan(4)
     // Round over itself, a stair has another post right above the first.
-    posts.forEach((p, i) => posts.slice(i + 1).forEach((q) => expect(p.top <= q.bottom || q.top <= p.bottom || Math.hypot(p.x - q.x, p.z - q.z) > HANDRAIL_POST - 1e-6).toBe(true)))
+    // Nor do two of them touch: where flights lie side by side one post holds both rails.
+    const apart = (p: Post, q: Post) => Math.max(Math.abs(p.x - q.x) - (p.wide.x + q.wide.x) / 2, Math.abs(p.z - q.z) - (p.wide.z + q.wide.z) / 2)
+    posts.forEach((p, i) => posts.slice(i + 1).forEach((q) => expect(p.top <= q.bottom || q.top <= p.bottom || apart(p, q) > 0.02).toBe(true)))
     for (const { bottom, top } of posts) expect(top - bottom).toBeLessThan(HANDRAIL_HEIGHT + 0.25)
     for (const post of posts) {
       const landing = landingAt(own(post), 0.03)
       if (!landing || post.bottom > landing.top + 0.5 || post.top < landing.top) continue
-      expect(landingAt(own(post), 1e-6 - HANDRAIL_POST / 2)).toBe(landing)
+      expect(landingAt(own(post), 1e-6 - Math.min(post.wide.x, post.wide.z) / 2)).toBe(landing)
       expect(post.bottom).toBeCloseTo(landing.top, 6)
       expect(post.top).toBeGreaterThan(landing.top + HANDRAIL_HEIGHT - 1e-6)
     }
@@ -107,13 +114,38 @@ describe.each(Object.entries(CASES))('a Plain stair where it turns: %s', (_, mor
       const run = Math.hypot(b.x - a.x, b.z - a.z)
       if (run < 1e-6) {
         // A step in its height is inside a post.
-        expect(posts.some((p) => near(p.x, a.x) && near(p.z, a.z) && p.bottom < Math.min(a.y, b.y) && p.top > Math.max(a.y, b.y) - 1e-6)).toBe(true)
+        expect(posts.some((p) => Math.abs(p.x - a.x) < p.wide.x / 2 && Math.abs(p.z - a.z) < p.wide.z / 2 && p.bottom < Math.min(a.y, b.y) && p.top > Math.max(a.y, b.y) - 1e-6)).toBe(true)
         continue
       }
       expect(Math.abs(b.y - a.y) / run).toBeLessThan(slope + 1e-6)
       expect(across.y).toBeCloseTo(0, 6)
       const [from, to] = [landingAt(own(a), 1e-6), landingAt(own(b), 1e-6)]
       if (from && from === to) expect(b.y).toBeCloseTo(a.y, 6)
+    }
+  })
+
+  it('has nothing of its handrails stick out over a post, nor a post over them', async () => {
+    const meshes = await draw(stair)
+    const rails = meshes.filter((mesh) => {
+      const size = sizeOf(mesh)
+      return size && near(size.height, HANDRAIL_SECTION) && near(size.depth, HANDRAIL_SECTION)
+    })
+    for (const post of postsOf(meshes)) {
+      // The cut ends: the corners of every piece that lie inside the post on plan, of the rails that meet at this height.
+      const ends = rails.flatMap(corners).filter((p) => Math.abs(p.x - post.x) < post.wide.x / 2 && Math.abs(p.z - post.z) < post.wide.z / 2 && p.y > post.bottom && p.y < post.top + 0.1)
+      expect(ends.length).toBeGreaterThanOrEqual(8)
+      const highest = Math.max(...ends.map(({ y }) => y))
+      expect(highest).toBeLessThan(post.top)
+      // No higher than the rail that climbs from it has got at the post's side.
+      expect(post.top - highest).toBeLessThan((slope * HANDRAIL_POST) / 2 + 0.002)
+    }
+    for (const mesh of rails) {
+      const at = corners(mesh)
+      const [first, last] = [mesh.localToWorld(new Vector3(-sizeOf(mesh)!.width / 2, 0, 0)), mesh.localToWorld(new Vector3(sizeOf(mesh)!.width / 2, 0, 0))]
+      const run = Math.hypot(last.x - first.x, last.z - first.z)
+      if (run < 1e-6) continue
+      const along = at.map((p) => ((p.x - first.x) * (last.x - first.x) + (p.z - first.z) * (last.z - first.z)) / run)
+      for (const t of along) expect(Math.min(Math.abs(t), Math.abs(t - run))).toBeLessThan(1e-6)
     }
   })
 
