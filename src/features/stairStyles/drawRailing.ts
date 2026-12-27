@@ -4,7 +4,7 @@ import type { P2, Part, Place } from './parts'
 import { along as pointAlong, endView, flightLength, lengthOf, mitre, nosingAt, stepAt, type Leg, type Railing } from './legs'
 import { formOf, startOf, wider, type Form, type Spot, type Start } from './forms'
 import { between, dot, place, plus, rightOf, wayTo } from './parts'
-import { boxedFor, flightDeep, LANDING_DEEP, landingLow, type StyleSizes } from './sizes'
+import { boxedFor, flightDeep, LANDING_DEEP, landingLow, WALL_PLATE, type StyleSizes } from './sizes'
 
 /** no two bars, nor a bar and a post, leave as much as this between them (rule 19) */
 const GAP = 0.0985
@@ -112,13 +112,17 @@ function piecesOf(line: readonly P2[], from: number, to: number, first: number, 
   return pieces
 }
 
+/**
+ * How much thicker than on the level a sloped rail is, measured straight down. A post hides the end of one as thick as a level
+ * one. Without posts the two run into each other, so they are as thick measured that way.
+ */
+const steepOf = (leg: Leg, { post }: StyleSizes) => (post && leg.held === 'open' ? Math.hypot(1, (leg.y[1] - leg.y[0]) / lengthOf(leg.line)) : 1)
+
 /** The handrail of a leg, and the flat bar under it. */
 function railParts(leg: Leg, starts: readonly [Start, Start], sizes: StyleSizes): Part[] {
   const length = lengthOf(leg.line)
   const climb = (leg.y[1] - leg.y[0]) / length
-  // A post hides the end of a sloped rail as thick as a level one. Without posts the two run into each other, so they are as
-  // thick measured straight down.
-  const steep = sizes.post && leg.held === 'open' ? Math.hypot(1, climb) : 1
+  const steep = steepOf(leg, sizes)
   const section = { ...sizes.rail, height: sizes.rail.height * steep }
   return piecesOf(leg.line, starts[0].rail, length - starts[1].rail, starts[0].skew, starts[1].skew).flatMap(({ at, dir, from, length: run, skew }): Part[] => {
     const rail: Part = { kind: 'rail', of: 'wood', thin: true, at: place(at, railTop(leg, from), dir), length: run, climb, section, skew, from }
@@ -364,8 +368,13 @@ function jointParts(railing: Railing, index: number, form: Form, all: Sizes): Pa
       // A thin plate on the wall, square to it, that the rail runs into.
       const square = rightOf(joint.face)
       const inward = dot(square, wayTo(at, near)) > 0 ? square : { x: -square.x, z: -square.z }
-      const y = leg.y[view.end] - sizes.rail.height / 2
-      return [{ kind: 'box', of: 'frame', thin: true, at: place(plus(at, inward, 0.005), y, inward), size: [0.01, sizes.rail.height + 0.03, Math.min(sizes.rail.width + 0.03, sizes.band)], bevel: 0.003 }]
+      // As thick as the rail is there, measured straight down; at a stair's side it keeps to the band.
+      const thick = sizes.rail.height * steepOf(leg, sizes)
+      const wide = sizes.rail.width + 2 * WALL_PLATE.round
+      const size: [number, number, number] = [WALL_PLATE.deep, thick + 2 * WALL_PLATE.round, leg.owner === 'stair' ? Math.min(wide, sizes.band) : wide]
+      // White on a white wall it would not be seen: White classic's is of the rail's wood, Glass's of the clamps' steel.
+      const of = sizes.pane ? 'steel' : sizes.bar?.round ? 'frame' : 'wood'
+      return [{ kind: 'plate', of, thin: true, at: place(at, leg.y[view.end] - thick / 2, inward), size, bevel: WALL_PLATE.bevel }]
     }
     default:
       return []

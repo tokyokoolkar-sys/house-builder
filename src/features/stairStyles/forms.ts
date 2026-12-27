@@ -3,7 +3,7 @@
 // how far from the joint each leg's rail and what is under it begin.
 import { between, dot, plus, rightOf, type P2 } from './parts'
 import { endView, mitre, type End, type EndView, type Joint, type Railing } from './legs'
-import type { StyleSizes } from './sizes'
+import { WALL_PLATE, type StyleSizes } from './sizes'
 
 /** An upright box's outline on plan: its middle, the way it is turned and half its size along that and across it. */
 export interface Spot {
@@ -39,10 +39,10 @@ export interface Start {
 const OVER = 0.025
 /** how far a post goes past the end of the hole's edge it covers */
 const COVER = 0.003
-/** Glass: what a pane leaves at a corner so that 10 mm lie between the two, at a joint in one line, at a wall and at an open end */
+/** Glass: what a pane leaves at a corner so that 10 mm lie between the two, at a joint in one line, at a wall (clear of the plate there) and at an open end */
 const CORNER_GAP = 0.0131
 const LINE_GAP = 0.005
-const WALL_GAP = 0.01
+const WALL_GAP = WALL_PLATE.deep + 0.002
 const END_GAP = 0.02
 /** Plaster: how far the wooden top stands out over the wall's end */
 const LIP = 0.015

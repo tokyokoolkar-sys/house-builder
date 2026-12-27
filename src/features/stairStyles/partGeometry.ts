@@ -1,7 +1,7 @@
 // v55 (SPEC v55 rules 15 and 20): the shapes of a style's parts, laid in metres with the grain along each piece. Equal boxes,
 // bars and panes are instances of one shape; all the rest of one stuff is one geometry. Pure three.js.
 import { BufferAttribute, BufferGeometry, Euler, Matrix4, Quaternion, ShapeUtils, Vector2, Vector3 } from 'three'
-import type { BoxPart, FlatPart, NosePart, Part, Place, PointPart, PrismPart, RailPart, RimPart, RoundPart, SlabPart, Stuff } from './parts'
+import type { BoxPart, FlatPart, NosePart, Part, Place, PlatePart, PointPart, PrismPart, RailPart, RimPart, RoundPart, SlabPart, Stuff } from './parts'
 
 export interface PartMesh {
   key: string
@@ -97,6 +97,20 @@ function box(out: Triangles, { size, bevel = 0 }: BoxPart): void {
   const flat = (p: Vec): UV => (lying ? [p[0], p[2]] : [p[2], p[0]])
   out.face(outline.map(([px, pz]): Vec => [px, y, pz]).reverse(), flat)
   out.face(outline.map(([px, pz]): Vec => [px, -y, pz]), flat)
+}
+
+function plate(out: Triangles, { size: [depth, height, width], bevel }: PlatePart): void {
+  // Its outline at the wall, where its edge begins to turn, and at its front.
+  const ring = (x: number, less: number): Vec[] => {
+    const [y, z] = [height / 2 - less, width / 2 - less]
+    return [[x, -y, z], [x, -y, -z], [x, y, -z], [x, y, z]]
+  }
+  const rings = [ring(0, 0), ring(depth - bevel, 0), ring(depth, bevel)]
+  const uv = (p: Vec): UV => [p[2], p[1] + p[0]]
+  for (const [a, b] of [[rings[0], rings[1]], [rings[1], rings[2]]])
+    a.forEach((p, i) => out.face([p, a[(i + 1) % 4], b[(i + 1) % 4], b[i]], uv))
+  out.face(rings[2], uv)
+  out.face([...rings[0]].reverse(), uv)
 }
 
 function point(out: Triangles, { size: [length, height, width] }: PointPart): void {
@@ -276,6 +290,7 @@ function flat(out: Triangles, { outline, top, thick, grain }: FlatPart): void {
 function shape(part: Part): Triangles {
   const out = new Triangles()
   if (part.kind === 'box') box(out, part)
+  else if (part.kind === 'plate') plate(out, part)
   else if (part.kind === 'point') point(out, part)
   else if (part.kind === 'round') round(out, part)
   else if (part.kind === 'nose') nose(out, part)

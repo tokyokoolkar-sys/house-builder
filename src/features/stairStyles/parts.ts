@@ -31,6 +31,13 @@ export interface BoxPart extends Made {
   size: Size
   bevel?: number
 }
+/** A plate on a wall, `at` the middle of its back; local +x points off the wall, and its front's edges are taken off by `bevel`. */
+export interface PlatePart extends Made {
+  kind: 'plate'
+  at: Place
+  size: Size
+  bevel: number
+}
 /** A low roof of four slopes on the middle of its base. */
 export interface PointPart extends Made {
   kind: 'point'
@@ -99,7 +106,7 @@ export interface FlatPart extends Made {
   grain: 'x' | 'z'
 }
 
-export type Part = BoxPart | PointPart | RoundPart | NosePart | RailPart | SlabPart | RimPart | PrismPart | FlatPart
+export type Part = BoxPart | PlatePart | PointPart | RoundPart | NosePart | RailPart | SlabPart | RimPart | PrismPart | FlatPart
 
 export const yawOf = (dir: P2): number => Math.atan2(-dir.z, dir.x)
 /** to the right of a way on plan, seen from above: the climber's right */

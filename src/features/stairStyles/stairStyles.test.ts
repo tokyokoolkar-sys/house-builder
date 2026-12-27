@@ -105,6 +105,7 @@ function outline(part: Part): P2[] {
   if (part.kind === 'round') return part.axis === 'up' ? box(-part.radius, part.radius, part.radius) : box(-part.radius, part.radius, part.length / 2)
   if (part.kind === 'nose') return box(0, part.size[0], part.size[2] / 2)
   if (part.kind === 'prism') return box(Math.min(...part.outline.map(([x]) => x)), Math.max(...part.outline.map(([x]) => x)), part.width / 2)
+  if (part.kind === 'plate') return box(0, part.size[0], part.size[2] / 2)
   const across = (part.kind === 'rail' ? part.section.width : part.thick) / 2
   const cut = (x: number, skew: number, z: number) => spot(x + skew * z, z)
   if (part.kind === 'rim') return box(0, part.length, across)
@@ -301,6 +302,24 @@ describe('a styled stair', () => {
       for (const { joint, form } of ends) {
         expect(form.form).toBe('wall')
         expect(endView(railing, joint.ends[0]).at.z).toBeCloseTo(-0.525)
+      }
+    }
+  })
+
+  it.each(['classic', 'steelWood', 'glass'] as const)('%s: a rail ends on a wall in a plate 25 mm larger all round, at a stair’s side no wider than its band', (style) => {
+    for (const width of [1, 0.6]) {
+      const { drawn, sizes } = laid(style, { width, handrail: 'auto', bends: [right(9)], walls: [[at(-2, -width / 2 - 0.1), at(8, -width / 2 - 0.1)]] })
+      for (const owner of ['stair', 'hole'] as const) {
+        const { rail, band } = sizes(owner)
+        const plates = drawn[owner].filter((part): part is Extract<Part, { kind: 'plate' }> => part.kind === 'plate')
+        expect(plates.length).toBeGreaterThan(0)
+        for (const { size: [deep, high, wide], bevel } of plates) {
+          expect(deep).toBeGreaterThanOrEqual(0.015)
+          expect(deep).toBeLessThanOrEqual(0.018)
+          expect(bevel).toBeGreaterThan(0)
+          expect(high).toBeGreaterThanOrEqual(rail.height + 0.05 - 1e-9)
+          expect(wide).toBeCloseTo(owner === 'stair' ? Math.min(rail.width + 0.05, band) : rail.width + 0.05)
+        }
       }
     }
   })
