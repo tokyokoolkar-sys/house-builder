@@ -40,6 +40,24 @@ export function keepUntouched(before: HouseDoc, after: HouseDoc, changed: readon
   }
 }
 
+/** Whether two houses have the very same lists, but for stairs and railings. */
+function haveSameLists(one: HouseDoc, other: HouseDoc): boolean {
+  const lists = [...new Set([...Object.keys(one), ...Object.keys(other)])] as List[]
+  return sharesTheRest(lists.filter((list) => one[list] !== other[list]))
+}
+
+/**
+ * The steps of the history, with copies in place of the last houses, all those that share their lists. What was worked out for a
+ * house, a list or an item lives as long as that does, some 0.3 MB a house of forty rooms, and once anything but stairs and
+ * railings has changed the next house has no use for it. They are copied together, so they go on sharing their lists.
+ */
+export function letGo<Step extends { doc: HouseDoc }>(steps: readonly Step[]): Step[] {
+  const last = steps[steps.length - 1]
+  const run = steps.slice(steps.findLastIndex(({ doc }) => !haveSameLists(doc, last.doc)) + 1)
+  const docs = structuredClone(run.map(({ doc }) => doc))
+  return [...steps.slice(0, steps.length - run.length), ...run.map((step, i) => ({ ...step, doc: docs[i] }))]
+}
+
 interface Shown {
   doc: HouseDoc
   view: HouseDoc
@@ -47,8 +65,7 @@ interface Shown {
 
 /** The view of a house with repeats, with what the view before it had where only stairs or railings changed in the house itself. */
 export function keepShown(last: Shown, { doc, view }: Shown): HouseDoc {
-  const lists = [...new Set([...Object.keys(last.doc), ...Object.keys(doc)])] as List[]
-  if (!sharesTheRest(lists.filter((list) => last.doc[list] !== doc[list]))) return view
+  if (!haveSameLists(last.doc, doc)) return view
   const changed = changedLists(last.view, view)
   return sharesTheRest(changed) ? keepUntouched(last.view, view, changed) : view
 }
