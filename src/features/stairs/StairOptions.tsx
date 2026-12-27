@@ -189,8 +189,8 @@ export function SelectedStairOptions() {
           {problem}
         </p>
       ) : null}
-      {/* v55: a stair with landings of its own is shaped by its arrows. */}
-      {isBent(stair) ? (
+      {/* v55: a stair with landings of its own is shaped by its arrows; one pulled straight again has the fields of any straight one. */}
+      {isBent(stair) && stair.bends.length > 0 ? (
         <>
           <OptionGroup label="Shape">
             <span>{shapeName(stair, climb)}</span>

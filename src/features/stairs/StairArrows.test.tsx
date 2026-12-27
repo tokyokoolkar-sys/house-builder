@@ -27,6 +27,8 @@ let rig: Rig
 const stair = (): Stair => useHouse.getState().doc.stairs.s
 const commits = () => useHouse.getState().past.length
 
+const Selected = () => <StairArrows stair={useHouse((s) => s.doc.stairs.s)} />
+
 /** A 1 m stair climbing +x from the origin, changed by `patch`; with a wall along z = `wallAt` when asked. */
 async function open(patch: Partial<Stair> = {}, wallAt?: number, edit: (doc: HouseDoc) => void = () => {}) {
   const doc = wallAt === undefined ? emptyDoc() : docWith({ w: [-5, wallAt, 9, wallAt] })
@@ -34,7 +36,7 @@ async function open(patch: Partial<Stair> = {}, wallAt?: number, edit: (doc: Hou
   edit(doc)
   useHouse.getState().load(doc)
   useUI.setState({ tool: 'select', selection: { kind: 'stair', id: 's' }, toasts: [] })
-  rig = await mountScene(<StairArrows stair={stair()} />)
+  rig = await mountScene(<Selected />)
 }
 const names = () => rig.find((o): o is typeof o => o.name.startsWith('arrow:')).map((o) => o.name.slice(6)).sort()
 
@@ -161,6 +163,14 @@ describe('the bend', () => {
     expect(useStairDrag.getState().drag).toBeNull()
     await release()
     expect(commits()).toBe(0)
+  })
+
+  it('a second pull right after the first starts from the stair the first one left', async () => {
+    await open()
+    await dragArrow(rig, 'right', [[0, 0, 1.5], [0, 0, 0.1]])
+    await dragArrow(rig, 'right', [[0, 0, 1.5], [0, 0, 0.1]])
+    expect(stair().width).toBeCloseTo(1.2)
+    expect(commits()).toBe(2)
   })
 
   it('an undo while it is held gives it up', async () => {

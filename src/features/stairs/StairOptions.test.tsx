@@ -9,7 +9,7 @@ import type { Stair } from '../../core/types'
 import { useUI } from '../../core/ui'
 import { house } from '../voids/testDocs'
 import { SelectedStairOptions, STAIR_STEEP, StairOptions } from './StairOptions'
-import { editStairGoing } from './stairEdit'
+import { editStairGoing, editStairKind } from './stairEdit'
 import { STAIR_NARROW, STAIR_REFUSED, STAIR_THROUGH_WALL } from './stairRules'
 import { useStairSettings } from './stairSettings'
 
@@ -83,6 +83,17 @@ describe('a stair with landings of its own (v55)', () => {
     for (const gone of ['Spiral', '>Turn<', 'Landing after']) expect(markup).not.toContain(gone)
     for (const kept of ['Going', 'Climb', 'Width', 'Railing', 'Handrail']) expect(markup).toContain(`>${kept}<`)
     expect(pressed(markup, 'By itself')).toBe(true)
+  })
+
+  it('one pulled straight again has the shapes to choose from, as any straight stair', () => {
+    select({ bends: [] })
+    expect(pressed(html('selected'), 'Straight')).toBe(true)
+    // With no room round it to be in the spiral's way.
+    const doc = emptyDoc()
+    doc.stairs.s = useHouse.getState().doc.stairs.s
+    useHouse.getState().load(doc)
+    editStairKind('s', 'spiral')
+    expect(useHouse.getState().doc.stairs.s.kind).toBe('spiral')
   })
 
   it('says why a stair that no longer fits cannot stand (rule 34)', () => {
