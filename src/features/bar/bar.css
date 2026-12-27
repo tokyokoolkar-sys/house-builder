@@ -504,3 +504,89 @@
     background: color-mix(in srgb, var(--sand) 60%, var(--cream));
   }
 }
+
+/* How they come and go (rule 53): with less motion they only fade. The bar is moved by its own transform and its body grows, so
+   the one never waits for the other; unseen while its thing is dragged, it grows in again after that. */
+@keyframes bar-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes bar-fade-out {
+  to {
+    opacity: 0;
+  }
+}
+
+.bar[data-spot] .bar-body,
+.bar-more,
+.bar-pop,
+.strip {
+  animation: bar-fade-in var(--bar-in);
+}
+
+.hud .bar[data-away] .bar-body {
+  animation: none;
+}
+
+.hud .bar-leaving {
+  pointer-events: none;
+  animation: bar-fade-out var(--bar-out) forwards;
+}
+
+.hud .bar.bar-leaving .bar-body {
+  animation: none;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  @keyframes bar-grow {
+    from {
+      opacity: 0;
+      transform: scale(0.96);
+    }
+  }
+
+  @keyframes strip-rise {
+    from {
+      opacity: 0;
+      transform: translateY(8px);
+    }
+  }
+
+  .bar[data-spot] .bar-body,
+  .bar-more,
+  .bar-pop {
+    animation-name: bar-grow;
+  }
+
+  .strip {
+    animation-name: strip-rise;
+    animation-duration: 0.16s;
+  }
+
+  /* The bar from its thing's side, a panel from its button's (More sets its own). */
+  .bar[data-spot] .bar-body {
+    transform-origin: 50% 100%;
+  }
+
+  .bar[data-spot='below'] .bar-body {
+    transform-origin: 50% 0;
+  }
+
+  .bar-pop[data-up='true'] {
+    transform-origin: 20px 100%;
+  }
+
+  .bar-pop[data-up='false'] {
+    transform-origin: 20px 0;
+  }
+
+  .bar-pop[data-up='true'][data-end='true'] {
+    transform-origin: calc(100% - 20px) 100%;
+  }
+
+  .bar-pop[data-up='false'][data-end='true'] {
+    transform-origin: calc(100% - 20px) 0;
+  }
+}

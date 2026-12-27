@@ -1,5 +1,5 @@
 // v55 (SPEC v55 rule 45): More: what is neither on the thing nor in the bar, on one page where the card of anything else stands.
-import { useEffect, useRef } from 'react'
+import { useEffect, useLayoutEffect, useRef } from 'react'
 import { CardRow } from '../../hud/CardRow'
 import { measured } from './barLayout'
 import { setMore, useBar } from './barStore'
@@ -9,12 +9,21 @@ import { RailingMore } from './RailingMore'
 import { StairMore } from './StairMore'
 import './bar.css'
 
+const moreButton = () => document.querySelector<HTMLElement>('.bar .bar-more-button')
+
 function Card({ thing: { kind, id } }: { thing: BarThing }) {
   const card = useRef<HTMLElement>(null)
-  useLeaving(card, () => document.querySelector<HTMLElement>('.bar .bar-more-button'))
+  useLeaving(card, moreButton)
   useEffect(() => measured('more')(card.current), [])
-  // So that Tab goes on in it; the button that opened it is far from here.
-  useEffect(() => card.current?.focus({ preventScroll: true }), [])
+  useLayoutEffect(() => {
+    const element = card.current
+    if (!element) return
+    // So that Tab goes on in it; the button that opened it is far from here, and it grows from that side (rule 53).
+    const button = moreButton()?.getBoundingClientRect()
+    const own = element.getBoundingClientRect()
+    if (button) element.style.transformOrigin = `${button.left - own.left}px ${button.top - own.top}px`
+    element.focus({ preventScroll: true })
+  }, [])
   const name = BAR_NAMES[kind]
   return (
     <section ref={card} className="options-card bar-more" aria-label={`More of this ${name.toLowerCase()}`} tabIndex={-1}>

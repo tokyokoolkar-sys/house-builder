@@ -104,7 +104,8 @@ function Pictures({ label, pictures, framed, refused, onPick }: PicturesProps) {
   const onWheel = (event: WheelEvent<HTMLDivElement>) => {
     if (event.deltaX === 0) event.currentTarget.scrollLeft += event.deltaY
   }
-  const page = (way: 1 | -1) => line.current?.scrollBy({ left: way * line.current.clientWidth * 0.7, behavior: 'smooth' })
+  const page = (way: 1 | -1) =>
+    line.current?.scrollBy({ left: way * line.current.clientWidth * 0.7, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' })
   return (
     <div className="strip-view">
       <div ref={measure} className="strip-line" role="group" aria-label={label} onKeyDown={onKeyDown} onWheel={onWheel} onScroll={(event) => markEnds(event.currentTarget)}>
