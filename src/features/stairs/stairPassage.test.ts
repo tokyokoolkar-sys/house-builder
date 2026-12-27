@@ -195,11 +195,14 @@ describe('a wall over a spiral (v55 rule 7)', () => {
 })
 
 describe('a wall upstairs over the hole (v55 rule 7)', () => {
-  it('stands over the lowest steps, but not over those a head reaches it from', () => {
-    const low = house(square(step(2), { levelId: 'up' }))
+  it('refuses the stair where it stands on the floor the hole would take away (v13 rule 18), however far below the steps are', () => {
+    for (const x of [step(1), step(2), 2]) expect(problemOf(house(square(x, { levelId: 'up' })))).toBe(STAIR_UPSTAIRS_WALL)
+  })
+
+  it('lets it be where it hangs over its floor, high enough over the steps', () => {
+    const low = house(square(step(2), { levelId: 'up', base: 0.6 }))
     expect(problemOf(low)).toBeNull()
     expect(walked(low)).toBe('both ways')
-    expect(problemOf(house(square(2, { levelId: 'up' })))).toBe(STAIR_UPSTAIRS_WALL)
   })
 })
 
