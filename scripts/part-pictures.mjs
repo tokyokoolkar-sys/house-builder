@@ -1,5 +1,5 @@
 // v55 (SPEC v55 rule 43): makes the strip's pictures (src/features/bar/pictures.ts) from the game's own parts: one small house for
-// each, drawn by the running game in the New look and photographed. All of one strip are taken from the same place in the same light,
+// each, drawn by the running game in the New look and photographed. All of one strip are seen the same way in the same light,
 // on the page's cream. Nothing is written into any house or browser: the houses are in memory, the browser is a fresh one.
 //
 // Run, with the dev server up (npm run dev):
@@ -10,7 +10,8 @@
 //   --base <url>       the dev server (default http://localhost:5190)
 //   --browser <file>   a Chromium (default CHROME_PATH, else the newest one Playwright has on this machine)
 //   --out <folder>     where the pictures go (default public/pictures)
-//   --sheet <file.png> also all pictures there now, side by side as small as the strip shows them, to judge them by
+//   --sheet <file.png> also all pictures there now, side by side as small as the strip shows them, to judge them by, and in
+//                      <file>-2x.png at twice that
 // When a style changes, run it again and look at the sheet.
 import { spawn } from 'node:child_process'
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -23,12 +24,20 @@ const HEIGHT = 360
 /** drawn this many times larger and brought down, which is what makes thin bars smooth */
 const LARGER = 3
 const QUALITY = 0.86
-/** where each strip's camera stands and looks, metres; `fov` in degrees: on the sun's side, so that what one sees is lit */
+/**
+ * Where each strip's camera stands and looks, metres; `fov` in degrees: on the sun's side, so that what one sees is lit, and as near
+ * as the widest of them allows. A screen, which is taller, is seen the same way from further off.
+ */
 const VIEWS = {
   stair: { from: [-3.5, 3, 5.3], to: [-0.12, 1.05, 0], fov: 27 },
-  railing: { from: [-2.3, 3.1, 4.7], to: [0, 0.8, 0], fov: 25 },
-  opening: { from: [-2.7, 2.8, 4.7], to: [0.1, 0.3, -0.1], fov: 27 },
+  railing: { from: [-2.04, 2.58, 3.73], to: [0.05, 0.24, 0.03], fov: 25 },
+  screen: { from: [-2.56, 3.58, 4.64], to: [0.05, 0.67, 0.03], fov: 25 },
+  opening: { from: [-2.52, 2.36, 4.44], to: [0.05, 0.06, 0.03], fov: 27 },
 }
+/** clear glass nearly vanishes on cream at the strip's size: in the pictures it is this much deeper in colour */
+const GLASS = { color: '#3f9fa3', opacity: 0.7 }
+/** a picture in the strip, in its pixels (bar.css) */
+const SHOWN = [120, 90]
 
 function parseArgs(argv) {
   const options = { base: 'http://localhost:5190', browser: null, out: fileURLToPath(new URL('../public/pictures', import.meta.url)), sheet: null }
@@ -120,7 +129,7 @@ async function openPage(program) {
 // From here to "The pictures" the functions run in the page.
 
 /** Waits for the game, clears the lot and the sky out of the picture, and says which pictures there are. */
-async function prepare(views) {
+async function prepare(views, clear) {
   // The page's own copies of its libraries, by the addresses its modules were given.
   const source = await (await fetch('/src/scene/EffectsGPU.tsx')).text()
   const library = (name) => import(source.match(new RegExp(`"([^"]*/${name}\\.js[^"]*)"`))[1])
@@ -128,8 +137,8 @@ async function prepare(views) {
   const [{ useHouse }, { useUI }, { useLookStore }, { useBounceStore }, sun, { GRAIN }, { orbitHeight }, { emptyDoc }, { DEFAULT_FINISH }, { rendererChoice }] = await Promise.all(
     ['core/store', 'core/ui', 'core/look', 'core/bounce', 'core/sunSettings', 'scene/occlusion', 'scene/camera/orthoRig', 'core/doc', 'core/finishes', 'scene/renderer'].map((path) => import(`/src/${path}.ts`)),
   )
-  const [{ newStair }, { setStairLook }, { newRailing }, { pickedLook, FIRST_RAILING }, { setVoidLook }, pictures, { parseDoc }] = await Promise.all(
-    ['features/stairs/stairSettings', 'features/stairs/stairEdit', 'features/railings/railingEdit', 'features/railings/railingSettings', 'features/voids/voidEdits', 'features/bar/pictures', 'core/save'].map((path) => import(`/src/${path}.ts`)),
+  const [{ newStair }, { setStairLook }, { newRailing }, { pickedLook, FIRST_RAILING }, { setVoidLook }, pictures, { parseDoc }, { glassMaterial }, { DEFAULT_GLASS }] = await Promise.all(
+    ['features/stairs/stairSettings', 'features/stairs/stairEdit', 'features/railings/railingEdit', 'features/railings/railingSettings', 'features/voids/voidEdits', 'features/bar/pictures', 'core/save', 'features/glass/glassMaterial', 'core/constants'].map((path) => import(`/src/${path}.ts`)),
   )
   const pause = (ms) => new Promise((done) => setTimeout(done, ms))
   const state = () => [..._roots.values()][0]?.store.getState()
@@ -142,6 +151,10 @@ async function prepare(views) {
   sun.useSunSettings.setState({ day: sun.DEFAULT_DAY, hour: sun.DEFAULT_HOUR, mood: null, weather: 'clear' })
   useUI.setState({ gridShown: false, focusBlur: false, cutaway: 'up' })
   GRAIN.new = 0
+  // The one material of every clear pane, in this page only.
+  const glass = glassMaterial(DEFAULT_GLASS)
+  glass.color.set(clear.color)
+  glass.opacity = clear.opacity
   const style = document.createElement('style')
   style.textContent = '#root > :not(:has(canvas)), .hud { display: none !important }'
   document.head.append(style)
@@ -191,7 +204,7 @@ async function prepare(views) {
       const stair = newStair(doc, { id: 'part', levelId, at: look === 'spiral' ? p(-0.24, 0.48) : p(-1, 0), dir: 0, width: 0.95 }, { width: 0.95 })
       doc.stairs.part = { ...stair, climb: 1.44, handrail: 'right', railing: false }
     } else if (strip === 'railing') {
-      // A screen is made 2.4 m high: at its lower 1.8 m the others need not be drawn so small.
+      // A screen is made 2.4 m high: at 1.8 m it need not be drawn much smaller than the others.
       doc.railings.part = newRailing('part', { levelId, base: 0 }, [p(-0.85, -0.75), p(-0.85, 0.55), p(1.05, 0.55)], { ...pickedLook(FIRST_RAILING, look), ...(look === 'plain-screen' && { height: 1.8 }) })
     } else {
       const upper = 'upper'
@@ -217,7 +230,7 @@ async function prepare(views) {
     if (strip === 'stair') setStairLook('part', look)
     if (strip === 'opening') setVoidLook('part', look)
     const base = strip === 'opening' ? doc.levels[0].height : 0
-    const { from, to, fov } = views[strip]
+    const { from, to, fov } = views[look === 'plain-screen' ? 'screen' : strip]
     const { camera, controls, scene } = state()
     orbitHeight.level = level.id
     orbitHeight.offset = to[1]
@@ -253,19 +266,19 @@ async function reduce(png, width, height, quality) {
 }
 
 /** The pictures side by side as small as the strip shows them, each strip on a line of its own. */
-async function makeSheet(pictures, cream) {
+async function makeSheet(pictures, cream, shown, scale) {
   const lines = Object.values(Object.groupBy(pictures, ({ strip }) => strip))
-  const [w, h, gap, text] = [160, 120, 12, 26]
+  const [w, h, gap, text] = [...shown, 16, 28].map((size) => size * scale)
   const canvas = new OffscreenCanvas(Math.max(...lines.map((line) => line.length)) * (w + gap) + gap, lines.length * (h + text + gap) + gap)
   const drawing = canvas.getContext('2d')
   drawing.fillStyle = cream
   drawing.fillRect(0, 0, canvas.width, canvas.height)
-  Object.assign(drawing, { fillStyle: '#241b13', font: '14px sans-serif', textAlign: 'center', imageSmoothingQuality: 'high' })
+  Object.assign(drawing, { fillStyle: '#241b13', font: `${16 * scale}px sans-serif`, textAlign: 'center', imageSmoothingQuality: 'high' })
   for (const [row, line] of lines.entries())
     for (const [column, { name, webp }] of line.entries()) {
       const [x, y] = [gap + column * (w + gap), gap + row * (h + text + gap)]
       drawing.drawImage(await createImageBitmap(await (await fetch(`data:image/webp;base64,${webp}`)).blob()), x, y, w, h)
-      drawing.fillText(name, x + w / 2, y + h + 18)
+      drawing.fillText(name, x + w / 2, y + h + 20 * scale)
     }
   const bytes = new Uint8Array(await (await canvas.convertToBlob({ type: 'image/png' })).arrayBuffer())
   return btoa(bytes.reduce((all, byte) => all + String.fromCharCode(byte), ''))
@@ -287,7 +300,7 @@ async function inGame(work) {
     await page.send('Emulation.setDeviceMetricsOverride', { width: WIDTH * LARGER, height: HEIGHT * LARGER, deviceScaleFactor: 1, mobile: false })
     await page.send('Page.navigate', { url: options.base })
     for (let i = 0; i < 100 && !(await page.run(() => location.href !== 'about:blank' && document.readyState === 'complete').catch(() => false)); i++) await pause(200)
-    return await work(page, await page.run(prepare, VIEWS))
+    return await work(page, await page.run(prepare, VIEWS, GLASS))
   } finally {
     await page.close()
   }
@@ -321,7 +334,7 @@ let files = null
 let cream = null
 const drawn = new Set()
 const left = (strip) => files.filter((one) => one.strip === strip && !drawn.has(one.file) && (words.length === 0 || words.some((word) => one.file.includes(word))))
-for (const strip of Object.keys(VIEWS)) {
+for (const strip of ['stair', 'railing', 'opening']) {
   let lives = 3
   while (files === null || left(strip).length > 0) {
     let lost = () => null
@@ -349,7 +362,7 @@ if (options.sheet) {
   const page = await openPage(program)
   try {
     mkdirSync(dirname(resolve(options.sheet)), { recursive: true })
-    writeFileSync(options.sheet, Buffer.from(await page.run(makeSheet, all, cream), 'base64'))
+    for (const [path, scale] of [[options.sheet, 1], [options.sheet.replace(/(\.png)?$/i, '-2x.png'), 2]]) writeFileSync(path, Buffer.from(await page.run(makeSheet, all, cream, SHOWN, scale), 'base64'))
   } finally {
     await page.close()
   }
