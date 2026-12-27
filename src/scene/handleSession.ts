@@ -34,9 +34,8 @@ export interface HandleEvents {
 }
 
 /**
- * The click a press ends in is the handle's as well, and nothing in the scene hears it. The handle may not be under the pointer
- * by then: after Escape it goes back to where it was, but until the next frame it is found where the drag had it, and what is
- * behind it would be selected.
+ * Keeps the click a pull may end in from the scene. The handle need not be under the pointer by then: after Escape it goes back to
+ * where it was, but until the next frame it is found where the drag had it, and what is behind it would be selected.
  */
 function keepClick(press: Pointer): void {
   const { target } = press.nativeEvent
@@ -44,8 +43,8 @@ function keepClick(press: Pointer): void {
   // On the canvas: what listens there or in front of it (WalkRig, fingerGuards) hears it still, R3F on its wrapper does not.
   const stop = (click: Event) => click.stopPropagation()
   target.addEventListener('click', stop)
-  // A finger's drag ends in no click at all, so it is the next press that ends this.
-  target.addEventListener('pointerdown', () => target.removeEventListener('click', stop), { once: true })
+  // Not every drag ends in one, so it is the next press that ends this. On the window, where nothing takes it away first.
+  window.addEventListener('pointerdown', () => target.removeEventListener('click', stop), { capture: true, once: true })
 }
 
 export function useHandleSession<Held>(drag: HandleDrag<Held>): HandleEvents {
@@ -78,7 +77,6 @@ export function useHandleSession<Held>(drag: HandleDrag<Held>): HandleEvents {
     if (held === null) return
     const target = event.target as Element
     target.setPointerCapture(event.pointerId)
-    keepClick(event)
 
     const end = (commit: boolean) => {
       const current = session.current
@@ -87,6 +85,8 @@ export function useHandleSession<Held>(drag: HandleDrag<Held>): HandleEvents {
       window.removeEventListener('pointerup', released)
       window.removeEventListener('pointercancel', cancelled)
       if (target.hasPointerCapture?.(event.pointerId)) target.releasePointerCapture(event.pointerId)
+      // A press that neither moved nor was given up is a tap: its click is the handle's own (HandleCatch), and may be half of a double one.
+      if (!commit || current.moved) keepClick(event)
       latest.current.end(current.held, commit && useHouse.getState().doc === current.doc)
     }
     // On the window, so a release anywhere ends the drag, even above the horizon.

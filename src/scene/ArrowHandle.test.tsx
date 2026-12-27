@@ -128,6 +128,8 @@ describe('ArrowHandle', () => {
     await rig.send('Click', [0.2, 0, 0])
     expect(onEnd).toHaveBeenLastCalledWith(null)
     expect(onClick).not.toHaveBeenCalled()
+    // The next press, which the window hears first.
+    window.dispatchEvent(new Event('pointerdown'))
     await rig.click([0.2, 0, 0])
     expect(onClick).toHaveBeenCalledTimes(1)
   })
