@@ -1,31 +1,47 @@
-// v55 (SPEC v55 rules 36, 44 and 53): a button of the bar with a list or a picker over it or under it, one open at a time.
-import { useEffect, useRef, useState, type FocusEvent, type KeyboardEvent, type ReactNode } from 'react'
-import { layout } from './barLayout'
+// v55 (SPEC v55 rules 36, 44 and 53): a button of the bar with a list or a picker beside it, one open at a time.
+import { useEffect, useLayoutEffect, useRef, type FocusEvent, type KeyboardEvent, type ReactNode, type RefObject } from 'react'
+import { layout, thingOutline } from './barLayout'
 import { setMenu, useBar, type BarMenu } from './barStore'
 import { useLeaving } from './leaving'
+import { panelPlace } from './panelPlace'
 
-/** from this much room over the bar its panels open there, away from the thing */
-const FAIR_ROOM = 260
-const GAP = 8
+/** the texture panel's, and what it keeps between it and the picker, and to the window's edge (catalog/texture.css) */
+const TEXTURE_WIDTH = 440
+const TEXTURE_GAP = 12
+const EDGE = 16
 
-interface Room {
-  up: boolean
-  /** the panel's right end at the button's, where it would leave the window otherwise */
-  end: boolean
-  height: number
-  /** from the button's end to the bar's: more than the row's margin where the bar has two rows */
-  clear: number
-}
-
-/** Where a panel this wide has room beside the button. */
-function roomAt(button: HTMLElement, width: number): Room {
+/** Puts a panel where it covers least of the bar's thing (rule 44), and says where a texture panel has room beside it. */
+function place(panel: HTMLElement, button: HTMLElement): void {
+  const slot = panel.offsetParent
+  const hud = panel.closest<HTMLElement>('.hud')
+  if (!slot || !hud) return
+  const { style } = panel
+  // As high as it would like to be, and not as it is while it grows in.
+  style.maxHeight = ''
+  const size = { width: panel.offsetWidth, height: panel.offsetHeight }
+  const { width, height } = layout.view
   const own = button.getBoundingClientRect()
-  const bar = (button.closest('.bar-body') ?? button).getBoundingClientRect()
-  const above = bar.top - layout.ceiling
-  const below = layout.view.height - bar.bottom
-  const up = above >= FAIR_ROOM || above >= below
-  const clear = GAP + (up ? own.top - bar.top : bar.bottom - own.bottom)
-  return { up, end: own.left + width > layout.view.width - GAP, height: Math.max(160, (up ? above : below) - 2 * GAP), clear }
+  const { left, top, bottom, up } = panelPlace({
+    button: own,
+    bar: (button.closest('.bar') ?? button).getBoundingClientRect(),
+    panel: size,
+    free: { left: layout.left, top: layout.ceiling, right: width, bottom: Math.min(layout.floor, height) },
+    thing: thingOutline(),
+  })
+  // It goes along with the bar, held by the edge it grows from: what it holds may change its height.
+  const from = slot.getBoundingClientRect()
+  style.left = `${left - from.left}px`
+  style.top = up ? '' : `${top - from.top}px`
+  style.bottom = up ? `${from.bottom - bottom}px` : ''
+  style.maxHeight = `${bottom - top}px`
+  // It grows in from its button (rule 53).
+  style.transformOrigin = `${(own.left + own.right) / 2 - left}px ${(own.top + own.bottom) / 2 - top}px`
+  // The texture panel stands on the side with more room.
+  const right = left + size.width
+  const [before, after] = [left - layout.left, width - right].map((room) => Math.min(TEXTURE_WIDTH, room - TEXTURE_GAP - EDGE))
+  const wide = Math.max(before, after)
+  hud.style.setProperty('--beside-pop', `${after >= before ? right + TEXTURE_GAP : left - TEXTURE_GAP - wide}px`)
+  hud.style.setProperty('--beside-pop-width', `${wide}px`)
 }
 
 /** The panels a picker may open in turn, which belong to it: a press or the focus there does not close it. */
@@ -34,15 +50,17 @@ const belongs = (target: EventTarget | null) => target instanceof Element && tar
 interface PanelProps {
   /** a picker's name; a list has its own */
   label: string | undefined
-  room: Room
   width: number
-  opener: () => HTMLElement | null
+  opener: RefObject<HTMLElement | null>
   children: ReactNode
 }
 
-function Panel({ label, room, width, opener, children }: PanelProps) {
+function Panel({ label, width, opener, children }: PanelProps) {
   const panel = useRef<HTMLDivElement>(null)
-  useLeaving(panel, opener)
+  useLeaving(panel, () => opener.current)
+  useLayoutEffect(() => {
+    if (panel.current && opener.current) place(panel.current, opener.current)
+  }, [opener])
   useEffect(() => {
     const element = panel.current
     // A list starts on what is chosen; a picker on itself, so that Tab goes into it.
@@ -51,7 +69,7 @@ function Panel({ label, room, width, opener, children }: PanelProps) {
   }, [])
   return (
     // `level-card`: the texture panel stands beside the card it was opened from.
-    <div ref={panel} className="bar-pop level-card" role={label ? 'dialog' : undefined} aria-label={label} tabIndex={-1} data-up={room.up} data-end={room.end} style={{ width, maxHeight: room.height, [room.up ? 'bottom' : 'top']: `calc(100% + ${room.clear}px)` }}>
+    <div ref={panel} className="bar-pop level-card" role={label ? 'dialog' : undefined} aria-label={label} tabIndex={-1} style={{ width }}>
       {children}
     </div>
   )
@@ -74,7 +92,6 @@ export function Popover({ menu, kind, label, className, width, face, children }:
   const open = useBar((s) => s.menu === menu)
   const slot = useRef<HTMLDivElement>(null)
   const button = useRef<HTMLButtonElement>(null)
-  const [room, setRoom] = useState<Room>({ up: true, end: false, height: 320, clear: GAP })
 
   // A press anywhere else closes it, one on the scene or the wheel over it too: the bar goes along with the camera.
   useEffect(() => {
@@ -90,10 +107,7 @@ export function Popover({ menu, kind, label, className, width, face, children }:
     }
   }, [open])
 
-  const toggle = () => {
-    if (!open && button.current) setRoom(roomAt(button.current, width))
-    setMenu(open ? null : menu)
-  }
+  const toggle = () => setMenu(open ? null : menu)
   const onKeyDown = (event: KeyboardEvent) => {
     if (open || kind !== 'menu' || (event.key !== 'ArrowDown' && event.key !== 'ArrowUp')) return
     event.preventDefault()
@@ -109,7 +123,7 @@ export function Popover({ menu, kind, label, className, width, face, children }:
         {face}
       </button>
       {open ? (
-        <Panel label={kind === 'dialog' ? label : undefined} room={room} width={width} opener={() => button.current}>
+        <Panel label={kind === 'dialog' ? label : undefined} width={width} opener={button}>
           {children}
         </Panel>
       ) : null}

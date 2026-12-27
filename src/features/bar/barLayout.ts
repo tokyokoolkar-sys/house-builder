@@ -2,6 +2,7 @@
 // frame loop: reading a size there would have the browser lay the page out again every frame.
 
 import { SIDE_GAP } from './barPlace'
+import type { ScreenPoint } from './panelPlace'
 
 /** What of the page the bar goes by; the whole overlay is the window. */
 type Part = 'hud' | 'top' | 'levels' | 'tools' | 'strip' | 'more' | 'bar'
@@ -56,6 +57,19 @@ export const measured = (part: Part) => (element: HTMLElement | null) => {
     observer?.unobserve(element)
     if (elements.get(part) === element) elements.delete(part)
     measure()
+  }
+}
+
+let outline: () => readonly ScreenPoint[] = () => []
+
+/** The outermost points on screen of the bar's thing and its arrows, as they are now: asked as a panel opens, not kept every frame. */
+export const thingOutline = (): readonly ScreenPoint[] => outline()
+
+/** BarTracker's, for as long as it is there. */
+export function giveOutline(next: () => readonly ScreenPoint[]): () => void {
+  outline = next
+  return () => {
+    if (outline === next) outline = () => []
   }
 }
 

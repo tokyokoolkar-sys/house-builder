@@ -135,9 +135,9 @@
   position: relative;
 }
 
+/* Popover puts it where it covers least of the thing. */
 .hud .bar-pop {
   position: absolute;
-  left: 0;
   z-index: 2;
   overflow: hidden auto;
   padding: 8px;
@@ -145,9 +145,10 @@
   white-space: normal;
 }
 
-.hud .bar-pop[data-end='true'] {
-  right: 0;
-  left: auto;
+/* The texture panel a picker opens stands beside it, where there is more room. */
+.hud:has(.bar-pop) .texture-panel {
+  left: var(--beside-pop);
+  width: var(--beside-pop-width);
 }
 
 .bar-choices {
@@ -573,28 +574,12 @@
     animation-duration: 0.16s;
   }
 
-  /* The bar from its thing's side, a panel from its button's (More sets its own). */
+  /* The bar from its thing's side; a panel from its button's, which it sets itself. */
   .bar[data-spot] .bar-body {
     transform-origin: 50% 100%;
   }
 
   .bar[data-spot='below'] .bar-body {
     transform-origin: 50% 0;
-  }
-
-  .bar-pop[data-up='true'] {
-    transform-origin: 20px 100%;
-  }
-
-  .bar-pop[data-up='false'] {
-    transform-origin: 20px 0;
-  }
-
-  .bar-pop[data-up='true'][data-end='true'] {
-    transform-origin: calc(100% - 20px) 100%;
-  }
-
-  .bar-pop[data-up='false'][data-end='true'] {
-    transform-origin: calc(100% - 20px) 0;
   }
 }

@@ -1,7 +1,7 @@
 // v55 (SPEC v55 rules 37 and 53): keeps the bar beside its thing as the camera moves. In the canvas, so that it goes with the
 // frame that is drawn. Every frame only some thirty points are put on screen and the bar is moved by its style; the thing's
 // own, for which the scene is walked, are found again only after a change.
-import { useFrame } from '@react-three/fiber'
+import { useFrame, useThree } from '@react-three/fiber'
 import { useEffect, useRef } from 'react'
 import { Mesh, Vector3, type Camera, type Material, type Object3D } from 'three'
 import { unfollowed } from '../follow/group'
@@ -15,11 +15,12 @@ import { selectionHidden } from '../../core/visibility'
 import { groupClip, useGroupDrag } from '../../scene/group/gestures'
 import { ringOf } from '../../scene/group/math'
 import { meshesOf } from '../../scene/highlight/pickMeshes'
-import { barElement, layout, setDocked } from './barLayout'
+import { barElement, giveOutline, layout, setDocked } from './barLayout'
 import { barPlace, type BarSpot, type ScreenRect } from './barPlace'
 import { closeStrip, useBar } from './barStore'
 import { barThing } from './barThing'
 import { outermost } from './outermost'
+import type { ScreenPoint } from './panelPlace'
 
 /** The frames after a change at which the points are found again: meshes and arrows follow the house by a frame or more. */
 const LOOKS: readonly number[] = [1, 2, 4, 8]
@@ -96,6 +97,16 @@ function screenRect({ points, handles, ring }: Extent, camera: Camera, size: Siz
   return rect
 }
 
+/** The same as points, for what must know its shape (panelPlace); the whole view when a part of it is behind the camera. */
+function screenPoints({ points, handles, ring }: Extent, camera: Camera, size: Size): ScreenPoint[] {
+  const around = ({ x, y }: ScreenPoint, by: number) => [-by, by].flatMap((dx) => [-by, by].map((dy) => ({ x: x + dx, y: y + dy })))
+  const middle = { x: size.left + size.width / 2, y: size.top + size.height / 2 }
+  if (points.some((far) => !toScreen(far, camera, size))) return around(middle, Math.max(size.width, size.height) / 2)
+  const thing = points.map((far) => (toScreen(far, camera, size), { x: at.x, y: at.y }))
+  const arrows = handles.flatMap((handle) => (toScreen(point.setFromMatrixPosition(handle.matrixWorld), camera, size) ? around(at, HANDLE_REACH) : []))
+  return [...thing, ...arrows, ...ring.flatMap((step) => (toScreen(step, camera, size) ? around(at, RING_REACH) : []))]
+}
+
 /** The plane under everything that takes the presses on empty ground (GroundCatcher): unseen, and the scene's own child. */
 const isGround = (object: Object3D) => object.parent?.parent === null && object instanceof Mesh && !(object.material as Material).visible
 
@@ -119,6 +130,16 @@ export function BarTracker() {
       offUI()
     }
   }, [])
+
+  const get = useThree((s) => s.get)
+  useEffect(
+    () =>
+      giveOutline(() => {
+        const { camera, size } = get()
+        return now.current.extent ? screenPoints(now.current.extent, camera, size) : []
+      }),
+    [get],
+  )
 
   useFrame(({ scene, camera, size, pointer, internal }) => {
     const own = now.current
