@@ -3,6 +3,8 @@
 import polygonClipping from 'polygon-clipping'
 import { describe, expect, it } from 'vitest'
 import { OPENING_PRESETS } from '../../core/constants'
+import { DEFAULT_FINISH } from '../../core/finishes'
+import { useHouse } from '../../core/store'
 import type { HouseDoc, Vec2 } from '../../core/types'
 import { roomsFor } from '../walls/useRooms'
 import { addWall, at, house, rect } from '../voids/testDocs'
@@ -336,6 +338,42 @@ describe('rests on a terrace (a flat roof of the level below)', () => {
 
   it('stays whole over a thinner terrace, a raised one, a hidden one and a pitched roof', () => {
     for (const extra of [{ slabThickness: 0.1 }, { baseOffset: 0.1 }, { hidden: true }, { style: 'gable' }]) expect(wallRests(onTerrace(extra)).has('out')).toBe(false)
+  })
+})
+
+describe('v55: rests after a change of a stair', () => {
+  const store = () => useHouse.getState()
+  /** An upper wall over a stair that stands in the room below. */
+  const withStair = () => {
+    const doc = addWall(house(), 'over', 'l1', at(-1, 0), at(1, 0))
+    doc.stairs.s = { id: 's', levelId: 'ground', at: at(-1.5, 1.2), dir: 0, width: 0.8, finish: DEFAULT_FINISH.stair() }
+    doc.railings.r = { id: 'r', levelId: 'l1', nodes: [at(-2, 1), at(2, 1)], kind: 'solid', height: 1, finish: { kind: 'painted', color: '#ffffff' } }
+    return doc
+  }
+
+  it('are the very ones they were while the stair’s hole stays, and new ones when it moves under a wall', () => {
+    store().load(withStair())
+    const before = wallRests(store().doc)
+    expect(before.get('over')).toEqual([])
+    store().commit('Colour', (d) => void (d.stairs.s.finish = { kind: 'wood', color: '#5a3a22' }))
+    expect(wallRests(store().doc)).not.toBe(before)
+    expect(wallRests(store().doc).get('over')).toBe(before.get('over'))
+    store().commit('Move', (d) => void (d.stairs.s.at = at(-1.5, 0)))
+    expect(wallRests(store().doc).get('over')).not.toEqual([])
+    expect(wallRests(store().doc)).toEqual(wallRests(structuredClone(store().doc)))
+    store().undo()
+    expect(wallRests(store().doc).get('over')).toBe(before.get('over'))
+  })
+
+  it('are worked out from the stairs’ holes alone, and never from a railing', () => {
+    const doc = withStair()
+    const { stairs } = doc
+    // Not in a copy of the house (`{ ...doc, walls }`), so a look at the copy's throws too.
+    Object.defineProperties(doc, {
+      stairs: { enumerable: false, get: () => (new Error().stack!.includes('stairHoles') ? stairs : expect.unreachable('looked at the stairs')) },
+      railings: { enumerable: false, get: () => expect.unreachable('looked at the railings') },
+    })
+    expect(wallRests(doc).get('over')).toEqual([])
   })
 })
 

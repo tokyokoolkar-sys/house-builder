@@ -31,9 +31,12 @@ export function StairMore({ id }: { id: Id }) {
   const climb = stairRise(doc, stair)
   const going = stair.going ?? STAIR_TREAD
   const steps = stairRisers(climb, going)
-  const narrow = stairWidthWarning(stair.width)
+  // v25 (SPEC V14 and V15): what is too tight at the foot and at the top.
+  const warnings = [stairWidthWarning(stair.width), stair.kind !== 'spiral' && going < STEEP_GOING - 1e-9 ? STAIR_STEEP : null, ...stairEndWarnings(doc, stair)]
   return (
     <>
+      {/* Over the numbers: the card stands on its lower edge, so a warning that comes or goes under them would move the + that is being pressed. */}
+      {warnings.map((warning) => (warning ? <Warning key={warning}>{warning}</Warning> : null))}
       <OptionGroup label="Width">
         <NumberField
           label="Width"
@@ -44,7 +47,6 @@ export function StairMore({ id }: { id: Id }) {
           onStep={(direction) => editStairWidth(id, stepStairWidth(stair.width, direction))}
         />
       </OptionGroup>
-      {narrow ? <Warning>{narrow}</Warning> : null}
       <OptionGroup label="Climb">
         {/* Up to the floor above (v14 rule 22); on the top level the spec's 4 m, but never less than the stair has now. */}
         <NumberField label="Climb" value={climb} rule={{ min: STAIR_CLIMB_MIN, max: Math.max(STAIR_CLIMB_MIN, highestClimb(doc, stair)), step: 0.05 }} format={metres} onCommit={(next) => editStairClimb(id, next)} />
@@ -59,24 +61,17 @@ export function StairMore({ id }: { id: Id }) {
           ))}
         </OptionGroup>
       ) : (
-        <>
-          <OptionGroup label="Step depth">
-            <NumberField
-              label="Step depth"
-              value={Math.round(going * 100)}
-              rule={{ min: Math.round(STAIR_GOING_MIN * 100), max: Math.round(STAIR_GOING_MAX * 100), step: 1 }}
-              format={(value) => `${value} cm`}
-              onCommit={(value) => editStairGoing(id, value / 100)}
-            />
-            <span>{`${steps} steps of ${((climb / steps) * 100).toFixed(1)} cm`}</span>
-          </OptionGroup>
-          {going < STEEP_GOING - 1e-9 ? <Warning>{STAIR_STEEP}</Warning> : null}
-        </>
+        <OptionGroup label="Step depth">
+          <NumberField
+            label="Step depth"
+            value={Math.round(going * 100)}
+            rule={{ min: Math.round(STAIR_GOING_MIN * 100), max: Math.round(STAIR_GOING_MAX * 100), step: 1 }}
+            format={(value) => `${value} cm`}
+            onCommit={(value) => editStairGoing(id, value / 100)}
+          />
+          <span>{`${steps} steps of ${((climb / steps) * 100).toFixed(1)} cm`}</span>
+        </OptionGroup>
       )}
-      {/* v25 (SPEC V14 and V15): what is too tight at the foot and at the top. */}
-      {stairEndWarnings(doc, stair).map((warning) => (
-        <Warning key={warning}>{warning}</Warning>
-      ))}
       <OptionGroup label="Railing upstairs">
         {[true, false].map((on) => (
           <OptionButton key={String(on)} selected={(stair.railing ?? false) === on} onClick={() => setStairRailing(id, on)}>

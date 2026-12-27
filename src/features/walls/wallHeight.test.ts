@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import { OPENING_PRESETS } from '../../core/constants'
 import { parseDoc } from '../../core/save'
 import { useHouse } from '../../core/store'
+import type { Wall } from '../../core/types'
 import { useUI } from '../../core/ui'
 import { wallsFeature } from '.'
 import { docWith, type Ends } from './testDocs'
@@ -27,6 +28,13 @@ function house(upper: Record<string, Ends> = {}) {
   return built
 }
 
+/** The wall as this change makes it, in a house loaded anew: a published one is never written to. */
+function given(change: Partial<Wall>): void {
+  const next = structuredClone(doc())
+  Object.assign(next.walls.w, change)
+  useHouse.getState().load(next)
+}
+
 beforeEach(() => {
   useHouse.getState().load(house())
   useUI.setState({ toasts: [], activeLevelId: 'ground' })
@@ -40,7 +48,7 @@ describe("the wall card's heights", () => {
   it('runs from LOW_WALL_MIN to the top of the stack', () => {
     // v17: down to LOW_WALL_MIN, as a low wall (SPEC v17 rule 8)
     expect(heightRange(doc(), wall())).toEqual([0.3, 9.1])
-    doc().walls.w.levelId = 'l2'
+    given({ levelId: 'l2' })
     expect(heightRange(doc(), wall())).toEqual([0.3, 3])
   })
 
@@ -54,7 +62,7 @@ describe("the wall card's heights", () => {
   })
 
   it('lands on a level top exactly, and stores the level it reaches', () => {
-    doc().walls.w.height = 5.85
+    given({ height: 5.85 })
     press(1)
     expect(text()).toBe('Level 1 top · 5.9 m')
     expect(wall().heightTo).toBe('l1')
@@ -62,7 +70,7 @@ describe("the wall card's heights", () => {
   })
 
   it('lands on a level top coming down too', () => {
-    doc().walls.w.height = 5.95
+    given({ height: 5.95 })
     press(-1)
     expect(wall().heightTo).toBe('l1')
   })
@@ -271,7 +279,7 @@ describe('stops with a level at a base of its own (v13 rule 9)', () => {
   beforeEach(() => useHouse.getState().load(split()))
 
   it('stops at each level top in height order, the lower top first', () => {
-    doc().walls.w.height = 6
+    given({ height: 6 })
     press(1)
     expect(text()).toBe('Level 2 top · 6.1 m')
     expect(wall().heightTo).toBe('l2')
@@ -285,7 +293,7 @@ describe('stops with a level at a base of its own (v13 rule 9)', () => {
   })
 
   it("hops over the slab right under a raised level's floor", () => {
-    doc().walls.w.height = 3.4
+    given({ height: 3.4 })
     press(1)
     // up to the underside of l2's slab (3.5), then over the slab (3.5..3.7)
     expect(text()).toBe('3.5 m')

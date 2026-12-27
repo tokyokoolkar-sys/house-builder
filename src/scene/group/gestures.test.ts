@@ -232,7 +232,7 @@ describe('sliding', () => {
   })
 
   it('does nothing for a group of openings only', () => {
-    house().load(addOpening(house().doc, 'second', 'b', 2))
+    house().load(addOpening(structuredClone(house().doc), 'second', 'b', 2))
     select(door, { kind: 'opening', id: 'second' })
     under = on(door)
     expect(drag(at(2, 0), at(2, 2))).toEqual({ down: false, moves: [false], click: false })
