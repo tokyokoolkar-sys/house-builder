@@ -4,7 +4,7 @@ import { useHouse } from '../../core/store'
 import { useUI } from '../../core/ui'
 import { setHidden, setLocked } from '../../core/visibility'
 import { STAIR_THROUGH_WALL } from '../stairs/stairRules'
-import { closeTopmost, setMenu, useBar } from './barStore'
+import { pressEscape, setMenu, useBar } from './barStore'
 import { barThing } from './barThing'
 import { SelectionBar } from './SelectionBar'
 import { barHouse, FOLLOWING, followedHouse, markup, names, open } from './testBar'
@@ -78,11 +78,27 @@ describe('the bar', () => {
   })
 })
 
+describe('the small picture', () => {
+  it('is of how the thing looks, and opens the pictures to change that', () => {
+    open(barHouse({ stair: { style: 'glass' } }), { kind: 'stair', id: 's' })
+    expect(names(bar())).toContain('Glass. Change this stair')
+    open(barHouse(), { kind: 'railing', id: 'r' })
+    expect(names(bar())).toContain('Plain bars. Change this railing')
+    open(barHouse({ hole: { railing: false } }), { kind: 'void', id: 'v' })
+    expect(names(bar())).toContain('None. Change this opening')
+  })
+
+  it('changes nothing of what follows another part', () => {
+    open(followedHouse(), ...FOLLOWING)
+    expect(bar()).toMatch(/aria-label="Screen. It follows another part[^"]*"[^>]*disabled/)
+  })
+})
+
 describe('Esc', () => {
   it('closes an open list, and only then is the selection’s', () => {
     setMenu('handrail')
-    expect(closeTopmost()).toBe(true)
+    expect(pressEscape(false)).toBe(true)
     expect(useBar.getState().menu).toBeNull()
-    expect(closeTopmost()).toBe(false)
+    expect(pressEscape(false)).toBe(false)
   })
 })

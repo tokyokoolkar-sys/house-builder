@@ -6,6 +6,7 @@ import { ChallengeBrief } from '../features/sitediagram/ChallengeBrief'
 import { measured } from '../features/bar/barLayout'
 import { BarKeys } from '../features/bar/BarKeys'
 import { SelectionBar } from '../features/bar/SelectionBar'
+import { Strip } from '../features/bar/Strip'
 import { ElevationArrows } from './ElevationArrows'
 import './hud.css'
 import { LevelPicker } from './LevelPicker'
@@ -25,6 +26,7 @@ export function Hud() {
       <BarKeys />
       {viewing ? null : <SelectionBar />}
       {viewing ? null : <OptionsCard />}
+      {viewing ? null : <Strip />}
       {viewing ? null : <TexturePanel />}
       <ElevationArrows />
       <WalkHud />

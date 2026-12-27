@@ -607,7 +607,8 @@ body {
 
 .toasts {
   position: absolute;
-  bottom: var(--above-toolbar);
+  /* v55: over the strip, and over the bar where that stands down there (barLayout) */
+  bottom: var(--above-bar, var(--above-toolbar));
   left: 50%;
   translate: -50% 0;
   display: flex;

@@ -17,6 +17,7 @@ import { ringOf } from '../../scene/group/math'
 import { meshesOf } from '../../scene/highlight/pickMeshes'
 import { barElement, layout, setDocked } from './barLayout'
 import { barPlace, type BarSpot, type ScreenRect } from './barPlace'
+import { closeStrip, useBar } from './barStore'
 import { barThing } from './barThing'
 import { outermost } from './outermost'
 
@@ -138,6 +139,8 @@ export function BarTracker() {
     if (away !== own.away) {
       own.away = away
       element.toggleAttribute('data-away', away)
+      // A thing dragged is a thing touched (rule 40); a finger's press alone does not close the strip, for it may turn the view.
+      if (away && useBar.getState().strip) closeStrip()
     }
     if (away) return
 

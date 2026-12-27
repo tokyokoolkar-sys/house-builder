@@ -9,12 +9,15 @@ import { useEditing, useUI } from '../../core/ui'
 import { selectionHidden, selectionLocked, toggleHidden, toggleLocked } from '../../core/visibility'
 import { EyeOffIcon, LockIcon } from '../../hud/CardRow'
 import { Icon } from '../../hud/Icon'
+import { useFollowerOf } from '../follow/useFollower'
 import { setStairHandrail } from '../stairs/stairEdit'
 import { stairProblem } from '../stairs/stairRules'
 import { measured } from './barLayout'
-import { setMenu } from './barStore'
+import { setMenu, toggleChange, useBar } from './barStore'
 import { BAR_NAMES, useBarThing, type BarThing } from './barThing'
 import { useLeaving } from './leaving'
+import { Look } from './Look'
+import { pictureOf, thingLook } from './looks'
 import { Choices, Popover } from './Popover'
 import './bar.css'
 
@@ -81,6 +84,34 @@ function Actions() {
         <LockIcon />
       </IconButton>
     </div>
+  )
+}
+
+const STAYS_SCREEN = 'It follows another part, so it stays a Screen'
+
+/** How it looks, small; it opens the pictures to change that (rule 38). */
+function SmallPicture({ thing }: { thing: BarThing }) {
+  const { kind, id } = thing
+  const look = useHouse((s) => thingLook(s.doc, thing))
+  const follows = useFollowerOf('railing', kind === 'railing' ? id : undefined) !== undefined
+  const open = useBar((s) => s.strip?.mode === 'change' && s.strip.kind === kind)
+  const picture = look === null ? undefined : pictureOf(kind, look)
+  // A copy in a repeat is as its original is.
+  if (!picture) return null
+  const title = `Change this ${BAR_NAMES[kind].toLowerCase()}`
+  return (
+    <button
+      type="button"
+      className="bar-look"
+      aria-label={`${picture.name}. ${follows ? STAYS_SCREEN : title}`}
+      title={follows ? STAYS_SCREEN : `${picture.name}: ${title.toLowerCase()}`}
+      aria-expanded={open}
+      disabled={follows}
+      onClick={() => toggleChange(kind)}
+    >
+      <Look file={picture.file} />
+      <span className="picture-name">{picture.name}</span>
+    </button>
   )
 }
 
@@ -155,6 +186,7 @@ function Bar({ thing }: { thing: BarThing }) {
       <div className="bar-body">
         <div className="bar-row">
           <strong className="bar-name">{count > 1 ? `${name} · ${count}` : name}</strong>
+          <SmallPicture thing={thing} />
           <Actions />
           {stair ? <Handrail stair={stair} /> : null}
         </div>

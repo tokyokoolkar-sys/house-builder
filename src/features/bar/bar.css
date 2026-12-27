@@ -173,7 +173,217 @@
   font-weight: 600;
 }
 
+/* A picture on its ground. Where it does not come its name stands on that ground instead. */
+.look {
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  border-radius: 10px;
+  background: var(--sand);
+}
+
+.look > img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.look > svg {
+  width: 60%;
+  height: 60%;
+  color: var(--ink-soft);
+}
+
+.hud .bar-look {
+  display: grid;
+  place-items: center;
+  height: 40px;
+  min-width: 54px;
+  padding: 0;
+  border-radius: 12px;
+}
+
+.bar-look > * {
+  grid-area: 1 / 1;
+}
+
+.bar-look .look {
+  width: 100%;
+  height: 40px;
+  box-shadow: inset 0 0 0 1px rgb(36 27 19 / 0.3);
+}
+
+.bar-look .picture-name {
+  display: none;
+  padding: 0 10px;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.bar-look [data-missing] + .picture-name {
+  display: block;
+}
+
+.hud .bar-look[aria-expanded='true'] {
+  box-shadow: 0 0 0 3px var(--pop);
+}
+
+/* The strip: one line of pictures in the middle, over the row of tools. */
+.strip {
+  position: absolute;
+  bottom: var(--above-toolbar);
+  left: 50%;
+  translate: -50% 0;
+  display: grid;
+  gap: 4px;
+  width: max-content;
+  max-width: calc(100% - 2 * var(--edge));
+  padding: 8px;
+  border-radius: 20px;
+  background: var(--cream);
+  box-shadow: var(--shadow);
+  font-size: 16px;
+}
+
+/* The head never makes the strip wider than its pictures: what it says goes on to a second line first. */
+.strip-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 0;
+  min-width: 100%;
+  min-height: 40px;
+  padding-left: 8px;
+}
+
+.strip-head h2 {
+  flex: none;
+  margin: 0;
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.strip-head p {
+  flex: 1;
+  margin: 0 4px;
+  font-size: 14px;
+  line-height: 1.3;
+  color: var(--ink-soft);
+}
+
+.strip-close span {
+  font-size: 24px;
+  line-height: 1;
+}
+
+.strip-view {
+  position: relative;
+  min-width: 0;
+}
+
+.strip-line {
+  position: relative;
+  display: flex;
+  gap: 4px;
+  overflow: auto hidden;
+  scrollbar-width: none;
+  padding: 4px;
+}
+
+.hud .picture {
+  flex: none;
+  display: grid;
+  gap: 4px;
+  width: 132px;
+  padding: 6px;
+  border-radius: 14px;
+  font-size: 16px;
+  text-align: center;
+}
+
+.picture .look {
+  aspect-ratio: 4 / 3;
+  width: 100%;
+}
+
+.picture-name {
+  line-height: 24px;
+  white-space: nowrap;
+}
+
+.hud .picture[aria-current='true'] {
+  box-shadow: inset 0 0 0 3px var(--pop);
+  font-weight: 700;
+}
+
+.hud .picture[aria-disabled='true'] {
+  opacity: 0.38;
+  cursor: default;
+}
+
+.picture:has([data-missing]) > * {
+  grid-area: 1 / 1;
+}
+
+.picture:has([data-missing]) .look {
+  aspect-ratio: auto;
+  height: 118px;
+}
+
+.picture:has([data-missing]) .picture-name {
+  place-self: center;
+}
+
+/* There is more that way: the pictures fade out there, and a button goes on. */
+.strip-view[data-before] .strip-line {
+  mask-image: linear-gradient(to right, transparent 32px, #000 88px);
+}
+
+.strip-view[data-after] .strip-line {
+  mask-image: linear-gradient(to left, transparent 32px, #000 88px);
+}
+
+.strip-view[data-before][data-after] .strip-line {
+  mask-image: linear-gradient(to right, transparent 32px, #000 88px, #000 calc(100% - 88px), transparent calc(100% - 32px));
+}
+
+.hud .strip-page {
+  position: absolute;
+  top: 50%;
+  translate: 0 -50%;
+  display: none;
+  place-items: center;
+  width: 40px;
+  height: 56px;
+  padding: 0;
+  border-radius: 14px;
+  background: var(--sand);
+}
+
+.hud .strip-page[data-way='before'] {
+  left: 0;
+  rotate: 180deg;
+}
+
+.hud .strip-page[data-way='after'] {
+  right: 0;
+}
+
+.strip-page .bar-chevron {
+  margin: 0 4px 0 0;
+  rotate: -45deg;
+}
+
+.hud .strip-view[data-before] [data-way='before'],
+.hud .strip-view[data-after] [data-way='after'] {
+  display: grid;
+}
+
 @media (hover: hover) {
+  .hud .picture:hover:not([aria-disabled='true'], [aria-current='true']) {
+    background: var(--sand);
+  }
+
   .hud .bar-icon:hover:not(:disabled, [aria-pressed='true']),
   .hud .bar-choice:hover:not([aria-checked='true']) {
     background: var(--sand);

@@ -1,5 +1,6 @@
 import { useUI } from '../core/ui'
 import { measured } from '../features/bar/barLayout'
+import { isStripTool, openNew, useBar } from '../features/bar/barStore'
 import { toolIcons } from './icons'
 import { tools } from './tools'
 
@@ -19,7 +20,11 @@ export function Toolbar() {
           aria-pressed={tool.id === active}
           aria-keyshortcuts={tool.hotkey}
           title={`${tool.label} (${tool.hotkey})`}
-          onClick={() => setTool(tool.id)}
+          onClick={() => {
+            setTool(tool.id)
+            // Pressed again it brings back the strip that was closed (SPEC v55 rule 38).
+            if (isStripTool(tool.id) && !useBar.getState().strip) openNew(tool.id)
+          }}
         >
           {toolIcons[tool.id]}
           <span className="tool-label">{tool.label}</span>
