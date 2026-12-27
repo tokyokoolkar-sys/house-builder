@@ -109,6 +109,29 @@ describe('ArrowHandle', () => {
     expect(onEnd).toHaveBeenLastCalledWith(null)
   })
 
+  // Escape puts the handle back; until the next frame it is found where the drag had it, so what is behind it is under the pointer.
+  it('keeps the click its press ends in, also when it is no longer under the pointer; the next click is anyone\'s', async () => {
+    const onClick = vi.fn()
+    const scene = (at: number) => (
+      <>
+        <mesh onClick={onClick} position-y={-1}>
+          <boxGeometry args={[40, 1, 40]} />
+        </mesh>
+        <ArrowHandle name="test" at={{ x: at, y: 0, z: 0 }} direction={{ x: 1, y: 0, z: 0 }} value={1} rule={{ min: 0, max: 30, ...METRE_STEPS }} format={String} onDrag={onDrag} onEnd={onEnd} label="Change test" />
+      </>
+    )
+    rig = await mountScene(scene(0))
+    await drag([[3, 0, 0]], { release: false })
+    await rig.render(scene(5))
+    emitToolKey('Escape')
+    await rig.send('Up', [0.2, 0, 0])
+    await rig.send('Click', [0.2, 0, 0])
+    expect(onEnd).toHaveBeenLastCalledWith(null)
+    expect(onClick).not.toHaveBeenCalled()
+    await rig.click([0.2, 0, 0])
+    expect(onClick).toHaveBeenCalledTimes(1)
+  })
+
   it('commits nothing when the house changes while it is held (an undo, say), and drops the preview', async () => {
     await open()
     await drag([[3, 0, 0]], { release: false })

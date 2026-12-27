@@ -33,6 +33,21 @@ export interface HandleEvents {
   onPointerMove: (event: Pointer) => void
 }
 
+/**
+ * The click a press ends in is the handle's as well, and nothing in the scene hears it. The handle may not be under the pointer
+ * by then: after Escape it goes back to where it was, but until the next frame it is found where the drag had it, and what is
+ * behind it would be selected.
+ */
+function keepClick(press: Pointer): void {
+  const { target } = press.nativeEvent
+  if (!(target instanceof EventTarget)) return
+  // On the canvas: what listens there or in front of it (WalkRig, fingerGuards) hears it still, R3F on its wrapper does not.
+  const stop = (click: Event) => click.stopPropagation()
+  target.addEventListener('click', stop)
+  // A finger's drag ends in no click at all, so it is the next press that ends this.
+  target.addEventListener('pointerdown', () => target.removeEventListener('click', stop), { once: true })
+}
+
 export function useHandleSession<Held>(drag: HandleDrag<Held>): HandleEvents {
   const session = useRef<Session<Held> | null>(null)
   // The latest callbacks, for a session that outlives the render that started it.
@@ -63,6 +78,7 @@ export function useHandleSession<Held>(drag: HandleDrag<Held>): HandleEvents {
     if (held === null) return
     const target = event.target as Element
     target.setPointerCapture(event.pointerId)
+    keepClick(event)
 
     const end = (commit: boolean) => {
       const current = session.current
