@@ -1,17 +1,14 @@
 // One arrow on the selected object (SPEC v7 Q1, Q5, Q6): drag it along its line to change one value.
 // A preview while held, one commit on release, nothing on Escape, a lost pointer or an unmount.
 import { Html } from '@react-three/drei'
-import { useFrame, type ThreeEvent } from '@react-three/fiber'
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useFrame } from '@react-three/fiber'
+import { useMemo, useRef, useState } from 'react'
 import { Group, Matrix4, Mesh, Quaternion, Shape, Vector2, Vector3, type Intersection, type Raycaster } from 'three'
-import { useHouse } from '../core/store'
-import { useToolKey } from '../core/toolKeys'
-import type { HouseDoc } from '../core/types'
 import { useUI } from '../core/ui'
 import { labelStyle } from '../features/walls/label'
 import { alongLine, snapValue, type Point3, type ValueRule } from './arrowMath'
 import { handleColor, HANDLE_RIM_COLOR, HANDLE_RIM_OPACITY, pixelsPerMetre } from './handleLook'
-import { clickSlop } from '../core/pointer'
+import { useHandleSession } from './handleSession'
 
 /** how long an arrow is on screen, whatever the distance */
 export const ARROW_PX = 40
@@ -112,12 +109,8 @@ export interface ArrowHandleProps {
   label: string
 }
 
-interface Session {
-  end: (commit: boolean) => void
-  from: { x: number; y: number }
-  moved: boolean
-  /** the house the drag began on: if it changes (an undo, say), the drag no longer means what it did */
-  doc: HouseDoc
+/** What a press on the arrow holds until it ends. */
+interface Held {
   /** the line as it was when pressed: the object may move under the arrow while it is dragged */
   line: { at: Point3; direction: Point3 }
   /** where along that line the press was */
@@ -128,16 +121,10 @@ interface Session {
 }
 
 export function ArrowHandle(props: ArrowHandleProps) {
-  const { name, shape = 'arrow', at, direction, gapPx = 0, value, format, label } = props
+  const { name, shape = 'arrow', at, direction, gapPx = 0, value, rule, valueAt, format, onDrag, onEnd, label } = props
   const group = useRef<Group>(null)
-  const session = useRef<Session | null>(null)
   const [hovered, setHovered] = useState(false)
   const [held, setHeld] = useState<number | null>(null)
-  // The latest callbacks, for a session that outlives the render that started it.
-  const latest = useRef(props)
-  useLayoutEffect(() => {
-    latest.current = props
-  })
 
   const unit = useMemo(() => new Vector3(direction.x, direction.y, direction.z).normalize(), [direction.x, direction.y, direction.z])
   const turn = useMemo(() => (shape === 'wedge' ? lyingTurn(unit) : new Quaternion().setFromUnitVectors(UP, unit)), [shape, unit])
@@ -152,83 +139,44 @@ export function ArrowHandle(props: ArrowHandleProps) {
     arrow.scale.setScalar(ARROW_PX / metre)
   })
 
-  // Unmounting (deselect, tool switch, the object gone) abandons a drag.
-  useEffect(() => () => session.current?.end(false), [])
-  useToolKey('Escape', () => {
-    if (!session.current) return false
-    session.current.end(false)
-    return true
-  })
-
-  const onPointerDown = (event: ThreeEvent<PointerEvent>) => {
-    // The other buttons belong to the camera.
-    if (event.button !== 0) return
-    event.stopPropagation()
-    session.current?.end(false)
-    const line = { at: { ...at }, direction: { x: unit.x, y: unit.y, z: unit.z } }
-    const pressed = alongLine(event.ray.origin, event.ray.direction, line.at, line.direction)
-    if (pressed === null) return
-    const target = event.target as Element
-    target.setPointerCapture(event.pointerId)
-
-    const end = (commit: boolean) => {
-      const current = session.current
-      if (!current) return
-      session.current = null
-      window.removeEventListener('pointerup', released)
-      window.removeEventListener('pointercancel', cancelled)
-      if (target.hasPointerCapture?.(event.pointerId)) target.releasePointerCapture(event.pointerId)
+  const events = useHandleSession<Held>({
+    begin: (event) => {
+      const line = { at: { ...at }, direction: { x: unit.x, y: unit.y, z: unit.z } }
+      const pressed = alongLine(event.ray.origin, event.ray.direction, line.at, line.direction)
+      return pressed === null ? null : { line, pressed, start: value, accepted: value, toasted: false }
+    },
+    move: (current, event) => {
+      const t = alongLine(event.ray.origin, event.ray.direction, current.line.at, current.line.direction)
+      if (t === null) return
+      const along = t - current.pressed
+      const raw = valueAt ? valueAt(along, current.start) : current.start + along
+      const next = snapValue(raw, rule, event.shiftKey)
+      if (next === current.accepted) return setHeld(next)
+      const refusal = onDrag(next)
+      if (!refusal) {
+        current.accepted = next
+        return setHeld(next)
+      }
+      if (!current.toasted) useUI.getState().toast(refusal)
+      current.toasted = true
+      // A fast pointer can jump past the limit: walk up to it a step at a time, so the drag
+      // stops at the last value allowed, not wherever the pointer last happened to be.
+      const by = (event.shiftKey ? rule.fineStep : rule.step) * Math.sign(next - current.accepted)
+      for (let i = 0; i < MAX_WALK; i++) {
+        const toward = snapValue(current.accepted + by, rule, event.shiftKey)
+        if (toward === current.accepted || Math.sign(next - toward) === -Math.sign(by)) break
+        if (onDrag(toward)) break
+        current.accepted = toward
+      }
+      // The last call may have been refused: show the value that stands.
+      onDrag(current.accepted)
+      setHeld(current.accepted)
+    },
+    end: (current, kept) => {
       setHeld(null)
-      const kept = commit && useHouse.getState().doc === current.doc
-      latest.current.onEnd(kept && current.accepted !== current.start ? current.accepted : null)
-    }
-    // On the window, so a release anywhere ends the drag, even above the horizon.
-    const released = (up: PointerEvent) => {
-      if (up.button === 0) end(true)
-    }
-    const cancelled = () => end(false)
-    window.addEventListener('pointerup', released)
-    window.addEventListener('pointercancel', cancelled)
-    session.current = { end, from: { x: event.clientX, y: event.clientY }, moved: false, doc: useHouse.getState().doc, line, pressed, start: value, accepted: value, toasted: false }
-  }
-
-  const onPointerMove = (event: ThreeEvent<PointerEvent>) => {
-    event.stopPropagation()
-    const current = session.current
-    if (!current) return
-    // The button is no longer down, so the release went unseen: abandon, commit nothing.
-    if (!(event.buttons & 1)) return current.end(false)
-    // Undone, loaded or changed some other way mid-drag: the value it began from may not be there any more.
-    if (useHouse.getState().doc !== current.doc) return current.end(false)
-    current.moved ||= Math.hypot(event.clientX - current.from.x, event.clientY - current.from.y) > clickSlop()
-    if (!current.moved) return
-    const t = alongLine(event.ray.origin, event.ray.direction, current.line.at, current.line.direction)
-    if (t === null) return
-    const along = t - current.pressed
-    const { rule: currentRule, valueAt: currentValueAt, onDrag: currentOnDrag } = latest.current
-    const raw = currentValueAt ? currentValueAt(along, current.start) : current.start + along
-    const next = snapValue(raw, currentRule, event.shiftKey)
-    if (next === current.accepted) return setHeld(next)
-    const refusal = currentOnDrag(next)
-    if (!refusal) {
-      current.accepted = next
-      return setHeld(next)
-    }
-    if (!current.toasted) useUI.getState().toast(refusal)
-    current.toasted = true
-    // A fast pointer can jump past the limit: walk up to it a step at a time, so the drag
-    // stops at the last value allowed, not wherever the pointer last happened to be.
-    const by = (event.shiftKey ? currentRule.fineStep : currentRule.step) * Math.sign(next - current.accepted)
-    for (let i = 0; i < MAX_WALK; i++) {
-      const toward = snapValue(current.accepted + by, currentRule, event.shiftKey)
-      if (toward === current.accepted || Math.sign(next - toward) === -Math.sign(by)) break
-      if (currentOnDrag(toward)) break
-      current.accepted = toward
-    }
-    // The last call may have been refused: show the value that stands.
-    currentOnDrag(current.accepted)
-    setHeld(current.accepted)
-  }
+      onEnd(kept && current.accepted !== current.start ? current.accepted : null)
+    },
+  })
 
   const color = handleColor(hovered || held !== null)
   return (
@@ -284,8 +232,7 @@ export function ArrowHandle(props: ArrowHandleProps) {
           name={`arrow:${name}`}
           position-y={shape === 'ball' ? 0 : reach / 2}
           raycast={raycastFirst}
-          onPointerDown={onPointerDown}
-          onPointerMove={onPointerMove}
+          {...events}
           onPointerOver={(event) => {
             event.stopPropagation()
             setHovered(true)
