@@ -1,6 +1,7 @@
 // The Railing tool without modes (SPEC v55 rule 48), driven through the real events: along an edge, a straight piece, point by point.
 import * as THREE from 'three'
-import { act } from 'react'
+import { useThree } from '@react-three/fiber'
+import { act, useEffect, type ReactNode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { COLOR_INVALID, COLOR_POP } from '../../core/constants'
 import { emptyDoc } from '../../core/doc'
@@ -14,6 +15,7 @@ import { GroundCatcher } from '../../scene/GroundCatcher'
 import { groundSubscribers } from '../../scene/groundPointer'
 import { giMeshes, glassPanes } from '../../scene/gi/giSource'
 import { useGhostMeshes } from '../../scene/highlight/ghostMeshes'
+import { ColumnTool } from '../columns/ColumnTool'
 import { advance, mount, scene, send, unmount, type World } from '../sizes/pointerHarness'
 import { newRoof } from '../roofs/room'
 import { useTypedSizeStore } from '../sizes/sizeStore'
@@ -238,6 +240,91 @@ describe('a press that the house or the storey changes under', () => {
     await send('Move', [3, 0.6, 0.05], { buttons: 1 })
     await act(async () => letGoOnWindow())
     expect(railings()).toEqual([])
+  })
+})
+
+describe('an edge with no lot behind it', () => {
+  let camera!: THREE.Camera
+  function Eye() {
+    const seen = useThree((s) => s.camera)
+    useEffect(() => void (camera = seen), [seen])
+    return null
+  }
+  const look = (from: World, to: World) => {
+    camera.up.set(0, 1, 0)
+    camera.position.set(...from)
+    camera.lookAt(...to)
+    camera.updateMatrixWorld()
+  }
+  async function low(doc: HouseDoc, from: World, to: World, tool: ReactNode = <RailingTool />) {
+    useHouse.getState().load(doc)
+    await mount(<><GroundCatcher />{tool}<Eye /></>)
+    // As when the pointer comes in over the sky: nothing has been under it yet.
+    useUI.setState({ pointerWorld: null })
+    look(from, to)
+  }
+  /** its drawn edge at z = 4.3 runs from x = -5.3 to 5.3, 3.2 m up; seen from near its corner and only a little above, the ground behind it is off the lot */
+  const ROOF: [World, World] = [[-7, 3.7, 9], [-4, 3.2, 4.3]]
+  /** from under the roof's top: nothing but sky behind its edge */
+  const UNDER: [World, World] = [[-3, 1.6, 9], [-3, 3.2, 4.3]]
+  /** 1.2 m high, up to the lot's far side */
+  const atTheEdge = (): HouseDoc => ({ ...emptyDoc(), floors: { p: { ...platform(1.2), nodes: [{ x: -4, z: -12 }, { x: 4, z: -12 }, { x: 4, z: -8 }, { x: -4, z: -8 }] } } })
+  const PLATFORM: [World, World] = [[0, 2.4, -5], [0, 1.2, -12]]
+
+  it.each<[string, () => HouseDoc, [World, World], World, [number, number][], World, [number, number][]]>([
+    ['a roof’s, seen low and near', withRoof, ROOF, [-4, 3.2, 4.3], [[5.3, 4.3], [-5.3, 4.3]], [-2.5, 3.2, 4.3], [[-4, 4.3], [-2.5, 4.3]]],
+    ['a roof’s, from under it', withRoof, UNDER, [-3, 3.2, 4.3], [[5.3, 4.3], [-5.3, 4.3]], [-1.5, 3.2, 4.3], [[-3, 4.3], [-1.5, 4.3]]],
+    ['a platform’s at the lot’s side', atTheEdge, PLATFORM, [0, 1.2, -12], [[-4, -12], [4, -12]], [2, 1.2, -12], [[0, -12], [2, -12]]],
+  ])('%s: it lights up, a click rails it, a drag lays a piece', async (_, doc, [from, to], at, edge, end, piece) => {
+    await low(doc(), from, to)
+    await send('Move', at)
+    await advance()
+    expect((lines.at(-1) as number[][]).map(([x, , z]) => [x, z].map((n) => Math.round(n * 1e3) / 1e3))).toEqual(edge)
+    await press(at)
+    expect(railings()).toHaveLength(1)
+    expect(railings()[0].along).toBeDefined()
+    await act(async () => useHouse.getState().load(doc()))
+    await press(at, end)
+    expect(railings().map(({ nodes }) => rounded(nodes))).toEqual([piece])
+  })
+
+  it('a roof’s corner clicked there is as from anywhere: the whole edge from its own storey, a first point from the one on it', async () => {
+    await low(withRoof(), ...ROOF)
+    await press([-5.3, 3.2, 4.3])
+    expect(railings()[0].along).toMatchObject({ kind: 'roof', id: 't' })
+    await unmount()
+    useUI.setState({ activeLevelId: 'up' })
+    await low(withRoof(), ...ROOF)
+    await press([-5.3, 3.2, 4.3])
+    expect(railings()).toEqual([])
+    expect(rounded(useRailingDraft.getState().points)).toEqual([[-5.3, 4.3]])
+  })
+
+  it('a press on no edge there does nothing, nor with Ctrl held, and a pull into the sky ends on the lot', async () => {
+    await low(withRoof(), ...UNDER)
+    await press([-3, 4.6, 4.3])
+    await press([-3, 3.2, 4.3], undefined, { ctrlKey: true })
+    expect([railings(), useRailingDraft.getState().points]).toEqual([[], []])
+    await press([-3, 3.2, 4.3], [-1, 4.9, 4.3], { through: [[-1, 3.2, 4.3]] })
+    expect(railings()).toHaveLength(1)
+    for (const { x, z } of railings()[0].nodes) expect(Math.max(Math.abs(x), Math.abs(z))).toBeLessThanOrEqual(12)
+  })
+
+  it('a roof’s edge drawn off the lot is not railed from there', async () => {
+    const doc = withRoof()
+    doc.roofs.t.nodes = [{ x: -5, z: -12 }, { x: 5, z: -12 }, { x: 5, z: -4 }, { x: -5, z: -4 }]
+    await low(doc, [0, 4.2, -7], [0, 3.2, -12.3])
+    await press([0, 3.2, -12.3])
+    await press([0, 3.2, -12.3], [2, 3.2, -12.3])
+    expect([railings(), useRailingDraft.getState().points]).toEqual([[], []])
+  })
+
+  it('another tool still hears nothing there', async () => {
+    await low(withRoof(), ...ROOF, <ColumnTool />)
+    useUI.setState({ tool: 'column' })
+    await press([-4, 3.2, 4.3])
+    await press([-4, 3.2, 4.3], [-2.5, 3.2, 4.3])
+    expect(steps()).toBe(0)
   })
 })
 

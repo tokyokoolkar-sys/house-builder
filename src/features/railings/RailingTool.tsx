@@ -8,9 +8,9 @@ import { useFrame, useThree } from '@react-three/fiber'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Plane, Vector3, type Ray } from 'three'
 import { currentLevel, useActiveLevel } from '../../core/levels'
+import { onLot } from '../../core/lot'
 import { useToolKey } from '../../core/toolKeys'
 import type { HouseDoc, Id, Vec2 } from '../../core/types'
-import { useUI } from '../../core/ui'
 import { clearSnapMark, useSnapRadius } from '../snapping'
 import { SizeBox } from '../sizes/SizeBox'
 import { useHouse } from '../../core/store'
@@ -204,6 +204,13 @@ export function RailingTool() {
   }, [released, cancelled])
 
   const pointer = useGroundPointer(drawnAt, {
+    // An edge is seen from where the ground behind it is off the lot, or only sky (SPEC v55 rule 48); a press keeps hearing where it
+    // goes. An edge drawn off the lot itself, a roof's overhang, is none here.
+    elsewhere: (event) => {
+      if (press.current) return press.current.to
+      const on = points.length > 0 || event.nativeEvent.ctrlKey ? null : near()
+      return on?.nodes.every((p) => onLot(doc, p)) ? on.nodes[0] : null
+    },
     onDown: (point, event) => {
       lifted.current = false
       began.current = ground()
@@ -273,14 +280,15 @@ export function RailingTool() {
     return true
   })
 
-  // Read per frame: moves stop at the HUD and off the lot, and what is shown must go when the pointer does.
+  // Read per frame: moves stop at the HUD and off the lot, and what is shown must go when the pointer does. The pointer's point does
+  // (GroundCatcher), which over the sky says more than useUI.pointerWorld.
   useFrame(() => {
     if (stale()) press.current = null
     const held = press.current
     const point = pointer.current
     let next = NOTHING
     if (held) next = held.dragged ? { from: held.from, edge: held.edge, cursor: held.to } : { from: null, edge: held.edge, cursor: held.from }
-    else if (point && useUI.getState().pointerWorld !== null) {
+    else if (point) {
       const { edge: lit, at } = aim(point, ctrl.current)
       next = { from: null, edge: lifted.current ? null : lit, cursor: at }
     }
