@@ -2,7 +2,7 @@
 // a shader with the last mesh drawn with it, so going to and fro between two styles made the same three anew every time, 50 to
 // 60 ms in the one frame of the pick. Bounced light's own compile ahead makes them a piece at a time between the frames, and keeps
 // what it made them for (DDGISystem.compileShapes).
-import { BufferAttribute, BufferGeometry, Group, InstancedMesh, Mesh, type Material, type Object3D, type Texture } from 'three'
+import { BufferAttribute, BufferGeometry, Group, InstancedBufferAttribute, InstancedMesh, Mesh, type Material, type Object3D, type Texture } from 'three'
 
 interface ShapeCompiler {
   compileShapes(root: Group): Promise<void>
@@ -26,7 +26,7 @@ const textureSort = ({ mapping, channel, magFilter, minFilter, wrapS, wrapT }: T
  */
 function materialSort(material: Material): unknown[] {
   return Object.entries(material)
-    .filter(([name]) => !/^_|^(uuid|name|version|userData)$/.test(name))
+    .filter(([name]) => !/^_|^(uuid|name|version|userData|opacity)$/.test(name))
     .map(([name, value]: [string, unknown]) => {
       // All that counts of an amount is whether there is any; the numbers that name a setting go on from there.
       if (typeof value === 'number') return [name, value > 0 && value <= 1 ? 'some' : value]
@@ -35,39 +35,40 @@ function materialSort(material: Material): unknown[] {
     })
 }
 
-/** The sort of thing this mesh is to the renderer: one shader serves all of a sort. */
+/** The sort of thing this mesh is to the renderer: one shader serves all of a sort, with an index or without. */
 export function meshSort(mesh: Mesh): string {
   const attributes = Object.entries(mesh.geometry.attributes).map(([name, { itemSize, normalized }]) => [name, itemSize, normalized])
-  return JSON.stringify([attributes, mesh.geometry.index !== null, mesh instanceof InstancedMesh, mesh.receiveShadow, materialSort(mesh.material as Material)])
+  return JSON.stringify([attributes.sort(), mesh instanceof InstancedMesh, mesh instanceof InstancedMesh && mesh.instanceColor !== null, mesh.receiveShadow, materialSort(mesh.material as Material)])
 }
 
 /** A mesh of the same sort with next to nothing in it, which nobody lets go of when the thing it stands for goes. */
 function standIn(mesh: Mesh, sort: string): Mesh {
   const geometry = new BufferGeometry()
   for (const [name, { itemSize, normalized }] of Object.entries(mesh.geometry.attributes)) geometry.setAttribute(name, new BufferAttribute(new Float32Array(3 * itemSize), itemSize, normalized))
-  if (mesh.geometry.index) geometry.setIndex([0, 1, 2])
   const copy = mesh instanceof InstancedMesh ? new InstancedMesh(geometry, mesh.material, 1) : new Mesh(geometry, mesh.material)
+  if (copy instanceof InstancedMesh && (mesh as InstancedMesh).instanceColor) copy.instanceColor = new InstancedBufferAttribute(new Float32Array(3), 3)
   copy.receiveShadow = mesh.receiveShadow
   copy.frustumCulled = false
   copy.userData = { shapeKey: sort }
   return copy
 }
 
-/** One stand-in for each sort of mesh under `root`. */
-export function standInsFor(root: Object3D): Mesh[] {
+/** One stand-in for each sort of mesh that is drawn of these and all under them. */
+export function standInsFor(...roots: readonly Object3D[]): Mesh[] {
   const found = new Map<string, Mesh>()
-  root.traverse((object) => {
-    if (!(object instanceof Mesh) || Array.isArray(object.material)) return
-    const sort = meshSort(object)
-    if (!found.has(sort)) found.set(sort, standIn(object, sort))
-  })
+  for (const root of roots)
+    root.traverse((object) => {
+      if (!(object instanceof Mesh) || Array.isArray(object.material) || !(object.material as Material).visible) return
+      const sort = meshSort(object)
+      if (!found.has(sort)) found.set(sort, standIn(object, sort))
+    })
   return [...found.values()]
 }
 
-/** Makes the shaders of all that is under `root`, which is in no scene. */
-export async function shadersFor(root: Object3D): Promise<void> {
+/** Makes the shaders of these and all under them, or keeps those they have for when they are gone. */
+export async function shadersFor(...roots: readonly Object3D[]): Promise<void> {
   if (!compiler) return
   const group = new Group()
-  group.children.push(...standInsFor(root))
+  group.children.push(...standInsFor(...roots))
   await compiler.compileShapes(group)
 }
