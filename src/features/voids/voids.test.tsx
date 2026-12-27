@@ -1,5 +1,5 @@
-// The voids feature in a scene: drawing, selecting, reshaping, its card and its railing.
-import { act, useEffect, type ReactElement } from 'react'
+// The voids feature in a scene: drawing, selecting, reshaping and its railing. v55: its card is a bar (bar/strip.test).
+import { act } from 'react'
 import { Mesh, Texture, type BoxGeometry, type Color, type MeshStandardMaterial } from 'three'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { FLOOR_Y, HANDLE_COLOR, RAILING_HEIGHT } from '../../core/constants'
@@ -11,11 +11,9 @@ import { STYLE_COLOURS } from '../../core/stairStyles'
 import { emitToolKey } from '../../core/toolKeys'
 import type { HouseDoc, ToolId } from '../../core/types'
 import { useUI } from '../../core/ui'
-import { selectionPanel } from '../../hud/tools'
 import { groundSubscribers } from '../../scene/groundPointer'
 import { isMesh, mountScene, type Rig, type World } from '../walls/testRig'
 import { house, rect } from './testDocs'
-import { VoidOptions } from './VoidOptions'
 import { VoidsLayer } from './VoidsLayer'
 
 // There is no canvas to paint the textures on here.
@@ -350,72 +348,6 @@ describe('selecting a void', () => {
     expect((reloaded as HouseDoc).voids).toEqual(withVoid().voids)
     await act(async () => useHouse.getState().redo())
     expect(voids()).toEqual([])
-  })
-})
-
-describe('the selected void card', () => {
-  it('is registered under "Void"', () => {
-    useHouse.getState().load(withVoid())
-    expect(selectionPanel('void')).toEqual({
-      label: 'Void',
-      Options: VoidOptions,
-    })
-  })
-
-  type Button = ReactElement<{
-    selected: boolean
-    onClick: () => void
-    children: string
-  }>
-  type Card = ReactElement<{ label: string; children: Button[] }> | null
-
-  /** There is no DOM here, so the card's elements are handed out of a scene component and read. */
-  function Probe({ read }: { read: (card: Card) => void }) {
-    // The card is the railing switch followed by the finish picker (v6): read the switch.
-    const root = VoidOptions() as ReactElement<{ children: [Card, unknown] }> | null
-    const card = root ? root.props.children[0] : null
-    useEffect(() => read(card))
-    return null
-  }
-
-  async function openCard() {
-    let card: Card = null
-    useHouse.getState().load(withVoid())
-    rig = await mountScene(<Probe read={(next) => void (card = next)} />)
-    const buttons = () => card!.props.children
-    return {
-      card: () => card,
-      shown: () => buttons().map((button) => [button.props.children, button.props.selected]),
-      press: (index: number) => act(async () => buttons()[index].props.onClick()),
-    }
-  }
-
-  it('shows the railing switch only while a void is selected', async () => {
-    const { card, shown } = await openCard()
-    expect(card()).toBeNull()
-    await act(async () => useUI.getState().setSelection({ kind: 'void', id: 'v' }))
-    expect(card()!.props.label).toBe('Railing')
-    expect(shown()).toEqual([
-      ['On', true],
-      ['Off', false],
-    ])
-  })
-
-  it('commits once per change, and not at all when nothing changes', async () => {
-    const { shown, press } = await openCard()
-    await act(async () => useUI.getState().setSelection({ kind: 'void', id: 'v' }))
-    await press(0)
-    expect(labels()).toEqual([])
-    await press(1)
-    await press(1)
-    expect(voids()[0].railing).toBe(false)
-    expect(shown()).toEqual([
-      ['On', false],
-      ['Off', true],
-    ])
-    await press(0)
-    expect(voids()[0].railing).toBe(true)
-    expect(labels()).toEqual(['Railing off', 'Railing on'])
   })
 })
 

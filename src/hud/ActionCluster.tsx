@@ -37,6 +37,7 @@ import {
   undoIcon,
   viewIcon,
 } from './icons'
+import { measured } from '../features/bar/barLayout'
 import { ClearancesSwitch } from '../features/furniture/ClearancesSwitch'
 import { DimensionsSwitch } from '../features/rooms/DimensionsSwitch'
 import { SiteDiagramSwitch } from '../features/sitediagram/SiteDiagramSwitch'
@@ -721,17 +722,19 @@ function FileButtons() {
   )
 }
 
+const top = measured('top')
+
 export function ActionCluster() {
   const viewing = useUI((s) => s.viewing !== null)
   if (viewing) {
     return (
-      <div className="cluster glass" role="group" aria-label="View mode">
+      <div ref={top} className="cluster glass" role="group" aria-label="View mode">
         <ViewingButtons />
       </div>
     )
   }
   return (
-    <div className="cluster glass" role="group" aria-label="Edit, history, view and file">
+    <div ref={top} className="cluster glass" role="group" aria-label="Edit, history, view and file">
       <EditButton />
       <HistoryButtons />
       <ViewButtons />

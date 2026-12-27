@@ -1,11 +1,12 @@
 // The one-commit changes to stairs that a click or a card makes. Each is checked against the doc as it is now.
 import { STAIR_GOING_MAX, STAIR_GOING_MIN, STAIR_GOING_STEP, STAIR_TREAD } from '../../core/constants'
 import { stairRise } from '../../core/levels'
-import { isBent, stairKind, stairSplit, withBends } from '../../core/stairs'
+import { isBent, stairBends, stairKind, stairSplit, withBends } from '../../core/stairs'
 import { useHouse } from '../../core/store'
 import { styledStair } from '../../core/stairStyles'
-import type { Id, Side, Stair, StairBend, StairKind, StairStyle } from '../../core/types'
+import type { HouseDoc, Id, Side, Stair, StairBend, StairKind, StairStyle } from '../../core/types'
 import { useUI } from '../../core/ui'
+import { stairLookOf, type StairLook } from '../bar/pictures'
 import { withStanding } from './landing'
 import { STAIR_REFUSED, stairProblem } from './stairRules'
 import { rememberStair } from './stairSettings'
@@ -113,6 +114,50 @@ export function setStairStyle(id: Id, style: StairStyle | undefined): void {
   const current = useHouse.getState().doc.stairs[id]
   if (!current || current.style === style) return
   save('Style', styledStair(current, style))
+}
+
+/**
+ * v55 (SPEC v55 rule 41): the shape a picture stands for: the spiral, or on a spiral the flights and landings it had, which it
+ * keeps for that; the same back where it has that shape. `height` is what it climbs, for a stair from before v55 with an L or a U.
+ */
+export function shapedFor<T extends Pick<Stair, 'width' | 'kind' | 'turn' | 'split' | 'bends' | 'going'>>(stair: T, look: StairLook, height: number): T {
+  if ((stair.kind === 'spiral') === (look === 'spiral')) return stair
+  const next = { ...stair }
+  delete next.split
+  if (look === 'spiral') {
+    const bends = stairBends({ ...stair, going: stair.going }, height)
+    return { ...next, kind: 'spiral', ...(bends.length > 0 ? { bends, turn: bends[0].turn } : {}) }
+  }
+  delete next.kind
+  delete next.turn
+  return next
+}
+
+const styleOf = (look: StairLook): StairStyle | undefined => (look === 'plain' || look === 'spiral' ? undefined : look)
+
+/** The stair as this picture would have it, its head where it was; or why it cannot stand so. A change of style alone asks nothing. */
+function asLook(doc: HouseDoc, current: Stair, look: StairLook): Stair | string {
+  const styled = styledStair(current, styleOf(look))
+  const shaped = shapedFor(styled, look, stairRise(doc, current))
+  if (shaped === styled) return styled
+  const next = withHeadKept(doc, current, shaped)
+  return next ? (stairProblem(doc, next) ?? next) : STAIR_NO_FOOTING
+}
+
+/** v55 (SPEC v55 rule 41): why the stair cannot take the other shape, the spiral or its flights; null when it can. */
+export function otherShapeProblem(doc: HouseDoc, stair: Stair): string | null {
+  const other = asLook(doc, stair, stair.kind === 'spiral' ? 'plain' : 'spiral')
+  return typeof other === 'string' ? other : null
+}
+
+/** v55 (SPEC v55 rules 39 and 41): another picture picked for a stair: its style and its shape in one commit, or the reason it cannot. */
+export function setStairLook(id: Id, look: StairLook): void {
+  const { doc } = useHouse.getState()
+  const current = doc.stairs[id]
+  if (!current || stairLookOf(current) === look) return
+  const next = asLook(doc, current, look)
+  if (typeof next === 'string') useUI.getState().toast(next)
+  else save('Style', next)
 }
 
 /**

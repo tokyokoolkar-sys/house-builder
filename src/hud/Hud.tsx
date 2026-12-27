@@ -3,6 +3,11 @@ import { SlicePicker } from '../features/view/SlicePicker'
 import { ActionCluster } from './ActionCluster'
 import { TexturePanel } from '../features/catalog/TexturePanel'
 import { ChallengeBrief } from '../features/sitediagram/ChallengeBrief'
+import { measured } from '../features/bar/barLayout'
+import { BarKeys } from '../features/bar/BarKeys'
+import { More } from '../features/bar/More'
+import { SelectionBar } from '../features/bar/SelectionBar'
+import { Strip } from '../features/bar/Strip'
 import { ElevationArrows } from './ElevationArrows'
 import './hud.css'
 import { LevelPicker } from './LevelPicker'
@@ -11,13 +16,19 @@ import { Toasts } from './Toasts'
 import { Toolbar } from './Toolbar'
 import { WalkHud } from './WalkHud'
 
+const hud = measured('hud')
+
 export function Hud() {
   const viewing = useUI((s) => s.viewing !== null)
   return (
-    <div className="hud">
+    <div className="hud" ref={hud}>
       <ActionCluster />
       {viewing ? <SlicePicker /> : <LevelPicker />}
+      <BarKeys />
+      {viewing ? null : <SelectionBar />}
       {viewing ? null : <OptionsCard />}
+      {viewing ? null : <Strip />}
+      {viewing ? null : <More />}
       {viewing ? null : <TexturePanel />}
       <ElevationArrows />
       <WalkHud />

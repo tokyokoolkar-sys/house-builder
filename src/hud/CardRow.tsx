@@ -63,7 +63,7 @@ function KeepRow() {
 const ICON = { width: 16, height: 16, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 2, strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': true } as const
 
 /** An eye with a slash: Hide (SPEC v14 rule 1). */
-function EyeOffIcon() {
+export function EyeOffIcon() {
   return (
     <svg {...ICON}>
       <path d="M17.9 17.9A10.8 10.8 0 0 1 12 19C5 19 1 12 1 12a18.5 18.5 0 0 1 5.1-5.9M9.9 5.2A10.9 10.9 0 0 1 12 5c7 0 11 7 11 7a18.4 18.4 0 0 1-2.2 3.2M1 1l22 22" />
@@ -73,7 +73,7 @@ function EyeOffIcon() {
 }
 
 /** A padlock: Lock (SPEC v14 rule 1). */
-function LockIcon() {
+export function LockIcon() {
   return (
     <svg {...ICON}>
       <rect x="5" y="11" width="14" height="10" rx="2" />

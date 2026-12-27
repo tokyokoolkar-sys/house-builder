@@ -4,13 +4,15 @@ import { useEditing, useUI } from '../core/ui'
 import { CardRow } from './CardRow'
 import { DraftButtons, PlacingCancel, TurnButton } from './DraftButtons'
 import { DRAFT_TOOLS, TURN_TOOLS } from './draftKeys'
+import { isStripTool } from '../features/bar/barStore'
+import { isBarKind } from '../features/bar/barThing'
 import { useFollowerGroup } from '../features/follow/useFollower'
 import { GroupCard } from './GroupCard'
 import { AddToggle } from './StickyToggles'
 import { selectionPanel, tools } from './tools'
 
-/** Shown for tools that have nothing to choose. */
-const HINTS: Record<ToolId, string> = {
+/** Shown for tools that have nothing to choose. v55: the stair's and the railing's words are in their strip (SPEC v55 rule 38). */
+const HINTS: Record<Exclude<ToolId, 'stair' | 'railing'>, string> = {
   select: 'Click a wall, opening, floor, room, roof, column or stair to select it. Del removes it. Tab shows its points; right-click one to remove it.',
   wall: 'Drag to draw a straight wall. Ends snap to the grid.',
   room: 'Drag a rectangle to raise four walls.',
@@ -19,10 +21,8 @@ const HINTS: Record<ToolId, string> = {
   roof: 'Tap or click to set points. Done (or Enter) closes the shape.',
   paint: 'Click one side of a wall to paint it.',
   column: 'Click to place a steel column.',
-  stair: 'Click to place a stair foot, then click the way it climbs.',
   shape: 'Click to place a shape.',
   measure: 'Click two points to measure between them',
-  railing: 'Tap or click points along an edge; Done or a double-click finishes',
   furniture: 'Pick a piece, then click the floor to place it',
   site: 'Set the size of the lot',
 }
@@ -41,7 +41,7 @@ export function OptionsCard() {
   const placing = usePlacing((s) => s.placing !== null)
   // v48 (SPEC v48 rule 5): a follower's parts selected together have their kind's card.
   const followerKind = useFollowerGroup()
-  if (!tool) return null
+  if (!tool || isStripTool(tool.id)) return null
   // A group being placed can be cancelled from the card, as Esc cancels it (SPEC v20 20c rule 3).
   const cancel = placing ? <PlacingCancel /> : null
   if (groupSize > 1 && !followerKind) {
@@ -57,6 +57,8 @@ export function OptionsCard() {
   }
   // Under the select tool, a selected object's own card replaces the hint.
   const shownKind = selectedKind ?? followerKind
+  // v55 (SPEC v55 rule 36): these three have a bar beside them instead.
+  if (shownKind && isBarKind(shownKind)) return null
   const panel = shownKind ? selectionPanel(shownKind) : undefined
   if (panel) {
     return (

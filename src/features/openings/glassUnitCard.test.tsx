@@ -9,7 +9,7 @@ import { cancelPlacing } from '../../core/groupActions'
 import { useHouse } from '../../core/store'
 import type { GlassUnit, HouseDoc, Opening, Vec2, Wall } from '../../core/types'
 import { useUI } from '../../core/ui'
-import { SelectedRailingOptions } from '../railings/RailingOptions'
+import { RailingMore } from '../bar/RailingMore'
 import { railingOf } from '../railings/railingPlace'
 import { editOpeningUnit } from './edit'
 import { holdGlass, useHeldGlass } from './heldGlass'
@@ -142,7 +142,7 @@ describe('the Thickness group (SPEC v34 rule 8)', () => {
     expect(html(<SelectedOpeningOptions />)).toContain('Drawn 80 mm to fit the frame')
   })
 
-  it('is not on a door, a bare hole, or a glass railing card', () => {
+  it('is not on a door, a bare hole, nor in More of a glass railing', () => {
     open(house({ ...OPENING_PRESETS.door, unit: { kind: 'double' } }))
     expect(html(<SelectedOpeningOptions />)).not.toContain('>Thickness<')
     open(house({ fill: 'none' }))
@@ -151,7 +151,7 @@ describe('the Thickness group (SPEC v34 rule 8)', () => {
     doc.railings.r = railingOf('r', 'ground', [{ x: 0, z: 0 }, { x: 2, z: 0 }], 'glass', 0)
     useHouse.getState().load(doc)
     useUI.getState().setSelection({ kind: 'railing', id: 'r' })
-    const railing = html(<SelectedRailingOptions />)
+    const railing = html(<RailingMore id="r" />)
     expect(railing).toContain('>Frosted<')
     expect(railing).not.toContain('>Thickness<')
   })

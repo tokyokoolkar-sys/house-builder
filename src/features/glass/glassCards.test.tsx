@@ -8,7 +8,7 @@ import { useHouse } from '../../core/store'
 import type { HouseDoc, Opening } from '../../core/types'
 import { useUI } from '../../core/ui'
 import { SelectedOpeningOptions } from '../openings/OpeningOptions'
-import { SelectedRailingOptions } from '../railings/RailingOptions'
+import { RailingMore } from '../bar/RailingMore'
 import { railingOf } from '../railings/railingPlace'
 import { GLASS_TINT_COLOR } from './tints'
 
@@ -84,7 +84,7 @@ describe('the Glass group on an opening card', () => {
   })
 })
 
-describe('the Glass group on a railing card', () => {
+describe('the Glass group in More of a railing (v55)', () => {
   const railing = (kind: 'glass' | 'bars') => {
     const doc = emptyDoc()
     doc.railings.r = railingOf('r', 'ground', [{ x: 0, z: 0 }, { x: 2, z: 0 }], kind, 0)
@@ -94,10 +94,10 @@ describe('the Glass group on a railing card', () => {
   it('shows for a glass railing, and not for bars', () => {
     useHouse.getState().load(railing('glass'))
     useUI.getState().setSelection({ kind: 'railing', id: 'r' })
-    expect(html(<SelectedRailingOptions />)).toContain('>Frosted<')
+    expect(html(<RailingMore id="r" />)).toContain('>Frosted<')
 
     useHouse.getState().load(railing('bars'))
     useUI.getState().setSelection({ kind: 'railing', id: 'r' })
-    expect(html(<SelectedRailingOptions />)).not.toContain('>Frosted<')
+    expect(html(<RailingMore id="r" />)).not.toContain('>Frosted<')
   })
 })

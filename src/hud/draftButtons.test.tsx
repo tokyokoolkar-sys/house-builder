@@ -48,8 +48,8 @@ describe('draft buttons', () => {
     for (const tool of ['select', 'paint', 'furniture', 'site'] as const) expect(card(tool), tool).not.toContain('Done')
   })
 
-  it('names the drawing tools the brief lists', () => {
-    expect([...DRAFT_TOOLS].sort()).toEqual(['floor', 'measure', 'railing', 'roof', 'shape', 'wall'])
+  it('names the drawing tools the brief lists; v55: but the railing, whose three are in its strip (strip.test)', () => {
+    expect([...DRAFT_TOOLS].sort()).toEqual(['floor', 'measure', 'roof', 'shape', 'wall'])
   })
 
   it('emits the key each button is for, which the tools already listen to', () => {
