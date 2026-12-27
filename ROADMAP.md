@@ -308,7 +308,7 @@ The user built a whole house on the live version (v54) and wrote down what went 
 | W1 | Lower roof pitch | 15° is the least, 60° the most. Gable, shed, butterfly and hip build without an error far below that; how they look and meet walls, beams and dormers there is not checked yet | First |
 | W2 | Roofs that reach further out | 1 m is the most | First |
 | W3 | Taller doors | Doors stop at 2.6 m; windows go up to 6 m in the card | First |
-| W4 | Hold a key and nothing snaps; more freedom when placing walls, better snapping | Ctrl stops the catching on other parts, but every point still lands on the grid (walls 0.25, 0.5 or 1 m; shapes 0.1, 0.25 or 0.5 m). The user suggests Alt; Alt picks a finish up in the paint tool, and the fusing plan has Alt + drag for moving one wall alone, so which key it is must be settled first | The key first; the rest with fusing |
+| W4 | Hold a key and nothing snaps; more freedom when placing walls, better snapping | Ctrl stops the catching on other parts, but every point still lands on the grid (walls 0.25, 0.5 or 1 m; shapes 0.1, 0.25 or 0.5 m). The user suggests Alt; Alt picks a finish up in the paint tool, and the fusing plan has Alt + drag for moving one wall alone, so moving one wall alone gets another way: Alt it is (the user, 2026-12-28) | The key first; the rest with fusing |
 | W5 | Paint one side of a wall or all its sides at once; walls first, a better painting mode | The brush paints one part at a time. Near it in the plan for the new screen: Shift paints a whole room or the whole outside. One side or all sides of a wall is new | New screen |
 | W6 | See the storey above while working on the one below, so that a roof is easier to place | Everything above the storey in hand is hidden. In the plan for the new screen: with a roof in hand the whole house shows, and whatever can be seen can be clicked on any storey. Showing the storey above at other times is new | New screen |
 | W7 | Pull part of a roof, and the roof itself decides whether it is a shed, a gable or flat | The kind is picked first (seven kinds); gable, shed and butterfly need a straight rectangle | Roofs |
@@ -324,7 +324,7 @@ The user built a whole house on the live version (v54) and wrote down what went 
 ## Order (agreed 2026-12-28)
 
 1. **v55, the stairs**, goes live once the user says so.
-2. **Repairs and limits**: F1, F2, F4, F5, W1, W2, W3 and the key of W4.
+2. **Repairs and limits**: F1, F2, F4, F5, W1, W2, W3 and the key of W4. Its questions are answered (DECISIONS "Repairs and limits, round 1").
 3. **The new screen** (agreed 2026-12-27), with W5 and W6.
 4. **Fusing** (agreed), with F6 and the rest of W4.
 5. **Roofs**: W7, W8 and F3.
