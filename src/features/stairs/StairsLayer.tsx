@@ -12,12 +12,16 @@ import { endStairDrag, useStairDrag } from './stairDrag'
 
 /** Mounted only under the select tool. Leaving the tool, or deselecting, drops a drag in progress. */
 function SelectedStair() {
-  // Esc takes back a drag in progress. The select tool's own Escape also clears the selection.
-  useToolKey('Escape', () => {
-    if (!useStairDrag.getState().drag) return false
-    endStairDrag(false)
-    return true
-  })
+  // Esc takes back a drag in progress and, asked first, keeps the select tool's own Escape from clearing the selection.
+  useToolKey(
+    'Escape',
+    () => {
+      if (!useStairDrag.getState().drag) return false
+      endStairDrag(false)
+      return true
+    },
+    true,
+  )
   useEffect(() => () => endStairDrag(false), [])
 
   const id = useUI((s) => (s.selection?.kind === 'stair' ? s.selection.id : undefined))

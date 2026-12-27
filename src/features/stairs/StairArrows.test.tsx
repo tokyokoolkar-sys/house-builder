@@ -8,6 +8,7 @@ import { useHouse } from '../../core/store'
 import { emitToolKey } from '../../core/toolKeys'
 import type { HouseDoc, Stair } from '../../core/types'
 import { useUI } from '../../core/ui'
+import { SelectLayer } from '../../hud/SelectLayer'
 import { arrowCentre, dragArrow, pixelsApart, sideView } from '../../scene/arrowTestKit'
 import { groundSubscribers } from '../../scene/groundPointer'
 import { docWith } from '../walls/testDocs'
@@ -175,6 +176,19 @@ describe('the bend', () => {
     expect(useStairDrag.getState().drag).toBeNull()
     await release()
     expect(commits()).toBe(0)
+  })
+
+  it('Escape gives up the pull and nothing else: the stair stays selected; the next Escape drops it', async () => {
+    await open()
+    const select = await mountScene(<SelectLayer />)
+    await hold('right', [0, 0, 0.5])
+    await act(async () => void emitToolKey('Escape'))
+    expect(useStairDrag.getState().drag).toBeNull()
+    expect(useUI.getState().selection).toEqual({ kind: 'stair', id: 's' })
+    await release()
+    await act(async () => void emitToolKey('Escape'))
+    expect(useUI.getState().selection).toBeNull()
+    await select.unmount()
   })
 
   it('a second pull right after the first starts from the stair the first one left', async () => {

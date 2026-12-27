@@ -99,7 +99,8 @@ function lowUnder(world: WalkWorld, part: Solid): Solid[] {
  * one could go up under a flight that climbs the same way and not come down.
  */
 function stops(world: WalkWorld, feet: number): Solid[] {
-  const head = feet + WALKER_HEIGHT
+  // A hair under it: what hangs exactly a body's height over the feet does not stop it, however the sum was rounded.
+  const head = feet + WALKER_HEIGHT - 1e-9
   const low = feet + FOOT_SLACK
   return [
     ...world.blockers.filter((b) => b.bottom < head && b.top > low),

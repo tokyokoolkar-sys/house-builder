@@ -127,3 +127,5 @@
 - v52: in a garden of more than 48 different plants, the body of one that was still drawn when the memo let go of it stays on the graphics card after it is deleted, until the browser clears up by itself.
 - v52: a tree copied from another house, where another just like it stood, pastes as that same tree twice before the next one grows anew.
 - A fence is part of the house for bounced light: it spreads the probes out to the edge of the lot, 1.5 m apart in the 40-room house in place of 0.62.
+- v55: Esc while dragging a corner, a wall's bend, a column, a piece of furniture, a shape, a roof's or a void's handle, or an opening's side puts it back but also drops the selection, as always. Stairs and every arrow keep it now; the others are for the new screen.
+- v55 (review, older): a stair that starts on a raised floor with less than 2.5 m above that floor can stand and be climbed in Walk, but not always walked down: over the first steps the ceiling stops the head. Those with 2.5 m and more were all walked both ways.

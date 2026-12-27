@@ -43,11 +43,16 @@ export function useHandleSession<Held>(drag: HandleDrag<Held>): HandleEvents {
 
   // Unmounting (deselect, tool switch, the object gone) abandons a drag.
   useEffect(() => () => session.current?.end(false), [])
-  useToolKey('Escape', () => {
-    if (!session.current) return false
-    session.current.end(false)
-    return true
-  })
+  // Asked first, so that Select does not drop the selection with the drag.
+  useToolKey(
+    'Escape',
+    () => {
+      if (!session.current) return false
+      session.current.end(false)
+      return true
+    },
+    true,
+  )
 
   const onPointerDown = (event: Pointer) => {
     // The other buttons belong to the camera.

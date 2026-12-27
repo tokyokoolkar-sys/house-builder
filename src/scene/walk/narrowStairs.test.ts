@@ -179,6 +179,12 @@ describe('a stair that passes over itself (v55 rules 7 and 13)', () => {
     expect(back).toBeLessThan(-2)
   })
 
+  it.each([{ bends: undefined }, { bends: [] }])('comes down in a storey of 2.4 m, where the slab hangs exactly its height over the third step (%o)', ({ bends }) => {
+    const { doc, stair, top } = hall(2.4, { going: 0.23, bends })
+    expect(climb(doc, stair, top)).toBeGreaterThanOrEqual(top - 0.02)
+    expect(descend(doc, stair, top)).toBeLessThanOrEqual(0.2)
+  })
+
   it('off its head and back on where a landing below reaches 1 cm past it: no railing stands across', () => {
     const { doc, stair, top } = hall(3.75, { width: 0.7, going: 0.23, railing: true, bends: [left(3), left(2), half(left(6))] })
     expect(stairProblem(doc, stair)).toBeNull()
