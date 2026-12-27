@@ -1,7 +1,7 @@
 // v55 (SPEC v55 rule 44): where the bar's lists and pickers open.
 import { describe, expect, it } from 'vitest'
 import type { ScreenRect } from './barPlace'
-import { covered, FAIR_ROOM, GAP, panelPlace, type PanelPlace, type PanelPlaceInput } from './panelPlace'
+import { besidePlace, covered, FAIR_ROOM, GAP, panelPlace, type PanelPlace, type PanelPlaceInput, type ScreenPoint } from './panelPlace'
 
 const box = (left: number, top: number, right: number, bottom: number): ScreenRect => ({ left, top, right, bottom })
 const corners = ({ left, top, right, bottom }: ScreenRect) => [{ x: left, y: top }, { x: right, y: top }, { x: right, y: bottom }, { x: left, y: bottom }]
@@ -32,6 +32,27 @@ describe('how much of a thing a rectangle covers', () => {
 
   it('is nothing for nothing, a point or a line', () => {
     for (const points of [[], [{ x: 5, y: 5 }], [{ x: 0, y: 0 }, { x: 9, y: 9 }]]) expect(covered(points, box(0, 0, 10, 10))).toBe(0)
+  })
+})
+
+describe('the side the texture panel takes', () => {
+  const beside = (left: number, thing: readonly ScreenPoint[] = []) => besidePlace({ picker: { left, right: left + 336 }, from: 60, to: 1600, panel: { width: 440, top: 284, bottom: 884 }, thing })
+
+  it('is the one with more room where only one has all it wants', () => {
+    expect(beside(300)).toEqual({ left: 300 + 336 + 12, width: 440 })
+    expect(beside(1000)).toEqual({ left: 1000 - 12 - 440, width: 440 })
+    expect(beside(400, corners(box(700, 300, 1300, 800)))).toEqual({ left: 748, width: 440 })
+  })
+
+  it('with that much on both, the one that covers less of the thing, and the right one when neither does more', () => {
+    expect(beside(784)).toEqual({ left: 1132, width: 440 })
+    expect(beside(784, corners(box(1150, 300, 1590, 700)))).toEqual({ left: 784 - 12 - 440, width: 440 })
+    expect(beside(784, corners(box(100, 300, 700, 700)))).toEqual({ left: 1132, width: 440 })
+  })
+
+  it('is as wide as there is room for', () => {
+    const { left, width } = besidePlace({ picker: { left: 300, right: 636 }, from: 60, to: 1000, panel: { width: 440, top: 0, bottom: 600 }, thing: [] })
+    expect([left, width]).toEqual([648, 1000 - 636 - 12 - 16])
   })
 })
 

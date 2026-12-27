@@ -69,6 +69,35 @@ export function covered(thing: readonly ScreenPoint[], { left, top, right, botto
 /** The way between two rectangles; 0 when they touch. */
 const between = (a: ScreenRect, b: ScreenRect) => Math.hypot(Math.max(0, a.left - b.right, b.left - a.right), Math.max(0, a.top - b.bottom, b.top - a.bottom))
 
+/** what the texture panel keeps between it and the picker, and to the window's edge (catalog/texture.css) */
+const BESIDE_GAP = 12
+const EDGE = 16
+
+export interface BesideInput {
+  picker: { left: number; right: number }
+  /** the right end of the storeys or of More, and the window's */
+  from: number
+  to: number
+  /** as wide as it would like to be, and where it stands from top to bottom */
+  panel: { width: number; top: number; bottom: number }
+  thing: readonly ScreenPoint[]
+}
+
+/**
+ * Which side of the picker the texture panel takes: the one with more room; with all it wants on both, the one where it covers
+ * less of the thing, and the right one when that is the same.
+ */
+export function besidePlace({ picker, from, to, panel: { width: wanted, top, bottom }, thing }: BesideInput): { left: number; width: number } {
+  const [before, after] = [picker.left - from, to - picker.right].map((room) => Math.min(wanted, room - BESIDE_GAP - EDGE))
+  const [leftSide, rightSide] = [
+    { left: picker.left - BESIDE_GAP - before, width: before },
+    { left: picker.right + BESIDE_GAP, width: after },
+  ]
+  if (before !== after) return before > after ? leftSide : rightSide
+  const covers = ({ left, width }: typeof leftSide) => covered(thing, { left, right: left + width, top, bottom })
+  return covers(leftSide) < covers(rightSide) ? leftSide : rightSide
+}
+
 /**
  * Over the bar or under it, or past one of its ends, level with its top or its bottom edge: the place that covers least of the
  * thing, and of those that cover equally little the one nearest the button. Places on another panel or out of the window do not

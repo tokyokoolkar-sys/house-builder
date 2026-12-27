@@ -2,10 +2,11 @@
 // here: that never draws anything anew (barLayout, BarTracker).
 import { create } from 'zustand'
 import { useHouse } from '../../core/store'
-import type { HouseDoc, Id, Selection } from '../../core/types'
+import type { HouseDoc, Id, Selection, ToolId } from '../../core/types'
 import { useUI } from '../../core/ui'
 import { useRailingDraft } from '../railings/railingDraft'
-import type { BarKind } from './barThing'
+import { barThing, type BarKind } from './barThing'
+import { coloursOf } from './colours'
 
 /** The bar's own lists and pickers, each under its button. */
 export type BarMenu = 'handrail' | 'wood' | 'frame'
@@ -53,6 +54,12 @@ export function openNew(kind: 'stair' | 'railing'): void {
   useBar.setState({ menu: null, more: false, strip: { mode: 'new', kind } })
 }
 
+/** A tool as its button and its key take it: one that is in the hand already brings back the strip that was closed (rule 38). */
+export function takeTool(tool: ToolId): void {
+  useUI.getState().setTool(tool)
+  if (isStripTool(tool) && !useBar.getState().strip) openNew(tool)
+}
+
 const closeAll = () => useBar.setState({ menu: null, more: false, strip: null })
 
 const sameThings = (a: readonly Selection[], b: readonly Selection[]) => a === b || JSON.stringify(a) === JSON.stringify(b)
@@ -69,6 +76,26 @@ useUI.subscribe((state, last) => {
   const { strip } = useBar.getState()
   const stays = strip?.mode === 'new' && state.selected.every(justPlaced)
   useBar.setState({ menu: null, more: false, strip: stays ? strip : null })
+})
+
+// What the bar opened is closed with it, whatever took it away (Unlink, an undo), and a list with its button: both would come
+// back open with the next one, and until then Esc would seem to do nothing.
+function settle(): void {
+  const { menu, more, strip } = useBar.getState()
+  if (!menu && !more && strip?.mode !== 'change') return
+  const thing = barThing()
+  if (!thing) useBar.setState({ menu: null, more: false, strip: strip?.mode === 'new' ? strip : null })
+  else if (menu && !(menu === 'handrail' ? thing.kind === 'stair' : coloursOf(useHouse.getState().doc, thing).some((colour) => colour.menu === menu))) setMenu(null)
+}
+useUI.subscribe(settle)
+
+useHouse.subscribe((state, last) => {
+  if (state.doc === last.doc) return
+  // Another house was loaded: only that leaves nothing to undo and nothing to do again. Nothing in it was just placed.
+  if (state.past.length === 0 && state.future.length === 0) {
+    before = null
+    closeAll()
+  } else settle()
 })
 
 /**

@@ -174,8 +174,7 @@ function Panel({ strip, thing }: { strip: Shown; thing: BarThing | null }) {
   const refused = useRefused(thing)
   const title = `${thing ? 'Change this' : 'New'} ${NOUNS[kind]}`
   const tool = !thing && isStripTool(kind) ? kind : null
-  // On a spiral it is all the others that cannot be: they are one shape, its flights.
-  const says = tool ? (holding ? HOW[tool] : ANOTHER) : refused ? `${own === 'spiral' ? 'With flights' : 'As a spiral'}: ${refused.reason}` : null
+  const says = tool ? (holding ? HOW[tool] : ANOTHER) : (refused?.says ?? null)
   return (
     <Frame mode={mode} title={title} says={says} keys={tool ? <Keys kind={tool} /> : null}>
       <Pictures

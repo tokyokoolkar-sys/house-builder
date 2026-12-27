@@ -1,6 +1,7 @@
 // v55 (SPEC v55 rules 38 to 42, 50 and 51): when the strip opens and closes, and what its pictures do.
 import { beforeEach, describe, expect, it } from 'vitest'
 import { DEFAULT_FINISH } from '../../core/finishes'
+import { railingRailPart, railingToolRailPart, setPartColor, stairFramePart } from '../../core/finishEdit'
 import { useHouse } from '../../core/store'
 import type { Selection } from '../../core/types'
 import { useUI } from '../../core/ui'
@@ -11,10 +12,11 @@ import { STAIR_THROUGH_WALL } from '../stairs/stairRules'
 import { FIRST_STAIR, useStairSettings } from '../stairs/stairSettings'
 import { closeStrip, pressEscape, setMenu, toggleChange, useBar } from './barStore'
 import { barThing } from './barThing'
-import { pickChange, pickNew } from './looks'
+import { coloursOf } from './colours'
+import { pickChange, pickNew, STAYS_SCREEN } from './looks'
 import { STAIR_PICTURES } from './pictures'
 import { Strip } from './Strip'
-import { barHouse, markup, names, open } from './testBar'
+import { barHouse, followedHouse, FOLLOWING, markup, names, open } from './testBar'
 
 const strip = () => useBar.getState().strip
 const shown = () => markup(<Strip />)
@@ -199,6 +201,73 @@ describe('the spiral (rule 41)', () => {
     // A change of style alone asks for no room.
     pickChange(barThing()!, 'plaster')
     expect(house().doc.stairs.s.style).toBe('plaster')
+  })
+})
+
+describe('landings a storey is too low for', () => {
+  const bends = [{ steps: 8, turn: 'right' as const }, { steps: 6, turn: 'right' as const }]
+  const height = (metres: number) => house().commit('Height', (draft) => void (draft.levels[0].height = metres))
+
+  it('are kept as they were through the spiral, for when it is higher again', () => {
+    const doc = barHouse({ stair: { bends, at: { x: 0, z: 0 } } })
+    doc.voids = {}
+    doc.railings = {}
+    open(doc, stair)
+    height(2.4)
+    pickChange(barThing()!, 'spiral')
+    expect(house().doc.stairs.s).toMatchObject({ kind: 'spiral', turn: 'right', bends })
+    height(3)
+    pickChange(barThing()!, 'plain')
+    expect(house().doc.stairs.s.bends).toEqual(bends)
+  })
+
+  it('and in the hand', () => {
+    height(2.4)
+    useStairSettings.setState({ style: 'glass', width: 1, bends }, true)
+    pickNew('stair', 'spiral')
+    pickNew('stair', 'glass')
+    expect(useStairSettings.getState().bends).toEqual(bends)
+  })
+})
+
+describe('a colour picked by hand (rule 15)', () => {
+  const red = { kind: 'painted' as const, color: '#ff0000' as const }
+
+  it('is there again after Plain and after a spiral', () => {
+    open(barHouse({ stair: { at: { x: 0, z: 0 } } }), stair)
+    pickChange(barThing()!, 'classic')
+    setPartColor(stairFramePart('s'), red.color)
+    for (const look of ['plain', 'classic', 'spiral', 'glass'] as const) pickChange(barThing()!, look)
+    expect(house().doc.stairs.s.frame).toEqual(red)
+    pickChange(barThing()!, 'plain')
+    expect(coloursOf(house().doc, barThing()!)).toHaveLength(1)
+  })
+
+  it('so is a handrail’s, of a railing through every Plain kind and of an opening', () => {
+    open(barHouse(), railing)
+    pickChange(barThing()!, 'classic')
+    setPartColor(railingToolRailPart('r'), red.color)
+    for (const look of ['plain-bars', 'plain-screen', 'plain-picket', 'glass'] as const) pickChange(barThing()!, look)
+    expect(house().doc.railings.r.rail?.color).toBe(red.color)
+    open(barHouse(), { kind: 'void', id: 'v' })
+    pickChange(barThing()!, 'classic')
+    setPartColor(railingRailPart('v'), red.color)
+    for (const look of ['none', 'plain', 'plaster'] as const) pickChange(barThing()!, look)
+    expect(house().doc.voids.v.railingRail?.color).toBe(red.color)
+  })
+})
+
+describe('a screen that comes to follow another part while its pictures are open', () => {
+  it('has them grey, says why, and no pick changes it', () => {
+    open(followedHouse(), FOLLOWING[0])
+    useBar.setState({ strip: { mode: 'change', kind: 'railing' } })
+    const html = shown()
+    expect(html).toContain(STAYS_SCREEN)
+    expect(html.match(/aria-disabled="true"/g)).toHaveLength(RAILING_LOOKS.length)
+    const { doc } = house()
+    pickChange(barThing()!, 'glass')
+    expect(house().doc).toBe(doc)
+    expect(useBar.getState().said.words).not.toContain('Glass')
   })
 })
 

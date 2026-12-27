@@ -118,14 +118,15 @@ export function setStairStyle(id: Id, style: StairStyle | undefined): void {
 
 /**
  * v55 (SPEC v55 rule 41): the shape a picture stands for: the spiral, or on a spiral the flights and landings it had, which it
- * keeps for that; the same back where it has that shape. `height` is what it climbs, for a stair from before v55 with an L or a U.
+ * keeps for that as they were put, also those the storey is too low for now; the same back where it has that shape. `height` is
+ * what it climbs, for a stair from before v55 with an L or a U.
  */
 export function shapedFor<T extends Pick<Stair, 'width' | 'kind' | 'turn' | 'split' | 'bends' | 'going'>>(stair: T, look: StairLook, height: number): T {
   if ((stair.kind === 'spiral') === (look === 'spiral')) return stair
   const next = { ...stair }
   delete next.split
   if (look === 'spiral') {
-    const bends = stairBends({ ...stair, going: stair.going }, height)
+    const bends = stair.bends ?? stairBends({ ...stair, going: stair.going }, height)
     return { ...next, kind: 'spiral', ...(bends.length > 0 ? { bends, turn: bends[0].turn } : {}) }
   }
   delete next.kind
@@ -135,7 +136,7 @@ export function shapedFor<T extends Pick<Stair, 'width' | 'kind' | 'turn' | 'spl
 
 const styleOf = (look: StairLook): StairStyle | undefined => (look === 'plain' || look === 'spiral' ? undefined : look)
 
-/** The stair as this picture would have it, its head where it was; or why it cannot stand so. A change of style alone asks nothing. */
+/** The stair as this picture would have it, its head where it was, or, as a spiral has none to go by, its foot where either is one; or why it cannot stand so. A change of style alone asks nothing. */
 function asLook(doc: HouseDoc, current: Stair, look: StairLook): Stair | string {
   const styled = styledStair(current, styleOf(look))
   const shaped = shapedFor(styled, look, stairRise(doc, current))

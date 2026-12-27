@@ -5,6 +5,7 @@ import { currentLevel } from '../../core/levels'
 import { useHouse } from '../../core/store'
 import type { HouseDoc } from '../../core/types'
 import { useUI } from '../../core/ui'
+import { followerOfSelection } from '../follow/group'
 import { setRailingLook } from '../railings/railingEdit'
 import { lookOf, type RailingLook } from '../railings/railingLook'
 import { pickedLook, useRailingSettings } from '../railings/railingSettings'
@@ -14,6 +15,8 @@ import { setVoidLook, voidLookOf, type VoidLook } from '../voids/voidEdits'
 import { say, type Strip } from './barStore'
 import type { BarThing } from './barThing'
 import { RAILING_PICTURES, STAIR_PICTURES, stairLookOf, VOID_PICTURES, type Picture, type StairLook } from './pictures'
+
+export const STAYS_SCREEN = 'It follows another part, so it stays a Screen'
 
 export type AnyLook = StairLook | RailingLook | VoidLook
 
@@ -47,22 +50,29 @@ export function pickNew(kind: 'stair' | 'railing', look: AnyLook): void {
   say(`${pictureOf(kind, look)?.name} in the hand`)
 }
 
-/** Rule 39: a picture under "Change this ...": one commit, or a toast that says why not. */
+/** Rule 39: a picture under "Change this ...": one commit, or a toast that says why not; none for what follows another part. */
 export function pickChange({ kind, id }: BarThing, look: AnyLook): void {
   const { doc } = useHouse.getState()
+  if (followerOfSelection(doc, { kind, id })) return
   if (kind === 'stair') setStairLook(id, look as StairLook)
   else if (kind === 'railing') setRailingLook(id, look as RailingLook)
   else setVoidLook(id, look as VoidLook)
   if (useHouse.getState().doc !== doc) say(`Changed to ${pictureOf(kind, look)?.name}`)
 }
 
-/** Rule 41: the pictures a selected stair cannot take, and why; asked once for each state of the house, by the open strip alone. */
-export function useRefused(thing: BarThing | null): { looks: readonly AnyLook[]; reason: string } | null {
+/**
+ * The pictures a selected thing cannot take, and the line that says why: of what follows another part all of them, of a stair
+ * those of the other shape (rule 41). Asked once for each state of the house, by the open strip alone.
+ */
+export function useRefused(thing: BarThing | null): { looks: readonly AnyLook[]; says: string } | null {
   const doc = useHouse((s) => s.doc)
   return useMemo(() => {
+    if (thing && followerOfSelection(doc, thing)) return { looks: PICTURES[thing.kind].map(({ look }) => look), says: STAYS_SCREEN }
     const stair = thing?.kind === 'stair' ? doc.stairs[thing.id] : undefined
     const reason = stair ? otherShapeProblem(doc, stair) : null
     if (!stair || !reason) return null
-    return { looks: STAIR_PICTURES.map(({ look }) => look).filter((look) => (look === 'spiral') !== (stair.kind === 'spiral')), reason }
+    const spiral = stair.kind === 'spiral'
+    // On a spiral it is all the others that cannot be: they are one shape, its flights.
+    return { looks: STAIR_PICTURES.map(({ look }) => look).filter((look) => (look === 'spiral') !== spiral), says: `${spiral ? 'With flights' : 'As a spiral'}: ${reason}` }
   }, [doc, thing])
 }

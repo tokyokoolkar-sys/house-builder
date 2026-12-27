@@ -7,6 +7,8 @@ import { stepActiveLevel } from './levels'
 import { useHouse } from './store'
 import { resetRoom } from '../features/rooms/roomEdit'
 import { emitToolKey, emitTypedKey } from './toolKeys'
+import { takeTool } from '../features/bar/barStore'
+import { enterBar } from '../features/bar/enterBar'
 import { isEditing, useUI } from './ui'
 import { toggleHidden, toggleLocked } from './visibility'
 import { stepElevationSide, togglePlan } from '../features/view/cameraMode'
@@ -29,6 +31,10 @@ const TYPED_KEY = /^[0-9.xcm]$/
 const hasMeasure = () => tools.some((tool) => tool.id === 'measure')
 
 const asElement = (target: EventTarget | null) => target as Partial<HTMLElement> | null
+
+/** v55: the inputs one moves or presses and does not type in: Escape is not theirs (SPEC v55 rule 51). */
+const UNTYPED = ['color', 'range', 'checkbox', 'radio']
+const escapesInput = (event: KeyPress) => event.key === 'Escape' && UNTYPED.includes((event.target as Partial<HTMLInputElement> | null)?.type ?? '')
 
 function isTypingTarget(target: EventTarget | null): boolean {
   const element = asElement(target)
@@ -135,18 +141,19 @@ function groupShortcut(key: string, event: KeyPress): boolean {
   return true
 }
 
-/**
- * Whether a Tab pressed here is edit mode's: on the page with nothing focused, on the 3D view or its wrapper, or on
- * the Edit button itself, so that a click on it does not take Tab away. On any other control of the HUD, Tab is
- * the browser's, to move the focus on. A key with no target at all (a test's) counts as the page's.
- */
-function tabIsEditMode(target: EventTarget | null): boolean {
+/** Whether a key was pressed with nothing focused, or on the 3D view or its wrapper. One with no target at all (a test's) counts as that. */
+function onThePage(target: EventTarget | null): boolean {
   const element = asElement(target)
   if (!element || element.tagName === 'BODY' || element.tagName === 'HTML' || element.tagName === 'CANVAS') return true
   // The view's wrappers hold the canvas; no control of the HUD does.
-  if (element.tagName === 'DIV' && element.querySelector?.('canvas')) return true
-  return element.dataset?.editModeSwitch !== undefined
+  return element.tagName === 'DIV' && !!element.querySelector?.('canvas')
 }
+
+/**
+ * Whether a Tab pressed here is edit mode's: on the page, or on the Edit button itself, so that a click on it does not take
+ * Tab away. On any other control of the HUD, Tab is the browser's, to move the focus on.
+ */
+const tabIsEditMode = (target: EventTarget | null) => onThePage(target) || asElement(target)?.dataset?.editModeSwitch !== undefined
 
 /**
  * Tab switches edit mode under the select tool (SPEC v9 Q2, Q14), except while a group is being placed or
@@ -178,7 +185,7 @@ function viewKey(key: string, event: KeyPress): void {
   const tool = toolForKey(key)
   if (tool) {
     leaveView()
-    useUI.getState().setTool(tool)
+    takeTool(tool)
     return
   }
   switch (key) {
@@ -215,7 +222,7 @@ function viewKey(key: string, event: KeyPress): void {
 }
 
 export function handleKeyDown(event: KeyPress): void {
-  if (event.altKey || isTypingTarget(event.target)) return
+  if (event.altKey || (isTypingTarget(event.target) && !escapesInput(event))) return
   const key = event.key.length === 1 ? event.key.toLowerCase() : event.key
   if (useUI.getState().viewing) return viewKey(key, event)
 
@@ -239,7 +246,7 @@ export function handleKeyDown(event: KeyPress): void {
   const ui = useUI.getState()
   const tool = toolForKey(key)
   if (tool) {
-    ui.setTool(tool)
+    takeTool(tool)
     return
   }
 
@@ -251,8 +258,9 @@ export function handleKeyDown(event: KeyPress): void {
       else emitToolKey('Escape')
       break
     case 'Enter':
-      // A focused button handles Enter itself.
-      if (asElement(event.target)?.tagName !== 'BUTTON') emitToolKey('Enter')
+      // A focused button handles Enter itself. v55: one that nothing had a use for takes the focus to the bar or the strip
+      // (SPEC v55 rule 52), but not away from something of the HUD that has it.
+      if (asElement(event.target)?.tagName !== 'BUTTON' && !emitToolKey('Enter') && onThePage(event.target)) enterBar()
       break
     case 'r':
       // The select tool's R is its own; the other tools hear theirs (the opening tool's flip, the roof tool's ridge).
@@ -261,7 +269,7 @@ export function handleKeyDown(event: KeyPress): void {
       break
     // v15: N picks the railing tool (every number is taken); R is the select tool's turn and the roof's ridge.
     case 'n':
-      if (tools.some((tool) => tool.id === 'railing')) ui.setTool('railing')
+      if (tools.some((tool) => tool.id === 'railing')) takeTool('railing')
       break
     // v18: F picks the furniture tool (SPEC v18 rule 4).
     case 'f':

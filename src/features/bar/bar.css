@@ -145,7 +145,7 @@
   white-space: normal;
 }
 
-/* The texture panel a picker opens stands beside it, where there is more room. */
+/* The texture panel a picker opens stands beside it, on the side panelPlace chose. */
 .hud:has(.bar-pop) .texture-panel {
   left: var(--beside-pop);
   width: var(--beside-pop-width);

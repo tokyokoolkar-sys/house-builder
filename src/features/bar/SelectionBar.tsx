@@ -17,7 +17,7 @@ import { setMenu, setMore, toggleChange, useBar } from './barStore'
 import { BAR_NAMES, useBarThing, type BarThing } from './barThing'
 import { useLeaving } from './leaving'
 import { Look } from './Look'
-import { pictureOf, thingLook } from './looks'
+import { pictureOf, STAYS_SCREEN, thingLook } from './looks'
 import { Choices, Popover } from './Popover'
 import { Swatches } from './Swatches'
 import './bar.css'
@@ -87,8 +87,6 @@ function Actions() {
     </div>
   )
 }
-
-const STAYS_SCREEN = 'It follows another part, so it stays a Screen'
 
 /** How it looks, small; it opens the pictures to change that (rule 38). */
 function SmallPicture({ thing }: { thing: BarThing }) {

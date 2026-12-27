@@ -3,12 +3,10 @@ import { useEffect, useLayoutEffect, useRef, type FocusEvent, type KeyboardEvent
 import { layout, thingOutline } from './barLayout'
 import { setMenu, useBar, type BarMenu } from './barStore'
 import { useLeaving } from './leaving'
-import { panelPlace } from './panelPlace'
+import { besidePlace, panelPlace } from './panelPlace'
 
-/** the texture panel's, and what it keeps between it and the picker, and to the window's edge (catalog/texture.css) */
-const TEXTURE_WIDTH = 440
-const TEXTURE_GAP = 12
-const EDGE = 16
+/** the texture panel's sizes: how high it is, what of the window's height it leaves, and where it stands over its lower edge (catalog/texture.css) */
+const TEXTURE = { width: 440, height: 600, clear: 200, edge: 16 }
 
 /** Puts a panel where it covers least of the bar's thing (rule 44), and says where a texture panel has room beside it. */
 function place(panel: HTMLElement, button: HTMLElement): void {
@@ -21,12 +19,13 @@ function place(panel: HTMLElement, button: HTMLElement): void {
   const size = { width: panel.offsetWidth, height: panel.offsetHeight }
   const { width, height } = layout.view
   const own = button.getBoundingClientRect()
+  const thing = thingOutline()
   const { left, top, bottom, up } = panelPlace({
     button: own,
     bar: (button.closest('.bar') ?? button).getBoundingClientRect(),
     panel: size,
     free: { left: layout.left, top: layout.ceiling, right: width, bottom: Math.min(layout.floor, height) },
-    thing: thingOutline(),
+    thing,
   })
   // It goes along with the bar, held by the edge it grows from: what it holds may change its height.
   const from = slot.getBoundingClientRect()
@@ -36,12 +35,16 @@ function place(panel: HTMLElement, button: HTMLElement): void {
   style.maxHeight = `${bottom - top}px`
   // It grows in from its button (rule 53).
   style.transformOrigin = `${(own.left + own.right) / 2 - left}px ${(own.top + own.bottom) / 2 - top}px`
-  // The texture panel stands on the side with more room.
-  const right = left + size.width
-  const [before, after] = [left - layout.left, width - right].map((room) => Math.min(TEXTURE_WIDTH, room - TEXTURE_GAP - EDGE))
-  const wide = Math.max(before, after)
-  hud.style.setProperty('--beside-pop', `${after >= before ? right + TEXTURE_GAP : left - TEXTURE_GAP - wide}px`)
-  hud.style.setProperty('--beside-pop-width', `${wide}px`)
+  const floor = height - TEXTURE.edge
+  const beside = besidePlace({
+    picker: { left, right: left + size.width },
+    from: layout.left,
+    to: width,
+    panel: { width: TEXTURE.width, top: floor - Math.min(TEXTURE.height, height - TEXTURE.clear), bottom: floor },
+    thing,
+  })
+  hud.style.setProperty('--beside-pop', `${beside.left}px`)
+  hud.style.setProperty('--beside-pop-width', `${beside.width}px`)
 }
 
 /** The panels a picker may open in turn, which belong to it: a press or the focus there does not close it. */

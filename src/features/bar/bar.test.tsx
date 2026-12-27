@@ -4,7 +4,9 @@ import { useHouse } from '../../core/store'
 import { useUI } from '../../core/ui'
 import { setHidden, setLocked } from '../../core/visibility'
 import { STAIR_THROUGH_WALL } from '../stairs/stairRules'
-import { pressEscape, setMenu, useBar } from './barStore'
+import { unlink } from '../follow/followEdit'
+import { setRailingLook } from '../railings/railingEdit'
+import { pressEscape, setMenu, setMore, useBar } from './barStore'
 import { barThing } from './barThing'
 import { SelectionBar } from './SelectionBar'
 import { barHouse, FOLLOWING, followedHouse, markup, names, open } from './testBar'
@@ -91,6 +93,46 @@ describe('the small picture', () => {
   it('changes nothing of what follows another part', () => {
     open(followedHouse(), ...FOLLOWING)
     expect(bar()).toMatch(/aria-label="Screen. It follows another part[^"]*"[^>]*disabled/)
+  })
+})
+
+describe('what goes with the bar', () => {
+  const [stair, railing] = [{ kind: 'stair', id: 's' }, { kind: 'railing', id: 'r' }] as const
+
+  it('More does, and the pictures to change it, when parts that followed another together are let go', () => {
+    open(followedHouse(), ...FOLLOWING)
+    setMore(true)
+    useBar.setState({ strip: { mode: 'change', kind: 'railing' } })
+    unlink('F')
+    expect(barThing()).toBeNull()
+    expect(useBar.getState()).toMatchObject({ more: false, strip: null, menu: null })
+  })
+
+  it('a picker does when its swatch goes, and stays while it is there', () => {
+    open(barHouse(), railing)
+    setRailingLook('r', 'classic')
+    setMenu('frame')
+    useHouse.getState().undo()
+    expect(useBar.getState().menu).toBe('frame')
+    useHouse.getState().redo()
+    setMenu('wood')
+    useHouse.getState().undo()
+    expect(useBar.getState().menu).toBeNull()
+  })
+
+  it('all of it does when another house is loaded, and nothing in that one was just placed', () => {
+    open(barHouse())
+    useUI.getState().setTool('stair')
+    useHouse.getState().load(barHouse())
+    expect(useBar.getState().strip).toBeNull()
+    useBar.setState({ strip: { mode: 'new', kind: 'stair' } })
+    useUI.getState().setTool('select')
+    useUI.getState().setSelection(stair)
+    expect(useBar.getState().strip).toBeNull()
+    setMore(true)
+    setMenu('handrail')
+    useHouse.getState().load(barHouse())
+    expect(useBar.getState()).toMatchObject({ more: false, menu: null })
   })
 })
 
