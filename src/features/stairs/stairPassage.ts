@@ -77,8 +77,9 @@ function headAt(opening: Opening, off: number): number {
 
 /**
  * v55 (SPEC v55 rule 7): what a wall that crosses a stair's outline is to it. 'free': a walker on the stair passes: the wall's
- * underside is WALKER_HEIGHT or more over the highest step under it or within BODY_REACH of it, or one of its openings leaves the
- * whole width of the stair free there, starts no higher than the stair does there and is that high. 'low': no part of the stair
+ * underside is WALKER_HEIGHT or more over the highest step under it or within BODY_REACH of it, and over the floor one arrives on
+ * where the head is that near; or one of its openings leaves the whole width of the stair free there, starts no higher than the
+ * stair does there and is that high. 'low': no part of the stair
  * meets the wall, only the headroom is missing; handrails are not asked. 'meets': anything else, and every curved wall.
  */
 export function wallOverStair(doc: HouseDoc, stair: Stair, plan: StairPlan, wall: Wall): 'free' | 'low' | 'meets' {
@@ -120,6 +121,8 @@ export function wallOverStair(doc: HouseDoc, stair: Stair, plan: StairPlan, wall
     }
   }
   if (high === -Infinity) return 'meets'
+  // Onto that floor it is one riser more, and from it a body keeps its height until all of it is on the steps.
+  if (plan.arrival.some((edge) => clipToRect(edge.map(toWall), wide).length > 0)) step = Math.max(step, plan.risers * plan.rise)
   if (floor - step >= WALKER_HEIGHT - EPSILON) return 'free'
 
   // The openings the stair goes through, whether or not one can walk there.

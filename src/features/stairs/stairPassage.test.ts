@@ -206,6 +206,58 @@ describe('a wall upstairs over the hole (v55 rule 7)', () => {
   })
 })
 
+describe('a wall that hangs upstairs over the top steps (v55 rule 7)', () => {
+  // The floor one arrives on is a riser over the last step, and a body stands on it until all of it is on the steps.
+  it.each([
+    ['3.2 m, over the last step but one', 3.2, 4.729],
+    ['3.6 m, over the end of the last step', 3.6, 5.878],
+  ])('leaves 1.8 m over that floor too: a storey of %s', (_, height, x) => {
+    const hung = (base: number) => house({ a: at(-2, -x), b: at(2, -x), levelId: 'up', base }, { dir: 3, width: 0.9 }, height)
+    expect(problemOf(hung(1.75))).toBe(STAIR_UPSTAIRS_WALL)
+    expect(walked(hung(1.75))).not.toBe('both ways')
+    expect(problemOf(hung(1.8))).toBeNull()
+    expect(walked(hung(1.8))).toBe('both ways')
+  })
+
+  it('only where that floor is near: 0.5 m before the head the steps count alone', () => {
+    // In a storey of 3 m the head is 4.76 m on; the wall is 0.15 m thick.
+    const hung = (x: number) => house(square(x, { levelId: 'up', base: 1.7 }))
+    expect(problemOf(hung(4.76 - 0.075 - 0.49))).toBe(STAIR_UPSTAIRS_WALL)
+    expect(problemOf(hung(4.76 - 0.075 - 0.51))).toBeNull()
+    expect(walked(hung(4.76 - 0.075 - 0.51))).toBe('both ways')
+  })
+
+  it('whatever is allowed the walker climbs and comes down: 300 random ones', () => {
+    let seed = 11
+    const next = (count: number) => {
+      seed = (Math.imul(seed, 1103515245) + 12345) >>> 0
+      return Math.floor((seed / 2 ** 32) * count)
+    }
+    const stuck: string[] = []
+    let allowed = 0
+    for (let tries = 0; tries < 6000 && allowed < 300; tries++) {
+      const bends: StairBend[] = next(2) ? [{ steps: 3 + next(6), turn: next(2) ? 'left' : 'right', ...(next(3) ? {} : { half: true }) }] : []
+      const patch: Partial<Stair> = { width: 0.6 + next(9) * 0.05, dir: next(4) as Stair['dir'], going: [undefined, 0.23, 0.3][next(3)], handrail: (['auto', 'both', undefined] as const)[next(3)], bends }
+      const height = [2.4, 3, 3.2, 3.6][next(4)]
+      const alone = house(null, patch, height)
+      if (problemOf(alone)) continue
+      const flight = stairPlan(alone.stair, stairRise(alone.doc, alone.stair)).flights.at(-1)!
+      const { at: foot, along } = flight
+      // One less than 0.01 m into the stair only touches it, and is not asked.
+      const t = (flight.risers - 1) * flight.going + 0.064 - next(1000) / 1000
+      const spot = (s: number) => stairPoint(alone.stair, { f: foot.f + along.f * t - along.s * s, s: foot.s + along.s * t + along.f * s })
+      const across: Across = { a: spot(-2), b: spot(2), levelId: 'up', base: 1.4 + next(15) * 0.05 }
+      const made = house(across, patch, height)
+      if (problemOf(made)) continue
+      allowed++
+      const result = walked(made)
+      if (result !== 'both ways') stuck.push(`${result}: ${JSON.stringify({ height, patch, t, base: across.base })}`)
+    }
+    expect(allowed).toBe(300)
+    expect(stuck).toEqual([])
+  })
+})
+
 it('counts a step whose edge lies exactly as far from the wall as a body reaches: Walk stands on it', () => {
   // The wall upstairs hangs from 4.3 m; the sixth step of the second flight, 2.53 m up, begins 0.5 m from its face.
   const edge = house({ ...square(0, { levelId: 'up', base: 0.6 }), a: at(-4.5, -0.9), b: at(3.5, -0.9) }, { width: 0.65, going: 0.23, bends: [{ steps: 7, turn: 'left' }] }, 3.5)
