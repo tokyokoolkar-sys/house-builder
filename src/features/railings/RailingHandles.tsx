@@ -176,8 +176,8 @@ function uprightSeen(camera: Camera, at: Vector3): number {
 }
 
 /** The arrow for its height, clear of the ball below it from near, where that has a size, and from afar, where it has its pixels. */
-function HeightArrow({ railing, top }: { railing: Railing; top: number }) {
-  const middle = longestMiddle(railing.nodes)
+function HeightArrow({ railing, nodes, top }: { railing: Railing; nodes: readonly Vec2[]; top: number }) {
+  const middle = longestMiddle(nodes)
   const at = new Vector3(middle.x, top + RUN_RADIUS * HANDLE_RIM_SCALE, middle.z)
   const scale = useTouchScale()
   const group = useRef<Group>(null)
@@ -218,7 +218,8 @@ function RailingHandlesOf({ railing }: { railing: Railing }) {
   // All of them go up and down with the height being pulled.
   const height = useRailingEditDraft((s) => (s.edit?.handle === heightOf(railing) ? s.edit.railing.height : railing.height))
   const top = place.base + (railing.base ?? 0) + height
-  const nodes = railing.nodes
+  // And along with the railing as a drag of a dot has it.
+  const nodes = useRailingEditDraft((s) => (s.edit?.railing.id === railing.id ? s.edit.railing.nodes : railing.nodes))
   const nodeDrag =
     (index: number): Drag =>
     (point, event, from) =>
@@ -242,7 +243,7 @@ function RailingHandlesOf({ railing }: { railing: Railing }) {
         const middle = middleOf(nodes[i], b)
         return <RailingHandle key={`run${i}`} railing={railing} name={`run:${i}`} at={new Vector3(middle.x, top, middle.z)} radius={RUN_RADIUS} label="Move railing" drag={wholeDrag} />
       })}
-      <HeightArrow railing={railing} top={top} />
+      <HeightArrow railing={railing} nodes={nodes} top={top} />
     </group>
   )
 }

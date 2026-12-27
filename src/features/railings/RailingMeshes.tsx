@@ -27,7 +27,7 @@ import { ScreenView } from './screen/ScreenView'
 import { screenBoxes } from './screen/screenFace'
 import { boxEnds, useNearby } from './nearby'
 import { keepsPress, selects } from './railingPress'
-import { seeThrough, type Drawn } from '../stairStyles/ghost'
+import { INVALID, seeThrough, type Drawn } from '../stairStyles/ghost'
 import { StyledPlacedRailing } from '../stairStyles/StyledStair'
 import { UNTRACED } from '../../scene/gi/giSource'
 
@@ -133,10 +133,10 @@ function RailingView({ railing, body, pickable, selecting, drawn = 'solid' }: { 
       </group>
     )
   }
-  const steel = surfaceMaterial('trim', railing.finish, seeThrough(drawn))
+  const steel = drawn === 'invalid' ? INVALID : surfaceMaterial('trim', railing.finish, seeThrough(drawn))
   const parts: { part: RailingBox['part']; material: MeshStandardMaterial }[] = [
     { part: 'steel', material: steel },
-    { part: 'glass', material: solid ? siteGlass(GLASS, glassOfItem(railing), look) : GLASS },
+    { part: 'glass', material: drawn === 'invalid' ? INVALID : solid ? siteGlass(GLASS, glassOfItem(railing), look) : GLASS },
     { part: 'body', material: steel },
   ]
   return (
@@ -172,11 +172,12 @@ function bodyOf(view: HouseDoc, railing: Railing): Vec2[][] {
   return body
 }
 
-/** A railing under the Railing tool's pointer, drawn as it will stand (SPEC v55 rule 21): it has the look and the height it will have. */
-export function RailingGhost({ railing }: { railing: Railing }) {
+/** A railing in the hand, drawn as it will stand (SPEC v55 rule 21): it has the look and the height it will have, red where it cannot stand. */
+export function RailingGhost({ railing, invalid = false }: { railing: Railing; invalid?: boolean }) {
   // v42 (R2-R5): a solid one's body fitted to the house as drawn, repeat copies included.
   const view = useView((v) => v)
   const body = useMemo(() => (railing.kind === 'solid' ? solidOutlines(view, railing) : undefined), [view, railing])
+  if (invalid) return <RailingView railing={railing} body={body} pickable={false} selecting={false} drawn="invalid" />
   return (
     <GhostOutline>
       <RailingView railing={railing} body={body} pickable={false} selecting={false} drawn="ghost" />

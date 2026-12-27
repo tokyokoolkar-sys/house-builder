@@ -304,7 +304,7 @@ function withDormerIds(roof: RoofShape, fresh: boolean): RoofShape {
   return { ...roof, dormers: roof.dormers.map((d) => ({ ...d, id: crypto.randomUUID() })) }
 }
 
-function placeStair(stair: Stair, placement: Placement): Stair {
+export function placeStair(stair: Stair, placement: Placement): Stair {
   let dir: number = stair.dir
   if (placement.mirror === 'x' && dir % 2 === 0) dir = 2 - dir
   if (placement.mirror === 'z' && dir % 2 === 1) dir = 4 - dir

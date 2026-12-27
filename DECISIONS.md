@@ -1789,3 +1789,10 @@ Grown plants were sketched in the page first and shown in four pictures: today a
 - The posts stand on the landing, as the four styles' do. The side rails of a stair that turns are 24 cm deep straight down, as its landings are, where a straight stair's are 25 cm square to the slope: with the old depth the landing's edge would have had to hang under the block, lower than the rules know. The treads of the steepest steps there are (20.5 cm; at most storey heights the steepest is 20) show 5 mm under it.
 - The first few centimetres of an upper side rail, beside the landing's own block, are now some 6 cm lower than `stairUndersides` says; the four styles' plates are so too.
 - A straight Plain stair and the spiral are drawn as before, and a test holds their meshes to it. The spiral's handrail has the same roll about its length; its look was left out of v55.
+
+## v55 Copies in the hand (2026-12-28)
+
+- Found when copying and dragging was tried in the game: a stair on the pointer (Ctrl+D, Ctrl+V, a group on the move) was a square of 0.3 m at its first step, and a railing was not drawn at all; both since v8 and v15. They are now drawn as the tools draw theirs (`src/scene/group/HeldParts.tsx`), built once and slid, so the pointer builds nothing. The rest of a group stays in slabs of the pop colour.
+- A handrail that puts itself on is read from the house with the group's own walls where they land. On a move the walls count at their new place only; the house's other parts count as they stand.
+- One light line goes round all that is held: a line inside another leaves it to the outer one (`GhostOutline`).
+- R does not turn what hangs on the pointer; it turns once it is placed, as since v9.

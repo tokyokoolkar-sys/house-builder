@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { emptyDoc } from '../../core/doc'
 import { useHouse } from '../../core/store'
 import { useUI } from '../../core/ui'
+import { moveWhole, useRailingEditDraft } from './railingDrag'
 import { railingOf } from './railingPlace'
 import { RailingHandles } from './RailingHandles'
 
@@ -51,5 +52,21 @@ describe('RailingHandles', () => {
     const names: string[] = []
     store!.getState().scene.traverse((o) => names.push(o.name))
     expect(names.some((n) => n.startsWith('railing-handle:'))).toBe(true)
+
+    // While one of them is dragged, all go along with the railing as the drag has it, the arrow for its height too.
+    const at = () => {
+      const { scene } = store!.getState()
+      scene.updateMatrixWorld(true)
+      const where = (name: string) => scene.getObjectByName(name)!.getWorldPosition(new THREE.Vector3())
+      return ['railing-handle:node:0', 'railing-handle:node:1', 'railing-handle:run:0', 'arrow:railing-height'].map((name) => where(name))
+    }
+    const before = at()
+    await act(async () => useRailingEditDraft.getState().setEdit({ from: railing, railing: moveWhole(railing, 3, -1), handle: 'r1/run:0' }))
+    at().forEach((point, i) => {
+      expect(point.x - before[i].x).toBeCloseTo(3, 6)
+      expect(point.z - before[i].z).toBeCloseTo(-1, 6)
+    })
+    await act(async () => useRailingEditDraft.getState().setEdit(null))
+    expect(at()).toEqual(before)
   })
 })
