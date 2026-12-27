@@ -2639,3 +2639,48 @@ The stair and the railing are finished parts: placed without filling anything in
 The row and the strip for the other parts, their bars and the top bar; the "Railing on free edges" buttons stay in the floor, roof and storey cards and put down the style used last. A roof that moves up; soft light in rooms without a window; fusing. Flared steps; a new look for the spiral; a phone layout.
 
 Right when: a new stair takes two actions, click and drag; one pull on the bend arrow gives a landing, a second another, and where it cannot go on it stops with a sentence; one picture changes steps, handrail and the railing upstairs together, and the user has seen the four styles in a room and says they look finished; every stair and railing of a saved house is drawn as before; Walk goes up and down every shape in every style, at the narrowest width too; the 40-room house with a bent stair of the heaviest style on each storey stays within 33.3 ms a frame at 2560 x 1440 with Bounced light on; the usual checks pass.
+
+## v56: Repairs and limits (the user's answers, 2026-12-28; DECISIONS "Repairs and limits, round 1")
+
+Why: the user built a whole house on the live version and wrote down what went wrong (ROADMAP section E). These are the faults and the limits that need no new screen, no fusing and no new way of making roofs. Not built yet.
+
+Words: a slab's **edge** is its upright outside face and its underside; a **rim** is the upright face inside a hole in a slab; the **strip** is the foot of an upper wall, one slab thick, under the wall's own floor.
+
+### Paint round slabs and holes (phases 1 and 2)
+
+1. The strip wears its wall's own paint wherever it shows: each side the finish of that side (its lower band's, where it has one), the ends the ends' finish. A pattern or texture runs on through it without a jump. The brush on the strip paints that side of the wall, and a click on it is a click on the wall.
+2. Each slab has an edge paint of its own: every room's slab and every drawn floor upstairs. One with none looks as it does today: the storey's paint if it has one, else what it wore before (the ceiling below for a room, white for a drawn floor).
+3. Each hole has a rim paint of its own: a drawn opening, a stair's opening, and the hole a cut shape makes. One with none wears the edge of the slab it is in, as today.
+4. The brush on an edge or a rim paints that one and nothing else; picking a finish up from it gives what it shows. The storey card's Slab edge still paints the whole storey: every edge and rim on it, those with a paint of their own too, in one undo step.
+5. The paints are copied, pasted, repeated, mirrored and saved with the part they belong to (save v36). A saved house opens with every edge and rim as it was.
+
+### What stands in front of glass, and where a floor's corner lands (phase 1)
+
+6. Inside a window, door or bare hole that goes on through more than one storey, nothing of another wall or of a slab stands within the body of the wall that carries it: neither the corner pieces of walls that join it nor the edge of a slab. A wall that meets it from the side ends at its face.
+7. Where two wall faces make a corner, a point near it lands on that corner. A place where a face or a line only crosses a guide counts when no such corner, and no crossing of two drawn lines, is in reach.
+
+### The grid (phase 3)
+
+8. While the grid is on, no floor hides it: it lies on the ground, on the rooms' floors, on drawn floors, on platforms and in sunken floors, on each at that floor's own height, on whichever storey is in view. Walls, furniture, stairs and everything else that stands on a floor stand in front of it.
+9. Its lines read on light and on dark floors alike, quietly. The G key, its button and view mode hide it as today; Walk and Elevation show it no more than they do now.
+10. It costs nothing to look at: no frame of the 40-room house gets longer by a measurable amount, and it is worked out anew only when a floor changes.
+
+### Alt: nothing snaps (phase 4)
+
+11. While Alt is held, what is placed or dragged goes where the pointer is, to the centimetre: no catch on any part, no grid, no 45° line. That holds for the points of walls, rooms, floors, roofs, openings in floors, railings, columns and shapes; a stair's foot and its fit between walls; furniture against walls and into corners; a door or window along its wall and at a corner; the bend of a wall or an edge; and the Measure tool.
+12. For what moves or turns by steps (a selection, a part, the arrows of sizes) Alt is the fine step Shift gives today. Shift keeps its other meanings, and both together are allowed.
+13. Limits are no snapping and stay: the lot's edge, smallest and largest sizes, what may not stand in what, quarter turns for stairs and square columns.
+14. No mark of a catch shows while Alt is held. Pressing or letting go of it takes effect at once, also with the mouse still. An outline is closed by a click on its first point; with Alt held only within 8 px of it.
+15. In Paint Alt goes on picking a finish up. Ctrl goes on stopping the catch on other parts alone. Alt never opens the browser's menu, and leaving the window with Alt held does not leave it stuck.
+16. Where the game tells of Ctrl or of snapping, it tells of Alt too.
+
+### The limits (phase 5)
+
+17. The lowest roof pitch, the longest overhang and the tallest door are each as far as they still come out right in every kind of roof or door, on straight and turned outlines, against taller walls, with walls that rise to the roof, beams, ceilings and dormers. The user sees them in pictures and says yes before the numbers are fixed.
+18. Handles, sliders, typed sizes and the save take the new limits everywhere alike. What a new roof or door starts with stays as it is.
+
+### Not in v56
+
+Roofs that flicker where they meet (fusing); paint on one side or all sides of a wall at once (the new screen); the pointed end of a low flat roof at a slantwise wall (roofs); a button for Alt on a touch screen; other new doors.
+
+Right when: one rim painted leaves the others alone; no floor hides the grid; with Alt held nothing placed or dragged snaps; the user has seen the new limits in pictures and says they look right; a saved house looks as before but for the strip and what stood before the glass; typecheck, lint, tests and build pass and a reviewer has tried to break each phase; the 40-room house stays under 33.3 ms at 2560x1440 with Bounced light on.
