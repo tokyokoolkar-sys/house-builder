@@ -15,7 +15,7 @@ interface Section {
 
 export interface StyleSizes {
   style: StairStyle
-  /** the width at a stair's side the rail and all under it stand in; its middle line is the rail's */
+  /** the width at a stair's side the rail and all under it stand in; its middle line is the rail's, far enough in to pass the board on the edge of the hole */
   band: number
   /** a step's board, and how far its rounded front stands out */
   thick: number
@@ -46,17 +46,17 @@ const WANTED: Record<StairStyle, StyleSizes> = {
   },
   steelWood: {
     style: 'steelWood',
-    band: 0.064,
+    band: 0.074,
     thick: 0.05,
     nose: 0.025,
-    rail: { width: 0.045, height: 0.045, top: 0.014, bottom: 0.006 },
-    post: { size: 0.04, foot: 0.01, footHeight: 0.008, cap: 0, capHeight: 0, point: 0 },
+    rail: { width: 0.04, height: 0.045, top: 0.014, bottom: 0.006 },
+    post: { size: 0.05, foot: 0.007, footHeight: 0.008, cap: 0, capHeight: 0, point: 0 },
     bar: { size: 0.014, round: true, pitch: 0.105 },
     back: 0.012,
   },
   glass: {
     style: 'glass',
-    band: 0.05,
+    band: 0.088,
     thick: 0.035,
     nose: 0.025,
     rail: { width: 0.05, height: 0.04, top: 0.014, bottom: 0.008 },
@@ -81,14 +81,18 @@ export function sizesOf(style: StairStyle, width = Infinity): StyleSizes {
   const band = Math.min(wanted.band, Math.round(((width - WALKWAY) / 2) * 1e4) / 1e4)
   if (band === wanted.band) return wanted
   const slim = band / wanted.band
-  const { post, bar, wall, rail } = wanted
+  const { bar, wall, rail } = wanted
+  // A cap must still stand out over its post; a slim steel post only gives up its foot.
+  const size = wanted.post && (wanted.post.cap ? wanted.post.size * slim : Math.min(wanted.post.size, band))
+  const post = wanted.post && size && (wanted.post.cap ? { ...wanted.post, size, foot: wanted.post.foot * slim, cap: wanted.post.cap * slim } : { ...wanted.post, size, foot: Math.max(0, (band - size) / 2) })
+  // The rail ends inside the post and a bar is thinner than one, however slim the post.
+  const railWidth = Math.min(rail.width, post ? post.size - 0.004 : band)
   return {
     ...wanted,
     band,
-    rail: { ...rail, width: Math.min(rail.width, band) },
-    // A cap must still stand out over its post; a slim steel post only gives up its foot.
-    ...(post && { post: post.cap ? { ...post, size: post.size * slim, foot: post.foot * slim, cap: post.cap * slim } : { ...post, size: Math.min(post.size, band), foot: Math.min(post.foot, Math.max(0, (band - post.size) / 2)) } }),
-    ...(bar && { bar: { ...bar, size: Math.min(bar.size, band) } }),
+    rail: { ...rail, width: railWidth, top: Math.min(rail.top, railWidth / 2 - 0.002) },
+    ...(post && { post }),
+    ...(bar && { bar: { ...bar, size: Math.min(bar.size, post ? post.size * 0.65 : band) } }),
     ...(wall && { wall: wall * slim }),
   }
 }

@@ -9,6 +9,10 @@ import { flightShapes, type FlightMarks, type SideMark, type StairMarks } from '
 
 /** how far a closed side stands back under the boards' ends, where no wall is */
 const RELIEF = 0.012
+/** Glass: from the pane to the boards beside it */
+const TO_PANE = 0.01
+/** the board on the edge of the hole (`edgeBoards`), which the front of the last step up ends on */
+const EDGE_BOARD = 0.02
 /** the last step up: a riser's board at the edge of the floor upstairs */
 const RISER = 0.018
 /** Steel and wood: the plates at the sides, and how far they stand over the line of the steps' fronts */
@@ -20,7 +24,7 @@ const DROP = 0.05
 /** How far in from the outline the body ends on this side, and the boards on it. */
 function insets(mark: SideMark, sizes: StyleSizes): { body: number; board: number } {
   if (sizes.style === 'steelWood') return { body: PLATE, board: PLATE }
-  if (mark.railed && sizes.pane) return { body: sizes.band, board: sizes.band - RELIEF }
+  if (mark.railed && sizes.pane) return { body: sizes.band, board: Math.min(sizes.band - RELIEF, sizes.band / 2 + sizes.pane / 2 + TO_PANE) }
   // Into the wall beside it, so that no slit lies between the two.
   if (mark.railed && sizes.wall) return { body: sizes.band / 2 + sizes.wall / 2 - 0.005, board: sizes.band / 2 + sizes.wall / 2 - 0.005 }
   return { body: mark.open ? RELIEF : 0, board: 0 }
@@ -121,7 +125,9 @@ function flightParts(flight: FlightShape, width: number, marks: FlightMarks, end
     const length = flightLength(flight)
     const top = bottom + (treads + 1) * rise
     if (steel) parts.push({ kind: 'box', of: 'frame', at: place(on(length - PLATE / 2, 0), top - (rise + thick) / 2, along), size: [PLATE, rise - thick, width - 2 * PLATE] })
-    const edge = span(head.left ? depth : left.board, head.right ? depth : other.board)
+    // Past a pane, which goes down through it, to the board on the edge of the hole.
+    const front = (posted: boolean, mark: SideMark, board: number) => (posted ? depth : mark.railed && sizes.pane ? EDGE_BOARD : board)
+    const edge = span(front(head.left, marks.left, left.board), front(head.right, marks.right, other.board))
     parts.push({ kind: 'nose', of: 'wood', at: place(on(length - riser - nose, edge.off), top + lift, along), size: [riser + nose, thick + lift, edge.wide] })
   } else {
     // Where it comes to a landing, that has a rounded front as the steps have.

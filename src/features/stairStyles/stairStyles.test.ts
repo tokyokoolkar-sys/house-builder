@@ -123,6 +123,19 @@ function outside(p: P2, nodes: readonly P2[]): number {
   return inside ? 0 : near
 }
 
+describe('the sizes at a stair’s side', () => {
+  it.each(STYLES)('%s: a rail and a bar are slimmer than the post they stand at, at any width', (style) => {
+    for (let width = 0.6; width <= 2.001; width += 0.01) {
+      const { band, rail, post, bar } = sizesOf(style, width)
+      expect(rail.width).toBeLessThanOrEqual(band)
+      if (!post || !bar) continue
+      expect(rail.width).toBeLessThan(post.size)
+      expect(bar.size).toBeLessThan(post.size * 0.7)
+      expect(post.size + 2 * Math.max(post.foot, post.cap)).toBeLessThanOrEqual(band + 1e-9)
+    }
+  })
+})
+
 describe('a styled stair', () => {
   it.each(CASES)('%s, %s: every handrail ends in a post, a mitre, a block or on a wall, its top 20 mm under the post’s', (_, __, patch) => {
     const { railing, forms, sizes } = laid(_, patch)
