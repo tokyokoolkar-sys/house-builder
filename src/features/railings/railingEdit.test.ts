@@ -4,6 +4,7 @@ import { emptyDoc } from '../../core/doc'
 import { useHouse } from '../../core/store'
 import type { FloorShape, Railing } from '../../core/types'
 import { useUI } from '../../core/ui'
+import { newRoof } from '../roofs/room'
 import { addFreeEdgeRailings, editRailing, finishRailing, setRailingLook } from './railingEdit'
 import { FIRST_RAILING, useRailingSettings } from './railingSettings'
 
@@ -71,5 +72,34 @@ describe('railing commits', () => {
     useHouse.getState().commit('Follow', (draft) => void (draft.railings.r.follower = 'x'))
     editRailing('r', { height: 1.4 })
     expect(useRailingSettings.getState()).toEqual({ look: 'glass', height: 1 })
+  })
+
+  describe('on free edges (SPEC v55 rule 49)', () => {
+    const laid = () => Object.values(useHouse.getState().doc.railings).filter(({ id }) => id !== 'r')
+    const roofed = () => {
+      const doc = emptyDoc()
+      doc.roofs.t = newRoof('t', { nodes: square, bulges: [0, 0, 0, 0] }, { levelId: GROUND_LEVEL_ID, style: 'flat', pitchDeg: 30, pitchDegB: 30, ridgeAlongFirstEdge: true, overhang: 0, baseOffset: 0, slabThickness: 0.2 })
+      useHouse.getState().load(doc)
+    }
+
+    it('lays what the tool used last, its height too, on a roof as on a floor', () => {
+      for (const [source, begin] of [[{ kind: 'floor', id: 'f' }, () => {}], [{ kind: 'roof', id: 't' }, roofed]] as const) {
+        begin()
+        useRailingSettings.setState({ look: 'steelWood', height: 1.23 })
+        expect(addFreeEdgeRailings(source)).toBe(true)
+        expect(laid().length).toBeGreaterThan(0)
+        for (const railing of laid()) expect(railing).toMatchObject({ style: 'steelWood', kind: 'bars', height: 1.23 })
+        expect(laid()[0].base).toBeGreaterThan(1)
+      }
+    })
+
+    it('lays White classic after a screen, at a height a railing may have', () => {
+      useRailingSettings.setState({ look: 'plain-screen', height: 2.4 })
+      addFreeEdgeRailings({ kind: 'floor', id: 'f' })
+      expect(laid().length).toBeGreaterThan(0)
+      for (const railing of laid()) expect(railing).toMatchObject({ style: 'classic', kind: 'bars', height: 1 })
+      // The tool still holds the screen.
+      expect(useRailingSettings.getState()).toEqual({ look: 'plain-screen', height: 2.4 })
+    })
   })
 })

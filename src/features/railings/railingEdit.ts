@@ -6,8 +6,8 @@ import { useUI } from '../../core/ui'
 import { currentLevel } from '../../core/levels'
 import { clearPoints } from './railingDraft'
 import { heldRailingHeight } from './railingKinds'
-import { withLook, type RailingLook } from './railingLook'
-import { rememberRailing, useRailingSettings, type RailingSettings } from './railingSettings'
+import { kindOfLook, withLook, type RailingLook } from './railingLook'
+import { FIRST_RAILING, rememberRailing, useRailingSettings, type RailingSettings } from './railingSettings'
 import { railingBaseAt, railingOf, freeEdgeRailings } from './railingPlace'
 import { glassOfItem, sameGlass } from '../glass/glassModel'
 import { hasScreenLength } from './screen/screenFace'
@@ -107,10 +107,17 @@ export function editRailingGlass(id: Id, glass: Glass): void {
 export const NO_FREE_EDGE = 'Every edge already has a railing or a wall'
 export const NO_DROP = 'No edge here drops more than 0.6 m'
 
+/** What free edges get: what the tool used last (SPEC v55 rule 49), and the first railing after a screen, which is none and may stand 6 m high. */
+function edgeSettings(): RailingSettings {
+  const settings = useRailingSettings.getState()
+  return kindOfLook(settings.look) === 'screen' ? FIRST_RAILING : settings
+}
+
 /** "Railing on free edges": one commit for every free run of the floor or flat roof; a toast when there is none. */
 export function addFreeEdgeRailings(source: { kind: 'floor' | 'roof'; id: Id } | { kind: 'slab'; levelId: Id }): boolean {
   const { doc, commit } = useHouse.getState()
-  const railings = freeEdgeRailings(doc, source, () => crypto.randomUUID())
+  const settings = edgeSettings()
+  const railings = freeEdgeRailings(doc, source, () => crypto.randomUUID()).flatMap(({ id, levelId, base = 0, nodes }) => newRailing(id, { levelId, base }, nodes, settings) ?? [])
   if (railings.length === 0) {
     // Free edges that drop too little get the drop's reason; none free at all gets the old one.
     const free = freeEdgeRailings(doc, source, () => crypto.randomUUID(), { dropMin: -Infinity }).length > 0
