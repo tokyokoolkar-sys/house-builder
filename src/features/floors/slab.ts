@@ -462,15 +462,15 @@ export function stairHoles(doc: HouseDoc, levelId: Id): Vec2[][] {
     .map((stair) => stairFootprint(stair, stairRise(doc, stair)))
 }
 
-/** Everything cut out of this level's slabs: the stair holes from below and the level's own voids. */
-export function slabHoles(doc: HouseDoc, levelId: Id): Vec2[][] {
+/** What this level's own voids cut out of its slabs. */
+export function voidHoles(doc: HouseDoc, levelId: Id): Vec2[][] {
   const index = levelIndex(doc, levelId)
   if (index < 1) return []
   // Along a wall below, a void reaches the wall's far face: the wall stands up into the open
   // space, with no sliver of slab on top of it.
   const below = wallsOnLevel(doc, doc.levels[index - 1].id)
   // v39 (SPEC v39 rules 2 and 7): a void's outline with its curves.
-  const voids = Object.values(doc.voids)
+  return Object.values(doc.voids)
     .filter((v) => v.levelId === levelId)
     .map((shape) => {
       const outline = floorOutline(shape)
@@ -479,8 +479,10 @@ export function slabHoles(doc: HouseDoc, levelId: Id): Vec2[][] {
       const edge = (i: number) => [ring[i], ring[(i + 1) % ring.length]] as const
       return along.some(Boolean) ? grow(ring, (i) => (along[i] ? faceAlong(below, ...edge(i), normals[i]) : 0)) : tidyRing(outline)
     })
-  return [...stairHoles(doc, levelId), ...voids]
 }
+
+/** Everything cut out of this level's slabs: the stair holes from below and the level's own voids. */
+export const slabHoles = (doc: HouseDoc, levelId: Id): Vec2[][] => [...stairHoles(doc, levelId), ...voidHoles(doc, levelId)]
 
 /** One piece of floor: its outer edge and the holes inside it. */
 interface Piece {

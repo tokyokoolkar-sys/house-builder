@@ -8,7 +8,7 @@ import type { FloorFinish, Id, Vec2, WallFinish } from '../../core/types'
 import { useLevelRuns } from '../finishes/levelRuns'
 import { uprightFaceUVs } from '../finishes/uv'
 import { useCutGeometry } from '../shapes/cut/useCut'
-import { useFloorWallBodies, useOpenSlabGeometry, useSlabGeometry, useThroughWallBodies } from './floorGeometry'
+import { useFloorWallBodies, useLevelHoles, useOpenSlabGeometry, useSlabGeometry, useThroughWallBodies } from './floorGeometry'
 import { floorMaterial, GLASS_RENDER_ORDER, isGlassFloor, slabEdgeFor } from './materials'
 
 type SlabMeshProps = Omit<ThreeElements['mesh'], 'geometry' | 'material'> & {
@@ -64,4 +64,22 @@ export function SlabMesh({ outline, holes, material, edge = CHALK, top, bottom, 
       renderOrder={glass ? GLASS_RENDER_ORDER : 0}
     />
   )
+}
+
+interface HoledSlabProps extends Omit<SlabMeshProps, 'holes' | 'levelId'> {
+  levelId: Id
+  /** what else is cut out of it: where another slab stands instead */
+  cuts: readonly Vec2[][]
+  /** the level's voids open it too, besides its stairs */
+  voids?: boolean
+}
+
+/**
+ * v55 (SPEC v55 rule 31): a slab with the level's holes that touch it. It asks for them itself, so while an arrow holds a stair
+ * only the slabs its hole touches are made anew, and nothing round them (rooms, outlines, finishes) is worked out again.
+ */
+export function HoledSlab({ voids = false, cuts, ...slab }: HoledSlabProps) {
+  const own = useLevelHoles(slab.levelId, voids, slab.outline)
+  const holes = useMemo(() => [...own, ...cuts], [own, cuts])
+  return <SlabMesh {...slab} holes={holes} />
 }

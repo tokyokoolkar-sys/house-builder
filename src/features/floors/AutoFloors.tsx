@@ -23,7 +23,7 @@ import { floorMaterial, slabEdgeFor } from './materials'
 import { roomFloorHeights } from './platformGeometry'
 import { roomSlabCuts } from './fit'
 import { glassRoom, slabOutline, tallInto } from './slab'
-import { SlabMesh } from './SlabMesh'
+import { HoledSlab } from './SlabMesh'
 import { pickData } from '../../core/pick'
 import { clickSlop } from '../../core/pointer'
 
@@ -82,21 +82,21 @@ interface RoomSlabProps {
   /** the level's floor, where the slabs' group stands */
   base: number
   room: Room
-  /** the level's holes and, v42 (SPEC v42 rule F3), where the level's other rooms' slabs stand instead */
-  holes: Vec2[][]
+  /** v42 (SPEC v42 rule F3): where the level's other rooms' slabs stand instead */
+  cuts: Vec2[][]
   top: number
   /** the room's slab outline (slabOutline) */
   outline: Vec2[]
 }
 
-function RoomSlab({ levelId, base, room, holes, top, outline }: RoomSlabProps) {
+function RoomSlab({ levelId, base, room, cuts, top, outline }: RoomSlabProps) {
   const pick = useRoomPick(levelId)
   const { floor } = useRoomLook(levelId, room)
   // The level's own edge finish, else the ceiling colour of the room below.
   const edge = useSlabEdge(levelId, room.polygon)
   // The edge and underside are one material, which the brush paints as the level's slab edge.
   const tag = pickData({ room: { levelId, id: room.id }, parts: ['floor', 'slabEdge'] })
-  return <SlabMesh outline={outline} holes={holes} top={top} base={base} levelId={levelId} material={floor} edge={edge} userData={tag} {...pick} />
+  return <HoledSlab outline={outline} cuts={cuts} voids top={top} base={base} levelId={levelId} material={floor} edge={edge} userData={tag} {...pick} />
 }
 
 /** How far a ceiling hangs below the slab's underside, so the two do not fight for the same pixels. */
@@ -106,7 +106,8 @@ const CEILING_DROP = 0.004
  * A room's ceiling: its polygon less the holes in the slab above, facing down, just under that slab's
  * underside. Only the brush picks it. `above` is the floor of the level over the room.
  */
-function RoomCeiling({ levelId, room, ceiling, holes, above, nest }: { levelId: Id; room: Room; ceiling: WallFinish; holes: Vec2[][]; above: number; nest: number }) {
+function RoomCeiling({ levelId, aboveId, room, ceiling, above, nest }: { levelId: Id; aboveId: Id; room: Room; ceiling: WallFinish; above: number; nest: number }) {
+  const holes = useSlabHoles(aboveId, room.polygon)
   // The brush paints it; the measure tool's rays land on it (SPEC v14 rule 12).
   const painting = useUI((s) => s.tool === 'paint' || s.tool === 'measure')
   const geometry = useMemo(() => ceilingGeometry(room.polygon, holes), [room.polygon, holes])
@@ -147,9 +148,9 @@ function useCutCeiling(room: Room, holes: Vec2[][], above: number, plain: Buffer
 }
 
 /** `nest` lowers an inner room's ceiling under the outer one's, as its floor sits above (NEST_STEP). */
-function CeilingOf({ levelId, room, holes, above, nest }: { levelId: Id; room: Room; holes: Vec2[][]; above: number; nest: number }) {
+function CeilingOf({ levelId, aboveId, room, above, nest }: { levelId: Id; aboveId: Id; room: Room; above: number; nest: number }) {
   const { ceiling } = useRoomLook(levelId, room)
-  return <RoomCeiling levelId={levelId} room={room} ceiling={ceiling} holes={holes} above={above} nest={nest} />
+  return <RoomCeiling levelId={levelId} aboveId={aboveId} room={room} ceiling={ceiling} above={above} nest={nest} />
 }
 
 /**
@@ -168,7 +169,6 @@ function LevelCeilings({ levelId, aboveId }: { levelId: Id; aboveId: Id }) {
   const here = useLevelPlace(levelId)
   const over = useLevelPlace(aboveId)
   const rooms = useRooms(levelId)
-  const holes = useSlabHoles(aboveId)
   const heights = useNestedHeights(rooms)
   const under = useHouse((s) => hasLevelAbove(s.doc, levelId))
   const lifted = useHouse((s) => ceilingFloor(s.doc, levelId, aboveId))
@@ -177,8 +177,8 @@ function LevelCeilings({ levelId, aboveId }: { levelId: Id; aboveId: Id }) {
     <CeilingOf
       key={room.id}
       levelId={levelId}
+      aboveId={aboveId}
       room={room}
-      holes={holes}
       above={lifted ?? over.base}
       nest={heights.get(room.id)! - AUTO_FLOOR_Y}
     />
@@ -188,7 +188,6 @@ function LevelCeilings({ levelId, aboveId }: { levelId: Id; aboveId: Id }) {
 function LevelSlabs({ levelId }: { levelId: Id }) {
   const { base, relation } = useLevelPlace(levelId)
   const rooms = useRooms(levelId)
-  const holes = useSlabHoles(levelId)
   const heights = useNestedHeights(rooms)
   const tall = useHouse(useShallow((s) => tallInto(s.doc, levelId)))
   const allWalls = useHouse((s) => s.doc.walls)
@@ -204,8 +203,8 @@ function LevelSlabs({ levelId }: { levelId: Id }) {
         glass[i],
       ),
     }))
-    return outlines.map((own, i) => ({ outline: own.slab, holes: [...holes, ...roomSlabCuts(outlines, i)] }))
-  }, [rooms, tall, allWalls, holes, glass])
+    return outlines.map((own, i) => ({ outline: own.slab, cuts: roomSlabCuts(outlines, i) }))
+  }, [rooms, tall, allWalls, glass])
   if (relation === 'above') return null
   return (
     <group position-y={base} userData={pickData({ room: { levelId } })}>
@@ -215,7 +214,7 @@ function LevelSlabs({ levelId }: { levelId: Id }) {
           levelId={levelId}
           base={base}
           room={room}
-          holes={slabs[i].holes}
+          cuts={slabs[i].cuts}
           top={heights.get(room.id)!}
           outline={slabs[i].outline}
         />
