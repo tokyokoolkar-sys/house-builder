@@ -1,5 +1,5 @@
 import type { ThreeEvent } from '@react-three/fiber'
-import { Plane, Vector3, type Ray } from 'three'
+import { Mesh, Plane, Vector3, type Intersection, type Ray, type Raycaster } from 'three'
 import { onLot as onTheLot } from '../core/lot'
 import { useHouse } from '../core/store'
 import type { Vec2 } from '../core/types'
@@ -10,6 +10,8 @@ import { groundSubscribers, pressListeners, type GroundSubscriber } from './grou
 const CATCHER_SIZE = 400
 /** lets the lot edge itself be picked despite rounding */
 const EDGE_SLACK = 0.5
+/** the distance of a hit that stands for no ground at all: farther than anything drawn */
+const SKY = 1e6
 
 const plane = new Plane(new Vector3(0, 1, 0), 0)
 const hit = new Vector3()
@@ -29,23 +31,34 @@ function dispatch(ray: Ray, visit: (subscriber: GroundSubscriber, point: Vec2) =
   }
 }
 
+/** Where each of these hears the event: at its point on the lot, else at one of its own (GroundHandlers.elsewhere). */
+const hearing = (event: ThreeEvent<PointerEvent | MouseEvent>, to: GroundSubscriber[]) =>
+  to.flatMap((subscriber) => {
+    const point = pointAtHeight(event.ray, subscriber.height)
+    const at = point && onLot(point) ? point : subscriber.handlers.current.elsewhere?.(event)
+    return at ? [{ handlers: subscriber.handlers, at }] : []
+  })
+
 function onPointerDown(event: ThreeEvent<PointerEvent>): void {
   if (event.button !== 0 || groundSubscribers.size === 0) return
+  const heard = hearing(event, pressListeners())
+  if (event.distance === SKY && heard.length === 0) return
   // Keeps move and up coming when a drag leaves the plane or the canvas.
   ;(event.target as Element).setPointerCapture(event.pointerId)
-  dispatch(event.ray, ({ handlers }, point) => {
-    if (onLot(point)) handlers.current.onDown?.(point, event)
-  }, pressListeners())
+  for (const { handlers, at } of heard) handlers.current.onDown?.(at, event)
 }
 
 function onPointerMove(event: ThreeEvent<PointerEvent>): void {
   // Right and middle drags belong to the camera.
   if (event.buttons & ~1) return
   const dragging = event.buttons === 1
-  dispatch(event.ray, ({ handlers, point: latest }, point) => {
-    latest.current = dragging || onLot(point) ? point : null
-    if (latest.current) handlers.current.onMove?.(point, event)
-  })
+  for (const { height, handlers, point: latest } of [...groundSubscribers]) {
+    const { elsewhere } = handlers.current
+    const point = pointAtHeight(event.ray, height)
+    if (!point && !elsewhere) continue
+    latest.current = point && (dragging || onLot(point)) ? point : (elsewhere?.(event) ?? null)
+    if (latest.current) handlers.current.onMove?.(latest.current, event)
+  }
 }
 
 function onPointerUp(event: ThreeEvent<PointerEvent>): void {
@@ -57,9 +70,20 @@ function onPointerUp(event: ThreeEvent<PointerEvent>): void {
 }
 
 function onClick(event: ThreeEvent<MouseEvent>): void {
-  dispatch(event.ray, ({ handlers }, point) => {
-    if (onLot(point)) handlers.current.onClick?.(point, event)
-  }, pressListeners())
+  for (const { handlers, at } of hearing(event, pressListeners())) handlers.current.onClick?.(at, event)
+}
+
+/** Off the picture nothing is under the pointer. The other tools read that from useUI.pointerWorld, which the sky never sets. */
+function onPointerLeave(): void {
+  for (const { handlers, point } of groundSubscribers) if (handlers.current.elsewhere) point.current = null
+}
+
+/** The plane, and while a tool asks for it (GroundHandlers.elsewhere) also a ray that misses it, behind everything else. */
+function raycast(this: Mesh, raycaster: Raycaster, hits: Intersection[]): void {
+  const before = hits.length
+  Mesh.prototype.raycast.call(this, raycaster, hits)
+  if (hits.length > before || ![...groundSubscribers].some(({ handlers }) => handlers.current.elsewhere)) return
+  hits.push({ distance: SKY, point: raycaster.ray.at(SKY, new Vector3()), object: this })
 }
 
 /** The one invisible plane behind every useGroundPointer subscription. */
@@ -67,9 +91,11 @@ export function GroundCatcher() {
   return (
     <mesh
       rotation-x={-Math.PI / 2}
+      raycast={raycast}
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
       onPointerUp={onPointerUp}
+      onPointerLeave={onPointerLeave}
       onClick={onClick}
     >
       <planeGeometry args={[CATCHER_SIZE, CATCHER_SIZE]} />

@@ -11,6 +11,12 @@ export interface GroundHandlers {
   onUp?: (point: Vec2, event: ThreeEvent<PointerEvent>) => void
   /** left click over the lot; event.delta is how far the pointer travelled, in px */
   onClick?: (point: Vec2, event: ThreeEvent<MouseEvent>) => void
+  /**
+   * Only for a tool with something to press above the ground, such as a roof's edge: asked where the pointer's ray meets the
+   * plane off the lot, or above the horizon not at all. The point it gives stands in for the ground's in the other handlers;
+   * null, and a tool without this, hears nothing there.
+   */
+  elsewhere?: (event: ThreeEvent<PointerEvent | MouseEvent>) => Vec2 | null
 }
 
 export interface GroundSubscriber {
