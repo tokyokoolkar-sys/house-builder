@@ -7,7 +7,7 @@ import { stubCanvas } from './canvasStub'
 import { surfaceMaterial } from './materials'
 import { FLOOR_HEADROOM, isPlain, patternFor } from './patterns'
 import { finishTexture } from './textures'
-import { finishThumbnail } from './thumbnails'
+import { finishThumbnail, makeThumbnailsAhead } from './thumbnails'
 
 // These describe Classic's materials, and a page starts with New since v51.
 beforeEach(() => useLookStore.setState({ look: 'classic' }))
@@ -49,6 +49,68 @@ describe('finishThumbnail', () => {
 
   it('is empty where there is no canvas to draw on', () => {
     expect(finishThumbnail('wall', 'stone')).toBe('')
+  })
+})
+
+describe('the tiles made ahead (v55)', () => {
+  /** the page's idle moments, taken one at a time */
+  function idle() {
+    const waiting = new Map<number, () => void>()
+    let last = 0
+    vi.stubGlobal('requestIdleCallback', (work: () => void, { timeout }: { timeout?: number } = {}) => {
+      // A page that is late with its pictures has no idle moment: without a latest time the tiles would never be made there.
+      expect(timeout).toBeGreaterThan(0)
+      waiting.set(++last, work)
+      return last
+    })
+    vi.stubGlobal('cancelIdleCallback', (id: number) => void waiting.delete(id))
+    return {
+      waiting,
+      pass: () => {
+        const [[id, work]] = waiting
+        waiting.delete(id)
+        work()
+      },
+    }
+  }
+  /** how many canvases were made since the last time asked */
+  function canvases() {
+    stubCanvas()
+    const make = vi.spyOn(document, 'createElement')
+    return () => {
+      const made = make.mock.calls.length
+      make.mockClear()
+      return made
+    }
+  }
+
+  it('are made a canvas each idle moment, the plain kinds left out, and the picker then makes none', () => {
+    const made = canvases()
+    const { waiting, pass } = idle()
+    makeThumbnailsAhead([['stair', 'wood'], ['stair', 'metal'], ['stair', 'concrete']])
+    expect(made()).toBe(0)
+    for (let go = 0; go < 4; go++) {
+      pass()
+      expect(made()).toBe(1)
+    }
+    expect(waiting.size).toBe(0)
+    for (const kind of ['wood', 'concrete']) expect(finishThumbnail('stair', kind)).toMatch(/^data:/)
+    expect(made()).toBe(0)
+    // Nothing is left to wait for.
+    makeThumbnailsAhead([['stair', 'wood']])
+    expect(waiting.size).toBe(0)
+  })
+
+  it('stop when told to, and the picker makes what is missing', () => {
+    const made = canvases()
+    const { waiting, pass } = idle()
+    const stop = makeThumbnailsAhead([['roof', 'clayTile'], ['roof', 'metal']])
+    pass()
+    stop()
+    expect(waiting.size).toBe(0)
+    expect(made()).toBe(1)
+    expect(finishThumbnail('roof', 'clayTile')).toMatch(/^data:/)
+    expect(made()).toBe(1)
   })
 })
 

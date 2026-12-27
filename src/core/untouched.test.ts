@@ -87,6 +87,37 @@ describe('a change of stairs or railings', () => {
     expect(store().doc).toBe(after)
   })
 
+  it('after any other change is undone to an equal house, not the very one', () => {
+    const before = store().doc
+    store().commit('Edit wall', (d) => void (d.walls.a.thickness = 0.3))
+    store().undo()
+    expect(store().doc).toEqual(before)
+    expect(store().doc).not.toBe(before)
+    expect(store().doc.walls.b).not.toBe(before.walls.b)
+  })
+
+  it('are let go of together by the next other change, and still share their lists', () => {
+    const was = [store().doc]
+    for (const width of [1, 1.1, 1.2]) {
+      store().commit('Edit stair', (d) => void (d.stairs.s.width = width))
+      was.push(store().doc)
+    }
+    const held = () => store().past.map((step) => step.doc)
+    held().forEach((doc, i) => expect(doc).toBe(was[i]))
+    store().commit('Edit wall', (d) => void (d.walls.a.thickness = 0.3))
+    const kept = held()
+    expect(kept).toEqual(was)
+    kept.forEach((doc, i) => expect(doc).not.toBe(was[i]))
+    for (const doc of kept) {
+      for (const list of [...REST, 'railings'] as const) expect(doc[list], list).toBe(kept[0][list])
+      expect(doc.stairs.t).toBe(kept[0].stairs.t)
+    }
+    expect(kept[0].walls).not.toBe(was[0].walls)
+    // Those from before are not touched again.
+    store().commit('Edit wall', (d) => void (d.walls.a.thickness = 0.4))
+    kept.forEach((doc, i) => expect(held()[i]).toBe(doc))
+  })
+
   it('cannot write to a house that is published', () => {
     expect(() => void (store().doc.stairs.s.width = 2)).toThrow()
     expect(() => void (store().doc.walls.a.a.x = 2)).toThrow()
