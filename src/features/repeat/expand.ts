@@ -10,6 +10,7 @@ import { bottomOf, levelBase, levelHeight, wallTop } from '../../core/levels'
 import { hangsFromCeiling, isPlantKind } from '../furniture/furnitureKinds'
 import { repeatedSeed } from '../furniture/plantShapes'
 import { putBase } from '../../core/standing'
+import { keepShown } from '../../core/untouched'
 import { holesOf } from '../openings/runs'
 
 /** float noise in a sum of heights */
@@ -201,6 +202,17 @@ export function expandRepeats(doc: HouseDoc): HouseDoc {
   }
   misses.set(view, missed)
   return view
+}
+
+/**
+ * v55: the same, with the lists and the copies of the house shown before that say the same, when only stairs or railings changed
+ * since (core/untouched.ts). The copies are compared too: a stair more can leave out a wall's copy, where they stop at their cap.
+ */
+export function expandAfter(last: { doc: HouseDoc; view: HouseDoc } | null, doc: HouseDoc): HouseDoc {
+  const view = expandRepeats(doc)
+  const kept = last && view !== doc ? keepShown(last, { doc, view }) : view
+  misses.set(kept, misses.get(view) ?? {})
+  return kept
 }
 
 /** How many copies of a repeat's lone doors and windows did not fit on their wall (v13: and of its walls and columns that could not go up), in a view expandRepeats made. */

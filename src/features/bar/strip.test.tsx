@@ -5,6 +5,7 @@ import { railingRailPart, railingToolRailPart, setPartColor, stairFramePart } fr
 import { useHouse } from '../../core/store'
 import type { Selection } from '../../core/types'
 import { useUI } from '../../core/ui'
+import { OptionsCard } from '../../hud/OptionsCard'
 import { addPoint, clearPoints } from '../railings/railingDraft'
 import { RAILING_LOOKS } from '../railings/railingLook'
 import { useRailingSettings } from '../railings/railingSettings'
@@ -51,6 +52,15 @@ describe('what opens and closes the strip', () => {
     expect(shown()).toContain('New railing')
     ui().setTool('wall')
     expect(strip()).toBeNull()
+  })
+
+  it("the Select tool's help is left out while it is open with the hand empty, and is back once it is closed", () => {
+    ui().setTool('stair')
+    ui().setTool('select')
+    expect(strip()).not.toBeNull()
+    expect(markup(<OptionsCard />)).toBe('')
+    closeStrip()
+    expect(markup(<OptionsCard />)).toContain('to select it')
   })
 
   it('stays for what was just placed, and goes for anything else selected', () => {

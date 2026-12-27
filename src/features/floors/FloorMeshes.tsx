@@ -325,7 +325,7 @@ function FloorView({ floor }: { floor: FloorShape }) {
   )
 }
 
-// Compared by value: every commit clones the whole doc, so identities always change.
+// Compared by value: a commit can make every object of the house anew (core/store.ts), so another one says nothing.
 const StoredFloor = memo(FloorView, (before, after) => JSON.stringify(before.floor) === JSON.stringify(after.floor))
 
 export function StoredFloors() {

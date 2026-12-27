@@ -4,7 +4,7 @@ import { useEditing, useUI } from '../core/ui'
 import { CardRow } from './CardRow'
 import { DraftButtons, PlacingCancel, TurnButton } from './DraftButtons'
 import { DRAFT_TOOLS, TURN_TOOLS } from './draftKeys'
-import { isStripTool } from '../features/bar/barStore'
+import { isStripTool, useBar } from '../features/bar/barStore'
 import { isBarKind } from '../features/bar/barThing'
 import { useFollowerGroup } from '../features/follow/useFollower'
 import { GroupCard } from './GroupCard'
@@ -41,6 +41,7 @@ export function OptionsCard() {
   const placing = usePlacing((s) => s.placing !== null)
   // v48 (SPEC v48 rule 5): a follower's parts selected together have their kind's card.
   const followerKind = useFollowerGroup()
+  const strip = useBar((s) => s.strip !== null)
   if (!tool || isStripTool(tool.id)) return null
   // A group being placed can be cancelled from the card, as Esc cancels it (SPEC v20 20c rule 3).
   const cancel = placing ? <PlacingCancel /> : null
@@ -72,6 +73,8 @@ export function OptionsCard() {
       </section>
     )
   }
+  // v55 (SPEC v55 rule 38): the open strip lies over this card's corner. A Cancel stays.
+  if (tool.id === 'select' && strip && !placing) return null
   const { Options } = tool
   const drafts = DRAFT_TOOLS.includes(tool.id)
   // R turns the tool's draft (v20 20c): with the draft buttons where there are some, else on its own.

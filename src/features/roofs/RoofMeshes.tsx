@@ -231,7 +231,7 @@ function useRoofCutPieces(
   return pieces
 }
 
-// Compared by value: every commit clones the whole doc, so identities always change.
+// Compared by value: a commit can make every object of the house anew (core/store.ts), so another one says nothing.
 const MemoRoofMesh = memo(
   RoofMesh,
   (before, after) =>

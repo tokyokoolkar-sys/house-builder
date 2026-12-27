@@ -118,7 +118,7 @@ function StairRailingMount({ stair: saved }: { stair: Stair }) {
   return <HoleRailing stair={stair} aboveId={aboveId} />
 }
 
-// Compared by value: every commit clones the whole doc, so identities always change.
+// Compared by value: a commit can make every object of the house anew (core/store.ts), so another one says nothing.
 const MemoStairMesh = memo(StairMesh, (before, after) => JSON.stringify(before.stair) === JSON.stringify(after.stair))
 
 export function StairMeshes() {
