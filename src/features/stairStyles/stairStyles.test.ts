@@ -22,10 +22,10 @@ const right = (steps: number): StairBend => ({ steps, turn: 'right' })
 const left = (steps: number): StairBend => ({ steps, turn: 'left' })
 const half = (bend: StairBend): StairBend => ({ ...bend, half: true })
 
-type Patch = Partial<Stair> & { height?: number; walls?: [Vec2, Vec2][]; alone?: true }
+type Patch = Partial<Stair> & { height?: number; walls?: [Vec2, Vec2][]; alone?: true; opening?: Vec2[] }
 
-/** A room of 20 x 20 m on two storeys with this stair in it, and walls of its own. */
-function hall(style: StairStyle, { height = 3, walls = [], alone, ...patch }: Patch): { doc: HouseDoc; stair: Stair & { style: StairStyle } } {
+/** A room of 20 x 20 m on two storeys with this stair in it, and walls and an opening upstairs of its own. */
+function hall(style: StairStyle, { height = 3, walls = [], alone, opening, ...patch }: Patch): { doc: HouseDoc; stair: Stair & { style: StairStyle } } {
   const doc = emptyDoc()
   doc.levels = alone ? [{ id: 'ground', height }] : [{ id: 'ground', height }, { id: 'l1', height: 3 }]
   const room = rect(-10, -10, 10, 10)
@@ -36,6 +36,7 @@ function hall(style: StairStyle, { height = 3, walls = [], alone, ...patch }: Pa
   const plain: Stair = { id: 's', levelId: 'ground', at: at(0, 0), dir: 0, width: 1, railing: true, handrail: 'both', finish: { kind: 'wood', color: '#be9060' }, ...patch }
   const stair = { ...styledStair(plain, style), style }
   doc.stairs.s = stair
+  if (opening) doc.voids.h = { id: 'h', levelId: 'l1', nodes: opening, railing: true, railingFinish: { kind: 'metal', color: '#6e757d' } }
   return { doc, stair }
 }
 
@@ -62,7 +63,14 @@ const SHAPES: [string, Patch][] = [
   ['one handrail', { handrail: 'left', bends: [right(8)] }],
   ['no handrail', { handrail: undefined }],
   ['a landing low over the floor, and the flight from it', { bends: [left(2), right(7)] }],
+  ['a close half turn, the second flight short, 0.6 m', { height: 2.45, width: 0.6, bends: [{ ...half(left(9)), close: true }] }],
+  ['an old U, its second flight short, 0.6 m', { height: 2.45, width: 0.6, kind: 'u', turn: 'right', split: 9 }],
+  ['a run of 0.1 m at the head of a half turn', { height: 2.9, width: 0.95, going: 0.23, bends: [right(6), half(left(3))] }],
+  ['a half turn with a handrail on its left only, 0.6 m', { height: 2.65, width: 0.6, going: 0.25, handrail: 'left', bends: [half(right(9))] }],
+  ['an edge upstairs that ends 0.1 m past a corner, at a wall', { height: 3.75, width: 2, dir: 1, handrail: 'right', at: at(0.25, 0.55), bends: [], base: 0.55, walls: [[at(1.35, 0.63), at(1.35, 6.4)]] }],
+  ['a half turn with a handrail on its right only, 0.6 m', { height: 2.65, width: 0.6, going: 0.25, handrail: 'right', bends: [half(right(9))] }],
 ]
+const HEAD = 17 * 0.28
 /** 40 stairs of 1 to 4 landings that may stand, by chance but always the same ones. */
 function byChance(): [string, Patch][] {
   let seed = 7
@@ -210,6 +218,52 @@ describe('a styled stair', () => {
         expect(Math.min(Math.abs(z0), Math.abs(z1))).toBeGreaterThanOrEqual(0.255 - 1e-6)
       }
     }
+  })
+
+  it.each(CASES)('%s, %s: the railing upstairs leaves the way out 0.51 m too', (style, _, patch) => {
+    const { stair, plan, height, drawn, forms, railing } = laid(style, patch)
+    const { at: foot, along, going, risers } = plan.flights[plan.flights.length - 1]
+    const way = { x: along.f, z: along.s }
+    const head = plus({ x: foot.f, z: foot.s }, way, (risers - 1) * going)
+    const things = [
+      ...drawn.hole.filter(({ kind }) => kind === 'rail' || kind === 'round' || kind === 'box').map(outline),
+      ...forms.flatMap((form, i) => (form.form !== 'post' && form.form !== 'upright' && form.form !== 'block' ? [] : form.top < height + 0.3 || railing.joints[i].ends.every(({ leg }) => railing.legs[leg].owner === 'hole') ? [] : [outline({ kind: 'box', of: 'wood', at: { ...form.spot.middle, y: 0, yaw: Math.atan2(-form.spot.dir.z, form.spot.dir.x) }, size: [form.spot.half[0] * 2, 1, form.spot.half[1] * 2] })])),
+    ]
+    for (const points of things) {
+      const off = points.map((p) => ({ x: p.x - head.x, z: p.z - head.z }))
+      const [xs, zs] = [off.map((p) => dot(p, way)), off.map((p) => dot(p, rightOf(way)))]
+      if (Math.max(...xs) < 0.001 || Math.min(...xs) > 0.3) continue
+      if (Math.min(...zs) > stair.width / 2 || Math.max(...zs) < -stair.width / 2) continue
+      expect(Math.min(...zs) < 0 && Math.max(...zs) > 0).toBe(false)
+      expect(Math.min(...zs.map(Math.abs))).toBeGreaterThanOrEqual(0.255 - 2e-4)
+    }
+  })
+
+  it.each(STYLES)('%s: an opening beside it upstairs that ends anywhere near its head leaves every number a number and every rail’s end in one joint', (style) => {
+    for (const side of [1, -1])
+      for (let gap = 0; gap <= 0.501; gap += 0.01) {
+        const [near, far] = [Math.min(side * 0.5, side * 2), Math.max(side * 0.5, side * 2)]
+        const { railing, drawn } = laid(style, { opening: rect(HEAD - gap - 1.5, near, HEAD - gap, far) })
+        const ends = railing.joints.flatMap((joint) => joint.ends.map(({ leg, end }) => `${leg}:${end}`)).sort()
+        expect(ends).toEqual(railing.legs.flatMap((_leg, i) => [`${i}:0`, `${i}:1`]).sort())
+        for (const { line } of railing.legs) expect(lengthOf(line)).toBeGreaterThan(0.01)
+        JSON.stringify([railing, drawn], (_key, value) => {
+          if (typeof value === 'number' && !Number.isFinite(value)) throw new Error(`no number, ${gap.toFixed(2)} m from the head`)
+          return value as unknown
+        })
+      }
+  })
+
+  it('never draws a part without a size, or with a number that is none', () => {
+    const sound: Part = { kind: 'box', of: 'frame', at: { x: 0, y: 0, z: 0, yaw: 0 }, size: [1, 1, 1] }
+    const broken: Part[] = [
+      { ...sound, at: { ...sound.at, x: NaN } },
+      { ...sound, size: [1, 0, 1] },
+      { kind: 'rail', of: 'wood', at: sound.at, length: 0, climb: 0, section: sizesOf('glass').rail, skew: [0, 0], from: 0 },
+      { kind: 'slab', of: 'glass', at: sound.at, length: 1, foot: [0, 0], head: [1, Infinity], thick: 0.01, skew: [0, 0], from: 0 },
+    ]
+    expect(partMeshes(broken)).toEqual([])
+    expect(partMeshes([...broken, sound])).toHaveLength(1)
   })
 
   it.each(CASES)('%s, %s: is drawn in sound triangles', (style, _, patch) => {
@@ -440,6 +494,23 @@ describe('a styled railing on its own', () => {
         expect([min.x, min.y, min.z, max.x, max.y, max.z].every((v) => Number.isFinite(v) && Math.abs(v) < 4)).toBe(true)
       }
     }
+  })
+
+  it.each(STYLES)('%s: nodes 1 to 5 mm apart are one point, at a corner, at an end and where a ring closes', (style) => {
+    const joints = (nodes: P2[]) => {
+      const railing: Lines = { legs: [], joints: [] }
+      const track = trackOfNodes(nodes)!
+      addTracks(railing, [track], 0, 0, 1, [], sizesOf(style))
+      return [railing.joints.length, railing.legs.length, ...formsOf(railing, () => sizesOf(style)).forms.map(({ form }) => form)]
+    }
+    const corner = [at(0, 0), at(2, 0), at(2, 2)]
+    const ring = [at(0, 0), at(2, 0), at(2, 2), at(0, 2), at(0, 0)]
+    for (const e of [0.001, 0.0015, 0.003, 0.005])
+      for (const by of [at(e, 0), at(0, e), at(-e, 0), at(e, -e)]) {
+        const twice = (nodes: P2[], i: number) => [...nodes.slice(0, i + 1), at(nodes[i].x + by.x, nodes[i].z + by.z), ...nodes.slice(i + 1)]
+        for (const i of [0, 1, 2]) expect(joints(twice(corner, i))).toEqual(joints(corner))
+        for (const i of [1, 3]) expect(joints(twice(ring, i))).toEqual(joints(ring))
+      }
   })
 
   it('has one joint at each corner and each end; a ring has no end', () => {

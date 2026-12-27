@@ -1,7 +1,7 @@
 // v55 (SPEC v55 rules 17 to 20): a railing's legs and joints as parts, in each of the four styles. One drawer for a stair's
 // handrails, the railing round a hole or an opening, and a railing of its own.
 import type { P2, Part, Place } from './parts'
-import { along as pointAlong, endView, flightLength, lengthOf, mitre, nosingAt, stepAt, type Leg, type Railing } from './legs'
+import { along as pointAlong, endView, flightLength, lengthOf, mitre, nosingAt, sizesAlong, stepAt, type Leg, type Railing } from './legs'
 import { formOf, startOf, wider, type Form, type Spot, type Start } from './forms'
 import { between, dot, place, plus, rightOf, wayTo } from './parts'
 import { boxedFor, flightDeep, LANDING_DEEP, landingLow, WALL_PLATE, type StyleSizes } from './sizes'
@@ -396,7 +396,7 @@ export function formsOf(railing: Railing, sizes: Sizes): { forms: Form[]; starts
   const none: Start = { rail: 0, skew: 0, fill: 0, fillSkew: 0 }
   const starts = railing.legs.map((): [Start, Start] => [none, none])
   railing.joints.forEach((joint, i) => {
-    for (const end of joint.ends) starts[end.leg][end.end] = startOf(railing, joint, forms[i], end, sizes(railing.legs[end.leg].owner))
+    for (const end of joint.ends) starts[end.leg][end.end] = startOf(railing, joint, forms[i], end, sizesAlong(railing.legs[end.leg], sizes))
   })
   return { forms, starts }
 }
@@ -406,7 +406,7 @@ export function drawRailing(railing: Railing, sizes: Sizes): Drawn {
   const drawn: Drawn = { stair: [], hole: [] }
   const taken = forms.flatMap((form, i) => (form.form === 'post' && railing.joints[i].owner === 'stair' ? [form] : []))
   railing.legs.forEach((leg, i) => {
-    const own = sizes(leg.owner)
+    const own = sizesAlong(leg, sizes)
     const into = drawn[leg.owner]
     into.push(...railParts(leg, starts[i], own))
     if (leg.held === 'wall') into.push(...bracketParts(leg, own))

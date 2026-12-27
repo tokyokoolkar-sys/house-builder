@@ -2,7 +2,7 @@
 // alike: a post, a mitre, a short upright piece of the handrail, a plastered block, or nothing where a rail ends on a wall. And
 // how far from the joint each leg's rail and what is under it begin.
 import { between, dot, plus, rightOf, type P2 } from './parts'
-import { endView, mitre, type End, type EndView, type Joint, type Railing } from './legs'
+import { endView, mitre, sizesAlong, type End, type EndView, type Joint, type Railing } from './legs'
 import { WALL_PLATE, type StyleSizes } from './sizes'
 
 /** An upright box's outline on plan: its middle, the way it is turned and half its size along that and across it. */
@@ -37,6 +37,8 @@ export interface Start {
 
 /** how far a post's top is over the highest rail that ends in it */
 const OVER = 0.025
+/** how far a stair's post stands out beside a rail of the railing upstairs that ends in it */
+export const POST_ROUND = 0.005
 /** how far a post goes past the end of the hole's edge it covers */
 const COVER = 0.003
 /** Glass: what a pane leaves at a corner so that 10 mm lie between the two, at a joint in one line, at a wall (clear of the plate there) and at an open end */
@@ -88,9 +90,9 @@ export function leaves({ middle, dir, half }: Spot, at: P2, way: P2): number {
   return Math.max(0, out)
 }
 
-/** Whether two ends run into each other as one rail: at one point and height, and level unless they go straight on. */
+/** Whether two ends run into each other as one rail: at one point and height, as wide, and level unless they go straight on. */
 function runsOn([one, two]: readonly EndView[]): boolean {
-  if (!together(one.at, two.at) || Math.abs(one.y - two.y) > 1e-4) return false
+  if (one.leg.sizes !== two.leg.sizes || !together(one.at, two.at) || Math.abs(one.y - two.y) > 1e-4) return false
   return (Math.abs(one.climb) < 1e-6 && Math.abs(two.climb) < 1e-6) || dot(one.into, two.into) < -0.9999
 }
 
@@ -106,25 +108,25 @@ export function formOf(railing: Railing, joint: Joint, sizes: (owner: 'stair' | 
   const railAt = (view: EndView, d: number) => view.y + view.climb * d
   if (own.post && !held) {
     const { size } = own.post
-    const spot = round((view) => (view.leg.owner === joint.owner ? size / 2 : sizes(view.leg.owner).rail.width / 2 + 0.005), COVER)
+    const spot = round((view) => (view.leg.owner === joint.owner || view.leg.sizes ? size / 2 : sizes(view.leg.owner).rail.width / 2 + POST_ROUND), COVER)
     const top = Math.max(...views.map((view) => Math.max(view.y, railAt(view, leaves(spot, view.at, view.into)))))
     return { form: 'post', spot, foot: joint.stand, top: top + OVER }
   }
   if (views.length === 2 && runsOn(views)) return { form: 'mitre' }
   if (own.wall && !held) {
     if (joint.kind === 'end') return { form: 'open' }
-    const spot = round((view) => sizes(view.leg.owner).wall! / 2, COVER)
-    const cap = round((view) => sizes(view.leg.owner).rail.width / 2, COVER + LIP)
+    const spot = round((view) => sizesAlong(view.leg, sizes).wall! / 2, COVER)
+    const cap = round((view) => sizesAlong(view.leg, sizes).rail.width / 2, COVER + LIP)
     const top = Math.max(...views.map((view) => railAt(view, leaves(cap, view.at, view.into))))
     return { form: 'block', spot, cap, foot: joint.stand, top }
   }
-  const spot = round((view) => sizes(view.leg.owner).rail.width / 2)
+  const spot = round((view) => sizesAlong(view.leg, sizes).rail.width / 2)
   if (views.length === 1) {
     if (held) return { form: 'return', spot, top: railAt(first, spot.half[0]), view: first }
     return { form: 'open' }
   }
   const tops = views.map((view) => railAt(view, leaves(spot, view.at, view.into)))
-  return { form: 'upright', spot, foot: Math.min(...tops.map((top, i) => top - sizes(views[i].leg.owner).rail.height)), top: Math.max(...tops) }
+  return { form: 'upright', spot, foot: Math.min(...tops.map((top, i) => top - sizesAlong(views[i].leg, sizes).rail.height)), top: Math.max(...tops) }
 }
 
 export function startOf(railing: Railing, joint: Joint, form: Form, end: End, sizes: StyleSizes): Start {
