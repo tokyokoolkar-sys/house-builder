@@ -1,0 +1,170 @@
+// v55 (SPEC v55 rules 17 to 20): a railing as legs and joints, whatever it stands on: a leg is one run of handrail with what is
+// under it, a joint the place where legs meet or one ends. What stands at a joint follows from what meets there (joints.ts).
+import { between, dot, plus, rightOf, wayTo, type P2 } from './parts'
+
+/** A flight as a railing reads it: `at` the middle of its first step's front edge, lengths measured along it. */
+export interface FlightShape {
+  at: P2
+  along: P2
+  going: number
+  rise: number
+  /** its boards, one fewer than its steps up */
+  treads: number
+  bottom: number
+}
+
+export const flightLength = (flight: FlightShape): number => flight.treads * flight.going
+/** the line over the steps' front edges, `x` metres along the flight */
+export const nosingAt = (flight: FlightShape, x: number): number => flight.bottom + flight.rise + (x * flight.rise) / flight.going
+/** what one stands on `x` metres along the flight: the floor or landing before it, a step, or the one after it */
+export function stepAt(flight: FlightShape, x: number): number {
+  const step = Math.floor(x / flight.going + 1e-6) + 1
+  return flight.bottom + Math.min(flight.treads + 1, Math.max(0, step)) * flight.rise
+}
+
+export type Ground =
+  /** the floor upstairs, or whatever a railing of its own stands on */
+  | { kind: 'floor'; y: number }
+  /** a landing's edge: the side under it is open down to the landing's underside */
+  | { kind: 'landing'; y: number }
+  /** a flight, `from` metres along it where the leg starts */
+  | { kind: 'steps'; flight: FlightShape; from: number }
+
+export interface Leg {
+  /** the rail's middle on plan, from joint to joint: two points, more only round a curve */
+  line: P2[]
+  /** the rail's top at both ends */
+  y: [number, number]
+  on: Ground
+  /** 'wall': the rail is held by brackets on the wall beside it, with nothing under it */
+  held: 'open' | 'wall'
+  /** which side falls away: 1 the right of the line, -1 its left */
+  out: 1 | -1
+  /** a held rail's brackets: metres along it, and from its middle to the wall's face */
+  brackets?: { d: number; reach: number }[]
+  /** whose part it is: a stair's own, or the railing's round its hole */
+  owner: 'stair' | 'hole'
+}
+
+export interface End {
+  leg: number
+  end: 0 | 1
+}
+
+export interface Joint {
+  /** 'meet': legs meet, or a style's post stands; 'end': the rail ends in the open; 'wall': it ends on a wall's face */
+  kind: 'meet' | 'end' | 'wall'
+  ends: End[]
+  /** what it stands on, and how high that is */
+  on: 'floor' | 'landing' | 'step'
+  stand: number
+  /** the floor upstairs, where a post on the last step carries the railing there too */
+  floor?: number
+  /** points on plan its post covers besides the rails that end in it */
+  cover: P2[]
+  /** 'wall': the way the wall's face runs */
+  face?: P2
+  owner: 'stair' | 'hole'
+}
+
+export interface Railing {
+  legs: Leg[]
+  joints: Joint[]
+}
+
+export function lengthOf(line: readonly P2[]): number {
+  let sum = 0
+  for (let i = 1; i < line.length; i++) sum += between(line[i - 1], line[i])
+  return sum
+}
+
+/** The point `d` metres along a line and the way it runs there. */
+export function along(line: readonly P2[], d: number): { at: P2; dir: P2 } {
+  let left = d
+  for (let i = 1; ; i++) {
+    const [a, b] = [line[i - 1], line[i]]
+    const length = between(a, b)
+    if (left <= length || i === line.length - 1) {
+      const dir = wayTo(a, b)
+      return { at: plus(a, dir, left), dir }
+    }
+    left -= length
+  }
+}
+
+export interface EndView {
+  at: P2
+  /** the way from the joint into the leg */
+  into: P2
+  y: number
+  /** metres the rail climbs for each into the leg */
+  climb: number
+  leg: Leg
+}
+
+export function endView({ legs }: Railing, { leg: index, end }: End): EndView {
+  const leg = legs[index]
+  const { line, y } = leg
+  const climb = (y[1] - y[0]) / lengthOf(line)
+  if (end === 0) return { at: line[0], into: wayTo(line[0], line[1]), y: y[0], climb, leg }
+  const n = line.length
+  return { at: line[n - 1], into: wayTo(line[n - 1], line[n - 2]), y: y[1], climb: -climb, leg }
+}
+
+/** the most a cut may run on for each metre across: past it (two legs nearly back on each other) both end square */
+const SKEW_MAX = 6
+
+/** How a leg going `dir` is cut where another leaves the same point: along the line halfway between the two (`into` both ways). */
+export function mitre(dir: P2, intoOne: P2, intoOther: P2): number {
+  const half = { x: intoOne.x + intoOther.x, z: intoOne.z + intoOther.z }
+  const across = dot(half, rightOf(dir))
+  // Straight on: nothing to halve, and the cut is square.
+  if (Math.hypot(half.x, half.z) < 1e-6 || Math.abs(across) < 1e-9) return 0
+  const skew = dot(half, dir) / across
+  return Math.abs(skew) > SKEW_MAX ? 0 : skew
+}
+
+/** A line moved `by` metres to its right, its corners kept sharp. */
+export function beside(line: readonly P2[], by: number, closed = false): P2[] {
+  const count = line.length
+  const way = (i: number) => wayTo(line[i], line[(i + 1) % count])
+  return line.map((p, i) => {
+    const before = i > 0 ? way(i - 1) : closed ? way(count - 1) : null
+    const after = i < count - 1 ? way(i) : closed ? way(count - 1) : null
+    const [one, two] = [rightOf(before ?? after!), rightOf(after ?? before!)]
+    const sum = { x: one.x + two.x, z: one.z + two.z }
+    const share = dot(sum, one)
+    // Back on itself: no corner to keep.
+    if (share < 0.05) return plus(p, one, by)
+    return { x: p.x + (sum.x / share) * by, z: p.z + (sum.z / share) * by }
+  })
+}
+
+/** A wall's body near the railing: its outline on plan and the heights it stands between. */
+export interface WallBody {
+  quad: P2[]
+  bottom: number
+  top: number
+}
+
+/** The first face of a wall met from `from` along `dir` within `reach` at this height: how far, and the way the face runs. */
+export function wallAhead(walls: readonly WallBody[], from: P2, dir: P2, reach: number, y: number): { d: number; face: P2 } | null {
+  let best: { d: number; face: P2 } | null = null
+  for (const { quad, bottom, top } of walls) {
+    if (bottom > y || top < y) continue
+    quad.forEach((a, i) => {
+      const b = quad[(i + 1) % quad.length]
+      const length = between(a, b)
+      if (length < 1e-6) return
+      const face = wayTo(a, b)
+      const turn = dir.x * face.z - dir.z * face.x
+      if (Math.abs(turn) < 0.05) return
+      const off = { x: a.x - from.x, z: a.z - from.z }
+      const d = (off.x * face.z - off.z * face.x) / turn
+      const s = (off.x * dir.z - off.z * dir.x) / turn
+      if (d < -1e-6 || d > reach || s < -1e-6 || s > length + 1e-6) return
+      if (!best || d < best.d) best = { d, face }
+    })
+  }
+  return best
+}

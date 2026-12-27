@@ -1,0 +1,75 @@
+// v55 (SPEC v55 rules 14 and 19): a stair and the railings in one of the finished styles, for the places that draw the Plain ones:
+// stairs/StairParts, voids/RailingMeshes and railings/RailingMeshes. Each is laid out anew only when its own numbers change: what
+// it reads of the house comes as text.
+import { useMemo } from 'react'
+import { DEFAULT_FINISH } from '../../core/finishes'
+import { STYLE_COLOURS } from '../../core/stairStyles'
+import { useHouse } from '../../core/store'
+import { stairRise } from '../../core/levels'
+import { stairDirection } from '../../core/stairs'
+import type { Railing, Stair, StairStyle, Void } from '../../core/types'
+import { useView } from '../../core/view'
+import { surfaceMaterial } from '../finishes/materials'
+import { glassOfItem } from '../glass/glassModel'
+import { railingLayout, railingWallsNear, stairLayout, stairSite, voidLayout, voidSite, type StairSite, type StyledStair, type VoidSite } from './layout'
+import type { WallBody } from './legs'
+import { yawOf } from './parts'
+import { StyleParts } from './StyleParts'
+
+/** the fields a layout is worked out from, as text */
+const shapeOf = ({ at, dir, width, kind, turn, split, bends, handrail, going, style }: StyledStair) => JSON.stringify({ at, dir, width, kind, turn, split, bends, handrail, going, style })
+
+type AnyStair = StyledStair & Partial<Stair>
+
+function useStairLayout(stair: AnyStair & { style: StairStyle }, height: number) {
+  // A new stair under the tool's pointer stands in no house yet: it has all its rails.
+  const site = useView((view) => (stair.id && stair.levelId && view.levels.some(({ id }) => id === stair.levelId) ? JSON.stringify(stairSite(view, stair as Stair)) : null))
+  const shape = shapeOf(stair)
+  return useMemo(() => stairLayout(JSON.parse(shape) as typeof stair, height, site ? (JSON.parse(site) as StairSite) : undefined), [shape, height, site])
+}
+
+const stairWood = (stair: AnyStair) => surfaceMaterial('stair', stair.finish ?? DEFAULT_FINISH.stair())
+const stairFrame = (stair: AnyStair & { style: StairStyle }) => surfaceMaterial('trim', stair.frame ?? STYLE_COLOURS[stair.style].frame)
+
+/** A styled stair, in the group StairParts places at its foot. */
+export function StyledStairParts({ stair, height, look, pickable }: { stair: AnyStair & { style: StairStyle }; height: number; look: 'solid' | 'ghost' | 'invalid'; pickable: boolean }) {
+  const { stair: parts } = useStairLayout(stair, height)
+  return <StyleParts parts={parts} wood={stairWood(stair)} frame={stairFrame(stair)} owner={`stair:${stair.id ?? 'new'}`} pickable={pickable} look={look} />
+}
+
+/** The railing round a styled stair's hole; in a group at the base of the level above. */
+export function StyledHoleRailing({ stair, pickable }: { stair: Stair & { style: StairStyle }; pickable: boolean }) {
+  const height = useHouse((s) => stairRise(s.doc, stair))
+  const { hole } = useStairLayout(stair, height)
+  return (
+    <group position={[stair.at.x, -height, stair.at.z]} rotation-y={yawOf(stairDirection(stair.dir))}>
+      <StyleParts parts={hole} wood={stairWood(stair)} frame={stairFrame(stair)} owner={`stair:${stair.id}:hole`} pickable={pickable} />
+    </group>
+  )
+}
+
+/** The railing round a drawn opening. */
+export function StyledVoidRailing({ shape, style, pickable }: { shape: Void; style: StairStyle; pickable: boolean }) {
+  const site = useHouse((s) => JSON.stringify(voidSite(s.doc, shape)))
+  const parts = useMemo(() => voidLayout(style, JSON.parse(site) as VoidSite), [style, site])
+  const own = STYLE_COLOURS[style]
+  return <StyleParts parts={parts} wood={surfaceMaterial('trim', shape.railingRail ?? own.wood.trim)} frame={surfaceMaterial('trim', shape.railingFinish)} owner={`void:${shape.id}`} pickable={pickable} />
+}
+
+/** A railing on its own, in a group at its foot. */
+export function StyledPlacedRailing({ railing, style, pickable }: { railing: Railing; style: StairStyle; pickable: boolean }) {
+  const walls = useView((view) => JSON.stringify(railingWallsNear(view, railing)))
+  const shape = JSON.stringify({ nodes: railing.nodes, height: railing.height })
+  const parts = useMemo(() => railingLayout(style, JSON.parse(shape) as Pick<Railing, 'nodes' | 'height'>, JSON.parse(walls) as WallBody[]), [style, shape, walls])
+  return (
+    <StyleParts
+      parts={parts}
+      wood={surfaceMaterial('trim', railing.rail ?? STYLE_COLOURS[style].wood.trim)}
+      frame={surfaceMaterial('trim', railing.finish)}
+      glass={glassOfItem(railing)}
+      owner={`railing:${railing.id}`}
+      selection={{ kind: 'railing', id: railing.id }}
+      pickable={pickable}
+    />
+  )
+}
