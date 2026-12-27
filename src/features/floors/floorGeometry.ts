@@ -1,13 +1,14 @@
 import { useEffect, useMemo, useState } from 'react'
 import { BufferAttribute, BufferGeometry } from 'three'
 import { AUTO_FLOOR_Y, SLAB_THICKNESS } from '../../core/constants'
-import { wallsOnLevel } from '../../core/levels'
+import { levelAbove, wallsOnLevel } from '../../core/levels'
 import { useHouse } from '../../core/store'
 import { houseView, useView } from '../../core/view'
-import type { FloorShape, HouseDoc, Id, Vec2 } from '../../core/types'
+import type { FloorShape, HouseDoc, Id, Stair, Vec2 } from '../../core/types'
 import { holedFloorGeometry } from './ceilingGeometry'
 import { floorCuts, patchSlabs } from './fit'
 import { besideKey, floorsBeside, flushOutline, grownOutline, overWallsBelow } from './flush'
+import { useStairHeld } from '../stairs/stairDrag'
 import { freeAtTop } from '../walls/joins'
 import { floorWallBodiesKey, throughWallBodiesKey } from './besideWalls'
 import { restingWalls, slabHoles, slabTriangles, stairHoles } from './slab'
@@ -195,14 +196,32 @@ export function useThroughWallBodies(levelId?: Id): Vec2[][] {
   return useMemo(() => (key ? (JSON.parse(key) as Vec2[][]) : NO_BODIES), [key])
 }
 
+/** The last house made with a held stair in it: every slab of a level asks for the same one. */
+let withHeld: { doc: HouseDoc; held: Stair; shown: HouseDoc } | null = null
+
+/**
+ * v55 (SPEC v55 rule 31): the house with the stair an arrow holds as it is shown, for the level its hole is in; for every
+ * other level, and with no arrow held, the house as it is.
+ */
+function useWithHeldStair(levelId: Id): (doc: HouseDoc) => HouseDoc {
+  const held = useStairHeld()
+  return (doc) => {
+    if (!held || !doc.stairs[held.id] || levelAbove(doc, held.levelId)?.id !== levelId) return doc
+    if (withHeld?.doc !== doc || withHeld.held !== held) withHeld = { doc, held, shown: { ...doc, stairs: { ...doc.stairs, [held.id]: held } } }
+    return withHeld.shown
+  }
+}
+
 /** The stair holes in this level's slabs, re-rendering the caller only when one of them changes. */
 export function useStairHoles(levelId: Id): Vec2[][] {
-  const key = useHouse((s) => JSON.stringify(stairHoles(s.doc, levelId)))
+  const shown = useWithHeldStair(levelId)
+  const key = useHouse((s) => JSON.stringify(stairHoles(shown(s.doc), levelId)))
   return useMemo(() => JSON.parse(key) as Vec2[][], [key])
 }
 
 /** The same for everything cut out of this level's room slabs: stair holes and voids. */
 export function useSlabHoles(levelId: Id): Vec2[][] {
-  const key = useHouse((s) => JSON.stringify(slabHoles(s.doc, levelId)))
+  const shown = useWithHeldStair(levelId)
+  const key = useHouse((s) => JSON.stringify(slabHoles(shown(s.doc), levelId)))
   return useMemo(() => JSON.parse(key) as Vec2[][], [key])
 }

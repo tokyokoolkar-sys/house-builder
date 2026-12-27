@@ -1,4 +1,4 @@
-// The stair cards (SPEC v12 rules 6–8): Shape, Turn, "Landing after", Width and its warning, Railing.
+// The stair cards (SPEC v12 rules 6–8): Shape, Turn, "Landing after", Width and its warning, Railing; v55: the name of a shape made of landings.
 import { renderToStaticMarkup } from 'react-dom/server'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { emptyDoc } from '../../core/doc'
@@ -10,7 +10,7 @@ import { useUI } from '../../core/ui'
 import { house } from '../voids/testDocs'
 import { SelectedStairOptions, STAIR_STEEP, StairOptions } from './StairOptions'
 import { editStairGoing } from './stairEdit'
-import { STAIR_NARROW, STAIR_REFUSED } from './stairRules'
+import { STAIR_NARROW, STAIR_REFUSED, STAIR_THROUGH_WALL } from './stairRules'
 import { useStairSettings } from './stairSettings'
 
 /** A server render reads each store's first state, so the current one is poured into it for the render (as WallOptions.test does). */
@@ -36,7 +36,7 @@ function select(stair: Partial<Stair>) {
 }
 
 beforeEach(() => {
-  useStairSettings.setState({ width: 1, kind: 'straight', turn: 'left', split: undefined, going: undefined })
+  useStairSettings.setState({ width: 1 }, true)
 })
 
 describe("a selected stair's card", () => {
@@ -75,16 +75,34 @@ describe("a selected stair's card", () => {
   })
 })
 
+describe('a stair with landings of its own (v55)', () => {
+  it('shows the name of its shape and no fields for it; the rest stays', () => {
+    select({ bends: [{ steps: 5, turn: 'left' }, { steps: 6, turn: 'right' }], handrail: 'auto' })
+    const markup = html('selected')
+    expect(markup).toContain('2 landings')
+    for (const gone of ['Spiral', '>Turn<', 'Landing after']) expect(markup).not.toContain(gone)
+    for (const kept of ['Going', 'Climb', 'Width', 'Railing', 'Handrail']) expect(markup).toContain(`>${kept}<`)
+    expect(pressed(markup, 'By itself')).toBe(true)
+  })
+
+  it('says why a stair that no longer fits cannot stand (rule 34)', () => {
+    select({})
+    expect(html('selected')).not.toContain(STAIR_THROUGH_WALL)
+    useHouse.getState().commit('Wall', (draft) => {
+      draft.walls.w = { id: 'w', levelId: 'ground', a: { x: 0, z: -2 }, b: { x: 0, z: 2 }, bulge: 0, finish: { left: DEFAULT_FINISH.wall(), right: DEFAULT_FINISH.wall() } }
+    })
+    expect(html('selected')).toContain(`<p class="stair-warning" role="alert">${STAIR_THROUGH_WALL}</p>`)
+  })
+})
+
 describe("the stair tool's card", () => {
-  it('sets the next shape, with Turn and "Landing after" for a U', () => {
+  it('has the width and the going, and no shape: that is the last stair\'s', () => {
     useHouse.getState().load(house())
     useUI.setState({ tool: 'stair', activeLevelId: 'ground', selection: null })
-    expect(html('tool')).not.toContain('Turn')
     useStairSettings.setState({ kind: 'u', width: 0.7 })
     const markup = html('tool')
-    expect(pressed(markup, 'U')).toBe(true)
-    expect(markup).toContain('Turn')
-    expect(markup).toContain('Landing after')
+    for (const gone of ['Shape', 'Turn', 'Landing after']) expect(markup).not.toContain(`>${gone}<`)
+    for (const kept of ['Going', 'Width']) expect(markup).toContain(`>${kept}<`)
     expect(markup).toContain(STAIR_NARROW)
   })
 })

@@ -1,135 +1,188 @@
-// The stair tool: a click sets the foot, the pointer then picks the way it climbs, and a second click places it.
-// Mounted only while the tool is active, and afresh on every level, so a foot never carries over to another.
+// The stair tool (SPEC v55 rules 21 to 24): a whole stair stands under the pointer as a click would leave it. Press where it
+// starts and drag the way it climbs, or only press: letting go places it, and the hand is empty again. With Shift held the
+// tool stays for the next one. Mounted only while the tool is active, and afresh on every level.
+import { Html } from '@react-three/drei'
 import { useFrame } from '@react-three/fiber'
-import { useRef, useState } from 'react'
-import { COLOR_POP } from '../../core/constants'
-import { DEFAULT_FINISH } from '../../core/finishes'
-import { bottomOf, currentLevel, stairRise, useActiveLevel } from '../../core/levels'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { bottomOf, stairRise, useActiveLevel } from '../../core/levels'
+import { clickSlop, fromFinger, tapAllowed } from '../../core/pointer'
 import { useHouse } from '../../core/store'
 import { useToolKey } from '../../core/toolKeys'
-import type { Stair, Vec2 } from '../../core/types'
+import type { HouseDoc, Id, Stair, Vec2 } from '../../core/types'
 import { useUI } from '../../core/ui'
 import { useGroundPointer } from '../../scene/groundPointer'
 import { useSnapRadius } from '../snapping'
+import { labelStyle } from '../walls/label'
+import { openSides } from './openSides'
 import { StairParts } from './StairMeshes'
 import { placeStair } from './stairEdit'
-import { withStanding } from './landing'
-import { dirToward, fitAt, snapStairFoot, stairProblem } from './stairRules'
-import { newStairShape, useStairSettings } from './stairSettings'
-import { clickSlop, tapAllowed } from '../../core/pointer'
+import { dirToward, fitAt, snapStairFoot, stairProblem, wayAlongWall } from './stairRules'
+import { newStair, newStairShape, useStairSettings, type StairSettings } from './stairSettings'
 
-const GHOST_FINISH = DEFAULT_FINISH.stair()
-const MARKER_RADIUS = 0.15
-/** keeps the foot marker clear of the floor under it */
-const MARKER_LIFT = 0.03
-const noRaycast = () => null
+type Way = Stair['dir']
 
-/** What follows the pointer: the spot for a foot, or, once the foot is set, the stair climbing towards it. */
+// Kept from one level to the next, which mounts the tool anew: the way the last stair climbed, the way R chose, and the
+// stairs placed with Shift held. The last two are for as long as the tool is in the hand.
+let lastWay: Way = 0
+let chosenWay: Way | null = null
+let placed: Id[] = []
+
+/** Leaving the tool for Select has the stairs it placed selected, those that are still there (rule 23). */
+function putDown(): void {
+  const { tool, setSelected } = useUI.getState()
+  if (tool === 'stair') return
+  const { stairs } = useHouse.getState().doc
+  const there = placed.filter((id) => stairs[id])
+  placed = []
+  chosenWay = null
+  if (tool === 'select' && there.length > 0) setSelected(there.map((id) => ({ kind: 'stair', id })))
+}
+
+/** A press that has not been let go: where its stair starts, where the pointer is, and the way the stair climbs. */
+interface Press {
+  from: Vec2
+  to: Vec2
+  client: { x: number; y: number }
+  /** the pointer has left the click's slop, so the drag picks the way */
+  dragged: boolean
+  way: Way
+}
+
+/** The stair a click at `point` places, climbing this way: on the grid, fitted to the walls it lands beside (SPEC v11 Q11). */
+function stairAt(doc: HouseDoc, settings: StairSettings, levelId: Id, point: Vec2, dir: Way, radius: number, ctrlKey: boolean): Stair {
+  const at = snapStairFoot(doc, point)
+  const fitted = fitAt(doc, levelId, at, dir, settings.width, radius, ctrlKey, newStairShape(settings))
+  return newStair(doc, { id: 'ghost', levelId, at, dir, width: settings.width, ...fitted }, settings)
+}
+
+/** What stands under the pointer: the stair, and why it cannot stand there, with where the pointer is to say it. */
 interface Ghost {
-  at: Vec2
-  dir: Stair['dir'] | null
-  width: number
+  stair: Stair
+  problem: string | null
+  point: Vec2
 }
 
 export function StairTool() {
   const { id: levelId, base } = useActiveLevel()
-  const settings = useStairSettings()
-  const width = settings.width
-  const shape = newStairShape(settings)
-  const doc = useHouse((s) => s.doc)
-  const [foot, setFoot] = useState<Vec2 | null>(null)
   const [ghost, setGhost] = useState<Ghost | null>(null)
-  const shown = useRef<Ghost | null>(null)
-  const lastDir = useRef<Stair['dir']>(0)
-  const radiusAt = useSnapRadius()
+  const press = useRef<Press | null>(null)
+  /** the way the stair shown climbs, which R turns on from */
+  const way = useRef<Way>(lastWay)
+  /** a finger has no hover: once it lifts nothing is shown until the next press */
+  const lifted = useRef(false)
   // Ctrl is read from the last pointer move, for the hover, which runs per frame with no event of its own.
   const ctrlKey = useRef(false)
+  const seen = useRef<readonly unknown[]>([])
+  const radiusAt = useSnapRadius()
+
+  /** The way a stair at the pointer climbs before any drag: as R chose, else along the wall near it. */
+  const wayAt = (point: Vec2): Way => {
+    const { doc } = useHouse.getState()
+    return chosenWay ?? wayAlongWall(doc, levelId, snapStairFoot(doc, point), lastWay)
+  }
+  const standing = (point: Vec2, dir: Way) =>
+    stairAt(useHouse.getState().doc, useStairSettings.getState(), levelId, point, dir, radiusAt(point.x, base, point.z), ctrlKey.current)
+
+  /** Places what the press shows; nothing where it cannot stand, and the tool stays (rule 24). */
+  const letGo = (shiftKey: boolean) => {
+    const held = press.current
+    press.current = null
+    if (!held) return
+    const id = placeStair(standing(held.from, held.way))
+    if (!id) return
+    lastWay = held.way
+    placed.push(id)
+    if (!shiftKey) useUI.getState().setTool('select')
+  }
+  const latest = useRef(letGo)
+  useEffect(() => {
+    latest.current = letGo
+  })
+  // On the window, so a release anywhere ends the drag, even above the horizon. A press let go where it was made is
+  // the click's to finish: the click would otherwise land on the Select tool and drop the selection.
+  const released = useCallback((event: PointerEvent) => {
+    const held = press.current
+    if (!held || event.button !== 0) return
+    lifted.current = fromFinger(event)
+    if (!tapAllowed(event)) press.current = null
+    else if (Math.hypot(event.clientX - held.client.x, event.clientY - held.client.y) > clickSlop()) latest.current(event.shiftKey)
+  }, [])
+  // v20 rule 2: a second finger landing gives the press up.
+  const cancelled = useCallback(() => void (press.current = null), [])
+  useEffect(() => {
+    window.addEventListener('pointerup', released)
+    window.addEventListener('pointercancel', cancelled)
+    return () => {
+      window.removeEventListener('pointerup', released)
+      window.removeEventListener('pointercancel', cancelled)
+      putDown()
+    }
+  }, [released, cancelled])
 
   const pointer = useGroundPointer(base, {
-    onMove: (_point, event) => {
+    onDown: (point, event) => {
+      if (!tapAllowed(event)) return
+      lifted.current = false
       ctrlKey.current = event.nativeEvent.ctrlKey
+      press.current = { from: point, to: point, client: { x: event.clientX, y: event.clientY }, dragged: false, way: wayAt(point) }
     },
-    onClick: (point, event) => {
-      // v20 rule 2: a touch a second finger joined was the camera's.
-      if (event.delta > clickSlop() || !tapAllowed(event)) return
-      if (!foot) {
-        lastDir.current = 0
-        setFoot(snapStairFoot(useHouse.getState().doc, point))
-        return
-      }
-      // From the click's own point, not the ghost, which is a frame behind.
-      const dir = dirToward(foot, point, lastDir.current)
-      const now = useStairSettings.getState()
-      const choices = { levelId: currentLevel().id, dir, width: now.width, ...newStairShape(now) }
-      // Fitted to the walls it lands beside (SPEC v11 Q11); v12: a gap too narrow leaves it as it is.
-      const fitted = fitAt(useHouse.getState().doc, choices.levelId, foot, dir, choices.width, radiusAt(point.x, base, point.z), event.nativeEvent.ctrlKey, choices)
-      const placed = placeStair({
-        ...choices,
-        at: fitted?.at ?? foot,
-        width: fitted?.width ?? choices.width,
-        finish: DEFAULT_FINISH.stair(),
-      })
-      if (placed) setFoot(null)
+    onMove: (point, event) => {
+      ctrlKey.current = event.nativeEvent.ctrlKey
+      if (!fromFinger(event)) lifted.current = false
+      const held = press.current
+      if (!held) return
+      // The button is no longer down, so the release went unseen: give the press up.
+      if (!(event.buttons & 1)) return void (press.current = null)
+      held.to = point
+      held.dragged ||= Math.hypot(event.clientX - held.client.x, event.clientY - held.client.y) > clickSlop()
+      if (held.dragged) held.way = dirToward(held.from, point, held.way)
+    },
+    onClick: (_point, event) => {
+      if (tapAllowed(event)) letGo(event.nativeEvent.shiftKey)
     },
   })
   useToolKey('Escape', () => {
-    if (!foot) return false
-    setFoot(null)
+    if (!press.current) return false
+    press.current = null
+    return true
+  })
+  // Rule 21: from then on it keeps that way, until the tool is left.
+  useToolKey('R', () => {
+    chosenWay = ((way.current + 1) % 4) as Way
+    if (press.current) press.current.way = chosenWay
     return true
   })
 
   // Read per frame rather than from a move handler: moves stop at the HUD and off the lot,
   // and a handler would leave the ghost where the pointer was last seen.
   useFrame(() => {
-    const point = useUI.getState().pointerWorld === null ? null : pointer.current
-    let next: Ghost | null = null
-    if (point && foot) {
-      lastDir.current = dirToward(foot, point, lastDir.current)
-      // The ghost shows the stair as a click would place it: fitted, or as drawn.
-      const fitted = fitAt(useHouse.getState().doc, levelId, foot, lastDir.current, width, radiusAt(point.x, base, point.z), ctrlKey.current, shape)
-      const shownAs = fitted ?? { at: foot, width }
-      next = { at: shownAs.at, dir: lastDir.current, width: shownAs.width }
-    } else if (point) {
-      next = { at: snapStairFoot(useHouse.getState().doc, point), dir: null, width }
-    }
-    const last = shown.current
-    if (
-      next === null
-        ? last === null
-        : last !== null && last.dir === next.dir && last.width === next.width && last.at.x === next.at.x && last.at.z === next.at.z
-    ) {
-      return
-    }
-    shown.current = next
-    setGhost(next)
+    const held = press.current
+    const point = held?.to ?? (lifted.current || useUI.getState().pointerWorld === null ? null : pointer.current)
+    const inputs = [point?.x, point?.z, held?.from, held?.way, chosenWay, ctrlKey.current, useHouse.getState().doc, useStairSettings.getState()]
+    if (inputs.every((value, i) => value === seen.current[i]) && seen.current.length > 0) return
+    seen.current = inputs
+    if (!point) return setGhost(null)
+    way.current = held?.way ?? wayAt(point)
+    const stair = standing(held?.from ?? point, way.current)
+    const problem = stairProblem(useHouse.getState().doc, stair)
+    setGhost((last) => (last && !problem && !last.problem && JSON.stringify(last.stair) === JSON.stringify(stair) ? last : { stair, problem, point }))
   })
 
-  if (!ghost) return null
-  if (ghost.dir === null) {
-    return (
-      <mesh position={[ghost.at.x, base + MARKER_LIFT, ghost.at.z]} rotation-x={-Math.PI / 2} raycast={noRaycast}>
-        <circleGeometry args={[MARKER_RADIUS, 24]} />
-        <meshBasicMaterial color={COLOR_POP} />
-      </mesh>
-    )
-  }
-  const stair: Stair = {
-    id: 'ghost',
-    levelId,
-    at: ghost.at,
-    dir: ghost.dir,
-    width: ghost.width,
-    finish: GHOST_FINISH,
-    ...shape,
-  }
-  // The real shape: an L, U or spiral as it would stand, with the rise and bottom a click would give it (v13).
-  const placed = withStanding(doc, stair)
+  return ghost ? <StairGhost {...ghost} base={base} /> : null
+}
+
+function StairGhost({ stair, problem, point, base }: Ghost & { base: number }) {
+  const doc = useHouse((s) => s.doc)
+  const open = useMemo(() => openSides(doc, stair), [doc, stair])
   return (
-    <StairParts
-      stair={stair}
-      height={stairRise(doc, placed)}
-      base={base + bottomOf(placed)}
-      look={stairProblem(doc, placed) ? 'invalid' : 'ghost'}
-    />
+    <>
+      <StairParts stair={stair} open={open} height={stairRise(doc, stair)} base={base + bottomOf(stair)} look={problem ? 'invalid' : 'ghost'} />
+      {problem ? (
+        // Beside the pointer, clear of it; zIndexRange keeps it under the HUD.
+        <Html position={[point.x, base, point.z]} zIndexRange={[0, 0]} style={{ ...labelStyle, margin: '16px 0 0 18px' }}>
+          {problem}
+        </Html>
+      ) : null}
+    </>
   )
 }

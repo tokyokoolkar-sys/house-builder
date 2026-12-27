@@ -68,7 +68,7 @@ describe('placing L and U stairs on a two-level house', () => {
     ['an L 0.9 m wide turning left', { kind: 'l' as const, turn: 'left' as const, at: at(-2.5, 1.4) }],
     ['a U turning right', { kind: 'u' as const, turn: 'right' as const, at: at(-2.5, -1.4) }],
   ])('%s fits the room, and cuts exactly its outline out of the slab above', (_, { kind, turn, at: foot }) => {
-    expect(placeStair({ levelId: 'ground', at: foot, dir: 0, width: 0.9, finish, kind, turn, railing: true })).toBe(true)
+    expect(placeStair({ levelId: 'ground', at: foot, dir: 0, width: 0.9, finish, kind, turn, railing: true })).toBeTruthy()
     const doc = useHouse.getState().doc
     const stair = Object.values(doc.stairs)[0]
     const outline = stairFootprint(stair, stairClimb(doc, 'ground'))
@@ -83,7 +83,7 @@ describe('placing L and U stairs on a two-level house', () => {
   })
 
   it('leaves the floor in an L\'s notch', () => {
-    expect(placeStair({ levelId: 'ground', at: at(-2.5, -1.4), dir: 0, width: 0.9, finish, kind: 'l', turn: 'right', railing: true })).toBe(true)
+    expect(placeStair({ levelId: 'ground', at: at(-2.5, -1.4), dir: 0, width: 0.9, finish, kind: 'l', turn: 'right', railing: true })).toBeTruthy()
     const floor = slabTest(useHouse.getState().doc, 'l1')
     // The notch: beside the first flight on the turn side, before the second flight.
     expect(floor(at(-1.5, 0.5))).toBe(true)

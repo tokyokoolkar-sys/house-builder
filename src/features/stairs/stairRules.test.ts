@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { emptyDoc } from '../../core/doc'
 import type { HouseDoc, Stair, Vec2, Wall } from '../../core/types'
-import { crossesOutline, dirToward, snapStairFoot, STAIR_ABOVE_FLOOR, STAIR_THROUGH_WALL, STAIR_UPSTAIRS_WALL, stairProblem, stepStairWidth } from './stairRules'
+import { crossesOutline, dirToward, snapStairFoot, STAIR_ABOVE_FLOOR, STAIR_THROUGH_WALL, STAIR_UPSTAIRS_WALL, stairProblem, stepStairWidth, wayAlongWall } from './stairRules'
 import { stairRise } from '../../core/levels'
 import { stairFootprint } from '../../core/stairs'
 import { LOT_DEFAULT } from '../../core/constants'
@@ -145,6 +145,33 @@ describe('dirToward', () => {
 
   it('keeps the last direction while the pointer is on the foot', () => {
     expect(dirToward(foot, at(1, 1), 3)).toBe(3)
+  })
+})
+
+describe('wayAlongWall (SPEC v55 rule 21)', () => {
+  // A wall along z = 0 from x -4 to 8 on a lot 24 m square, and another across x = 8.
+  const doc = docWithWall(at(-4, 0), at(8, 0))
+  const across = (x: number) => ({ ...doc, walls: { ...doc.walls, w2: { ...doc.walls.w1, id: 'w2', a: at(x, -5), b: at(x, 5) } } })
+
+  it('climbs along the nearest wall within 1.5 m, towards the side with more room', () => {
+    // 12 m to either edge from the middle; the wall across at x 8 leaves more room towards -x.
+    expect(wayAlongWall(doc, 'ground', at(-1, 1), 1)).toBe(0)
+    expect(wayAlongWall(doc, 'ground', at(1, 1), 1)).toBe(2)
+    expect(wayAlongWall(across(8), 'ground', at(-1, 1), 1)).toBe(2)
+    // Next to the wall across it goes along that one.
+    expect(wayAlongWall(across(8), 'ground', at(7.5, 1), 0)).toBe(1)
+  })
+
+  it('counts the 1.5 m from the face of the wall', () => {
+    expect(wayAlongWall(doc, 'ground', at(-1, 1.5), 1)).toBe(0)
+    expect(wayAlongWall(doc, 'ground', at(-1, 1.6), 1)).toBe(1)
+  })
+
+  it('keeps the last way with no wall near, on another storey, and with the same room either way', () => {
+    expect(wayAlongWall(doc, 'ground', at(0, 6), 3)).toBe(3)
+    expect(wayAlongWall(doc, 'up', at(-1, 1), 3)).toBe(3)
+    expect(wayAlongWall(doc, 'ground', at(0, 1), 2)).toBe(2)
+    expect(wayAlongWall(doc, 'ground', at(0, 1), 1)).toBe(0)
   })
 })
 

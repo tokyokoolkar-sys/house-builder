@@ -25,7 +25,7 @@ describe('placeStair on a platform (v13)', () => {
   it('sets the bottom in the commit that places it; the climb to the floor above is kept', () => {
     const before = stairs()
     // Foot on the 0.45 platform (x -5.5..-2.5, z 1.5..3.5), climbing +x; the head stays on the platform's level.
-    expect(placeStair({ levelId: GROUND_LEVEL_ID, at: { x: -5.2, z: 2 }, dir: 0, width: 0.6, finish })).toBe(true)
+    expect(placeStair({ levelId: GROUND_LEVEL_ID, at: { x: -5.2, z: 2 }, dir: 0, width: 0.6, finish })).toBeTruthy()
     expect(labels()).toEqual(['Place stair'])
     const stair = newStair(before)
     expect(stair).toMatchObject({ base: 0.45 })
@@ -36,7 +36,7 @@ describe('placeStair on a platform (v13)', () => {
   it('sets the climb to a platform under the head in the same commit', () => {
     const before = stairs()
     // Foot on the ground by the lounge, climbing +z: its head lands on the 0.45 platform.
-    expect(placeStair({ levelId: GROUND_LEVEL_ID, at: { x: -4, z: -0.5 }, dir: 1, width: 0.9, finish })).toBe(true)
+    expect(placeStair({ levelId: GROUND_LEVEL_ID, at: { x: -4, z: -0.5 }, dir: 1, width: 0.9, finish })).toBeTruthy()
     expect(labels()).toEqual(['Place stair'])
     const stair = newStair(before)
     expect(stair?.base).toBeUndefined()

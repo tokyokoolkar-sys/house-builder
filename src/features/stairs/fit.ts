@@ -5,8 +5,8 @@
 // width against the first wall.
 import { STAIR_WIDTH_MAX, STAIR_WIDTH_MIN } from '../../core/constants'
 import { wallsOnLevel } from '../../core/levels'
-import { stairDirection } from '../../core/stairs'
-import type { HouseDoc, Stair, Vec2 } from '../../core/types'
+import { stairDirection, stairPoint, type StairFlight, type StairLocal, type StairPlan } from '../../core/stairs'
+import type { HouseDoc, Id, Stair, Vec2 } from '../../core/types'
 import { straightFaces } from '../../core/wallFaces'
 
 const EPSILON = 1e-6
@@ -19,14 +19,13 @@ interface Face {
   looks: 1 | -1
 }
 
-/** The wall faces parallel to the climb that run alongside the stair's length, measured across the stair. */
-function facesAlongside(doc: HouseDoc, stair: Pick<Stair, 'levelId' | 'at' | 'dir'>, length: number): Face[] {
-  const along = stairDirection(stair.dir)
+/** The wall faces parallel to a line that run alongside `length` of it, measured across it from `at`. */
+function facesAlongside(doc: HouseDoc, levelId: Id, at: Vec2, along: Vec2, length: number): Face[] {
   const right = { x: -along.z, z: along.x }
-  const across = (p: Vec2) => (p.x - stair.at.x) * right.x + (p.z - stair.at.z) * right.z
-  const forward = (p: Vec2) => (p.x - stair.at.x) * along.x + (p.z - stair.at.z) * along.z
+  const across = (p: Vec2) => (p.x - at.x) * right.x + (p.z - at.z) * right.z
+  const forward = (p: Vec2) => (p.x - at.x) * along.x + (p.z - at.z) * along.z
   const faces: Face[] = []
-  for (const wall of wallsOnLevel(doc, stair.levelId)) {
+  for (const wall of wallsOnLevel(doc, levelId)) {
     const pair = straightFaces(wall)
     if (!pair) continue
     const centre = across(wall.a)
@@ -54,7 +53,7 @@ export function fitStair(
   length: number,
   radius: number,
 ): Pick<Stair, 'at' | 'width'> | null {
-  const faces = facesAlongside(doc, stair, length)
+  const faces = facesAlongside(doc, stair.levelId, stair.at, stairDirection(stair.dir), length)
   const half = stair.width / 2
   // A right side meets a face looking left (its wall further right); a left side, one looking right.
   const catches = faces
@@ -77,4 +76,72 @@ export function fitStair(
   const along = stairDirection(stair.dir)
   const right = { x: -along.z, z: along.x }
   return { width, at: { x: tidy(stair.at.x + right.x * middle), z: tidy(stair.at.z + right.z * middle) } }
+}
+
+/** The way a flight climbs in the house, and what lies to the right of someone climbing it. */
+export function flightWays(stair: Pick<Stair, 'dir'>, flight: Pick<StairFlight, 'along'>): { along: Vec2; right: Vec2 } {
+  const way = stairDirection(stair.dir)
+  const { f, s } = flight.along
+  const along = { x: way.x * f - way.z * s + 0, z: way.z * f + way.x * s + 0 }
+  return { along, right: { x: -along.z + 0, z: along.x } }
+}
+
+/** An edge of a stair in the house, with what is outside the stair on the right of it. */
+interface Edge {
+  from: Vec2
+  along: Vec2
+  length: number
+}
+
+/** v55 (SPEC v55 rule 33): the edges a stair catches on walls with besides its first flight: the last flight's sides, and those of a landing where no flight meets it. */
+function outerEdges(stair: Pick<Stair, 'at' | 'dir'>, { flights, landings, width }: StairPlan): Edge[] {
+  // Between two corners in the stair's frame, whichever way round has `out` on its right.
+  const edge = (a: StairLocal, b: StairLocal, out: StairLocal): Edge => {
+    const length = Math.abs(b.f - a.f) + Math.abs(b.s - a.s)
+    const along = { f: (b.f - a.f) / length, s: (b.s - a.s) / length }
+    const rightWay = -along.s * out.f + along.f * out.s > 0
+    const turned = rightWay ? along : { f: -along.f, s: -along.s }
+    return { from: stairPoint(stair, rightWay ? a : b), along: flightWays(stair, { along: turned }).along, length }
+  }
+  const last = flights[flights.length - 1]
+  const run = (last.risers - 1) * last.going
+  const sides = [1, -1].map((sign) => {
+    const out = { f: -last.along.s * sign, s: last.along.f * sign }
+    const foot = { f: last.at.f + (out.f * width) / 2, s: last.at.s + (out.s * width) / 2 }
+    return edge(foot, { f: foot.f + last.along.f * run, s: foot.s + last.along.s * run }, out)
+  })
+  const round = landings.flatMap(({ from, to }, i) => {
+    const [f0, f1] = [Math.min(from.f, to.f), Math.max(from.f, to.f)]
+    const [s0, s1] = [Math.min(from.s, to.s), Math.max(from.s, to.s)]
+    const [came, goes] = [flights[i].along, flights[i + 1].along]
+    const met = ({ f, s }: StairLocal) => (f === -came.f && s === -came.s) || (f === goes.f && s === goes.s)
+    return [
+      { out: { f: 1, s: 0 }, a: { f: f1, s: s0 }, b: { f: f1, s: s1 } },
+      { out: { f: -1, s: 0 }, a: { f: f0, s: s0 }, b: { f: f0, s: s1 } },
+      { out: { f: 0, s: 1 }, a: { f: f0, s: s1 }, b: { f: f1, s: s1 } },
+      { out: { f: 0, s: -1 }, a: { f: f0, s: s0 }, b: { f: f1, s: s0 } },
+    ].flatMap(({ out, a, b }) => (met(out) ? [] : [edge(a, b, out)]))
+  })
+  return [...sides, ...round]
+}
+
+/**
+ * v55 (SPEC v55 rule 33): a stair with landings, moved so that its landings and its last flight stand against the walls
+ * within `radius` of them, each way by itself, so a landing goes into a corner. `held`: its first flight has caught
+ * already and keeps it from moving across its climb. Null when nothing is caught.
+ */
+export function fitLandings(doc: HouseDoc, stair: Pick<Stair, 'levelId' | 'at' | 'dir'>, plan: StairPlan, radius: number, held: boolean): Vec2 | null {
+  const climb = stairDirection(stair.dir)
+  const caught = outerEdges(stair, plan).flatMap(({ from, along, length }) => {
+    const out = { x: -along.z, z: along.x }
+    const lengthways = Math.abs(out.x * climb.x + out.z * climb.z) > 0.5
+    if (held && !lengthways) return []
+    return facesAlongside(doc, stair.levelId, from, along, length)
+      .filter((face) => face.looks === -1 && Math.abs(face.side) <= radius)
+      .map(({ side }) => ({ lengthways, off: Math.abs(side), by: { x: out.x * side, z: out.z * side } }))
+  })
+  const nearest = (lengthways: boolean) => caught.filter((one) => one.lengthways === lengthways).sort((p, q) => p.off - q.off)[0]?.by
+  const [far, across] = [nearest(true), nearest(false)]
+  if (!far && !across) return null
+  return { x: tidy(stair.at.x + (far?.x ?? 0) + (across?.x ?? 0)), z: tidy(stair.at.z + (far?.z ?? 0) + (across?.z ?? 0)) }
 }
