@@ -2,7 +2,6 @@ import { Mesh } from 'three'
 import type { ThreeEvent } from '@react-three/fiber'
 import { memo, useMemo } from 'react'
 import { SLAB_THICKNESS } from '../../core/constants'
-import { DEFAULT_FINISH } from '../../core/finishes'
 import { bottomOf, useLevelPlace, wallTop } from '../../core/levels'
 import { useHouse } from '../../core/store'
 import { houseView, useView } from '../../core/view'
@@ -23,6 +22,7 @@ import { HangingOutline } from './HangingOutline'
 import { raisedTop, type TopPoint } from './toRoof'
 import { skinSide } from './thickness'
 import { wallHit } from './wallMath'
+import { stripWall } from './wallShape'
 import { emitWallClick, emitWallDown, emitWallMove, emitWallUp } from './wallPointer'
 import { pickData } from '../../core/pick'
 import { useWallRuns } from '../finishes/levelRuns'
@@ -75,6 +75,7 @@ function WallMesh({ wall, openings, bands, open, clear, outside }: WallMeshProps
   const rest = useHouse((s) => wallRestKey(s.doc, wall.id))
   // v43 (SPEC v43 J2): the runs its faces and its rest's take u from.
   const runs = useWallRuns(wall)
+  const strip = useMemo(() => stripWall(wall), [wall])
   // The same in the strip's own heights, which start a slab lower.
   const stripClear = useMemo(() => clear.map((one) => ({ ...one, low: one.low + SLAB_THICKNESS, high: one.high + SLAB_THICKNESS })), [clear])
   // v24 (SPEC H6): in Plan, a wall hanging over the active level is only a dashed outline (and a footprint Select picks).
@@ -142,19 +143,23 @@ function WallMesh({ wall, openings, bands, open, clear, outside }: WallMeshProps
         runs={runs}
       />
       {/* An upper wall rests on the slab's thickness, so it never floats where no room puts a slab under it. v43 (SPEC
-          v43 J3): not where the slabs lie under the whole wall; their edges reach its face, where this would lie. */}
+          v43 J3): not where the slabs lie under the whole wall; their edges reach its face, where this would lie. v56 (SPEC
+          v56 rule 1): in the wall's own paint, each face the part of the wall it is. */}
       {base > 0 && bottom === 0 && bands.length > 0 && rest !== '' && rest !== '[]' && (
-        <RestPieces pieces={rest} floor={base} raycast={active || picking || pointing ? Mesh.prototype.raycast : noRaycast} runs={runs} />
+        <RestPieces wall={strip} ends={bands[0].ends} outside={outside} pieces={rest} floor={base} raycast={active || picking || pointing ? Mesh.prototype.raycast : noRaycast} runs={runs} />
       )}
       {base > 0 && bottom === 0 && bands.length > 0 && rest === '' && (
         <group position-y={-SLAB_THICKNESS}>
           <WallBody
-            wall={wall}
+            wall={strip}
             openings={NO_OPENINGS}
             cutHeight={SLAB_THICKNESS}
             ends={bands[0].ends}
             clear={stripClear}
-            materialFor={() => wallMaterial(DEFAULT_FINISH.wall())}
+            materialFor={wallMaterial}
+            parts
+            strip
+            outside={outside}
             shadows
             raycast={active || picking || pointing ? Mesh.prototype.raycast : noRaycast}
             cutY={base - SLAB_THICKNESS}
