@@ -1,9 +1,12 @@
-// v56 (SPEC v56 rule 4): the brush on the sides of a slab: one edge or one rim at a time, the wall where its paint shows there.
+// v56 (SPEC v56 rule 4): the brush on the sides of a slab: one edge or one rim at a time, the wall where its paint shows there, and
+// the storey card for all of them at once.
 import { act } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
 import { Raycaster, Vector3, type Material, type Mesh } from 'three'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { loadManifold } from '../../core/csg'
 import { emptyDoc } from '../../core/doc'
+import { resetSlabEdge, setPartColor } from '../../core/finishEdit'
 import { DEFAULT_FINISH } from '../../core/finishes'
 import { levelBase } from '../../core/levels'
 import { useHouse } from '../../core/store'
@@ -14,6 +17,8 @@ import { pickHit } from '../../scene/highlight/pickMeshes'
 import { FloorsLayer } from '../floors/FloorsLayer'
 import { facedSlab } from '../floors/slabFaces'
 import { slabEdgeFor } from '../floors/materials'
+import { levelSlabEdgePart } from '../floors/slabEdge'
+import { SlabEdgeRow } from '../floors/SlabEdgeRow'
 import { resetRoom } from '../rooms/roomEdit'
 import { roomSelectionAt } from '../rooms/roomFinish'
 import { at, wall } from '../walls/testDocs'
@@ -217,6 +222,52 @@ describe('the brush on a slab (rule 4)', () => {
     await paint(rim(-2, 2))
     await paint(under(6, 0, E))
     expect([doc().levels[1].slabEdge, own().voids]).toEqual([STONE, ['a']])
+  })
+})
+
+describe('the storey card (rule 4)', () => {
+  const everything = () => paint(rim(-2, 2), rim(2, 0), under(2, -0.4, at(0, 0.3), 'l2'), under(-1.5, -2, at(0, 0.3)), under(6, 0, E), west())
+  /** The row as drawn: static rendering reads a store's initial state, so the house is put there for the moment. */
+  const chosen = () => {
+    const initial = useHouse.getInitialState()
+    const kept = initial.doc
+    initial.doc = doc()
+    const html = renderToStaticMarkup(<SlabEdgeRow levelId="l1" />)
+    initial.doc = kept
+    return /aria-pressed="(true|false)"[^>]*>Same as walls and ceiling/.exec(html)?.[1]
+  }
+
+  it('paints every edge and rim on its storey in one undo step, those with a paint of their own too', async () => {
+    await everything()
+    const before = own()
+    expect(before).toMatchObject({ voids: ['a'], stairs: ['s'], cuts: ['1', '2'] })
+    await act(async () => void setPartColor(levelSlabEdgePart('l1'), 'rose'))
+    expect(own()).toEqual({ ...none, cuts: ['2'] })
+    expect(doc().levels.map(({ slabEdge }) => slabEdge?.color)).toEqual([undefined, 'rose', undefined])
+    expect(labels()).toEqual(['Paint 6 parts', 'Slab edge colour'])
+    await act(async () => useHouse.getState().undo())
+    expect(own()).toEqual(before)
+  })
+
+  it('the same colour picked again still takes the single ones', async () => {
+    await act(async () => void setPartColor(levelSlabEdgePart('l1'), 'rose'))
+    expect(setPartColor(levelSlabEdgePart('l1'), 'rose')).toBe(false)
+    await paint(rim(-2, 2))
+    await act(async () => void expect(setPartColor(levelSlabEdgePart('l1'), 'rose')).toBe(true))
+    expect(own()).toEqual(none)
+  })
+
+  it('"Same as walls and ceiling" is chosen while nothing is painted, and takes everything off in one step', async () => {
+    expect([chosen(), resetSlabEdge('l1')]).toEqual(['true', false])
+    await paint(rim(-2, 2))
+    expect(chosen()).toBe('false')
+    await act(async () => void expect(resetSlabEdge('l1')).toBe(true))
+    expect([chosen(), own(), labels()]).toEqual(['true', none, ['Paint 1 part', 'Slab edge reset']])
+    await everything()
+    await act(async () => void setPartColor(levelSlabEdgePart('l1'), 'rose'))
+    expect(chosen()).toBe('false')
+    await act(async () => void resetSlabEdge('l1'))
+    expect([chosen(), own(), doc().levels[1].slabEdge]).toEqual(['true', { ...none, cuts: ['2'] }, undefined])
   })
 })
 

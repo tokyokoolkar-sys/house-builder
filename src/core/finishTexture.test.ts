@@ -10,6 +10,7 @@ import {
   setPartTexture,
   setPartTextureScale,
   slabEdgePart,
+  storeySlabEdgePart,
   turnPartTexture,
   wallSidePart,
 } from './finishEdit'
@@ -90,6 +91,19 @@ describe('an unset part (rule 2)', () => {
     expect(edge.unset?.(house().doc)).toBe(true)
     expect(setPartColor(edge, 'sage')).toBe(true)
     expect(house().doc.levels.find((level) => level.id === 'up')?.slabEdge).toEqual({ kind: 'brick', color: 'sage' })
+  })
+
+  it("v56: a storey's slab edge set beside a single one painted by itself: the same colour picked is a change, and it keeps its texture", () => {
+    const own = { kind: 'brick' as const, color: '#a85d42' as const, texture: { id: 'red_brick', scale: 2, turn: 1 as const } }
+    house().commit('Level', (draft) => void draft.levels.push({ id: 'up', height: 3, slabEdge: own }))
+    const storey = storeySlabEdgePart('up', () => own)
+    expect(setPartColor(storey, own.color)).toBe(false)
+    house().commit('Void', (draft) => {
+      draft.voids.v = { id: 'v', levelId: 'up', nodes: [{ x: 0, z: 0 }, { x: 1, z: 0 }, { x: 1, z: 1 }], railing: false, railingFinish: { kind: 'painted', color: 'chalk' }, rim: { kind: 'plaster', color: 'rose' } }
+    })
+    expect(setPartColor(storey, own.color)).toBe(true)
+    expect(house().doc.levels[1].slabEdge).toEqual(own)
+    expect(Object.hasOwn(house().doc.voids.v, 'rim')).toBe(false)
   })
 })
 

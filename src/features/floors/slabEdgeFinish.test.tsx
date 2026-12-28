@@ -187,7 +187,7 @@ describe('the level card', () => {
     const kept = initial.doc
     initial.doc = doc()
     expect(renderToStaticMarkup(<SlabEdgeRow levelId="ground" />)).toBe('')
-    expect(renderToStaticMarkup(<SlabEdgeRow levelId="l1" />)).toContain('Same as ceiling below')
+    expect(renderToStaticMarkup(<SlabEdgeRow levelId="l1" />)).toContain('Same as walls and ceiling')
     initial.doc = kept
   })
 })

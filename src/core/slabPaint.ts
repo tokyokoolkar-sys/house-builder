@@ -13,6 +13,35 @@ function setRims(shape: FreeShape, rims: NonNullable<FreeShape['rims']>): void {
   else delete shape.rims
 }
 
+/** Whether an edge or a rim in this level's slabs has a paint of its own. */
+export function hasOwnSlabPaints(doc: HouseDoc, levelId: Id): boolean {
+  const below = doc.levels[indexOf(doc, levelId) - 1]?.id
+  return (
+    Object.values(doc.rooms).some((room) => room.levelId === levelId && room.edge) ||
+    Object.values(doc.floors).some((floor) => floor.levelId === levelId && floor.edge) ||
+    Object.values(doc.voids).some((shape) => shape.levelId === levelId && shape.rim) ||
+    Object.values(doc.stairs).some((stair) => stair.levelId === below && stair.rim) ||
+    // A cut made solid opens no hole; it keeps its rims in case it is made a cut again.
+    Object.values(doc.shapes).some((shape) => shape.mode === 'cut' && shape.rims?.[rimKey(doc, shape.levelId, levelId)])
+  )
+}
+
+/** Takes the paint of every single edge and rim in this level's slabs off a draft: they wear the storey's again. */
+export function clearOwnSlabPaints(draft: HouseDoc, levelId: Id): void {
+  // A stair's hole is in the slab of the level over it.
+  const below = draft.levels[indexOf(draft, levelId) - 1]?.id
+  for (const room of Object.values(draft.rooms)) if (room.levelId === levelId) delete room.edge
+  for (const floor of Object.values(draft.floors)) if (floor.levelId === levelId) delete floor.edge
+  for (const shape of Object.values(draft.voids)) if (shape.levelId === levelId) delete shape.rim
+  for (const stair of Object.values(draft.stairs)) if (stair.levelId === below) delete stair.rim
+  for (const shape of Object.values(draft.shapes)) {
+    if (!shape.rims) continue
+    const rims = { ...shape.rims }
+    delete rims[rimKey(draft, shape.levelId, levelId)]
+    setRims(shape, rims)
+  }
+}
+
 /**
  * Every cut's rims after the list of levels changed from `before` to the draft's: each stays with the slab it is in, and goes
  * with a slab that went.
