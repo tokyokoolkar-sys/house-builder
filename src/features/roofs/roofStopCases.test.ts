@@ -88,7 +88,7 @@ describe('a roof at taller walls, where a review found it wrong', () => {
       const lowest = (beams: typeof now) => Math.min(...beams.flatMap(({ a, b }) => [a.y, b.y]))
       expect(lowest(now)).toBeGreaterThan(lowest(was) - 1e-3)
       const [ridge] = now.filter(({ a, b }) => Math.abs(a.z - 3) < 1e-6 && Math.abs(b.z - 3) < 1e-6)
-      expect([ridge.a.x, ridge.b.x].sort((p, q) => p - q)[1]).toBeCloseTo(-Math.max(thickness / 2, overhang), 4)
+      expect([ridge.a.x, ridge.b.x].sort((p, q) => p - q)[1]).toBeCloseTo(-thickness / 2, 4)
     }
   })
 

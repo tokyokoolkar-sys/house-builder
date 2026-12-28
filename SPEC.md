@@ -955,7 +955,7 @@ Words: a **flat ceiling** is a ceiling at the walls' top under a pitched roof; *
 ### Inside the rooms (track I)
 
 5. **Ceiling: Open / Flat** on a pitched roof's card. Flat: each room of the level under it whose outline lies wholly inside the roof's outline gets a ceiling at its walls' top, drawn by the per-room ceiling path (`AutoFloors` `ceilingFloor`), with the roof's `ceilingFinish` (default plaster, paintable). It hides when its roof hides or when the cutaway shows a lid; the walker never stands on it; Measure hits it. As built: drawn by its own component (`RoofCeilings`), and the paint brush does not paint it (its finish is set on the roof card).
-6. **Beams** on a gable, shed or butterfly roof's card while the ceiling is Open: rafters `size` × 2·`size` deep under the underside every `spacing` across the slope, a ridge beam on gables, each rafter stopping at the outer wall face; instanced; paintable; hidden with the roof. Not on hip, mansard or cone in v17.
+6. **Beams** on a gable, shed or butterfly roof's card while the ceiling is Open: rafters `size` × 2·`size` deep under the underside every `spacing` across the slope, a ridge beam on gables, from gable wall to gable wall whatever the overhangs (v56, waiting for the user's yes: DECISIONS v56), each rafter stopping at the outer wall face; instanced; paintable; hidden with the roof. Not on hip, mansard or cone in v17.
 7. **Niche and Shelf presets** in the shape tool only if they work by hand first (an attached cut box makes a niche in a 30 cm wall; an attached solid box makes a shelf). Niche depth is at most the wall's thickness − 5 cm. If either does not work by hand, that preset is left out and OBSTACLES says why.
 
 ### Low walls (track W)

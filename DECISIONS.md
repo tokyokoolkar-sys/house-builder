@@ -1862,5 +1862,6 @@ The step after v55 in the order of ROADMAP section E, before the new screen. Not
   - the grid of the facade's cell editor, which draws a pattern and places nothing in the house;
   - a shape on a wall stays on it until the pointer is 0.5 m off its line, a Cut box over a wall still goes into it, and a cut pushed to within 3 cm of right through goes through, as with Shift;
   - points set before Alt was pressed stay where they were caught.
+- **The ridge beam of a gable runs from wall to wall. Waiting for the user's yes: it changes how saved houses with beams look.** Since v17 it ended its end's overhang inside the gable wall, for the overhang was taken off the wall line, which does not hold it: 0.3 m short of each wall with the usual overhang, 1 m with the longest, and with one of half the ridge's length it had no length and no place. Now it ends in the wall, 1 cm behind its outer face, thick or thin: on the face its end would lie in one plane with the gable's plaster, and they would flicker. At a taller wall it ends at that wall's face, and dormers take their piece out of it as before.
 - A list in a test (snapping/noSnap.test.tsx) names every file that places or drags something and what Alt does there. A new one that is not in it fails the test.
 - Inside a text field Alt with a letter is left to the browser, as some keyboards type signs with it.
