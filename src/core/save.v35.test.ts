@@ -49,8 +49,8 @@ function rawWith(patch: Raw, version = 35): Raw {
 }
 
 describe('save v35', () => {
-  it('a new house is v35, and what it holds reads back as written', () => {
-    expect(emptyDoc().version).toBe(35)
+  it('what a new house holds reads back as written', () => {
+    expect(emptyDoc().version).toBe(36)
     expect(read(JSON.parse(docText(house())))).toEqual(house())
     const straight = house({ ...plain, bends: [] })
     expect(read(JSON.parse(docText(straight))).stairs.s).toEqual({ ...plain, bends: [] })

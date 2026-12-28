@@ -714,6 +714,7 @@ function floor(f: Fields, id: string, path: string, context: Context): FloorShap
       version >= 5
         ? wallFinish(f.sideFinish, `${path}.sideFinish`)
         : DEFAULT_FINISH.wall(platform ? oneOf(f.sidePaint, OLD_WALL_COLORS, `${path}.sidePaint`) : 'chalk'),
+    ...ownPaint(f, 'edge', path, version),
     ...shownFlags(f, path, version),
   }
 }
@@ -745,6 +746,7 @@ function voidShape(f: Fields, id: string, path: string, context: Context): Void 
           railingPicked: pickedOf(f.railingPicked),
         })
       : {}),
+    ...ownPaint(f, 'rim', path, context.version),
     ...shownFlags(f, path, context.version),
   }
 }
@@ -1065,6 +1067,7 @@ function stair(f: Fields, id: string, path: string, context: Context): Stair {
           picked: pickedOf(f.picked),
         })
       : {}),
+    ...ownPaint(f, 'rim', path, context.version),
     ...shownFlags(f, path, context.version),
   }
   // v14 (Q23, rule 22): a climb that would take the stair's top past the floor above is cut down to reach it: left out.
@@ -1126,6 +1129,7 @@ function room(f: Fields, id: string, path: string, context: Context): RoomFinish
     at: point(f.at, `${path}.at`),
     floor: finish(f.floor, floorKinds(context.version), `${path}.floor`),
     ceiling: wallFinish(f.ceiling, `${path}.ceiling`),
+    ...ownPaint(f, 'edge', path, context.version),
   }
 }
 
@@ -1180,6 +1184,19 @@ function shapeAttach(value: unknown, path: string, levelId: Id, walls: Record<Id
   return wall?.levelId === levelId ? attach : undefined
 }
 
+/** v56 (save v36, SPEC v56 rules 2, 3 and 5): the paint of one slab's edge or one hole's rim; read from v36 only. */
+const ownPaint = <K extends 'edge' | 'rim'>(f: Fields, key: K, path: string, version: number): Partial<Record<K, WallFinish>> =>
+  version >= 36 && f[key] !== undefined ? ({ [key]: wallFinish(f[key], `${path}.${key}`) } as Partial<Record<K, WallFinish>>) : {}
+
+/** v56: a cut's rims, by how many levels over its own; a key that is no such number, or further off than there are levels, is dropped. */
+function rimsOf(value: unknown, path: string): Record<string, WallFinish> | undefined {
+  const rims = Object.entries(object(value, path)).flatMap(([key, rim]) => {
+    const over = Number(key)
+    return Number.isInteger(over) && String(over) === key && Math.abs(over) < MAX_LEVELS ? [[key, wallFinish(rim, `${path}.${key}`)] as const] : []
+  })
+  return rims.length ? Object.fromEntries(rims) : undefined
+}
+
 function shape(f: Fields, id: string, levelId: Id, path: string, walls: Record<Id, Wall>, version: number): FreeShape {
   const kind = oneOf(f.kind, FREE_SHAPE_KINDS, `${path}.kind`)
   const read: FreeShape = {
@@ -1192,6 +1209,7 @@ function shape(f: Fields, id: string, levelId: Id, path: string, walls: Record<I
     size: shapeSize(f.size, `${path}.size`),
     rotation: shapeTurn(f.rotation, `${path}.rotation`),
     finish: wallFinish(f.finish, `${path}.finish`),
+    ...(version >= 36 && f.mode === 'cut' ? defined({ rims: optional(f.rims, (v) => rimsOf(v, `${path}.rims`)) }) : {}),
     ...shownFlags(f, path, version),
   }
   // v16 (since v12): the join this shape is in; settleJoins (in shapes) drops one that cannot hold.
@@ -1561,6 +1579,8 @@ function customColors(value: unknown): string[] {
  * Since v21 (SPEC v34) an opening may have a glass unit; older ones have Thin glass.
  * Since v22 (SPEC v36) a facade layer may be a pattern, and a railing a screen; older ones are neither.
  * Since v35 (SPEC v55) a stair may have a list of landings, and a stair or railing a style; older ones have neither.
+ * Since v36 (SPEC v56) a slab's edge and a hole's rim may have a paint of their own; older ones wear the level's, or what
+ * they wear without one.
  */
 function readDoc(value: unknown): HouseDoc {
   const doc = object(value, 'The file')
@@ -1609,9 +1629,10 @@ function readDocFields(doc: Fields): HouseDoc {
     version !== 32 &&
     version !== 33 &&
     version !== 34 &&
-    version !== 35
+    version !== 35 &&
+    version !== 36
   )
-    fail('version', '1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34 or 35')
+    fail('version', '1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35 or 36')
   // v19: the lot first, so that whatever is clamped to it reads the house's own (SPEC v19 rule 4).
   const savedLot = lot(doc.lot, version)
   const savedSite = readSite(doc.site, version)
@@ -1668,8 +1689,9 @@ function readDocFields(doc: Fields): HouseDoc {
     // v40 (save v25): catalog textures; v42 (save v26): railings linked to an edge; v45 (save v27): the street's style; v46 (save v28): Smooth points, Smooth blend, Roundness;
     // v47 (save v29): hex tiling; v48 (save v30): followers; v49 (save v31): roofs and floors that follow a room;
     // v50 (save v32): shapes the knife made on a drawn floor or a roof; v52 (save v33): plants' shapes and seeds, hedges.
-    // v53 (save v34): the four kinds of street; v55 (save v35): stairs of any number of landings, and finished styles.
-    version: 35,
+    // v53 (save v34): the four kinds of street; v55 (save v35): stairs of any number of landings, and finished styles; v56
+    // (save v36): the edges of single slabs and the rims of single holes.
+    version: 36,
     levels: docLevels,
     site: savedSite,
     walls,
