@@ -68,13 +68,13 @@ describe('startCameraKeys', () => {
     expect(heldKeys().d).toBe(false)
   })
 
-  it('ignores Ctrl, Meta and Alt combinations', () => {
+  it('ignores Ctrl and Meta combinations, and moves on with Alt held (SPEC v56 rule 15)', () => {
     press(target, 'keydown', 'w', { ctrlKey: true })
     press(target, 'keydown', 'a', { metaKey: true })
     press(target, 'keydown', 's', { altKey: true })
     expect(heldKeys().w).toBe(false)
     expect(heldKeys().a).toBe(false)
-    expect(heldKeys().s).toBe(false)
+    expect(heldKeys().s).toBe(true)
   })
 
   it('releases every key when the window loses focus', () => {

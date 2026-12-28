@@ -105,8 +105,6 @@ function useBrushPointer(): Target | null {
       last.current = null
       dropStroke()
     }
-    // A lone Alt would hand the keyboard to the browser's menu.
-    const alt = (event: KeyboardEvent) => event.key === 'Alt' && event.preventDefault()
     const hover = (event: PointerEvent) => {
       const under = event.buttons || usePlacing.getState().placing ? null : probe({ x: event.clientX, y: event.clientY })
       const next = onSlab.current ? under : null
@@ -120,8 +118,6 @@ function useBrushPointer(): Target | null {
     window.addEventListener('pointermove', move)
     window.addEventListener('pointerup', up)
     window.addEventListener('pointercancel', cancel)
-    window.addEventListener('keydown', alt)
-    window.addEventListener('keyup', alt)
     return () => {
       element.removeEventListener('pointermove', hover)
       element.removeEventListener('pointerleave', leave)
@@ -129,8 +125,6 @@ function useBrushPointer(): Target | null {
       window.removeEventListener('pointermove', move)
       window.removeEventListener('pointerup', up)
       window.removeEventListener('pointercancel', cancel)
-      window.removeEventListener('keydown', alt)
-      window.removeEventListener('keyup', alt)
       cancel()
     }
   }, [element, get])
