@@ -395,13 +395,13 @@ describe('ridgeArrow', () => {
 
 describe('pitchShiftRange', () => {
   it('lets both slopes move together until the first of them reaches the range', () => {
-    expect(pitchShiftRange(gable({ pitchDeg: 30, pitchDegB: 40 }))).toEqual({ min: -15, max: 20 })
-    expect(pitchShiftRange(gable({ pitchDeg: 40, pitchDegB: 30 }))).toEqual({ min: -15, max: 20 })
+    expect(pitchShiftRange(gable({ pitchDeg: 30, pitchDegB: 40 }))).toEqual({ min: ROOF_PITCH_MIN - 30, max: 20 })
+    expect(pitchShiftRange(gable({ pitchDeg: 40, pitchDegB: 30 }))).toEqual({ min: ROOF_PITCH_MIN - 30, max: 20 })
   })
 
   it('is nothing at all for slopes already at both ends, and always holds 0', () => {
     expect(pitchShiftRange(gable({ pitchDeg: ROOF_PITCH_MIN, pitchDegB: ROOF_PITCH_MAX }))).toEqual({ min: 0, max: 0 })
-    expect(pitchShiftRange(gable({ pitchDeg: 70, pitchDegB: 10 }))).toEqual({ min: 0, max: 0 })
+    expect(pitchShiftRange(gable({ pitchDeg: 70, pitchDegB: ROOF_PITCH_MIN - 1 }))).toEqual({ min: 0, max: 0 })
   })
 })
 

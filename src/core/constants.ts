@@ -391,12 +391,14 @@ export const BAND_STEP = 0.1
 export const BAND_DEFAULT = 1
 
 export const ROOF_STYLES: readonly RoofStyle[] = ['flat', 'gable', 'cone', 'hip', 'shed', 'butterfly', 'mansard'] // v15: the last three from v11; v17: mansard from v13
-export const ROOF_PITCH_MIN = 15
+/** v56 (SPEC v56 rule 17): lower, a ridge can hardly be made out; that is the flat roof */
+export const ROOF_PITCH_MIN = 5
 export const ROOF_PITCH_MAX = 60
 export const ROOF_PITCH_DEFAULT = 35
 /** the overhang a new roof gets, from the outer wall face (v1–v3 roofs had 0.3 from the wall centre line) */
 export const ROOF_OVERHANG = 0.3
-export const ROOF_OVERHANG_MAX = 1
+/** v56 (SPEC v56 rule 17) */
+export const ROOF_OVERHANG_MAX = 2
 /** baseOffset limits, metres either side of the wall tops */
 export const ROOF_BASE_OFFSET_MAX = 1
 export const ROOF_SLAB_DEFAULT = 0.2

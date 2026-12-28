@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { DEFAULT_SITE, OPENING_PRESETS } from './constants'
+import { DEFAULT_SITE, OPENING_PRESETS, ROOF_OVERHANG_MAX, ROOF_PITCH_MIN } from './constants'
 import { emptyDoc } from './doc'
 import { DEFAULT_FINISH } from './finishes'
 import { docText, importFile, initPersistence, newChallenge, newProject, parseDoc, renameOne } from './save'
@@ -870,7 +870,7 @@ describe('parseDoc', () => {
     ['a roof without overhangs', (r) => drop(r.roofs.r1, 'overhangs'), /overhangs/],
     ['a roof with one overhang too few', (r) => void r.roofs.r1.overhangs.pop(), /roofs\.r1\.overhangs/],
     ['an overhang that is not a number', (r) => set(r.roofs.r1.overhangs, '1', 'wide'), /roofs\.r1\.overhangs\.1/],
-    ['an overhang past 1 m', (r) => set(r.roofs.r1.overhangs, '1', 1.5), /roofs\.r1\.overhangs\.1/],
+    ['an overhang past the longest', (r) => set(r.roofs.r1.overhangs, '1', ROOF_OVERHANG_MAX + 0.1), /roofs\.r1\.overhangs\.1/],
     ['a negative overhang', (r) => set(r.roofs.r1.overhangs, '0', -0.1), /roofs\.r1\.overhangs\.0/],
     ['a roof without pitchDegB', (r) => drop(r.roofs.r1, 'pitchDegB'), /pitchDegB/],
     ['a roof without base offset', (r) => drop(r.roofs.r1, 'baseOffset'), /baseOffset/],
@@ -1563,11 +1563,16 @@ describe('parseDoc on a version 13 house (SPEC v17)', () => {
     expect(doc.walls.w4).not.toHaveProperty('low')
   })
 
-  it('reads a mansard’s upper pitch back unchanged, and pulls it into 15..60', () => {
+  it('reads a mansard’s upper pitch back unchanged, and pulls it into the pitches a roof may have', () => {
     const r3 = roof('r3', 'mansard', { pitchDegUpper: 25 })
     expect(parsed(house({ r3 })).roofs.r3).toEqual(r3)
     expect(parsed(house({ r3: roof('r3', 'mansard', { pitchDegUpper: 80 }) })).roofs.r3.pitchDegUpper).toBe(60)
-    expect(parsed(house({ r3: roof('r3', 'mansard', { pitchDegUpper: 5 }) })).roofs.r3.pitchDegUpper).toBe(15)
+    expect(parsed(house({ r3: roof('r3', 'mansard', { pitchDegUpper: 2 }) })).roofs.r3.pitchDegUpper).toBe(ROOF_PITCH_MIN)
+  })
+
+  it('opens a roof at the lowest pitch and the longest overhang as it was saved (SPEC v56 rule 18)', () => {
+    const r2 = roof('r2', 'gable', { pitchDeg: ROOF_PITCH_MIN, pitchDegB: ROOF_PITCH_MIN, overhangs: [ROOF_OVERHANG_MAX, 0.3, ROOF_OVERHANG_MAX, 0] })
+    expect(parsed(house({ r2 })).roofs.r2).toEqual(r2)
   })
 
   it('drops an upper pitch on a roof that is not a mansard', () => {
@@ -1577,7 +1582,7 @@ describe('parseDoc on a version 13 house (SPEC v17)', () => {
   it('reads a mansard’s lower pitch up to MANSARD_PITCH_MAX, and a gable’s as before', () => {
     expect(parsed(house({ r3: roof('r3', 'mansard', { pitchDeg: 72 }) })).roofs.r3.pitchDeg).toBe(72)
     expect(parsed(house({ r3: roof('r3', 'mansard', { pitchDeg: 80 }) })).roofs.r3.pitchDeg).toBe(75)
-    expect(parsed(house({ r3: roof('r3', 'mansard', { pitchDeg: 10 }) })).roofs.r3.pitchDeg).toBe(15)
+    expect(parsed(house({ r3: roof('r3', 'mansard', { pitchDeg: 2 }) })).roofs.r3.pitchDeg).toBe(ROOF_PITCH_MIN)
     expect(parsed(house({ r2: roof('r2', 'gable', { pitchDeg: 80 }) })).roofs.r2.pitchDeg).toBe(80)
   })
 

@@ -2,6 +2,7 @@
 // walls: every solid closed (a skylight cuts nothing else), and the surface that walls and the walker read the mesh as drawn.
 import { describe, expect, it } from 'vitest'
 import '../../core/pick'
+import { ROOF_OVERHANG_MAX, ROOF_PITCH_MIN } from '../../core/constants'
 import { levelTop } from '../../core/levels'
 import type { Dormer, HouseDoc, RoofShape, RoofStyle, Vec2, Wall } from '../../core/types'
 import { docWith, wall } from '../walls/testDocs'
@@ -230,6 +231,25 @@ describe('random roofs at random taller walls', () => {
     [[-6, 0], [0, 0], [0, 3], [-3, 3], [-3, 6], [-6, 6]],
     [[-9, 0], [0, 0], [0, 6], [-3, 6], [-3, 3], [-6, 3], [-6, 6], [-9, 6]],
   ]
+  it.each([0, 0.297, Math.PI / 4])('are closed and drawn as they are read at the lowest pitch and the longest overhang, turned by %f (SPEC v56 rule 17)', (angle) => {
+    const next = random(17)
+    const low = { pitchDeg: ROOF_PITCH_MIN, pitchDegB: ROOF_PITCH_MIN }
+    const check = (made: House) => {
+      const doc = house({ overhang: ROOF_OVERHANG_MAX, patch: low, ...made, angle })
+      const what = JSON.stringify(made)
+      expect(open(doc), what).toBe(0)
+      expect(apart(doc, 100, next, made.cone ? 0.05 : 4e-3), what).toEqual([])
+    }
+    for (const walls of [[], BLOCK, [[0, 1.7, 0, 4.1]], [[0, 0, 0, 6, { thickness: 0.4 }]]] as Line[][]) {
+      for (const nodes of SHAPES) {
+        // Eaves on both sides of a gap cross once they reach its middle, at whatever overhang: the U's is 3 m wide.
+        check({ nodes, style: 'hip', walls, overhang: nodes === SHAPES[4] ? 1.4 : ROOF_OVERHANG_MAX })
+        check({ nodes, style: 'mansard', walls, overhang: 0.1, patch: { pitchDegUpper: ROOF_PITCH_MIN } })
+      }
+      for (const style of ['gable', 'shed', 'butterfly'] as const) for (const ridgeAlongFirstEdge of [true, false]) check({ nodes: RECT, style, walls, patch: { ...low, ridgeAlongFirstEdge } })
+      check({ cone: { x: -2.5, z: 3, r: 2.5 }, style: 'cone', walls })
+    }
+  })
   it.each([1, 2, 3, 4, 5, 6])('are closed and drawn as they are read (seed %i)', (seed) => {
     const next = random(seed * 7919)
     const pick = <T>(of: readonly T[]): T => of[Math.floor(next() * of.length)]
