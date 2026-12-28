@@ -208,18 +208,10 @@
 
 /* More stands where the card of anything else stands, and over the row of tools where that would run into it. */
 .hud .bar-more {
-  --tall: calc(100% - 2 * var(--above-toolbar));
   width: 300px;
-  max-height: var(--tall);
   outline: none;
   /* Its rows are kept in their place by stillRows, which the browser's own way of doing that would add to. */
   overflow-anchor: none;
-}
-
-/* A warning over the numbers stands higher than the card may be without one, so that it is seen as it comes and no row moves:
-   two lines with the space round them. A card that is not full is no lower for it. */
-.hud .bar-more:has(> .bar-warnings:empty) {
-  max-height: calc(var(--tall) - 67px);
 }
 
 .bar-more-head {
@@ -236,8 +228,8 @@
 
 @media (max-width: 1599.98px) {
   .hud .bar-more {
-    --tall: calc(100% - var(--above-toolbar) - 190px);
     bottom: var(--above-toolbar);
+    max-height: calc(100% - var(--above-toolbar) - 190px);
   }
 }
 
@@ -249,8 +241,8 @@
 
 @media (max-width: 760px) {
   .hud .bar-more {
-    --tall: 40%;
     bottom: var(--above-bar);
+    max-height: 40%;
   }
 
   .hud:has(.bar-more) .strip {
@@ -281,12 +273,20 @@
   align-items: center;
 }
 
-.bar-warnings > .bar-problem {
+.bar-more > .bar-problem {
   margin-top: 8px;
 }
 
-.bar-warnings:not(:empty) + .option-group {
+.bar-more > .bar-problem + .option-group {
   margin-top: 12px;
+}
+
+/* One that came where it could not be seen stands over the rows at an end of the card until it is scrolled (stillRows). */
+.hud .bar-more > .bar-problem[data-aside] {
+  position: sticky;
+  z-index: 1;
+  background: linear-gradient(rgb(240 170 40 / 0.2) 0 0), var(--cream);
+  box-shadow: 0 0 0 8px var(--cream);
 }
 
 .bar-pop .finish-chips {
