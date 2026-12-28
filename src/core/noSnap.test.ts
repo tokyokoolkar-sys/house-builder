@@ -118,6 +118,22 @@ describe('Alt pressed and let go (SPEC v56 rule 14)', () => {
     expect(moves.map(({ buttons }) => buttons)).toEqual([1, 0])
   })
 
+  it('tells the still mouse where it is once a panel that opened over it has closed, and no panel', () => {
+    // The browser tells such a mouse that it is over something else, and of no move.
+    const panel = new EventTarget()
+    pointer('pointermove', canvas)
+    pointer('pointerout', canvas)
+    pointer('pointerover', panel)
+    const [under, over] = [heardBy(canvas), heardBy(panel)]
+    key('keydown', 'Alt', true)
+    key('keyup', 'Alt', false)
+    expect([under.length, over.length]).toEqual([0, 0])
+    pointer('pointerout', panel)
+    pointer('pointerover', canvas)
+    key('keydown', 'Alt', true)
+    expect([under.length, over.length]).toEqual([1, 0])
+  })
+
   it('tells nothing in view mode, where nothing is placed', () => {
     pointer('pointermove', canvas)
     const moves = heardBy(canvas)

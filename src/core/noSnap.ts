@@ -54,6 +54,14 @@ function onPointer(event: PointerEvent): void {
   last = event.type === 'pointerup' && event.pointerType !== 'mouse' ? null : event
 }
 
+/**
+ * What the pointer is over now. A still mouse is told no more than that when a panel closes under it; onGone has just let go of the
+ * panel. Alt itself is left to the keys and the pointer's moves.
+ */
+function onOver(event: PointerEvent): void {
+  last = event
+}
+
 /** Alt + Tab takes the key's release to another window. */
 const onBlur = () => holdAlt(false)
 
@@ -73,11 +81,13 @@ const KEYS = ['keydown', 'keyup'] as const
 export function watchAlt(): () => void {
   for (const type of KEYS) window.addEventListener(type, onKey, true)
   for (const type of POINTER) window.addEventListener(type, onPointer, true)
+  window.addEventListener('pointerover', onOver, true)
   for (const type of GONE) window.addEventListener(type, onGone, true)
   window.addEventListener('blur', onBlur)
   return () => {
     for (const type of KEYS) window.removeEventListener(type, onKey, true)
     for (const type of POINTER) window.removeEventListener(type, onPointer, true)
+    window.removeEventListener('pointerover', onOver, true)
     for (const type of GONE) window.removeEventListener(type, onGone, true)
     window.removeEventListener('blur', onBlur)
     held = false
