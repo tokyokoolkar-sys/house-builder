@@ -181,10 +181,24 @@ describe('a finish drawn ahead, some rows at a time', () => {
     const done = await anew()
     await new Promise<void>((resolve) => void done.finishesAhead([kind], true, resolve))
     same(done)
-    const begun = await anew()
-    const stop = begun.finishesAhead([kind], true, () => expect.unreachable('was stopped'))
-    await new Promise((resolve) => setTimeout(resolve, 80))
-    stop()
-    same(begun)
+    // Stopped after so many goes, of one row each by this clock: in the picture, and for the slats in their normal map.
+    for (const goes of kind === 'timber' ? [1, 300] : [1]) {
+      const begun = await anew()
+      let now = 0
+      const clock = vi.spyOn(performance, 'now').mockImplementation(() => (now += 5))
+      let go = () => {}
+      vi.stubGlobal('requestIdleCallback', (work: () => void) => void (go = work))
+      vi.stubGlobal('cancelIdleCallback', () => (go = () => {}))
+      const finished = vi.fn()
+      const stop = begun.finishesAhead([kind], true, finished)
+      for (let i = 0; i < goes; i++) go()
+      stop()
+      go()
+      expect(clock).toHaveBeenCalledTimes(3 * goes)
+      expect(finished).not.toHaveBeenCalled()
+      clock.mockRestore()
+      vi.unstubAllGlobals()
+      same(begun)
+    }
   })
 })
