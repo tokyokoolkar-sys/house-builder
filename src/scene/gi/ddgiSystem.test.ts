@@ -528,6 +528,40 @@ describe('the BVH buffers (v35)', () => {
       system.dispose()
     })
 
+    it('counts the stillness from the change itself where it came while a rebuild ran', async () => {
+      const scene = new Scene()
+      const some = boxes(4).map((mesh) => Object.assign(mesh, { castShadow: true, receiveShadow: true }))
+      scene.add(...some)
+      const at = { changed: -Infinity }
+      const system = new DDGISystem(stubRenderer() as never, scene, { content: () => scene, changedAt: () => at.changed, inputHeld: () => true })
+      const inside = system as unknown as { building: boolean }
+      const look = () => {
+        clock += 50
+        system.frame()
+      }
+      system.setEnabled(true)
+      for (let i = 0; i < 60 && !inside.building; i++) look()
+      expect(inside.building).toBe(true)
+      some[0].position.x += 1
+      at.changed = clock
+      for (let i = 0; i < 500 && inside.building; i++) await draw()
+      expect(system.bvhBuilds).toBe(1)
+      expect(clock - at.changed).toBeGreaterThan(200)
+      // It has stood still for long enough by now: the first look at it begins the next, and that ends the matter.
+      look()
+      expect(inside.building).toBe(true)
+      for (let i = 0; i < 500 && inside.building; i++) await draw()
+      expect(system.bvhBuilds).toBe(2)
+      for (let i = 0; i < 20; i++) look()
+      expect(inside.building).toBe(false)
+      // A change after it waits as ever.
+      some[0].position.x += 1
+      at.changed = clock
+      look()
+      expect(inside.building).toBe(false)
+      system.dispose()
+    })
+
     it('ends when Bounced light is switched off half-way, and lets the page rest', async () => {
       const scene = new Scene()
       scene.add(...boxes(4).map((mesh) => Object.assign(mesh, { castShadow: true, receiveShadow: true })))

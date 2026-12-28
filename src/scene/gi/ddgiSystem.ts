@@ -1111,6 +1111,7 @@ const noCamera = () => null
 const notHeld = () => false
 const neverChanged = () => -Infinity
 const noRooms = () => {}
+const NO_BUILD = { from: Infinity, to: -Infinity }
 const NO_SOURCES = { camera: noCamera, inputHeld: notHeld, handMoving: notHeld, changedAt: neverChanged, rooms: noRooms }
 
 /** A material the probes light: three's standard and physical materials, unless it has an environment of its own. */
@@ -1295,6 +1296,8 @@ export class DDGISystem implements GlassHost {
   /** the meshes whose render data the switch is still to make again, a batch a frame */
   private refreshing: Mesh[] = []
   private compiling = false
+  /** v55: when the last rebuild began and ended, until the scene has been looked at after it (checkScene) */
+  private lastBuild = NO_BUILD
   /**
    * counts the turnings on and off (and dispose): a compile ahead belongs to the turning on it started in, and one
    * still running after an Off (and maybe an On again) is stale: it neither marks the compile done nor starts a switch
@@ -2380,6 +2383,12 @@ export class DDGISystem implements GlassHost {
     this.lampLights = lamps
     this.pruneTouched()
     if (this.building) return
+    // v55: a change made while the last rebuild ran is as old as it is, not as this first look at it after it: the stillness
+    // that is waited for has begun with the change. So a rebuild that let pictures go by does not put the next one off too.
+    const { from, to } = this.lastBuild
+    const changedAt = this.sources.changedAt()
+    const since = changedAt > from && changedAt <= to ? changedAt : now
+    this.lastBuild = NO_BUILD
     // The world matrices as the coming draw will have them: this runs before the frame's render, which is where three
     // brings them up to date, so a mesh a React commit has just added or moved still has its old (or no) placement.
     // Read stale, its signature changed again a frame later, and the later rebuild's houseBounds (which updates them)
@@ -2403,14 +2412,12 @@ export class DDGISystem implements GlassHost {
       // A single edit (the scene still before it, nothing held) is rebuilt once nothing more has changed for QUICK_MS:
       // one edit or view switch can reach the scene over a few React commits, and each would otherwise be a rebuild of
       // its own. Anything else waits for SETTLE_MS of stillness.
-      const still = now - this.lastChangeAt >= SETTLE_MS
-      this.lastChangeAt = now
+      const still = since - this.lastChangeAt >= SETTLE_MS
+      this.lastChangeAt = since
       const quick = still && !this.sources.inputHeld() && this.signature !== ''
-      this.pending = { signature, since: now, quick }
-      return
-    } else if (now - this.pending.since < (this.pending.quick ? QUICK_MS : SETTLE_MS)) {
-      return
+      this.pending = { signature, since, quick }
     }
+    if (now - this.pending.since < (this.pending.quick ? QUICK_MS : SETTLE_MS)) return
     this.pending = null
     this.signature = signature
     void this.rebuild(meshes, panes, giSignature, plants)
@@ -2523,6 +2530,7 @@ export class DDGISystem implements GlassHost {
       this.giSignature = ''
     } finally {
       this.building = false
+      this.lastBuild = { from: start, to: performance.now() }
     }
   }
 
