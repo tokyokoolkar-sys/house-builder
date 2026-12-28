@@ -37,6 +37,7 @@ import { useIsHidden } from '../../core/visibility'
 import { clickSlop, doubleTap, fromFinger, tappedNode } from '../../core/pointer'
 import { useSmoothSwitch } from './useSmoothSwitch'
 import { EdgePlus } from '../../scene/placing/EdgePlus'
+import { useGridFloor } from '../../scene/gridFloors'
 
 const HANDLE_RADIUS = 0.16
 
@@ -257,6 +258,8 @@ function FloorView({ floor }: { floor: FloorShape }) {
   const cutTop = useHoledTop(flushed, cuts, sheetTop, geometry)
   const patchOn = usePatchSlabs(floor, preview)
   const patchBody = useMemo(() => [...cuts, ...patchOn], [cuts, patchOn])
+  const shown = relation !== 'above' && !hidden
+  useGridFloor(`floor:${floor.id}`, shown ? { levelId: floor.levelId, outline: flushed, holes: cuts, top: sheetTop, finish: floor.finish } : null)
   const rim = useMemo(() => (floor.height < 0 ? pitRim(rooms, flushed) : 0), [floor.height, rooms, flushed])
   // v46 (SPEC v46 rule 25): a floor that rounds is outlined as drawn, rounded.
   const ring = roundnessOf(floor) > 0 ? flushed : nodes
@@ -269,7 +272,7 @@ function FloorView({ floor }: { floor: FloorShape }) {
     useUI.getState().setSelection({ kind: 'floor', id: floor.id })
   }
 
-  if (relation === 'above' || hidden) return null
+  if (!shown) return null
   const surface: Surface = {
     onClick: selecting ? select : undefined,
     // Always passed, so that an inert floor can become pickable again.

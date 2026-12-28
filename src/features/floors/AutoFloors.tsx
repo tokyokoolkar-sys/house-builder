@@ -26,6 +26,7 @@ import { roomSlabCuts, windowCuts } from './fit'
 import { glassRoom, slabOutline, tallInto } from './slab'
 import { HoledSlab } from './SlabMesh'
 import { pickData } from '../../core/pick'
+import { useGridFloor } from '../../scene/gridFloors'
 import { clickSlop } from '../../core/pointer'
 
 const noRaycast = () => null
@@ -74,6 +75,7 @@ function RoomFloor({ room, y }: { room: Room; y: number }) {
   const shown = useCutSheet(`room:${room.id}`, room.polygon, y, geometry, 0, pits)
   const pick = useRoomPick(GROUND_LEVEL_ID)
   const { floor } = useRoomLook(GROUND_LEVEL_ID, room)
+  useGridFloor(`room:${GROUND_LEVEL_ID}:${room.id}`, { levelId: GROUND_LEVEL_ID, outline: room.polygon, holes: pits, top: y, finish: floor })
   const tag = pickData({ room: { levelId: GROUND_LEVEL_ID, id: room.id }, part: 'floor' })
   return <mesh geometry={shown} material={floorMaterial(floor)} receiveShadow userData={tag} {...pick} />
 }
@@ -104,6 +106,7 @@ function RoomSlab({ levelId, base, room, cuts, top, outline }: RoomSlabProps) {
   const { floor } = useRoomLook(levelId, room)
   // Its own edge finish, its level's, else the ceiling colour of the room below (v56: but for the walls standing on it).
   const { finish, painted } = useRoomEdge(levelId, room)
+  useGridFloor(`room:${levelId}:${room.id}`, { levelId, outline, holes: cuts, top, finish: floor })
   return (
     <HoledSlab
       outline={outline}
