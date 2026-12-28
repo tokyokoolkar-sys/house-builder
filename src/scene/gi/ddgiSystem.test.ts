@@ -342,6 +342,44 @@ describe('the BVH buffers (v35)', () => {
     }
   })
 
+  it('v55: the tree over all meshes is split over pictures too, and none of it is traced before it is whole', async () => {
+    const pictures: (() => void)[] = []
+    vi.stubGlobal('document', { hidden: false })
+    vi.stubGlobal('requestAnimationFrame', (callback: () => void) => pictures.push(callback))
+    let clock = 0
+    const now = vi.spyOn(performance, 'now').mockImplementation(() => (clock += 10))
+    /** How many pictures a rebuild goes over. */
+    const rebuilt = async (bvh: GIBVH) => {
+      let done = false
+      void bvh.refresh().then((ok) => (done = ok))
+      let drawn = 0
+      while (!done && drawn < 1000) {
+        const picture = pictures.shift()
+        if (picture) drawn++
+        picture?.()
+        await new Promise((resolve) => setTimeout(resolve, 0))
+      }
+      return drawn
+    }
+    try {
+      const some = boxes(8)
+      const bvh = new GIBVH(some, { attributes: { position: 'vec4f' } })
+      bvh.allowed = new Set(some)
+      await rebuilt(bvh)
+      const before = (bvh as unknown as { bvh: unknown }).bvh
+      expect(before).toBeTruthy()
+      // Every mesh's own tree is kept, so what is left is the tree over them (15 nodes) and the packing (two pieces a mesh).
+      const run = rebuilt(bvh)
+      for (let i = 0; i < 5; i++) await new Promise((resolve) => setTimeout(resolve, 1))
+      expect((bvh as unknown as { bvh: unknown }).bvh).toBe(before)
+      expect(await run).toBeGreaterThan(15 + 16)
+      expect((bvh as unknown as { bvh: unknown }).bvh).not.toBe(before)
+    } finally {
+      now.mockRestore()
+      vi.unstubAllGlobals()
+    }
+  })
+
   it('a buffer that must grow keeps its storage node and swaps its value: no new trace kernel', async () => {
     type Kept = Record<'nodes' | 'objects' | 'geometry', { attribute: { array: Uint32Array; addEventListener(type: string, fn: () => void): void }; node: { value: unknown } }>
     const first = boxes(2)

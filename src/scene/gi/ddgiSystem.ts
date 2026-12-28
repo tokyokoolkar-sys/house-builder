@@ -36,7 +36,6 @@ import { float, renderGroup, storage, uniform } from 'three/tsl'
 import { StorageBufferAttribute, StructTypeNode, type ComputeNode, type Node, type WebGPURenderer } from 'three/webgpu'
 import { MeshBVH, SAH } from 'three-mesh-bvh'
 import { BYTES_PER_NODE, NOT_INTERSECTED, STOP_TRAVERSAL, UINT32_PER_NODE } from 'three-mesh-bvh/src/core/Constants.js'
-import { ClusteredBVH } from 'three-mesh-bvh/src/webgpu/ClusteredBVH.js'
 import { getRaycastFirstHitFn } from 'three-mesh-bvh/src/webgpu/shapecastFns/getRaycastFirstHitFn.js'
 import { getSampleTrianglePointFn } from 'three-mesh-bvh/src/webgpu/shapecastFns/getSampleTrianglePointFn.js'
 import { getShapecastFn } from 'three-mesh-bvh/src/webgpu/shapecastFns/getShapecastFn.js'
@@ -63,6 +62,7 @@ import {
   wgslTagFn,
 } from 'three-mesh-bvh/webgpu'
 import { surfaceAlbedo } from './albedo'
+import { ClusterTree } from './clusterTree'
 import { isWithin, sweepAfter } from '../afterCompile'
 import { outlinesLost } from '../highlight/outlineAhead'
 import { REASSIGNED_BY_VIEW } from '../sky/LightPool'
@@ -203,6 +203,8 @@ const SETTLE_MS = 200
 const QUICK_MS = 120
 /** a rebuild builds the changed geometries' BVHs in slices of about this long (ms), the frames drawing in between */
 const SLICE_MS = 8
+/** v55: and splits the tree over all of them, once the longest piece by far, in slices of this long (ms) */
+const TREE_SLICE_MS = 5
 /** a buffer that must grow is made this much larger than it needs, so the next edit seldom grows it again */
 const HEADROOM = 1.5
 /** a sun that turns further than this (degrees) is a sun step */
@@ -386,7 +388,7 @@ interface PackedState {
   bvh: unknown
   _packedObjects: { object: Object3D; instanceId: number; group: number; data: GeometryData | null; primitiveRange: null }[]
   _updateId: number
-  _getTransformMap(bvh: ClusteredBVH): Map<string, RecordInfo>
+  _getTransformMap(bvh: ClusterTree): Map<string, RecordInfo>
 }
 
 const _inverse = new Matrix4()
@@ -463,8 +465,8 @@ function opaqueAnyHitFn(view: { storage: { objects: unknown }; fns: { getTriangl
  * - its update (`update` below) is the library's (BVHComputeData.update in three-mesh-bvh 0.10.1, pinned), done in
  *   slices: the changed geometries' BVHs, the cluster tree, then the geometry and node packing, waiting for the next
  *   picture whenever a slice has run SLICE_MS, and the buffers swapped in one step at the end. One update in one go held the
- *   main thread for about 55 ms on the 40-room house even when one wall had changed; its longest piece is now the
- *   cluster tree (about 25 ms). Each geometry's BVH is kept across updates (the library clears its own cache). v36: a
+ *   main thread for about 55 ms on the 40-room house even when one wall had changed. v55: the cluster tree, its longest
+ *   piece, is split in slices too (ClusterTree). Each geometry's BVH is kept across updates (the library clears its own cache). v36: a
  *   mesh of one material has one root over its whole geometry (indirect, see oneRoot), not one per group.
  * - the packed data goes into buffers it keeps (with headroom), and the storage members always point at those, so the
  *   compiled trace kernel stays bound to the same GPU buffers and need not be built again after an edit (the library
@@ -575,10 +577,10 @@ export class GIBVH extends BVHComputeData {
     const current = () => {
       if (updateId !== state._updateId) throw SUPERSEDED
     }
-    const pause = async () => {
+    const pause = async (limit = SLICE_MS) => {
       current()
       const spent = performance.now() - start
-      if (spent < SLICE_MS) return
+      if (spent < limit) return
       longest = Math.max(longest, spent)
       await nextPicture()
       current()
@@ -613,13 +615,14 @@ export class GIBVH extends BVHComputeData {
       return found as unknown as BVHRoots | null
     }
 
-    // 2. The cluster tree over every object (one piece: the library builds it in one call). Each object's BVH and range
+    // 2. The cluster tree over every object: its clusters in one piece, then split in slices. Each object's BVH and range
     // are kept as the tree got them: the tree's node ids point into those BVHs' roots, so the packing below must use the
     // same ones even if an edit during a pause has since given a mesh new geometry (asking again would build a new BVH,
     // whose roots the ids do not fit, and block the page while it builds).
     const used = new Map<Object3D, { bvh: BVHRoots | null; range: Range }[]>()
-    current()
-    const bvh = new ClusteredBVH(root, {
+    // The clusters take about 4 ms on the 40-room house: a piece of their own, unless next to nothing was done yet.
+    await pause(1)
+    const bvh = new ClusterTree(root, {
       strategy: SAH,
       getBVH: (object: Object3D, instance: number) => {
         const range: Range = { start: 0, count: 0, vertexStart: 0, vertexCount: 0 }
@@ -631,6 +634,8 @@ export class GIBVH extends BVHComputeData {
       },
       primitiveLimit: total < 3 ? Infinity : 64,
     })
+    await pause(1)
+    while (!bvh.split(() => performance.now() - start >= TREE_SLICE_MS)) await pause(TREE_SLICE_MS)
     await pause()
 
     // 3. What to pack: each geometry once, each referenced cluster subtree once (as the library does, with maps).
