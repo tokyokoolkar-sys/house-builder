@@ -215,13 +215,14 @@ describe('the brush on a slab (rule 4)', () => {
     expect([more.length, min.x, max.x, min.z, max.z]).toEqual([0, -2.5, -1.5, 1.5, 2.5])
   })
 
-  it("on a glass slab it still reaches the storey's edge", async () => {
+  it('finds nothing on the sides and the underside of a glass slab, and leaves the storey as it is', async () => {
     await act(async () => useHouse.getState().commit('glass', (draft) => void (draft.floors.f.finish = { kind: 'glass', color: 'chalk' } as never)))
-    const hit = under(6, 0, E)
-    expect(partLabel(doc(), hit.target!)).toBe('Level 1 · Slab edge')
+    const below = pickHit(new Raycaster(new Vector3(5, levelBase(doc(), 'l1') - 1, 0), new Vector3(0, 1, 0)), scene())
+    expect(below!.part).toBe('slabEdge')
+    for (const hit of [under(6, 0, E), underBrush(doc(), below)]) expect(hit).toEqual({ target: null, locked: false, slab: true })
+    // The room beside it takes paint as ever, its own edge alone.
     await paint(rim(-2, 2))
-    await paint(under(6, 0, E))
-    expect([doc().levels[1].slabEdge, own().voids]).toEqual([STONE, ['a']])
+    expect([doc().levels[1].slabEdge, own().voids]).toEqual([undefined, ['a']])
   })
 })
 

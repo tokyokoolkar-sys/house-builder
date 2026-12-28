@@ -10,7 +10,7 @@ import { pickOf } from '../../core/pick'
 import { useHouse } from '../../core/store'
 import { useToolKey } from '../../core/toolKeys'
 import { pickHeld, useStickyKeys } from '../../core/stickyKeys'
-import type { HouseDoc, Id, Selection } from '../../core/types'
+import type { HouseDoc } from '../../core/types'
 import { useUI } from '../../core/ui'
 import { useHover } from '../../scene/highlight/hoverStore'
 import { meshesOf, partGeometry, pickHit } from '../../scene/highlight/pickMeshes'
@@ -137,21 +137,19 @@ function useBrushPointer(): Target | null {
   return edge
 }
 
-/** The meshes that draw slabs, or only those of one level; partGeometry then takes their edge faces. */
-function slabsOf(scene: Object3D, doc: HouseDoc, levelId?: Id): Mesh[] {
+/** The meshes that draw slabs. */
+function slabsOf(scene: Object3D): Mesh[] {
   const found: Mesh[] = []
   scene.traverseVisible((object) => {
     if (!(object instanceof Mesh)) return
     const tag = pickOf(object)
-    if (!tag) return
-    const on = 'room' in tag ? tag.room.levelId : tag.selection.kind === 'floor' ? doc.floors[tag.selection.id]?.levelId : undefined
-    if (on !== undefined && (levelId === undefined || on === levelId)) found.push(object)
+    if (tag && ('room' in tag || tag.selection.kind === 'floor')) found.push(object)
   })
   return found
 }
 
 /** v56 (SPEC v56 rule 4): the sides of a slab a target paints, in the mesh's own coordinates; null when it paints none of them. */
-function sidesGeometry(mesh: Mesh, doc: HouseDoc, target: Target & { selection: Selection }): BufferGeometry | null {
+function sidesGeometry(mesh: Mesh, doc: HouseDoc, target: Target): BufferGeometry | null {
   const tag = pickOf(mesh)
   if (!tag) return null
   const hits = (face: SlabFace) => paintsFace(doc, target, tag, face)
@@ -176,10 +174,9 @@ function facesOf(scene: Object3D, doc: HouseDoc, target: Target): [Mesh, BufferG
       const geometry = faces(mesh)
       return geometry ? [[mesh, geometry]] : []
     })
-  if (!('selection' in target)) return drawn(slabsOf(scene, doc, target.levelId), (mesh) => partGeometry(mesh, target.part))
   const own = target.part === 'slabEdge' || target.part === 'rim' ? [] : drawn(meshesOf(scene, doc, [target.selection]), (mesh) => partGeometry(mesh, target.part))
   // A wall's paint goes on over the edges it stands on.
-  const sides = ['wall', 'room', 'floor', 'void', 'stair', 'shape'].includes(target.selection.kind) ? drawn(slabsOf(scene, doc), (mesh) => sidesGeometry(mesh, doc, target)) : []
+  const sides = ['wall', 'room', 'floor', 'void', 'stair', 'shape'].includes(target.selection.kind) ? drawn(slabsOf(scene), (mesh) => sidesGeometry(mesh, doc, target)) : []
   return [...own, ...sides]
 }
 
