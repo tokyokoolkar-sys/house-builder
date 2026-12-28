@@ -299,7 +299,7 @@ The user built a whole house on the live version (v54) and wrote down what went 
 | F4 | (found) A balcony floor does not lie straight along a slantwise wall | At a corner a point can catch where one wall's face crosses the dashed line on past another wall, a few centimetres beside the corner the two faces make (`pickSnap`; replayed). The corner of the faces should win | First |
 | F5 | The grid cannot be seen where a floor lies | The grid is drawn 5 mm over the level and the tops of the floors lie at 10 mm or more, so they cover it | First |
 | F6 | Roofs still flicker where they meet (z-fighting) | Two roofs can have a face in one plane, and nothing cuts them against each other. The user knows that fusing is not built yet | With fusing |
-| F7 | The railing of an opening in a floor cannot be changed | Live: on or off, and its finish. v55: click it and pick a style and handrail from the pictures | Done in v55 |
+| F7 | The railing of an opening in a floor cannot be changed | Live: on or off, and its finish. v55: click it and pick a style and handrail from the pictures | Done, live with v55 |
 
 ## Wishes
 
@@ -323,7 +323,7 @@ The user built a whole house on the live version (v54) and wrote down what went 
 
 ## Order (agreed 2026-12-28)
 
-1. **v55, the stairs**, goes live once the user says so.
+1. **v55, the stairs**: live since 2026-12-28 (main 8236ae8).
 2. **v56, repairs and limits**: F1, F2, F4, F5, W1, W2, W3 and the key of W4. Its questions are answered (DECISIONS "Repairs and limits, round 1").
 3. **v57, the new screen** (agreed 2026-12-27), with W5 and W6.
 4. **v58, fusing** (agreed), with F6 and the rest of W4.
