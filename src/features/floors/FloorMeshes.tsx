@@ -259,7 +259,7 @@ function FloorView({ floor }: { floor: FloorShape }) {
   const patchOn = usePatchSlabs(floor, preview)
   const patchBody = useMemo(() => [...cuts, ...patchOn], [cuts, patchOn])
   const shown = relation !== 'above' && !hidden
-  useGridFloor(`floor:${floor.id}`, shown ? { levelId: floor.levelId, outline: flushed, holes: cuts, top: sheetTop, finish: floor.finish } : null)
+  useGridFloor(`floor:${floor.id}`, shown ? { levelId: floor.levelId, outline: flushed, holes: cuts, top: sheetTop, finish: floor.finish, drawn: true } : null)
   const rim = useMemo(() => (floor.height < 0 ? pitRim(rooms, flushed) : 0), [floor.height, rooms, flushed])
   // v46 (SPEC v46 rule 25): a floor that rounds is outlined as drawn, rounded.
   const ring = roundnessOf(floor) > 0 ? flushed : nodes

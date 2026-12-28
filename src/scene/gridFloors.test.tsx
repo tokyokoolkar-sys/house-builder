@@ -132,6 +132,17 @@ describe('the lines read on every floor (rule 9)', () => {
     expect([tone('oak', '#ffffff'), tone('tile', '#202020'), tone('glass'), tone('water')]).toEqual(['dark', 'light', 'clear', 'clear'])
   })
 
+  it('are dark on a light floor in a room of dark boards, a platform as low as the boards among them', async () => {
+    const lay = (height: number) =>
+      act(async () => useHouse.getState().commit('Lay', (draft) => void (draft.floors.inside = { id: 'inside', levelId: 'ground', nodes: box(-9.5, -9.5, 2, 2), height, finish: DEFAULT_FINISH.floor('tile'), sideFinish: DEFAULT_FINISH.wall() })))
+    expect(over(-8, -8.5)).toEqual([{ y: 0.015, light: true }])
+    await lay(0)
+    expect(over(-8, -8.5)).toEqual([{ y: 0.025, light: false }])
+    await lay(0.01)
+    expect(over(-8, -8.5)).toEqual([{ y: 0.015, light: false }])
+    expect(over(-7, -7.2)).toEqual([{ y: 0.015, light: true }])
+  })
+
   it('stand out by a quarter at least on any grey, whichever they are', () => {
     const [light, dark] = ['light', 'dark'].map((tone) => {
       const line = lines().find((one) => colour(one).r > 0.5 === (tone === 'light'))!
