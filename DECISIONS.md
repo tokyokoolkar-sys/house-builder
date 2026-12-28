@@ -1846,3 +1846,19 @@ The step after v55 in the order of ROADMAP section E, before the new screen. Not
 - **Q5 A low flat roof's edge at a taller slantwise wall:** it should stop neatly at the taller part, in the roofs step, with the edges.
 - **Repaired without a question:** the foot of an upper wall wears that wall's own paint; nothing of a neighbouring wall or slab stands in front of a window two storeys high; a floor's corner catches the corner the wall faces make.
 - **The plan, agreed (the user, 2026-12-28: "CLI builder"):** this step is **v56**; the new screen moves to v57 and fusing to v58 (older notes that say v56 for the new screen mean v57). Built by the Code Mode CLI builder stair-look, checked here, started once v55 is live. Not building: roofs that flicker where they meet (fusing), one side or all sides of a wall (new screen), the low roof's pointed end (roofs), a button for Alt on a touch screen. Right when: one rim painted leaves the others alone; no floor hides the grid; with Alt held nothing placed or dragged snaps; the user has seen the new limits in pictures and says they look right; saved houses open as before but for the white strip and the pieces before the glass; the checks pass, a reviewer has tried to break it, and the 40-room house stays under 33.3 ms.
+
+## v56 Repairs, the grid and Alt: choices where the brief left room (2026-12-28)
+
+- **What a release costs.** With the walls of the upper storey painted, a wall's release upstairs is about 4 ms dearer than before phases 1 and 2 (66, 65 and 63 ms against 59, 61 and 61, three runs each in turns), for a slab's edge now asks which wall stands on it. On the ground floor, and with walls in chalk, it is no dearer.
+- **The side and the underside of a glass slab take no paint (rule 4).** The brush finds nothing there: no tint, no label, no stroke, nothing to pick up. It painted every edge of the storey, because glass has no edge of its own to paint. The storey's card still sets them all.
+- **The corners a point catches at a junction of walls (rule 7)** are the corners of the walls' bodies put together, as seen. Not offered: a nub under 3 mm, the foot of a slit narrower than about 3 degrees, a bend of about 1 degree or less. Past the junction's farthest corner the edge of a floor, a roof or an opening is caught again.
+- **The grid's lines (rules 8 and 9)** are light, and dark on a floor whose colour is lighter than a middle tone (luminance 0.4), both as faint as the grid was. The colour chosen for the floor decides, not the hour, so they do not change as the sun goes down. On glass and in a pool they are light and drawn after it, for the water would cover those on the pool's bottom.
+- The grid no longer glides from storey to storey with the camera: the floors change at once, and lines on their way up would pass through them.
+- Over a stair's hole or an opening the lines run on at the storey's height, as where there is no floor.
+- **Alt (rules 11 to 16).** Kept although Alt is held, as limits or as what the tool is for:
+  - a stair's bends move by whole steps, as a flight has no half ones; a stair near a wall still turns along it, to its own centimetre;
+  - the grid of the facade's cell editor, which draws a pattern and places nothing in the house;
+  - a shape on a wall stays on it until the pointer is 0.5 m off its line, a Cut box over a wall still goes into it, and a cut pushed to within 3 cm of right through goes through, as with Shift;
+  - points set before Alt was pressed stay where they were caught.
+- A list in a test (snapping/noSnap.test.tsx) names every file that places or drags something and what Alt does there. A new one that is not in it fails the test.
+- Inside a text field Alt with a letter is left to the browser, as some keyboards type signs with it.
