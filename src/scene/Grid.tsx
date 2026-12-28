@@ -8,6 +8,8 @@ import { gridOnFloors, useGridFloors, type GridTone } from './gridFloors'
 
 const noRaycast = () => null
 
+/** v56 (SPEC v56 rule 9): light lines vanish on a light floor, so there they are dark. */
+const COLORS: Record<GridTone, string> = { light: '#fff8e6', dark: '#3a2f25', clear: '#fff8e6' }
 /** after glass floors and water, which are drawn at 1 */
 const CLEAR_ORDER = 2
 
@@ -17,7 +19,7 @@ function Lines({ points, tone, opacity }: { points: number[]; tone: GridTone; op
   useEffect(() => () => geometry.dispose(), [geometry])
   return (
     <lineSegments geometry={geometry} raycast={noRaycast} renderOrder={tone === 'clear' ? CLEAR_ORDER : 0}>
-      <lineBasicMaterial color="#fff8e6" transparent opacity={opacity} depthWrite={false} />
+      <lineBasicMaterial color={COLORS[tone]} transparent opacity={opacity} depthWrite={false} />
     </lineSegments>
   )
 }

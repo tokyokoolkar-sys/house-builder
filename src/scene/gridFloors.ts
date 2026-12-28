@@ -1,7 +1,9 @@
-// v56 (SPEC v56 rules 8 and 10): the floors the build grid lies on, each as it is drawn now (a drag's shape among them), and
+// v56 (SPEC v56 rules 8 to 10): the floors the build grid lies on, each as it is drawn now (a drag's shape among them), and
 // the grid's lines cut to them. The floors tell of themselves (useGridFloor); the grid (Grid.tsx) reads those of the storey in view.
 import { useEffect, useSyncExternalStore } from 'react'
+import { Color } from 'three'
 import { GRID_Y } from '../core/constants'
+import { resolveColor } from '../core/finishes'
 import type { FloorFinish, Id, Vec2 } from '../core/types'
 import { gridLines } from './gridLines'
 
@@ -51,11 +53,17 @@ function subscribe(listener: () => void): () => void {
 
 export const useGridFloors = (levelId: Id): readonly GridFloor[] => useSyncExternalStore(subscribe, () => gridFloorsOf(levelId))
 
-/** What the lines are drawn in: light ones, and light ones drawn after a floor that is seen through. */
-export type GridTone = 'light' | 'clear'
+/** What the lines are drawn in: light ones, dark ones on a light floor, and light ones drawn after a floor that is seen through. */
+export type GridTone = 'light' | 'dark' | 'clear'
+/** a floor lighter than this (linear luminance) takes dark lines: where a light and a dark one stand out alike */
+const LIGHT_FLOOR = 0.4
 
-// Glass, and a pool, whose water lies over the lines on its bottom.
-const gridTone = ({ kind }: FloorFinish): GridTone => (kind === 'glass' || kind === 'water' ? 'clear' : 'light')
+export function gridTone({ kind, color }: FloorFinish): GridTone {
+  // Glass, and a pool, whose water lies over the lines on its bottom.
+  if (kind === 'glass' || kind === 'water') return 'clear'
+  const { r, g, b } = new Color(resolveColor(color))
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b > LIGHT_FLOOR ? 'dark' : 'light'
+}
 
 type Span = readonly [from: number, to: number]
 /** a line this near a floor's edge lies on the floor, whichever side of it the edge is */
@@ -99,7 +107,7 @@ export interface GridSize {
  * and everywhere else across the lot at the storey's height.
  */
 export function gridOnFloors(all: readonly GridFloor[], { hx, hz, step, skip }: GridSize): Record<GridTone, number[]> {
-  const lines: Record<GridTone, number[]> = { light: [], clear: [] }
+  const lines: Record<GridTone, number[]> = { light: [], dark: [], clear: [] }
   const highest = [...all].sort((a, b) => b.top - a.top).map((floor) => ({ floor, tone: gridTone(floor.finish), box: boxOf(floor.outline) }))
   const lay = (across: 'x' | 'z', half: number, other: number) => {
     const draw = (tone: GridTone, at: number, y: number, [from, to]: Span) =>

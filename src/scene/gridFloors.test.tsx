@@ -1,19 +1,20 @@
-// v56 (SPEC v56 rules 8 and 10): the build grid lies on every floor of the storey in view, at that floor's height, and runs on across
+// v56 (SPEC v56 rules 8 to 10): the build grid lies on every floor of the storey in view, at that floor's height, and runs on across
 // the lot where there is none; it is worked out anew only when a floor, the lot or its size changes.
 import { act } from 'react'
 import type { LineBasicMaterial, LineSegments, Object3D } from 'three'
+import { Color } from 'three'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { emptyDoc } from '../core/doc'
 import { DEFAULT_FINISH } from '../core/finishes'
 import { useHouse } from '../core/store'
-import type { FloorFinishKind, HouseDoc, Vec2 } from '../core/types'
+import type { ColorRef, FloorFinishKind, HouseDoc, Vec2 } from '../core/types'
 import { useUI } from '../core/ui'
 import { setHidden } from '../core/visibility'
 import { FloorsLayer } from '../features/floors/FloorsLayer'
 import { at, wall } from '../features/walls/testDocs'
 import { mountScene, type Rig } from '../features/walls/testRig'
 import { Grid } from './Grid'
-import { gridOnFloors } from './gridFloors'
+import { gridOnFloors, gridTone } from './gridFloors'
 import { groundSubscribers } from './groundPointer'
 
 vi.mock('@react-three/drei', () => ({ Html: () => null, Edges: () => null, Line: () => null }))
@@ -118,6 +119,31 @@ describe('the grid lies on every floor (rule 8)', () => {
     const at = (y: number) => light.filter((v, i) => i % 6 === 1 && Math.abs(v - y) < 1e-9).length
     // Lines along its two near and two far edges count as on it.
     expect([at(0.505), at(0.015) > 0]).toEqual([10, true])
+  })
+})
+
+describe('the lines read on every floor (rule 9)', () => {
+  it('are dark on a light floor and light on the others, on glass and in a pool', () => {
+    expect(over(-2, 3.5)).toEqual([{ y: 0.015, light: false }])
+    expect(over(-2, -8.5)).toEqual([{ y: 0.015, light: true }])
+    const tone = (kind: FloorFinishKind, color?: ColorRef) => gridTone({ ...DEFAULT_FINISH.floor(kind), ...(color && { color }) })
+    expect((['oak', 'stone', 'carpet', 'lawn', 'deck'] as const).map((kind) => tone(kind))).toEqual(Array(5).fill('light'))
+    expect((['tile', 'gravel', 'concrete'] as const).map((kind) => tone(kind))).toEqual(Array(3).fill('dark'))
+    expect([tone('oak', '#ffffff'), tone('tile', '#202020'), tone('glass'), tone('water')]).toEqual(['dark', 'light', 'clear', 'clear'])
+  })
+
+  it('stand out by a quarter at least on any grey, whichever they are', () => {
+    const [light, dark] = ['light', 'dark'].map((tone) => {
+      const line = lines().find((one) => colour(one).r > 0.5 === (tone === 'light'))!
+      const { r, g, b } = colour(line)
+      return 0.2126 * r + 0.7152 * g + 0.0722 * b
+    })
+    for (let grey = 0; grey < 256; grey += 5) {
+      const color = `#${grey.toString(16).padStart(2, '0').repeat(3)}` as ColorRef
+      const floor = new Color(color).r
+      const line = floor + 0.42 * ((gridTone({ kind: 'tile', color }) === 'dark' ? dark : light) - floor)
+      expect((Math.max(floor, line) + 0.05) / (Math.min(floor, line) + 0.05), color).toBeGreaterThan(1.25)
+    }
   })
 })
 
