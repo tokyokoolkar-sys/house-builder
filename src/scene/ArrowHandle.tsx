@@ -4,6 +4,7 @@ import { Html } from '@react-three/drei'
 import { useFrame } from '@react-three/fiber'
 import { useMemo, useRef, useState } from 'react'
 import { Group, Matrix4, Mesh, Quaternion, Shape, Vector2, Vector3 } from 'three'
+import { fineHeld } from '../core/noSnap'
 import { useUI } from '../core/ui'
 import { labelStyle } from '../features/walls/label'
 import { alongLine, snapValue, type Point3, type ValueRule } from './arrowMath'
@@ -164,9 +165,11 @@ export function ArrowHandle(props: ArrowHandleProps) {
       if (t === null) return
       const along = t - current.pressed
       const raw = valueAt ? valueAt(along, current.start) : current.start + along
-      const next = snapValue(raw, rule, event.shiftKey)
+      // v56 (SPEC v56 rule 12): the fine step with Shift or Alt.
+      const fine = fineHeld(event)
+      const next = snapValue(raw, rule, fine)
       if (next === current.accepted) return setHeld(next)
-      const ask = (asked: number) => (event.shiftKey ? onDrag(asked, true) : onDrag(asked))
+      const ask = (asked: number) => (fine ? onDrag(asked, true) : onDrag(asked))
       const refusal = ask(next)
       if (!refusal) {
         current.accepted = next
@@ -176,9 +179,9 @@ export function ArrowHandle(props: ArrowHandleProps) {
       current.toasted = true
       // A fast pointer can jump past the limit: walk up to it a step at a time, so the drag
       // stops at the last value allowed, not wherever the pointer last happened to be.
-      const by = (event.shiftKey ? rule.fineStep : rule.step) * Math.sign(next - current.accepted)
+      const by = (fine ? rule.fineStep : rule.step) * Math.sign(next - current.accepted)
       for (let i = 0; i < MAX_WALK; i++) {
-        const toward = snapValue(current.accepted + by, rule, event.shiftKey)
+        const toward = snapValue(current.accepted + by, rule, fine)
         if (toward === current.accepted || Math.sign(next - toward) === -Math.sign(by)) break
         if (ask(toward)) break
         current.accepted = toward

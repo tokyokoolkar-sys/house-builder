@@ -9,6 +9,10 @@ import { shapeStep } from '../../core/snap'
 import { useHouse } from '../../core/store'
 import type { HouseDoc, Opening, Railing, Vec2 } from '../../core/types'
 import { useUI } from '../../core/ui'
+import { ArrowHandle } from '../../scene/ArrowHandle'
+import { METRE_STEPS } from '../../scene/arrowMath'
+import { dragArrow } from '../../scene/arrowTestKit'
+import { createGestures, useGroupDrag } from '../../scene/group/gestures'
 import { groundSubscribers } from '../../scene/groundPointer'
 import { addWallPoint } from '../../scene/placing/addPoint'
 import { snapColumnPoint } from '../columns/columnRules'
@@ -105,6 +109,8 @@ describe('the list of tools and drags', () => {
       [/FURNITURE_SNAP\b/, ['src/core/constants.ts', 'src/features/furniture/furniturePlace.ts']],
       [/resolveSnap\(/, ['src/features/snapping/objectSnap.ts', 'src/features/snapping/snapPoint.ts']],
       [/snapPlacement\(/, ['src/features/furniture/furniturePlace.ts']],
+      // Shift frees a wall from its 45° line; everywhere else it is the fine step, which Alt is too (fineHeld).
+      [/shiftKey \?|fine(Step)?: event\.shiftKey|, (event|pointer)\.shiftKey(, |\))/, ['src/features/walls/DrawTool.tsx']],
     ]
     for (const [uses, where] of holders) {
       const found = Object.keys(code).filter((path) => !isTest(path) && uses.test(code[path].replace(/^\s*(\/\/|\/?\*).*$/gm, '')))
@@ -304,5 +310,33 @@ describe('the wall and the room tool (SPEC v56 rule 11)', () => {
     await scene.send('Up', [-2, 0, 2])
     expect(walls()).toHaveLength(1)
     expect(walls()[0]).toMatchObject({ a: { x: -0.2, z: 0.1 }, bulge: 0 })
+  })
+})
+
+describe('what moves by steps (SPEC v56 rule 12)', () => {
+  it('an arrow takes the fine step, and tells its object so', async () => {
+    const asked: [number, true?][] = []
+    const kept: (number | null)[] = []
+    const scene = await mounted(
+      <ArrowHandle name="size" at={{ x: 0, y: 0, z: 0 }} direction={{ x: 1, y: 0, z: 0 }} value={1} rule={{ min: 0, max: 9, ...METRE_STEPS }} format={String} onDrag={(...to) => void asked.push(to)} onEnd={(value) => kept.push(value)} label="Size" />,
+    )
+    await scene.frame()
+    await dragArrow(scene, 'size', [[3.337, 0, 0]])
+    await alt(true)
+    await dragArrow(scene, 'size', [[3.337, 0, 0]])
+    expect(asked).toEqual([[4.35], [4.34, true]])
+    expect(kept).toEqual([4.35, 4.34])
+  })
+
+  it('a selection is moved and turned by the fine step', () => {
+    useUI.getState().setSelected([{ kind: 'wall', id: 'a' }])
+    const nothing = { handle: false, tag: { selection: { kind: 'wall' as const, id: 'a' } }, point: { x: 2, z: 0 } }
+    const gestures = createGestures({ under: () => nothing, onPlane: ({ x, y }) => ({ x: x / 100, z: y / 100 }), project: ({ x, z }) => ({ x: x * 100, y: z * 100 }) })
+    const at = (x: number, y: number) => ({ x, y, button: 0, buttons: 1, shiftKey: false, timeStamp: 0, isPrimary: true })
+    holdAlt(true)
+    gestures.down(at(200, 0))
+    gestures.move(at(233, 41))
+    expect(useGroupDrag.getState().drag?.placement.offset).toEqual({ x: 0.33, z: 0.41 })
+    gestures.cancel()
   })
 })
