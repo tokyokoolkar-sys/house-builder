@@ -10,6 +10,7 @@ import type { Opening, Side, Wall } from '../../core/types'
 import { useUI } from '../../core/ui'
 import { useBendStore } from './bendStore'
 import { usePlanHanging, usePlanSectioned, useWallCutHeight } from './cutStore'
+import { clearances, type Clear } from './clearance'
 import { wallBands, type Band } from './joins'
 import type { OpenEnd } from './footprint'
 import { openCornerEnds } from '../openings/corner'
@@ -31,6 +32,7 @@ import { clickSlop, fromFinger } from '../../core/pointer'
 const NO_OPENINGS: Opening[] = []
 const NO_BANDS: Band[] = []
 const NO_OPEN: OpenEnd[] = []
+const NO_CLEAR: Clear[] = []
 const noRaycast = () => null
 
 interface WallMeshProps {
@@ -39,11 +41,13 @@ interface WallMeshProps {
   bands: Band[]
   /** v16: the ends cut out for a corner window */
   open: OpenEnd[]
+  /** v56 (SPEC v56 rule 6): where it would stand inside another wall's opening through more than one storey */
+  clear: Clear[]
   /** v42: the side its unpainted ends and top follow (skinSide) */
   outside: Side
 }
 
-function WallMesh({ wall, openings, bands, open, outside }: WallMeshProps) {
+function WallMesh({ wall, openings, bands, open, clear, outside }: WallMeshProps) {
   const cutHeight = useWallCutHeight(wall.id)
   // v14: Plan's cut, whose top is drawn in the section colour.
   const section = usePlanSectioned(wall.id)
@@ -71,6 +75,8 @@ function WallMesh({ wall, openings, bands, open, outside }: WallMeshProps) {
   const rest = useHouse((s) => wallRestKey(s.doc, wall.id))
   // v43 (SPEC v43 J2): the runs its faces and its rest's take u from.
   const runs = useWallRuns(wall)
+  // The same in the strip's own heights, which start a slab lower.
+  const stripClear = useMemo(() => clear.map((one) => ({ ...one, low: one.low + SLAB_THICKNESS, high: one.high + SLAB_THICKNESS })), [clear])
   // v24 (SPEC H6): in Plan, a wall hanging over the active level is only a dashed outline (and a footprint Select picks).
   const hanging = usePlanHanging(wall.id)
 
@@ -131,6 +137,7 @@ function WallMesh({ wall, openings, bands, open, outside }: WallMeshProps) {
         section={section}
         raised={raised}
         open={open}
+        clear={clear}
         outside={outside}
         runs={runs}
       />
@@ -146,6 +153,7 @@ function WallMesh({ wall, openings, bands, open, outside }: WallMeshProps) {
             openings={NO_OPENINGS}
             cutHeight={SLAB_THICKNESS}
             ends={bands[0].ends}
+            clear={stripClear}
             materialFor={() => wallMaterial(DEFAULT_FINISH.wall())}
             shadows
             raycast={active || picking || pointing ? Mesh.prototype.raycast : noRaycast}
@@ -178,6 +186,8 @@ export function WallMeshes() {
   }, [walls])
   // v44 (SPEC v44 F2): each wall cuts the part of every opening it carries, its own and its neighbours'.
   const openingsByWall = useMemo(() => holesOn({ ...useHouse.getState().doc, walls, openings, levels }), [walls, openings, levels])
+  // v56 (SPEC v56 rule 6): what of a wall stands inside a neighbour's opening through more than one storey is not drawn.
+  const clear = useMemo(() => clearances({ ...useHouse.getState().doc, walls, openings, levels }, bands), [walls, openings, levels, bands])
 
   return Object.values(walls).map((wall) => (
     <MemoWallMesh
@@ -186,6 +196,7 @@ export function WallMeshes() {
       openings={openingsByWall.get(wall.id) ?? NO_OPENINGS}
       bands={bands.get(wall.id) ?? NO_BANDS}
       open={openEnds.get(wall.id) ?? NO_OPEN}
+      clear={clear.get(wall.id) ?? NO_CLEAR}
       outside={outsides.get(wall.id) ?? 'left'}
     />
   ))

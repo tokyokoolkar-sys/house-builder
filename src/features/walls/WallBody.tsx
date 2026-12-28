@@ -14,6 +14,7 @@ import { useCutGeometry } from '../shapes/cut/useCut'
 import { openingShape } from '../../core/openingShape'
 import { arcOf } from './arc'
 import { prismSurfaces, wallPrisms, type OpenEnd, type Prism, type Surface } from './footprint'
+import { clearPrisms, type Clear } from './clearance'
 import type { Band, WallEnd } from './joins'
 import { wallLength, wallRotationY } from './wallMath'
 import { boxesFor, boxSkin, faceFinishes, finishesAt, wallSkin, type RevealFace, type WallBox, type WallSkin } from './wallShape'
@@ -41,6 +42,8 @@ export interface WallBodyProps {
   raised?: readonly TopPoint[] | null
   /** v16: the ends whose corner block is cut out for a corner window (SPEC v16 rule 10); always as prisms */
   open?: readonly OpenEnd[]
+  /** v56 (SPEC v56 rule 6): what of it is left out, inside another wall's opening through more than one storey; always as prisms */
+  clear?: readonly Clear[]
   /**
    * v42 (SPEC v42 P1): the side whose finish its unpainted ends and top wear (skinSide). Given, they are drawn in their
    * own finish and tagged as parts of their own; left out (a stand-in body), they are chalk, as every other face.
@@ -185,8 +188,11 @@ function CutPrism({ wall, outside, prism, y, groups, mesh, runs = NO_RUNS }: { w
   return <mesh geometry={shown} material={mesh.material} userData={mesh.userData} castShadow={mesh.shadows} receiveShadow={mesh.shadows} raycast={mesh.raycast} />
 }
 
-function Prisms({ wall, openings, cutHeight, ends, floor, materialFor, shadows, parts, raycast = meshRaycast, cutY, section, raised, open, outside, runs = NO_RUNS }: WallBodyProps) {
-  const prisms = useMemo(() => wallPrisms(wall, openings, cutHeight, ends, floor, raised, open), [wall, openings, cutHeight, ends, floor, raised, open])
+function Prisms({ wall, openings, cutHeight, ends, floor, materialFor, shadows, parts, raycast = meshRaycast, cutY, section, raised, open, clear, boxed, outside, runs = NO_RUNS }: WallBodyProps & { boxed?: boolean }) {
+  const prisms = useMemo(
+    () => clearPrisms(wallPrisms(wall, openings, cutHeight, ends, floor, raised, open, boxed), clear ?? []),
+    [wall, openings, cutHeight, ends, floor, raised, open, clear, boxed],
+  )
   const { finishes, groups } = useMemo(() => {
     const marks = markedSurfaces(prisms, wall, outside).map((surface) => surface.finish.color)
     const groups: Groups = { marks, names: marks.map((color) => MARKS[color] ?? null) }
@@ -319,6 +325,8 @@ export function WallBody(props: WallBodyProps) {
   // v16: a shaped opening's hole follows its curve, which only prisms can draw (SPEC v16 rule 6).
   const shaped = openings.some((opening) => openingShape(opening) !== 'rect')
   if (props.raised || shaped || props.open?.length || arcOf(wall) || typeof atA !== 'number' || typeof atB !== 'number') return <Prisms {...props} />
+  // v56: one that would be boxes, but for what is left out of it, keeps the boxes' recesses.
+  if (props.clear?.length) return <Prisms {...props} boxed />
 
   const length = wallLength(wall)
   const skin = outside && wallSkin(wall, outside)
