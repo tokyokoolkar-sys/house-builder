@@ -17,7 +17,9 @@ describe('snap targets (SPEC v11 Q4)', () => {
     const doc = house()
     doc.floors.f = { id: 'f', levelId: 'ground', nodes: [p(5, 5), p(6, 5), p(6, 6)], finish: { kind: 'wood', color: 'oak' } as never, height: 0, sideFinish: { kind: 'plaster', color: 'chalk' } }
     const all = snapTargets(doc, 'ground')
-    expect(all.filter((t) => t.mark === 'corner')).toHaveLength(3)
+    // v56 (SPEC v56 rule 7): and the two corners of the walls' faces.
+    expect(all.filter((t) => t.mark === 'corner' && t.owner === 'f')).toHaveLength(3)
+    expect(all.filter((t) => t.mark === 'corner' && t.owner !== 'f')).toHaveLength(2)
     const without = snapTargets(doc, 'ground', { exclude: new Set(['f', 'n']) })
     expect(without.some((t) => t.owner === 'f' || t.owner === 'n')).toBe(false)
   })

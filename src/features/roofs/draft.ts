@@ -6,8 +6,8 @@ import { clampToLot, type HasLot } from '../../core/lot'
 import { levelBelow, wallsOnLevel } from '../../core/levels'
 import { shapeStep, snapToGrid, snapToPoints } from '../../core/snap'
 import type { HouseDoc, Id, RoofShape, RoofStyle, Side, Vec2, Wall } from '../../core/types'
-import { straightFaces, wallSides, wallThickness } from '../../core/wallFaces'
-import { snapPlanPoint, snapTargets, type SnapTarget } from '../snapping'
+import { wallSides, wallThickness } from '../../core/wallFaces'
+import { snapPlanPoint, snapTargets, wallCorners, type FaceCorner, type SnapTarget } from '../snapping'
 import { outsideSide } from '../walls/thickness'
 import { curveClosestAlong, curvePointAt, roofEdgeSmoothBends, snapBend, wallMidpoint, type Curve } from '../walls'
 import { circleOf, isSimpleOutline, isStraightRectangle } from './outline'
@@ -134,9 +134,13 @@ function levelAndBelow(doc: HouseDoc, levelId: Id): Wall[] {
  */
 function outerFaceTargets(doc: HouseDoc, levelId: Id, p: Vec2, radius: number, exclude?: ReadonlySet<Id>): SnapTarget[] {
   const targets: SnapTarget[] = []
+  const own = wallsOnLevel(doc, levelId)
+  const under = levelBelow(doc, levelId)
   for (const wall of levelAndBelow(doc, levelId)) {
     if (exclude?.has(wall.id)) continue
-    const faces = straightFaces(wall)
+    // v56 (SPEC v56 rule 7): each face to the corner it is drawn to.
+    const { faces: drawn, joints } = wallCorners(doc, own.includes(wall) ? levelId : under!.id)
+    const faces = drawn.get(wall.id)
     if (!faces) continue
     const dx = wall.b.x - wall.a.x
     const dz = wall.b.z - wall.a.z
@@ -149,9 +153,24 @@ function outerFaceTargets(doc: HouseDoc, levelId: Id, p: Vec2, radius: number, e
     if (distanceToSegment(p, wall.a, wall.b) > radius + wallThickness(wall) + 0.5) continue
     if (outsideSide(doc, wall) !== side) continue
     const [a, b] = side === 'left' ? faces[0] : faces[1]
-    targets.push({ kind: 'line', a, b, mark: 'face', owner: wall.id })
+    const joined = [wall.a, wall.b].filter((_, end) => joints.get(wall.id)?.[end] != null)
+    targets.push({ kind: 'line', a, b, mark: 'face', owner: wall.id, ...(joined.length ? { joined } : {}) })
   }
   return targets
+}
+
+/** v56 (SPEC v56 rule 7): whether p lies outside the house at a corner of walls' faces, so a roof point may catch it as it may their outer faces. */
+function outsideCorner(doc: HouseDoc, faces: FaceCorner['faces'], p: Vec2): boolean {
+  let beyond = false
+  for (const { wall: id, side } of faces) {
+    const wall = doc.walls[id]
+    if (!wall || outsideSide(doc, wall) !== side) return false
+    const [dx, dz] = [wall.b.x - wall.a.x, wall.b.z - wall.a.z]
+    const across = ((p.x - wall.a.x) * dz - (p.z - wall.a.z) * dx) / (Math.hypot(dx, dz) || 1)
+    const sides = wallSides(wall)
+    if (side === 'left' ? across > sides.left : across < -sides.right) beyond = true
+  }
+  return beyond
 }
 
 /**
@@ -168,6 +187,7 @@ export const snapInHouse = (point: Vec2, doc: HouseDoc, levelId: Id, snap: RoofS
     .map((column): SnapTarget => ({ kind: 'point', at: column.at, mark: 'end', owner: column.id }))
   const wallTargets = snapTargets(doc, levelId, { profile: 'shapes', exclude: snap.exclude })
     .filter((target) => !(target.kind === 'line' && target.mark === 'face'))
+    .filter((target) => target.kind !== 'point' || !target.faces || (Math.hypot(target.at.x - point.x, target.at.z - point.z) <= snap.radius && outsideCorner(doc, target.faces, point)))
     .map((target): SnapTarget => (target.kind === 'line' ? { ...target, beyond: false } : target))
   return clampToLot(
     doc,
