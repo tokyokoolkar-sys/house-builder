@@ -10,9 +10,20 @@ interface ShapeCompiler {
 
 let compiler: ShapeCompiler | null = null
 
+/** what each thing that is drawn now and then does as soon as something makes shaders ahead (whenAhead) */
+const waiting = new Set<() => void>()
+
 /** Bounced light's system, while it is there (DDGI.tsx). */
 export function setAheadCompiler(given: ShapeCompiler | null): void {
   compiler = given
+  if (given) waiting.forEach((make) => make())
+}
+
+/** v56: calls `make` once anything makes shaders ahead: now, if it does, and each time it comes back. Hands back the way out. */
+export function whenAhead(make: () => void): () => void {
+  waiting.add(make)
+  if (compiler) make()
+  return () => void waiting.delete(make)
 }
 
 /** Whether anything makes them ahead now. */
