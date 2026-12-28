@@ -2,6 +2,8 @@
 import { describe, expect, it } from 'vitest'
 import type { HouseDoc, Vec2 } from '../../core/types'
 import { snapInHouse } from '../roofs/draft'
+import { wallPrisms } from '../walls/footprint'
+import { wallJoins } from '../walls/joins'
 import { docWith } from '../walls/testDocs'
 import { pickSnap, resolveSnap, snapTargets } from './objectSnap'
 
@@ -95,9 +97,10 @@ describe('SPEC v56 rule 7: a corner two walls make', () => {
     const doc = slant()
     doc.levels.push({ id: 'up', height: 2.7 })
     expect(elsewhere(crossings(doc, 'up'), SLANT)).toEqual([])
-    // The same walls on both storeys.
-    for (const id of ['up', 'off']) doc.walls[`${id}2`] = { ...structuredClone(doc.walls[id]), id: `${id}2`, levelId: 'up' }
-    expect(elsewhere(crossings(doc, 'up'), SLANT)).toEqual([])
+    // The same walls on both storeys, in a house of its own: what is known of one is kept by the house.
+    const both = structuredClone(doc)
+    for (const id of ['up', 'off']) both.walls[`${id}2`] = { ...structuredClone(doc.walls[id]), id: `${id}2`, levelId: 'up' }
+    expect(elsewhere(crossings(both, 'up'), SLANT)).toEqual([])
   })
 
   it('a curved wall at a straight one: the corner as drawn', () => {
@@ -119,4 +122,111 @@ describe('SPEC v56 rule 7: a corner two walls make', () => {
     expect(near(at(-0.1, -0.11), p(-HALF, -HALF))).toBe(true)
     expect(near(at(0.09, 0.08), p(HALF, HALF))).toBe(false)
   })
+
+  /**
+   * The walls' bodies as they are drawn, seen from above. A point is a corner of them put together when what lies in them of a small
+   * circle round it is neither nothing, nor all, nor one half: worked out without a word of wallCorners.ts.
+   */
+  function visible(doc: HouseDoc) {
+    const walls = Object.values(doc.walls)
+    const joins = wallJoins(walls)
+    const bodies = walls.flatMap((wall) => wallPrisms(wall, [], 1, joins.get(wall.id)!)).map(({ corners }) =>
+      corners.flatMap((a, i) => {
+        const b = corners[(i + 1) % corners.length]
+        const length = Math.hypot(b.x - a.x, b.z - a.z)
+        return length < 1e-6 ? [] : [{ a, b, length, x: (b.x - a.x) / length, z: (b.z - a.z) / length }]
+      }),
+    )
+    const inside = (x: number, z: number) => bodies.some((edges) => edges.every((e) => e.x * (z - e.a.z) - e.z * (x - e.a.x) >= -1e-7))
+    const round = ({ x, z }: Vec2, radius: number, of: number) => Array.from({ length: of }, (_, i) => inside(x + radius * Math.cos((2 * Math.PI * i) / of), z + radius * Math.sin((2 * Math.PI * i) / of)))
+    /** Part of the outline passes the point. */
+    const onOutline = (q: Vec2) => round(q, 3e-3, 48).includes(false) || round(q, 3e-3, 720).includes(false)
+    /** `bend`: degrees off straight on; with three or less, or on something that sticks out less than three millimetres, nobody sees it: it may be offered or not */
+    const corners: (Vec2 & { bend: number })[] = []
+    const edges = bodies.flat()
+    const on = (q: Vec2, e: (typeof edges)[number]) => {
+      const along = (q.x - e.a.x) * e.x + (q.z - e.a.z) * e.z
+      return along > -1e-4 && along < e.length + 1e-4
+    }
+    edges.forEach((m, i) => {
+      for (const n of edges.slice(i + 1)) {
+        const by = m.x * n.z - m.z * n.x
+        if (Math.abs(by) < 1e-3) continue
+        const t = ((n.a.x - m.a.x) * n.z - (n.a.z - m.a.z) * n.x) / by
+        const q = p(m.a.x + m.x * t, m.a.z + m.z * t)
+        if (Math.hypot(q.x, q.z) > 5 || !on(q, m) || !on(q, n) || corners.some((one) => near(one, q, 1e-4))) continue
+        // A circle as small as a hair as well: another wall's edge may pass a millimetre from a corner that lies inside it.
+        const bend = Math.min(...[1e-3, 1e-4].map((radius) => {
+          const circle = round(q, radius, 720)
+          const turns = circle.filter((one, at) => one !== circle.at(at - 1)).length
+          const covered = circle.filter(Boolean).length / 2
+          // Of a slit narrower than ten degrees the foot need not be offered, but may be.
+          return turns > 2 ? 180 : turns === 2 ? (covered > 350 ? 1 : Math.abs(covered - 180)) : 0
+        }))
+        if (bend) corners.push({ ...q, bend })
+      }
+    })
+    const nubs = new Set(corners.filter((one) => corners.some((other) => other !== one && near(one, other, 3e-3)) || Math.abs(round(one, 3e-3, 720).filter(Boolean).length / 2 - 180) < 5))
+    return { corners: corners.map((one) => (nubs.has(one) ? { ...one, bend: Math.min(one.bend, 3) } : one)), onOutline }
+  }
+  /** Walls from the middle, each at its angle and as thick as it says. */
+  const star = (walls: readonly [degrees: number, thickness: number][]) => {
+    const doc = docWith(Object.fromEntries(walls.map(([degrees], i) => [`w${i}`, [0, 0, 6 * Math.cos((degrees * Math.PI) / 180), 6 * Math.sin((degrees * Math.PI) / 180)]])))
+    walls.forEach(([, thickness], i) => (doc.walls[`w${i}`].thickness = thickness))
+    return doc
+  }
+  const THICK = [0.1, 0.15, 0.3]
+  const stars: [number, number][][] = []
+  for (let second = 45; second < 360; second += 45)
+    for (let third = second + 45; third < 360; third += 45)
+      for (const a of THICK) for (const b of THICK) for (const c of THICK) stars.push([[0, a], [second, b], [third, c]])
+  // Any angles, walls of any thickness, two to four of them; the same ones on every run.
+  let seed = 56
+  const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647
+  for (let i = 0; i < 200; i++) {
+    const walls: [number, number][] = []
+    for (let tries = 0; walls.length < 2 + (i % 3) && tries < 50; tries++) {
+      const degrees = Math.floor(random() * 360)
+      if (walls.every(([other]) => Math.abs(((degrees - other + 540) % 360) - 180) >= 20)) walls.push([degrees, 0.05 + 0.05 * Math.floor(random() * 12)])
+    }
+    stars.push(walls)
+  }
+
+  it('every corner that shows is offered, and none that does not, at any angles and thicknesses', () => {
+    const wrong: string[] = []
+    for (const walls of stars) {
+      const doc = star(walls)
+      const offered = snapTargets(doc, 'ground').flatMap((t) => (t.kind === 'point' && t.mark === 'corner' ? [t.at] : []))
+      const { corners } = visible(doc)
+      const missing = corners.filter((one) => one.bend > 3 && !offered.some((other) => near(one, other, 3.1e-3)))
+      const extra = offered.filter((one) => !corners.some((other) => near(one, other, 3.1e-3)))
+      if (missing.length || extra.length) wrong.push(JSON.stringify({ walls, missing, extra }))
+    }
+    expect(wrong.length, wrong.slice(0, 5).join('\n')).toBe(0)
+  })
+
+  it('no face is offered past where it shows', () => {
+    const wrong: string[] = []
+    for (const walls of stars) {
+      const doc = star(walls)
+      const { onOutline } = visible(doc)
+      for (const target of snapTargets(doc, 'ground')) {
+        if (target.kind !== 'line' || target.mark !== 'face') continue
+        const length = Math.hypot(target.b.x - target.a.x, target.b.z - target.a.z)
+        // Every wall begins in the middle: the first metre and a half of its faces, by the centimetre and a half.
+        for (let i = 0; i <= 100; i++) {
+          const t = (i * 0.015) / length
+          const q = p(target.a.x + (target.b.x - target.a.x) * t, target.a.z + (target.b.z - target.a.z) * t)
+          if (!onOutline(q)) wrong.push(JSON.stringify({ walls, wall: target.owner, q }))
+        }
+      }
+    }
+    expect(wrong.length, wrong.slice(0, 5).join('\n')).toBe(0)
+  })
+
+  it('lands on a corner both of whose walls end under a third', () => {
+    expect(near(pickSnap(p(0.15, 0.072), snapTargets(star([[45, 0.1], [315, 0.3], [90, 0.15]]), 'ground'), 0.05)!.at, p(0.1 * Math.SQRT2, 0.05 * Math.SQRT2), 1e-4)).toBe(true)
+    expect(near(pickSnap(p(-0.05, -0.156), snapTargets(star([[180, 0.3], [225, 0.15], [315, 0.15]]), 'ground'), 0.1)!.at, p(-0.0439, -0.15), 1e-4)).toBe(true)
+  })
+
 })
