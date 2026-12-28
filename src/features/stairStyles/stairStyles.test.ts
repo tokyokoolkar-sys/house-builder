@@ -3,6 +3,7 @@
 import { describe, expect, it } from 'vitest'
 import { AUTO_FLOOR_Y, RAILING_HEIGHT } from '../../core/constants'
 import { emptyDoc } from '../../core/doc'
+import { useHouse } from '../../core/store'
 import { stairRise } from '../../core/levels'
 import { styledRailing, styledStair, styledVoid } from '../../core/stairStyles'
 import { stairPlan } from '../../core/stairs'
@@ -105,6 +106,30 @@ describe('what the house says of a styled stair', () => {
     const changed = structuredClone(doc)
     delete changed.walls['ground-own-0']
     expect(stairSite(changed, stair)).not.toEqual(site)
+  })
+
+  it('stays while it and the other stairs do, is new with one of those, and never looks at a railing', () => {
+    const { doc, stair } = hall('classic', { railing: true })
+    useHouse.getState().load(doc)
+    const now = () => useHouse.getState().doc
+    const site = stairSite(now(), now().stairs[stair.id])
+    expect(site.hole!.runs.length).toBeGreaterThan(0)
+    const was = now().stairs[stair.id]
+    useHouse.getState().commit('Wider', (d) => void (d.stairs[stair.id].width += 0.1))
+    // What draws it still asks for the stair it was drawn as, in the house after the change.
+    expect(stairSite(now(), was)).toBe(site)
+    const wider = stairSite(now(), now().stairs[stair.id])
+    expect(wider).not.toEqual(site)
+    // Another whose hole takes in the whole of this one's: no edge of it is left to guard.
+    useHouse.getState().commit('Another over it', (d) => void (d.stairs.other = { ...structuredClone(d.stairs[stair.id]), id: 'other', at: at(was.at.x - 0.2, was.at.z), width: 3, railing: false }))
+    const beside = stairSite(now(), now().stairs[stair.id])
+    expect(beside).not.toEqual(wider)
+    expect(beside).toEqual(stairSite(structuredClone(now()), now().stairs[stair.id]))
+    useHouse.getState().undo()
+    expect(stairSite(now(), now().stairs[stair.id])).toBe(wider)
+
+    const watched = Object.defineProperty(hall('classic', { railing: true, handrail: 'auto' }).doc, 'railings', { enumerable: false, get: () => expect.unreachable('looked at the railings') })
+    expect(stairSite(watched, watched.stairs[stair.id]).hole).not.toBeNull()
   })
 
   it.each(STYLES)('%s: is left as it was by whoever lays the stair out or walks it', (style) => {

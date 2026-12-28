@@ -16,7 +16,7 @@ import { pullBackFromPlainEnds } from '../features/openings/cornerEnd'
 import { keepOpenings } from '../features/openings/stand'
 import { recordsOf } from './collections'
 import { useLastPointer } from './pointer'
-import { changedLists, keepUntouched, letGo, sharesTheRest } from './untouched'
+import { changedLists, keepUntouched, letGo, sharesTheRest, startAnew } from './untouched'
 import { settleWraps } from '../features/facade/wrap/settle'
 import { followEdges } from '../features/railings/railingFollow'
 import { dropStaleFollowers } from '../features/follow/links'
@@ -128,14 +128,16 @@ export const useHouse = create<HouseState>()((set, get) => ({
     const sharing = sharesTheRest(changed)
     const next = sharing
       ? keepUntouched(doc, draft, changed)
-      : Object.assign(draft, {
-          walls: { ...draft.walls },
-          openings: { ...draft.openings },
-          levels: [...draft.levels],
-          roofs: { ...draft.roofs },
-          floors: { ...draft.floors },
-          columns: { ...draft.columns },
-        })
+      : startAnew(
+          Object.assign(draft, {
+            walls: { ...draft.walls },
+            openings: { ...draft.openings },
+            levels: [...draft.levels],
+            roofs: { ...draft.roofs },
+            floors: { ...draft.floors },
+            columns: { ...draft.columns },
+          }),
+        )
     // Where the lists are shared the history keeps the house itself: nothing writes to a published one (the tests freeze them), and
     // an undo that brings back the very house it was finds all that was worked out for it. Else a copy, without all that.
     const steps = [...past, { label, doc }].slice(-HISTORY_LIMIT)

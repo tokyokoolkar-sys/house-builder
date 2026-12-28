@@ -2,12 +2,17 @@
 // may not read those two.
 import { beforeEach, describe, expect, it } from 'vitest'
 import { bigHouse } from '../dev/bigHouse'
+import { levelRuns } from '../features/finishes/levelRuns'
+import { floorWallBodies, floorWallBodiesKey, throughWallBodiesKey } from '../features/floors/besideWalls'
+import { drawnOf, floorCuts, levelSlabOutlines, patchSlabs } from '../features/floors/fit'
 import { glassRoom, slabOutline, tallInto } from '../features/floors/slab'
 import { cornerCuts, openCornerEnds } from '../features/openings/corner'
 import { openingLine } from '../features/openings/runLine'
 import { carriersOn, holesOn } from '../features/openings/runs'
 import { standingProblems } from '../features/openings/stand'
-import { wallBands } from '../features/walls/joins'
+import { roofCuts } from '../features/roofs/roofCuts'
+import { newRoof } from '../features/roofs/room'
+import { freeAtTop, wallBands } from '../features/walls/joins'
 import { skinSide } from '../features/walls/thickness'
 import { roomsFor } from '../features/walls/useRooms'
 import { addOpening, at, docWith } from '../features/walls/testDocs'
@@ -207,7 +212,8 @@ describe('the rooms of a level', () => {
 })
 
 describe('what the walls, openings and rooms are drawn from', () => {
-  // The scene keeps these by the walls, the openings and the levels alone (WallMeshes, OpeningMeshes, AutoFloors, runs.ts).
+  // The scene keeps these by the walls, the openings and the levels alone (WallMeshes, OpeningMeshes, AutoFloors, runs.ts), or by
+  // all of the house but the two (restOf).
   it('never looks at a stair or a railing', () => {
     const look = () => {
       throw new Error('looked at the stairs or the railings')
@@ -215,6 +221,10 @@ describe('what the walls, openings and rooms are drawn from', () => {
     const big = bigHouse()
     for (const one of [stair('s', 0), stair('t', 8)]) big.stairs[one.id] = one
     for (const one of [railing('r', 0), railing('q', 8)]) big.railings[one.id] = one
+    const upper = big.levels[1].id
+    big.floors.on = { id: 'on', levelId: upper, nodes: [at(1, 1), at(3, 1), at(3, 3), at(1, 3)], height: 0, finish: DEFAULT_FINISH.floor(), sideFinish: DEFAULT_FINISH.wall() }
+    big.floors.over = { ...structuredClone(big.floors.on), id: 'over', nodes: [at(2, 2), at(4, 2), at(4, 4), at(2, 4)] }
+    big.roofs.flat = newRoof('flat', { nodes: [at(-1, -1), at(4, -1), at(4, 4), at(-1, 4)], bulges: [0, 0, 0, 0] }, { levelId: 'ground', style: 'flat', pitchDeg: 30, pitchDegB: 30, ridgeAlongFirstEdge: true, overhang: 0, baseOffset: 0, slabThickness: 0.2 })
     // Not in a copy of the house (`{ ...doc, walls }`), so a look at the copy's throws too.
     const doc = Object.defineProperties(big, { stairs: { enumerable: false, get: look }, railings: { enumerable: false, get: look } })
     for (const { id } of doc.levels) {
@@ -228,5 +238,78 @@ describe('what the walls, openings and rooms are drawn from', () => {
     holesOn(doc)
     carriersOn(doc)
     expect(standingProblems(doc).size).toBe(0)
+    expect(freeAtTop(doc).size).toBe(Object.keys(doc.walls).length)
+    for (const { id } of doc.levels) {
+      expect(levelRuns(doc, id).walls.key).not.toBe('')
+      throughWallBodiesKey(doc, id)
+    }
+    expect(levelSlabOutlines(doc, upper).length).toBeGreaterThan(0)
+    for (const floor of Object.values(doc.floors)) expect(drawnOf(doc, floor).length).toBeGreaterThan(2)
+    expect(patchSlabs(doc, doc.floors.on).length).toBeGreaterThan(0)
+    expect(floorCuts(doc, doc.floors.on).length).toBeGreaterThan(0)
+    expect(roofCuts(doc, doc.roofs.flat).length).toBeGreaterThan(0)
+  })
+})
+
+describe('what is kept by all of a house but its stairs and railings', () => {
+  beforeEach(() => {
+    const doc = house()
+    doc.floors.f = { id: 'f', levelId: 'ground', nodes: [at(-6, 0), at(-2, 0), at(-2, 4), at(-6, 4)], height: 0, finish: DEFAULT_FINISH.floor(), sideFinish: DEFAULT_FINISH.wall() }
+    doc.railings.body = { ...railing('body', 10), kind: 'solid' }
+    store().load(doc)
+  })
+  const kept = () => {
+    const { doc } = store()
+    return [levelRuns(doc, 'ground'), freeAtTop(doc), drawnOf(doc, doc.floors.f)]
+  }
+  const bodies = () => floorWallBodiesKey(store().doc, 'ground')
+
+  it('stays through changes of the two, their undo and the way back', () => {
+    const was = kept()
+    const same = () => kept().forEach((one, i) => expect(one).toBe(was[i]))
+    store().commit('Edit stair', (d) => void (d.stairs.s.width = 1.2))
+    same()
+    store().commit('Edit railing', (d) => void (d.railings.r.height = 1.1))
+    same()
+    store().undo()
+    store().undo()
+    same()
+    store().redo()
+    same()
+  })
+
+  it('is new after any other change, though it was read in the middle of it', () => {
+    const was = kept()
+    store().commit('Move a wall', (d) => {
+      levelRuns(d, 'ground')
+      freeAtTop(d)
+      d.walls.b.a = at(7, -3)
+      drawnOf(d, d.floors.f)
+      d.floors.f.nodes[0] = at(-7, 0)
+    })
+    const now = kept()
+    now.forEach((one, i) => expect(one).not.toBe(was[i]))
+    const { doc } = store()
+    const anew = structuredClone(doc)
+    expect(now).toEqual([levelRuns(anew, 'ground'), freeAtTop(anew), drawnOf(anew, anew.floors.f)])
+    store().commit('Edit stair', (d) => void (d.stairs.s.width = 1.2))
+    kept().forEach((one, i) => expect(one).toBe(now[i]))
+    store().undo()
+    store().undo()
+    expect(kept()).toEqual(was)
+  })
+
+  it('does not hide a railing with a body, which stands among the walls', () => {
+    const was = bodies()
+    store().commit('Edit stair', (d) => void (d.stairs.s.width = 1.2))
+    expect(bodies()).toBe(was)
+    store().commit('Move it', (d) => void (d.railings.body.nodes = [at(10, 1), at(12, 1)]))
+    const moved = bodies()
+    expect(moved).not.toBe(was)
+    expect(JSON.parse(moved)).toEqual(floorWallBodies(structuredClone(store().doc), 'ground'))
+    store().commit('Take it away', (d) => void delete d.railings.body)
+    expect(JSON.parse(bodies())).toHaveLength(JSON.parse(was).length - 1)
+    store().undo()
+    expect(bodies()).toBe(moved)
   })
 })

@@ -5,13 +5,14 @@ import { pointInPolygon } from '../../core/geometry'
 import { levelIndex } from '../../core/levels'
 import { isHidden } from '../../core/lockFlags'
 import type { FloorShape, HouseDoc, Id, Vec2 } from '../../core/types'
+import { restOf } from '../../core/untouched'
 import { roomsFor } from '../walls/useRooms'
 import { floorOutline } from './floorOutline'
 import { drawnOutline, overlapsRoom } from './flush'
 import { glassRoom, roomWalls, slabOutline, tallInto } from './slab'
 
-/** Per doc, each level's slab outlines: every solid railing, drawn floor and roof of the level asks on every change. */
-const slabsOf = new WeakMap<HouseDoc, Map<Id, Vec2[][]>>()
+/** Per doc (v55: but for its stairs and railings, which are not read), each level's slab outlines: every solid railing, drawn floor and roof of the level asks on every change. */
+const slabsOf = new WeakMap<object, Map<Id, Vec2[][]>>()
 
 /**
  * The room slabs of a level as their outlines (slabOutline): none on the ground, which has no slab. Worked out once per
@@ -19,8 +20,9 @@ const slabsOf = new WeakMap<HouseDoc, Map<Id, Vec2[][]>>()
  */
 export function levelSlabOutlines(doc: HouseDoc, levelId: Id): Vec2[][] {
   if (levelIndex(doc, levelId) < 1) return []
-  let levels = slabsOf.get(doc)
-  if (!levels) slabsOf.set(doc, (levels = new Map()))
+  const rest = restOf(doc)
+  let levels = slabsOf.get(rest)
+  if (!levels) slabsOf.set(rest, (levels = new Map()))
   let outlines = levels.get(levelId)
   if (!outlines) {
     const tall = tallInto(doc, levelId)
@@ -81,8 +83,8 @@ const boxOf = (points: readonly Vec2[]): Box =>
 /** the boxes overlap or come within a centimetre */
 const touches = (a: Box, b: Box) => a[0] <= b[2] + 0.01 && b[0] <= a[2] + 0.01 && a[1] <= b[3] + 0.01 && b[1] <= a[3] + 0.01
 
-/** Per doc (every commit makes a new one), what was worked out for a stored part, by key: the selectors of every floor and roof ask on every change. */
-const memo = new WeakMap<HouseDoc, Map<string, Vec2[][]>>()
+/** Per doc (every commit makes a new one; v55: but for stairs and railings, which no answer may read), what was worked out for a stored part, by key: the selectors of every floor and roof ask on every change. */
+const memo = new WeakMap<object, Map<string, Vec2[][]>>()
 
 /**
  * The answer for this key under this doc, worked out once. Only for a part as stored in the doc: a part being dragged
@@ -93,8 +95,9 @@ export function remembered(doc: HouseDoc, key: string, part: object, work: () =>
   const [kind, id] = key.split(':') as ['floor' | 'roof' | 'patch' | 'drawn', string]
   const stored = kind === 'roof' ? doc.roofs[id] : doc.floors[id]
   if (stored !== part) return work()
-  let answers = memo.get(doc)
-  if (!answers) memo.set(doc, (answers = new Map()))
+  const rest = restOf(doc)
+  let answers = memo.get(rest)
+  if (!answers) memo.set(rest, (answers = new Map()))
   let answer = answers.get(key)
   if (!answer) answers.set(key, (answer = work()))
   return answer

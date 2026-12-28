@@ -30,14 +30,31 @@ export function keepItems<Item>(before: Record<Id, Item>, after: Record<Id, Item
 /** Whether these changes leave every other list its objects. */
 export const sharesTheRest = (changed: readonly List[]): boolean => changed.every((list) => SHARING.includes(list))
 
+const rests = new WeakMap<HouseDoc, object>()
+
+/**
+ * What stands for all of a house but its stairs and railings: one object for all the houses that share those lists, and the house
+ * itself while none does. What reads neither of the two is kept by it in place of the house, and so is not worked out again after
+ * a change of theirs.
+ */
+export const restOf = (doc: HouseDoc): object => rests.get(doc) ?? doc
+
+/** For a house that is published as the object it was changed in: nothing read from it before that is kept for it. */
+export function startAnew(doc: HouseDoc): HouseDoc {
+  rests.set(doc, {})
+  return doc
+}
+
 /** `after` with the lists and the items of `before` that say the same; for changes that share the rest. */
 export function keepUntouched(before: HouseDoc, after: HouseDoc, changed: readonly List[]): HouseDoc {
-  return {
+  const next = {
     ...after,
     ...before,
     stairs: changed.includes('stairs') ? keepItems(before.stairs, after.stairs) : before.stairs,
     railings: changed.includes('railings') ? keepItems(before.railings, after.railings) : before.railings,
   }
+  rests.set(next, restOf(before))
+  return next
 }
 
 /** Whether two houses have the very same lists, but for stairs and railings. */
