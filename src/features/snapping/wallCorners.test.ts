@@ -229,4 +229,13 @@ describe('SPEC v56 rule 7: a corner two walls make', () => {
     expect(near(pickSnap(p(-0.05, -0.156), snapTargets(star([[180, 0.3], [225, 0.15], [315, 0.15]]), 'ground'), 0.1)!.at, p(-0.0439, -0.15), 1e-4)).toBe(true)
   })
 
+  it("a floor's edge over a wall's line is caught as soon as it is past the junction's corners", () => {
+    for (const [thickness, x] of [[0.6, 0.9], [0.6, 0.45], [0.3, 0.45], [0.15, 0.25], [0.15, 0.15]]) {
+      const doc = docWith({ a: [0, 0, 5, 0], b: [0, 0, 0, 5] })
+      for (const id of ['a', 'b']) doc.walls[id].thickness = thickness
+      doc.floors.f = { id: 'f', levelId: 'ground', nodes: [p(x, -2), p(x + 3, -2), p(x + 3, 2), p(x, 2)], height: 0 } as never
+      const hit = pickSnap(p(x + 0.03, 0.02), snapTargets(doc, 'ground'), 0.1)
+      expect(hit && [hit.at, hit.free], `${thickness} m, edge at ${x}`).toEqual([p(x, 0), undefined])
+    }
+  })
 })

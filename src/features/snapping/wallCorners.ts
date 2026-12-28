@@ -3,7 +3,7 @@
 import type { HouseDoc, Id, Side, Vec2 } from '../../core/types'
 import { wallsOnLevel } from '../../core/levels'
 import { restOf } from '../../core/untouched'
-import { straightFaces, wallThickness } from '../../core/wallFaces'
+import { straightFaces } from '../../core/wallFaces'
 import { wallPrisms, type Prism } from '../walls/footprint'
 import { wallJoins } from '../walls/joins'
 import { asOneLevel, junctionsOf } from '../walls/wallShape'
@@ -18,7 +18,7 @@ export interface WallCorners {
   /** each straight wall's faces, left then right, as far as they are drawn; to its own end where no wall joins it */
   faces: ReadonlyMap<Id, readonly [Vec2, Vec2][]>
   corners: readonly FaceCorner[]
-  /** each wall's ends (at a, at b) another wall joins, with how far round the point the corner's own faces cross; null at a free end and where no corner is made */
+  /** each wall's ends (at a, at b) another wall joins, with how far off the farthest corner there is; null at a free end and where no corner is made */
   joints: ReadonlyMap<Id, readonly [number | null, number | null]>
 }
 
@@ -198,7 +198,7 @@ function workOut(doc: HouseDoc, levelId: Id): WallCorners {
         const last = runs.at(stop < 0 ? -1 : stop - 1)
         if (last) face[end] = last[1]
       })
-    const reach = Math.max(0, ...made.map((corner) => apart(corner, node))) + Math.max(...members.map(wallThickness))
+    const reach = Math.max(0, ...made.map((corner) => apart(corner, node)))
     for (const { wall, end } of meeting) joints.get(wall.id)![end] = made.length ? reach : null
   }
   return { faces, corners, joints }
