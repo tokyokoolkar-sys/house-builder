@@ -1,7 +1,8 @@
 // The gestures against the real stores, with a flat stand-in for the camera: 10 px a metre, seen
 // from above, and a table saying what lies under the pointer.
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { cancelPlacing, selectedClip, startPlacing } from '../../core/groupActions'
+import { DEFAULT_FINISH } from '../../core/finishes'
+import { cancelPlacing, movingClip, selectedClip, startPlacing } from '../../core/groupActions'
 import { QUARTER_ONLY } from '../../core/group'
 import type { PickTag } from '../../core/pick'
 import { useHouse } from '../../core/store'
@@ -10,7 +11,7 @@ import { useUI } from '../../core/ui'
 import { useStickyKeys } from '../../core/stickyKeys'
 import { addOpening, docWith } from '../../features/walls/testDocs'
 import { createGestures, useGroupDrag, type Gestures, type Pointer, type Under } from './gestures'
-import type { Screen } from './math'
+import { ringOf, type Screen } from './math'
 
 let gestures: Gestures
 let under: Under
@@ -232,7 +233,7 @@ describe('sliding', () => {
   })
 
   it('does nothing for a group of openings only', () => {
-    house().load(addOpening(house().doc, 'second', 'b', 2))
+    house().load(addOpening(structuredClone(house().doc), 'second', 'b', 2))
     select(door, { kind: 'opening', id: 'second' })
     under = on(door)
     expect(drag(at(2, 0), at(2, 2))).toEqual({ down: false, moves: [false], click: false })
@@ -320,6 +321,30 @@ describe('the ring', () => {
     expect(house().doc.walls.a.b.z).toBeCloseTo(2 * Math.sin((28.6 * Math.PI) / 180), 3)
   })
 
+  it('turns a platform with what stands on it, as the release leaves it', () => {
+    const doc = house().doc
+    const nodes = [{ x: 0, z: 1 }, { x: 3, z: 1 }, { x: 3, z: 3 }, { x: 0, z: 3 }]
+    house().load({
+      ...doc,
+      walls: {},
+      openings: {},
+      floors: { f: { id: 'f', levelId: 'ground', nodes, height: 0.4, finish: DEFAULT_FINISH.floor('paving'), sideFinish: DEFAULT_FINISH.wall() } },
+      railings: { r: { id: 'r', levelId: 'ground', nodes: [{ x: 1, z: 1.2 }, { x: 2, z: 1.2 }], base: 0.4, kind: 'bars', height: 1, finish: DEFAULT_FINISH.steel() } },
+    })
+    select({ kind: 'floor', id: 'f' })
+    const { centre, radius } = ringOf(house().doc, movingClip(house().doc, useUI.getState().selected))!
+    const round = (degrees: number) => at(centre.x + radius * Math.cos((degrees * Math.PI) / 180), centre.z + radius * Math.sin((degrees * Math.PI) / 180))
+    gestures.down(round(0))
+    gestures.move(round(88))
+    const { drag: held } = useGroupDrag.getState()
+    expect(held?.clip.railings).toHaveLength(1)
+    const { floors, railings } = held!.landed!.doc
+    gestures.up({ ...round(88), buttons: 0 })
+    expect(house().doc.floors).toEqual(floors)
+    expect(house().doc.railings).toEqual(railings)
+    expect(railings.r.nodes[0].x).toBeCloseTo(railings.r.nodes[1].x)
+  })
+
   it('turns a group with a square column in quarter turns, and says so once', () => {
     house().load({ ...house().doc, columns: { k: { id: 'k', levelId: 'ground', at: { x: 2, z: 2 }, section: 'square', width: 0.2 } as never } })
     select(wall('a'), wall('b'), { kind: 'column', id: 'k' })
@@ -370,6 +395,17 @@ describe('the ring', () => {
     expect(drag(at(2.4, 2), at(2, 2.4))).toEqual({ down: false, moves: [false], click: false })
     under = nothing
     expect(gestures.down(at(2.4, 2))).toBe(true)
+  })
+
+  it('leaves a lone piece of furniture its own drag there too', () => {
+    house().load({ ...house().doc, furniture: { k: { id: 'k', kind: 'coffee-table', levelId: 'ground', at: { x: 2, z: 2 }, rotationDeg: 0, width: 0.8, depth: 0.8, height: 0.4 } } })
+    const table: Selection = { kind: 'furniture', id: 'k' }
+    select(table)
+    const { x, z } = { x: 2 + Math.hypot(0.4, 0.4) + 0.4, z: 2 }
+    under = nothing
+    expect(gestures.down(at(x, z))).toBe(true)
+    under = on(table)
+    expect(drag(at(x, z), at(2, 3))).toEqual({ down: false, moves: [false], click: false })
   })
 
   it('yields to a handle lying over it', () => {

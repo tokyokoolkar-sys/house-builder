@@ -1,0 +1,16 @@
+/* It has no place of its own; the row it stands in shows that it has the focus. */
+.field-rest {
+  position: absolute;
+  width: 0;
+  height: 0;
+}
+
+.hud .field-rest:focus-visible {
+  outline: none;
+}
+
+:is(.number-field, .pc-number):has(> .field-rest:focus-visible) {
+  border-radius: 8px;
+  outline: 3px solid var(--ink);
+  outline-offset: 2px;
+}

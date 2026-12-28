@@ -19,6 +19,7 @@ import { probesInRooms } from '../sky/indoors'
 import { DDGISystem, type DDGIHook } from './ddgiSystem'
 import { TracedGlassSystem, type TracedGlassHook } from './glass/tracedGlassSystem'
 import { trackInput } from './inputHold'
+import { setAheadCompiler } from './shapesAhead'
 
 type HookWindow = { __ddgi?: DDGIHook & { glass?: TracedGlassHook } }
 
@@ -117,6 +118,7 @@ export function DDGI({ content }: { content: RefObject<Group | null> }) {
     const stopTraced = useTracedGlassStore.subscribe(follow)
     // v40: the catalog's compile ahead for a pick (catalogWarm.ts) goes through this system while it is on.
     setShapeCompiler(system)
+    setAheadCompiler(system)
     const hook = Object.assign(system.hook(), { glass: glass.hook() })
     const page = window as unknown as HookWindow
     page.__ddgi = hook
@@ -127,6 +129,7 @@ export function DDGI({ content }: { content: RefObject<Group | null> }) {
       glass.setWanted(false)
       input.stop()
       setShapeCompiler(null)
+      setAheadCompiler(null)
       letGo(system)
       if (page.__ddgi === hook) delete page.__ddgi
     }

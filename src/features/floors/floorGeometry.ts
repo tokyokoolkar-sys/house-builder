@@ -1,16 +1,19 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { BufferAttribute, BufferGeometry } from 'three'
 import { AUTO_FLOOR_Y, SLAB_THICKNESS } from '../../core/constants'
-import { wallsOnLevel } from '../../core/levels'
+import { pointInPolygon } from '../../core/geometry'
+import { levelAbove, wallsOnLevel } from '../../core/levels'
 import { useHouse } from '../../core/store'
 import { houseView, useView } from '../../core/view'
-import type { FloorShape, HouseDoc, Id, Vec2 } from '../../core/types'
+import type { FloorShape, HouseDoc, Id, Stair, Vec2 } from '../../core/types'
 import { holedFloorGeometry } from './ceilingGeometry'
 import { floorCuts, patchSlabs } from './fit'
 import { besideKey, floorsBeside, flushOutline, grownOutline, overWallsBelow } from './flush'
+import { useStairDrag } from '../stairs/stairDrag'
+import { segmentToPolygon } from '../stairs/stairRules'
 import { freeAtTop } from '../walls/joins'
 import { floorWallBodiesKey, throughWallBodiesKey } from './besideWalls'
-import { restingWalls, slabHoles, slabTriangles, stairHoles } from './slab'
+import { restingWalls, slabTriangles, stairHoles, voidHoles } from './slab'
 import { roundnessOf } from './roundness'
 import { blendedOutline, blendKey, followsDrag, type BlendAsked } from './blend'
 import { draggedOther, useBlendDrag } from './blendDrag'
@@ -195,14 +198,57 @@ export function useThroughWallBodies(levelId?: Id): Vec2[][] {
   return useMemo(() => (key ? (JSON.parse(key) as Vec2[][]) : NO_BODIES), [key])
 }
 
-/** The stair holes in this level's slabs, re-rendering the caller only when one of them changes. */
-export function useStairHoles(levelId: Id): Vec2[][] {
-  const key = useHouse((s) => JSON.stringify(stairHoles(s.doc, levelId)))
+/** a hole this near an outline, in metres, may still meet it: the clipper works in whole millimetres */
+const HOLE_REACH = 0.002
+
+/** Whether a hole takes anything out of this outline. */
+function touches(outline: readonly Vec2[], hole: readonly Vec2[]): boolean {
+  const apart = (axis: 'x' | 'z') => {
+    let [least, most, from, to] = [Infinity, -Infinity, Infinity, -Infinity]
+    for (const p of outline) [least, most] = [Math.min(least, p[axis]), Math.max(most, p[axis])]
+    for (const p of hole) [from, to] = [Math.min(from, p[axis]), Math.max(to, p[axis])]
+    return least - to > HOLE_REACH || from - most > HOLE_REACH
+  }
+  if (!hole.length || apart('x') || apart('z')) return false
+  return pointInPolygon(hole[0], outline) || outline.some((p, i) => segmentToPolygon(p, outline[(i + 1) % outline.length], hole) <= HOLE_REACH)
+}
+
+/** What is cut out of each level of one house, worked out once for everything drawn on it: its voids do not wait on a held stair. */
+let cutOut: { doc: HouseDoc; voids: Map<Id, Vec2[][]>; stairs: Map<Id, { held: Stair | null; holes: Vec2[][] }> } | null = null
+
+function levelHoles(levelId: Id, withVoids: boolean): Vec2[][] {
+  const { doc } = useHouse.getState()
+  if (cutOut?.doc !== doc) cutOut = { doc, voids: new Map(), stairs: new Map() }
+  // v55 (SPEC v55 rule 31): the stair an arrow holds as it is shown, for the level its hole is in; every other stair as it is.
+  const { drag } = useStairDrag.getState()
+  const held = drag?.arrow && doc.stairs[drag.stair.id] && levelAbove(doc, drag.stair.levelId)?.id === levelId ? drag.stair : null
+  let stairs = cutOut.stairs.get(levelId)
+  if (!stairs || stairs.held !== held) {
+    stairs = { held, holes: stairHoles(held ? { ...doc, stairs: { ...doc.stairs, [held.id]: held } } : doc, levelId) }
+    cutOut.stairs.set(levelId, stairs)
+  }
+  if (!withVoids) return stairs.holes
+  let voids = cutOut.voids.get(levelId)
+  if (!voids) cutOut.voids.set(levelId, (voids = voidHoles(doc, levelId)))
+  return [...stairs.holes, ...voids]
+}
+
+function onHoles(listener: () => void): () => void {
+  const stop = [useHouse.subscribe(listener), useStairDrag.subscribe(listener)]
+  return () => stop.forEach((each) => each())
+}
+
+/**
+ * The stair holes in this level's slabs, and with `withVoids` everything cut out of its rooms' slabs; with an outline only those
+ * that touch it. The same array while they are the same: the caller is drawn again only when one of them changes.
+ */
+export function useLevelHoles(levelId: Id, withVoids: boolean, outline?: readonly Vec2[]): Vec2[][] {
+  const key = useSyncExternalStore(onHoles, () => {
+    const holes = levelHoles(levelId, withVoids)
+    return JSON.stringify(outline ? holes.filter((hole) => touches(outline, hole)) : holes)
+  })
   return useMemo(() => JSON.parse(key) as Vec2[][], [key])
 }
 
-/** The same for everything cut out of this level's room slabs: stair holes and voids. */
-export function useSlabHoles(levelId: Id): Vec2[][] {
-  const key = useHouse((s) => JSON.stringify(slabHoles(s.doc, levelId)))
-  return useMemo(() => JSON.parse(key) as Vec2[][], [key])
-}
+/** Everything cut out of this level's room slabs: stair holes and voids. */
+export const useSlabHoles = (levelId: Id, outline?: readonly Vec2[]): Vec2[][] => useLevelHoles(levelId, true, outline)

@@ -67,7 +67,7 @@ describe('drawing an outline unseen', () => {
   it('has a mesh alone of its sort outlined by one and in the depth of the other, which leaves out what it outlines', () => {
     const [plain, second, mirrored] = [mesh(), mesh(1), mesh()]
     mirrored.scale.x = -1
-    const outlines = { soft: { selectedObjects: [] as Mesh[] }, strong: { selectedObjects: [] as Mesh[] } }
+    const outlines = { soft: { selectedObjects: [] as Mesh[], whole: false }, strong: { selectedObjects: [] as Mesh[], whole: false } }
     const held: Mesh[][] = []
     const draw = (...objects: Mesh[]) => {
       held.length = 0
@@ -80,12 +80,23 @@ describe('drawing an outline unseen', () => {
     expect(draw(plain, mirrored)).toEqual([[plain, mirrored], [plain, mirrored]])
   })
 
+  it('draws all the house for one that waits, also when it shows something, and only in that picture', () => {
+    const [plain, second] = [mesh(), mesh(1)]
+    const outlines = { soft: { selectedObjects: [] as Mesh[], whole: false }, strong: { selectedObjects: [second], whole: false } }
+    const whole: boolean[][] = []
+    outlinesAgain()
+    for (let i = 0; i < 3; i++) drawWithOutline(outlines, ...view(plain, second), () => whole.push([outlines.soft.whole, outlines.strong.whole]))
+    expect(whole).toEqual([[true, false], [false, true], [false, false]])
+    expect([outlines.soft.whole, outlines.strong.whole]).toEqual([false, false])
+    expect(outlines.strong.selectedObjects).toEqual([second])
+  })
+
   it('gives the outline back as it was when the picture fails', () => {
     const scene = new Scene()
     const wall = mesh()
     wall.frustumCulled = false
     scene.add(wall)
-    const outlines = { soft: { selectedObjects: [] }, strong: { selectedObjects: [] } }
+    const outlines = { soft: { selectedObjects: [], whole: false }, strong: { selectedObjects: [], whole: false } }
     outlinesAgain()
     const fails = () => {
       expect(OUTLINE_SHOWN.soft.value).toBe(0)
@@ -93,6 +104,6 @@ describe('drawing an outline unseen', () => {
     }
     expect(() => drawWithOutline(outlines, scene, new PerspectiveCamera(), fails)).toThrow('lost')
     expect(OUTLINE_SHOWN.soft.value).toBe(5)
-    expect(outlines.soft.selectedObjects).toEqual([])
+    expect(outlines.soft).toEqual({ selectedObjects: [], whole: false })
   })
 })

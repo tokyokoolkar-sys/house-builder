@@ -2,6 +2,8 @@ import { useToolKey } from '../core/toolKeys'
 import { useUI } from '../core/ui'
 import { useGroundPointer } from '../scene/groundPointer'
 import { clickSlop, tapAllowed } from '../core/pointer'
+import { BarTracker } from '../features/bar/BarTracker'
+import { LooksAhead } from '../features/bar/LooksAhead'
 
 const clearSelection = () => useUI.getState().setSelection(null)
 
@@ -22,9 +24,15 @@ function SelectController() {
 /**
  * The select tool's only scene behaviour: a click that reaches the ground, or
  * Escape out of edit mode, clears the selection. Selectable objects belong to their features and
- * call stopPropagation() on click so the ground never hears about it.
+ * call stopPropagation() on click so the ground never hears about it. v55: with the bar's place, which goes by what is selected, and what the strip's pictures need to be quick.
  */
 export function SelectLayer() {
   const active = useUI((s) => s.tool === 'select')
-  return active ? <SelectController /> : null
+  return active ? (
+    <>
+      <SelectController />
+      <BarTracker />
+      <LooksAhead />
+    </>
+  ) : null
 }

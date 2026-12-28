@@ -1,10 +1,8 @@
-// The stairs feature's public face.
+// The stairs feature's public face. v55: no cards; the tool has the strip and a selected stair its bar (features/bar).
 import type { FeatureDef } from '../../core/types'
-import { SelectedStairOptions, StairOptions } from './StairOptions'
 import { StairsLayer } from './StairsLayer'
 
 export const stairsFeature: FeatureDef = {
-  tools: [{ id: 'stair', label: 'Stair', hotkey: '9', Options: StairOptions }],
+  tools: [{ id: 'stair', label: 'Stair', hotkey: '9' }],
   Layer: StairsLayer,
-  selectionOptions: { stair: { label: 'Stair', Options: SelectedStairOptions } },
 }

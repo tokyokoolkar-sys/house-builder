@@ -265,6 +265,8 @@ function beginPlacing(clip: Clip, verb: string, leftOut: number): void {
     useUI.getState().toast(`This house needs ${more} above the active one to paste this`)
     return
   }
+  // It takes the place of the tool in the hand: both would show at the pointer (SPEC v55 rule 21).
+  useUI.getState().setTool('select')
   startPlacing({ clip: reaching(clip, mapped.levels), verb, levels: mapped.levels, leftOut })
 }
 

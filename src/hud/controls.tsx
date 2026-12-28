@@ -1,7 +1,8 @@
 // Shared building blocks for the tools' Options components, so every options
 // card looks and behaves the same. Numbers are NumberFields, never sliders (SPEC v7 Q3);
 // a plain checkbox inside the card is already styled.
-import { useState, type KeyboardEvent, type ReactNode } from 'react'
+import { useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
+import { FieldRest } from './FieldRest'
 import { fieldValue, type FieldRule } from './fieldValue'
 
 export function OptionGroup({ label, children }: { label: string; children: ReactNode }) {
@@ -58,12 +59,14 @@ interface NumberFieldProps {
 
 /**
  * One row: minus | value | plus, with 44 px touch targets, where the value is a box you can type in
- * (SPEC v7 Q3). Enter or leaving the box commits; Escape, or text that is no number, puts it back.
+ * (SPEC v7 Q3). Enter or leaving the box commits; Escape, or text that is no number, puts it back. v55: the focus stays in the row.
  */
 export function NumberField({ label, value, rule, format, onCommit, onStep, text }: NumberFieldProps) {
   const name = label.toLowerCase()
   // What is typed while the box has focus; null while it shows the value.
   const [draft, setDraft] = useState<string | null>(null)
+  const rest = useRef<HTMLSpanElement>(null)
+  const shown = text ?? format(value)
   const commit = (typed: string) => {
     setDraft(null)
     const next = fieldValue(typed, rule)
@@ -75,14 +78,15 @@ export function NumberField({ label, value, rule, format, onCommit, onStep, text
     if (next !== null && next !== value) onCommit(next)
   }
   const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
-    if (event.key === 'Enter') event.currentTarget.blur()
+    // Leaving the box is what commits.
+    if (event.key === 'Enter') rest.current?.focus({ preventScroll: true })
     if (event.key === 'Escape') {
-      // Back to the value as it was; blurring then commits nothing. Only that: the card it sits on
+      // Back to the value as it was; leaving then commits nothing. Only that: the card it sits on
       // stays open (a second Escape, outside the box, closes it).
       event.stopPropagation()
       setDraft(null)
       event.currentTarget.dataset.cancelled = 'true'
-      event.currentTarget.blur()
+      rest.current?.focus({ preventScroll: true })
     }
   }
   return (
@@ -94,7 +98,7 @@ export function NumberField({ label, value, rule, format, onCommit, onStep, text
         type="text"
         inputMode="decimal"
         aria-label={label}
-        value={draft ?? text ?? format(value)}
+        value={draft ?? shown}
         onFocus={(event) => {
           setDraft(String(value))
           // After the re-render that puts the bare number in, or the selection is lost.
@@ -110,6 +114,7 @@ export function NumberField({ label, value, rule, format, onCommit, onStep, text
           else commit(draft)
         }}
       />
+      <FieldRest ref={rest} says={`${label}: ${shown}`} />
       <button type="button" className="option-button" aria-label={`Larger ${name}`} disabled={value >= rule.max} onClick={() => step(1)}>
         +
       </button>

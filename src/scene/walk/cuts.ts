@@ -16,7 +16,7 @@ import { outlineForm } from '../../features/shapes/knife/outline'
 import { surfaceUnder } from '../../features/shapes/knife/seat'
 import { isGlazed } from '../../features/shapes/skylight/skylight'
 import { cuttersFor, FLOOR_SKIN } from '../../features/shapes/cut/cutters'
-import { area, ROOF_CELL } from './plan'
+import { area, ROOF_CELL, type Area } from './plan'
 import type { Solid } from './meets'
 
 /** A cut shape as the walker meets it. */
@@ -225,7 +225,19 @@ function pieces(result: MultiPolygon): { outline: Vec2[]; holes: Vec2[][] }[] {
     .filter(({ outline }) => hasWidth(outline))
 }
 
-const reaches = (s: Solid, c: CutPrism) => !(c.maxX <= s.minX || c.minX >= s.maxX || c.maxZ <= s.minZ || c.minZ >= s.maxZ)
+type Bounds = Pick<Area, 'minX' | 'maxX' | 'minZ' | 'maxZ'>
+const reaches = (s: Bounds, c: Bounds) => !(c.maxX <= s.minX || c.minX >= s.maxX || c.maxZ <= s.minZ || c.minZ >= s.maxZ)
+
+/** v55: where two solids lie over each other on the plan; all of the first one when the clipper gives up. */
+export function shared(a: Solid, b: Solid): Area[] {
+  if (!reaches(a, b)) return []
+  try {
+    return pieces(polygonClipping.intersection(asPolygon(a), asPolygon(b))).map((p) => area(p.outline, p.holes))
+  } catch {
+    cutFailures.count++
+    return [a]
+  }
+}
 /** a piece less tall than this is none */
 const EPS = CUT_GRID
 

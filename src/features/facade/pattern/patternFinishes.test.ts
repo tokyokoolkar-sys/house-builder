@@ -1,5 +1,5 @@
 import { NoColorSpace, SRGBColorSpace } from 'three'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { textureMean } from '../../../scene/gi/albedo'
 import { DRAWN_KINDS, finishMap, finishMean, finishNormal, finishPixels, finishTile, type DrawnKind } from './patternFinishes'
 
@@ -163,5 +163,55 @@ describe('the drawn facade finishes (SPEC v36 rule 15)', () => {
       expect(z / n, kind).toBeGreaterThan(0.95)
       expect(finishNormal(kind)).toBe(normal)
     }
+  })
+})
+
+// v55 (SPEC v55 rule 39)
+describe('a finish drawn ahead, some rows at a time', () => {
+  const anew = async () => (vi.resetModules(), import('./patternFinishes'))
+  const bytes = (map: { image: { data: ArrayBufferView | null } }) => Buffer.from((map.image.data as Uint8Array).buffer)
+
+  it.each(['timber', 'terracotta'] as const)('%s is the one that is drawn at once, its normal map too, whether it was done or only begun', async (kind) => {
+    const whole = { map: bytes(finishMap(kind)), normal: bytes(finishNormal(kind)), mean: finishMean(kind) }
+    const same = (its: Awaited<ReturnType<typeof anew>>) => {
+      expect(bytes(its.finishMap(kind)).equals(whole.map)).toBe(true)
+      expect(bytes(its.finishNormal(kind)).equals(whole.normal)).toBe(true)
+      expect(its.finishMean(kind)).toBe(whole.mean)
+    }
+    const done = await anew()
+    await new Promise<void>((resolve) => void done.finishesAhead([kind], true, resolve))
+    same(done)
+    // Stopped after so many goes, of one row each by this clock: in the picture, and for the slats in their normal map.
+    for (const goes of kind === 'timber' ? [1, 300] : [1]) {
+      const begun = await anew()
+      let now = 0
+      const clock = vi.spyOn(performance, 'now').mockImplementation(() => (now += 5))
+      let go = () => {}
+      vi.stubGlobal('requestIdleCallback', (work: () => void) => void (go = work))
+      vi.stubGlobal('cancelIdleCallback', () => (go = () => {}))
+      const finished = vi.fn()
+      const stop = begun.finishesAhead([kind], true, finished)
+      for (let i = 0; i < goes; i++) go()
+      stop()
+      go()
+      expect(clock).toHaveBeenCalledTimes(3 * goes)
+      expect(finished).not.toHaveBeenCalled()
+      clock.mockRestore()
+      vi.unstubAllGlobals()
+      same(begun)
+    }
+  })
+
+  it('is begun anew after an error halfway, which the next to wear it does not get', async () => {
+    const { finishPixels: drawn } = await anew()
+    const imul = Math.imul
+    let calls = 0
+    const once = vi.spyOn(Math, 'imul').mockImplementation((a, b) => {
+      if (++calls === 50_000) throw new Error('once')
+      return imul(a, b)
+    })
+    expect(() => drawn('corten')).toThrow('once')
+    once.mockRestore()
+    expect(Buffer.from(drawn('corten').data).equals(Buffer.from(finishPixels('corten').data))).toBe(true)
   })
 })

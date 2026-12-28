@@ -21,6 +21,7 @@ function RoofBeamSet({ roof }: { roof: RoofShape }) {
   const doc = useView((v) => v)
   const beams = useMemo(() => beamsOf(doc, roof), [doc, roof])
   const material = useMemo(() => (roof.beams ? surfaceMaterial('trim', roof.beams.finish) : null), [roof.beams])
+  const shown = place.relation !== 'above' && !hidden && !plan && beams.length > 0 && material !== null
   const ref = useRef<InstancedMesh>(null)
   useLayoutEffect(() => {
     const mesh = ref.current
@@ -31,8 +32,11 @@ function RoofBeamSet({ roof }: { roof: RoofShape }) {
       mesh.setMatrixAt(i, matrix)
     })
     mesh.instanceMatrix.needsUpdate = true
-  }, [beams])
-  if (place.relation === 'above' || hidden || plan || beams.length === 0 || !material) return null
+    // What is out of the picture, and what lies over an outlined object (highlight/outlineOver.ts), go by this.
+    mesh.computeBoundingSphere()
+    // `shown`: a mesh that comes back into the picture is a new one, its places not written yet.
+  }, [beams, shown])
+  if (!shown) return null
   return (
     <instancedMesh
       key={beams.length}

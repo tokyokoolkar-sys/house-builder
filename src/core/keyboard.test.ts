@@ -7,6 +7,11 @@ import { subscribeToolKey, subscribeTypedKey } from './toolKeys'
 import { useUI } from './ui'
 import { chooseCameraMode } from '../features/view/cameraMode'
 import { leaveView } from '../features/view/view'
+import { closeStrip, useBar } from '../features/bar/barStore'
+import { enterBar } from '../features/bar/enterBar'
+
+// It looks for the bar on the page, which there is none of here (enterBar.test).
+vi.mock('../features/bar/enterBar', () => ({ enterBar: vi.fn() }))
 
 function press(key: string, extra: Partial<Parameters<typeof handleKeyDown>[0]> = {}) {
   const event = {
@@ -181,6 +186,52 @@ describe('shortcuts', () => {
     press('Enter')
     press('r')
     expect(seen).toEqual(['Escape', 'Enter', 'R'])
+  })
+
+  it('Escape is heard from what one does not type in, and other keys are not (SPEC v55 rule 51)', () => {
+    const handler = vi.fn(() => true)
+    unsubscribe = subscribeToolKey('Escape', handler)
+    for (const type of ['color', 'range', 'checkbox', 'radio']) press('Escape', element('INPUT', { type }))
+    expect(handler).toHaveBeenCalledTimes(4)
+    press('Escape', element('INPUT', { type: 'text' }))
+    press('Escape', element('INPUT', { type: 'search' }))
+    press('Escape', element('TEXTAREA'))
+    expect(handler).toHaveBeenCalledTimes(4)
+    press('2', element('INPUT', { type: 'range' }))
+    expect(useUI.getState().tool).toBe('select')
+  })
+
+  describe('Enter goes to the bar or the strip', () => {
+    const pressed = (target: Partial<Parameters<typeof handleKeyDown>[0]>) => {
+      vi.mocked(enterBar).mockClear()
+      press('Enter', target)
+      return vi.mocked(enterBar).mock.calls.length
+    }
+
+    it.each([['the page', element('BODY')], ['the 3D view', element('CANVAS')], ['its wrapper', element('DIV', { querySelector: () => ({}) })]])('from %s', (_name, target) => {
+      expect(pressed(target)).toBe(1)
+    })
+
+    it.each([['a drop-down', element('SELECT')], ['a field', element('INPUT')], ['a button', element('BUTTON')], ['the rest of a card', element('SPAN')]])('not from %s', (_name, target) => {
+      expect(pressed(target)).toBe(0)
+    })
+
+    it('not when something else took it: a curve ended on a face, say', () => {
+      unsubscribe = subscribeToolKey('Enter', () => true)
+      expect(pressed(element('BODY'))).toBe(0)
+    })
+  })
+
+  it('9 and N bring back a strip that was closed, as the tool’s button does (SPEC v55 rule 38)', () => {
+    press('9')
+    expect(useBar.getState().strip).toEqual({ mode: 'new', kind: 'stair' })
+    closeStrip()
+    press('9')
+    expect(useBar.getState().strip).toEqual({ mode: 'new', kind: 'stair' })
+    press('n')
+    closeStrip()
+    press('n')
+    expect(useBar.getState().strip).toEqual({ mode: 'new', kind: 'railing' })
   })
 
   it('leaves Enter to a focused button', () => {

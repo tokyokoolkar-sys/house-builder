@@ -11,6 +11,7 @@ import { DEFAULT_FINISH } from '../core/finishes'
 import { useHouse } from '../core/store'
 import type { HouseDoc, Selection, SelectionKind } from '../core/types'
 import { useUI } from '../core/ui'
+import { SelectionBar } from '../features/bar/SelectionBar'
 import { OptionsCard } from '../hud/OptionsCard'
 import { allFeatures } from '../hud/tools'
 import { referenceHouses } from '../dev/referenceHouses'
@@ -108,8 +109,13 @@ function withOne(kind: SelectionKind): { doc: HouseDoc; selection: Selection } {
 
 const KINDS: SelectionKind[] = ['wall', 'opening', 'floor', 'roof', 'column', 'stair', 'void', 'room', 'shape', 'repeat', 'railing', 'furniture']
 
-/** The selected object's card as markup. The stores' first states are poured full first, as the stair card test does. */
-function cardMarkup(): string {
+/** The kinds that have the bar and no card (SPEC v55 rule 36). */
+const IN_BAR: readonly SelectionKind[] = ['stair', 'railing', 'void']
+
+const textOf = (markup: string) => markup.replace(/<[^>]+>/g, '').trim()
+
+/** What the selected object's card and its bar say. The stores' first states are poured full first, as the bar's tests do. */
+function shown(): { card: string; bar: string } {
   const restore = [useUI, useHouse].map((store) => {
     const first = store.getInitialState() as object
     const saved = { ...first }
@@ -117,7 +123,7 @@ function cardMarkup(): string {
     return () => Object.assign(first, saved)
   })
   try {
-    return renderToStaticMarkup(<OptionsCard />)
+    return { card: textOf(renderToStaticMarkup(<OptionsCard />)), bar: textOf(renderToStaticMarkup(<SelectionBar />)) }
   } finally {
     restore.forEach((undo) => undo())
   }
@@ -145,7 +151,15 @@ async function mountScene() {
   await act(async () => store!.getState().advance(1 / 60))
 }
 
-describe('every kind of selection mounts and draws its card', () => {
+/** Exactly one of the two shows something: the bar for its three kinds, the card for every other. */
+function expectOne(kind: SelectionKind): void {
+  const { card, bar } = shown()
+  const [full, empty] = IN_BAR.includes(kind) ? [bar, card] : [card, bar]
+  expect(full).not.toBe('')
+  expect(empty).toBe('')
+}
+
+describe('every kind of selection mounts and draws its card or its bar', () => {
   it.each(KINDS)('%s: selected under the select tool, then in edit mode', async (kind) => {
     const { doc, selection } = withOne(kind)
     useHouse.getState().load(doc)
@@ -154,16 +168,14 @@ describe('every kind of selection mounts and draws its card', () => {
     expect(useUI.getState().selection).toEqual(selection)
 
     await mountScene()
-    const plain = cardMarkup()
-    expect(plain.replace(/<[^>]+>/g, '').trim()).not.toBe('')
+    expectOne(kind)
 
     // Edit mode: the precise handles in place of the size arrows.
     useUI.getState().setEditing(true)
     await act(async () => root!.unmount())
     root = null
     await mountScene()
-    const editing = cardMarkup()
-    expect(editing.replace(/<[^>]+>/g, '').trim()).not.toBe('')
+    expectOne(kind)
     useUI.getState().setEditing(false)
   })
 })

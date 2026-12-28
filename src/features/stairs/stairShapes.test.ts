@@ -9,7 +9,7 @@ import { useUI } from '../../core/ui'
 import { slabTest, stairHoles } from '../floors/slab'
 import { addWall, house } from '../voids/testDocs'
 import { editStairKind, editStairSplit, editStairTurn, placeStair, setStairRailing } from './stairEdit'
-import { STAIR_NARROW, STAIR_REFUSED, stairProblem, stairWidthWarning } from './stairRules'
+import { STAIR_NARROW, STAIR_OFF_LOT, STAIR_REFUSED, STAIR_THROUGH_WALL, stairProblem, stairWidthWarning } from './stairRules'
 
 const at = (x: number, z: number): Vec2 => ({ x, z })
 const finish = { kind: 'wood', color: '#be9060' } as const
@@ -39,7 +39,7 @@ describe('stairProblem with the real outline', () => {
 
   it('refuses an L whose second flight a wall crosses', () => {
     // From the origin, turning right: the second flight covers x 2.24 … 3.14, z 0.45 … 2.69.
-    expect(stairProblem(doc(at(-1, 1.5), at(2.6, 1.5)), lStair(0, 0))).toBe('crosses a wall')
+    expect(stairProblem(doc(at(-1, 1.5), at(2.6, 1.5)), lStair(0, 0))).toBe(STAIR_THROUGH_WALL)
   })
 
   it('accepts a wall standing in the L\'s notch, which a box round it would have refused', () => {
@@ -48,12 +48,12 @@ describe('stairProblem with the real outline', () => {
 
   it('refuses a spiral whose circle a wall cuts, and not one clear of it', () => {
     const spiral: Stair = { id: 's', levelId: 'ground', at: at(0, 0), dir: 0, width: 0.9, finish, kind: 'spiral' }
-    expect(stairProblem(doc(at(-3, 0.9), at(3, 0.9)), spiral)).toBe('crosses a wall')
+    expect(stairProblem(doc(at(-3, 0.9), at(3, 0.9)), spiral)).toBe(STAIR_THROUGH_WALL)
     expect(stairProblem(doc(at(-3, 1.2), at(3, 1.2)), spiral)).toBeNull()
   })
 
   it('refuses an L that would leave the lot round its turn', () => {
-    expect(stairProblem(emptyDoc(), lStair(0, 10))).toBe('off the lot')
+    expect(stairProblem(emptyDoc(), lStair(0, 10))).toBe(STAIR_OFF_LOT)
   })
 })
 
@@ -68,7 +68,7 @@ describe('placing L and U stairs on a two-level house', () => {
     ['an L 0.9 m wide turning left', { kind: 'l' as const, turn: 'left' as const, at: at(-2.5, 1.4) }],
     ['a U turning right', { kind: 'u' as const, turn: 'right' as const, at: at(-2.5, -1.4) }],
   ])('%s fits the room, and cuts exactly its outline out of the slab above', (_, { kind, turn, at: foot }) => {
-    expect(placeStair({ levelId: 'ground', at: foot, dir: 0, width: 0.9, finish, kind, turn, railing: true })).toBe(true)
+    expect(placeStair({ levelId: 'ground', at: foot, dir: 0, width: 0.9, finish, kind, turn, railing: true })).toBeTruthy()
     const doc = useHouse.getState().doc
     const stair = Object.values(doc.stairs)[0]
     const outline = stairFootprint(stair, stairClimb(doc, 'ground'))
@@ -83,7 +83,7 @@ describe('placing L and U stairs on a two-level house', () => {
   })
 
   it('leaves the floor in an L\'s notch', () => {
-    expect(placeStair({ levelId: 'ground', at: at(-2.5, -1.4), dir: 0, width: 0.9, finish, kind: 'l', turn: 'right', railing: true })).toBe(true)
+    expect(placeStair({ levelId: 'ground', at: at(-2.5, -1.4), dir: 0, width: 0.9, finish, kind: 'l', turn: 'right', railing: true })).toBeTruthy()
     const floor = slabTest(useHouse.getState().doc, 'l1')
     // The notch: beside the first flight on the turn side, before the second flight.
     expect(floor(at(-1.5, 0.5))).toBe(true)

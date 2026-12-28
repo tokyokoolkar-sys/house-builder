@@ -1,9 +1,11 @@
-// v43 (SPEC v43 J2): each level's runs, worked out once per doc (every commit makes a new one). First the faces of
+// v43 (SPEC v43 J2): each level's runs, worked out once per doc (every commit makes a new one; v55: once for all that differ in
+// their stairs and railings alone, which it does not read). First the faces of
 // the level's walls, as wallPrisms draws them and as the level's walls join; then the edges of its floors and of its
 // rooms' slabs. An upright face of any part takes u from the first it lies in (uprightFaceUVs), else from its own.
 import { useMemo } from 'react'
 import { isHidden } from '../../core/lockFlags'
 import type { HouseDoc, Id, Vec2, Wall } from '../../core/types'
+import { restOf } from '../../core/untouched'
 import { useView } from '../../core/view'
 import { drawnOf, levelSlabOutlines } from '../floors/fit'
 import { wallPrisms } from '../walls/footprint'
@@ -29,7 +31,7 @@ export interface LevelRuns {
   owners: readonly Id[]
 }
 
-const byDoc = new WeakMap<HouseDoc, Map<Id, LevelRuns>>()
+const byRest = new WeakMap<object, Map<Id, LevelRuns>>()
 /** The runs by key, for the hooks: a key read from the doc finds what that doc worked out. */
 const byKey = new Map<string, readonly RunLookup[]>()
 const KEPT = 512
@@ -129,8 +131,9 @@ function workOut(view: HouseDoc, levelId: Id): LevelRuns {
 
 /** A level's runs under this doc (or view), worked out once. */
 export function levelRuns(view: HouseDoc, levelId: Id): LevelRuns {
-  let levels = byDoc.get(view)
-  if (!levels) byDoc.set(view, (levels = new Map()))
+  const rest = restOf(view)
+  let levels = byRest.get(rest)
+  if (!levels) byRest.set(rest, (levels = new Map()))
   let runs = levels.get(levelId)
   if (!runs) levels.set(levelId, (runs = workOut(view, levelId)))
   return runs

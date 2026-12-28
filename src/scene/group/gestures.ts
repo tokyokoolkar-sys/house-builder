@@ -2,7 +2,7 @@
 // sliding and, in edit mode only (SPEC v9 Q7), the turning ring. No DOM and no three.js here: the scene
 // layer hands in the events and a View, and keeps from the rest of the app whatever these say they took.
 import { create } from 'zustand'
-import { extractGroup, insertClip, isEmptyClip, QUARTER_ONLY, type Clip, type Placement } from '../../core/group'
+import { extractGroup, insertClip, isEmptyClip, QUARTER_ONLY, type Clip, type Landed, type Placement } from '../../core/group'
 import { clipCentre, moveGroup, movingClip, rotateGroup, usePlacing } from '../../core/groupActions'
 import { activeLevel, levelBase } from '../../core/levels'
 import { sameSelection, type PickTag } from '../../core/pick'
@@ -54,6 +54,8 @@ interface Preview {
   clip: Clip
   placement: Placement
   invalid: boolean
+  /** the house with the group where it is now; none before its first move, nor where it cannot go */
+  landed?: Landed
 }
 export type Drag = Preview & ({ kind: 'slide' } | { kind: 'turn'; degrees: number })
 
@@ -97,9 +99,9 @@ function levelOfSelection(doc: HouseDoc, one: Selection): Id | undefined {
 }
 
 let cache: { doc: HouseDoc; selected: Selection[]; clip: Clip } | null = null
-/** The selected objects, copied once per doc and selection: the pointer asks on every move. */
+/** What moves and turns with the selection, copied once per doc and selection: the pointer asks on every move. */
 export function groupClip(doc: HouseDoc, selected: Selection[]): Clip {
-  if (cache?.doc !== doc || cache.selected !== selected) cache = { doc, selected, clip: extractGroup(doc, selected).clip }
+  if (cache?.doc !== doc || cache.selected !== selected) cache = { doc, selected, clip: movingClip(doc, selected) }
   return cache.clip
 }
 
@@ -158,8 +160,8 @@ export function createGestures(view: View) {
     const { selected } = useUI.getState()
     const picked = !tag ? undefined : 'selection' in tag ? tag.selection : point ? roomSelectionAt(doc, tag.room.levelId, point) : undefined
     const member = picked !== undefined && selected.some((one) => sameSelection(doc, one, picked))
-    // A lone opening, column, stair or shape keeps its own drag, also where its small ring passes over it.
-    const ownDrag = member && selected.length === 1 && ['opening', 'column', 'stair', 'shape'].includes(picked.kind)
+    // A lone opening, column, stair, shape or piece of furniture keeps its own drag, also where its small ring passes over it.
+    const ownDrag = member && selected.length === 1 && ['opening', 'column', 'stair', 'shape', 'furniture'].includes(picked.kind)
     if (!(ownDrag && !press.shiftKey) && onRing(press)) return { kind: 'turn' }
     // v20 rule 6: in Orbit one finger on empty ground turns the view, so it draws no box there.
     if (!tag) return isTouch() && useUI.getState().cameraMode === 'orbit' ? null : { kind: 'box' }
@@ -172,7 +174,7 @@ export function createGestures(view: View) {
       press.timeStamp - lastTap.timeStamp < DOUBLE_MS &&
       Math.hypot(press.x - lastTap.x, press.y - lastTap.y) < doublePx()
     const levelId = levelOfSelection(doc, picked)
-    const slides = member && kindSlides && !again && levelId && !isEmptyClip(groupClip(doc, selected)) ? { levelId } : null
+    const slides = member && kindSlides && !again && levelId && !isEmptyClip(extractGroup(doc, selected).clip) ? { levelId } : null
     const toggle = addHeld(press) ? picked : null
     return slides || toggle ? { kind: 'object', slides, toggle } : null
   }
@@ -181,6 +183,7 @@ export function createGestures(view: View) {
   const begin = ({ intent, from, selected, doc: pressedOn }: Session): Live | null => {
     const { doc } = useHouse.getState()
     if (doc !== pressedOn) return null
+    // v13: a lone platform goes with what stands on it (SPEC v13 rule 12, v14 rule 3).
     const clip = groupClip(doc, selected)
     // v48 (SPEC v48 rule 6): a follower's part moves and turns only with its source; alone, the toast says why.
     const note = followingNote(doc, selected)
@@ -202,10 +205,8 @@ export function createGestures(view: View) {
     const grab = view.onPlane(from, y)
     if (!grab) return null
     const placement = { centre: { x: 0, z: 0 }, offset: { x: 0, z: 0 } }
-    // v13: a lone platform slides with what stands on it (SPEC rule 12).
-    const riding = movingClip(doc, selected)
-    useGroupDrag.setState({ drag: { kind: 'slide', clip: riding, placement, invalid: false } })
-    return { kind: 'slide', doc, clip: riding, y, grab }
+    useGroupDrag.setState({ drag: { kind: 'slide', clip, placement, invalid: false } })
+    return { kind: 'slide', doc, clip, y, grab }
   }
 
   const follow = (live: Live, event: Pointer) => {
@@ -223,7 +224,9 @@ export function createGestures(view: View) {
       if (drag.kind !== 'turn' || degrees === drag.degrees) return
       next = { ...drag, degrees, placement: { centre: clipCentre(live.clip), angle: (degrees * Math.PI) / 180 } }
     }
-    next.invalid = 'error' in insertClip(live.doc, live.clip, next.placement, { replace: true })
+    const landing = insertClip(live.doc, live.clip, next.placement, { replace: true })
+    next.landed = 'doc' in landing ? landing : undefined
+    next.invalid = !next.landed
     useGroupDrag.setState({ drag: next })
   }
 

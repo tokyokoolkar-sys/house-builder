@@ -1,6 +1,7 @@
-import { BoxGeometry, Group, Mesh, MeshBasicMaterial, PerspectiveCamera, Raycaster, Scene } from 'three'
+import { BoxGeometry, Group, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, PerspectiveCamera, Raycaster, Scene, type Intersection } from 'three'
 import { describe, expect, it } from 'vitest'
 import { pickData } from '../../core/pick'
+import { bodyRaycast } from '../../features/furniture/furniturePick'
 import { createView } from './view'
 
 /** a 100 px canvas at (10, 20) on the page, seen from straight above */
@@ -55,15 +56,34 @@ describe('under', () => {
     expect(view.under(middle).handle).toBe(true)
   })
 
-  it('finds a mesh with its own raycast to be a handle, but not one that only restates the default', () => {
+  it('finds an unseen mesh that puts itself before all else to be a handle, from behind a wall too', () => {
     const { scene, view, box } = setup()
-    box(tagged(scene, 'w'), 0).raycast = Mesh.prototype.raycast
-    expect(view.under(middle).handle).toBe(false)
-    const invisible = box(scene, 2, new MeshBasicMaterial({ visible: false }))
-    invisible.raycast = function (this: Mesh, ...args) {
-      Mesh.prototype.raycast.apply(this, args)
+    box(tagged(scene, 'w'), 3)
+    const plus = box(scene, 2, new MeshBasicMaterial({ visible: false }))
+    plus.raycast = function (this: Mesh, raycaster, hits) {
+      const own: Intersection[] = []
+      Mesh.prototype.raycast.call(this, raycaster, own)
+      if (own.length) hits.push({ ...own[0], distance: 0.01 })
     }
     expect(view.under(middle).handle).toBe(true)
+  })
+
+  it('finds no handle in a part of the house with a raycast of its own, nor in a wall hung over the plan', () => {
+    const { scene, view, box } = setup()
+    const piece = { selection: { kind: 'furniture' as const, id: 'sofa' } }
+    const sofa = box(scene, 1)
+    sofa.userData = pickData(piece)
+    sofa.raycast = bodyRaycast({ width: 2, depth: 2, height: 0.1 })
+    expect(view.under(middle)).toMatchObject({ handle: false, tag: piece })
+    const copies = new InstancedMesh(new BoxGeometry(2, 0.1, 2), new MeshBasicMaterial(), 1)
+    copies.setMatrixAt(0, new Matrix4())
+    copies.raycast = InstancedMesh.prototype.raycast
+    copies.position.y = 2
+    tagged(scene, 'copy').add(copies)
+    scene.updateMatrixWorld(true)
+    expect(view.under(middle)).toMatchObject({ handle: false, tag: wall('copy') })
+    box(tagged(scene, 'hung'), 3, new MeshBasicMaterial({ transparent: true, opacity: 0, depthTest: false })).name = 'hanging-footprint'
+    expect(view.under(middle)).toMatchObject({ handle: false, tag: wall('hung') })
   })
 
   it('finds nothing off to the side', () => {

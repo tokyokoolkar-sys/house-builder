@@ -1,7 +1,6 @@
 // The saved voids: their railings, the surface that selects one, and while one is selected its
 // outline and, in edit mode, its node handles. The hole itself is cut by the floors' slabs.
 import { Line } from '../../scene/lines/Line'
-import type { ThreeEvent } from '@react-three/fiber'
 import { memo, useEffect, useMemo } from 'react'
 import { DoubleSide } from 'three'
 import { FLOOR_Y, HANDLE_COLOR } from '../../core/constants'
@@ -22,7 +21,8 @@ import { Railing } from './RailingMeshes'
 import { useVoidDrag, type NodeHandlers } from './useVoidDrag'
 import { pickData } from '../../core/pick'
 import { useIsHidden } from '../../core/visibility'
-import { clickSlop, tappedNode } from '../../core/pointer'
+import { tappedNode } from '../../core/pointer'
+import { keepsPress, selects } from '../railings/railingPress'
 
 const HANDLE_RADIUS = 0.16
 const HANDLE_HOVER_SCALE = 1.35
@@ -36,14 +36,8 @@ const noRaycast = () => null
 /** Unseen, and skipped by the depth-of-field's pointer, which looks only at visible materials. */
 function PickSurface({ id, nodes }: { id: Id; nodes: readonly Vec2[] }) {
   const geometry = useFloorGeometry(nodes, PICK_Y)
-  const select = (event: ThreeEvent<MouseEvent>) => {
-    if (event.delta > clickSlop()) return
-    // The ground would otherwise clear the selection again.
-    event.stopPropagation()
-    useUI.getState().setSelection({ kind: 'void', id })
-  }
   return (
-    <mesh name="void-pick" geometry={geometry} onClick={select}>
+    <mesh name="void-pick" geometry={geometry} onClick={selects({ kind: 'void', id })}>
       <meshBasicMaterial visible={false} side={DoubleSide} />
     </mesh>
   )
@@ -156,7 +150,10 @@ function VoidView({ shape }: { shape: Void }) {
   if (relation === 'above' || hidden) return null
   return (
     <group position-y={base} userData={pickData({ selection: { kind: 'void', id: shape.id } })}>
-      <Railing shape={shape} pickable={relation === 'active' || selecting || painting} />
+      {/* v55 (SPEC v55 rule 46): its railing is clicked too. */}
+      <group {...(selecting ? { onClick: selects({ kind: 'void', id: shape.id }), onPointerDown: keepsPress } : {})}>
+        <Railing shape={shape} pickable={relation === 'active' || selecting || painting} />
+      </group>
       {selecting ? <PickSurface id={shape.id} nodes={floorOutline(shape)} /> : null}
       {/* Unmounted by leaving its level or the select tool, which abandons a drag. */}
       {selecting && selected ? <Selected shape={shape} /> : null}

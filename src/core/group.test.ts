@@ -70,6 +70,16 @@ describe('moving a group', () => {
   })
 })
 
+describe('moving a stair with a group', () => {
+  it('says why it cannot stand there, in words for the player', () => {
+    const doc = room()
+    doc.stairs.s = { id: 's', levelId: 'ground', at: { x: 1, z: 6 }, dir: 0, width: 1, finish: { kind: 'wood', color: '#be9060' } }
+    const { clip } = extractGroup(doc, [{ kind: 'stair', id: 's' }])
+    expect(insertClip(doc, clip, move(0, -3), { replace: true })).toEqual({ error: 'A stair cannot stand there. It would go through a wall' })
+    expect(insertClip(doc, clip, move(8, 0), { replace: true })).toEqual({ error: 'A stair cannot stand there. It would leave the lot' })
+  })
+})
+
 describe('turning and mirroring', () => {
   it('turns +x toward +z, and a stair with it', () => {
     expect(placePoint({ x: 1, z: 0 }, { centre: { x: 0, z: 0 }, angle: Math.PI / 2 })).toEqual({ x: 0, z: 1 })
@@ -221,6 +231,16 @@ describe('pasting', () => {
     expect(Object.keys(pasted.walls)).toHaveLength(8)
     expect(Object.keys(pasted.openings)).toHaveLength(2)
     expect(pasted.walls.n.a).toEqual({ x: 0, z: 0 })
+  })
+
+  it('is refused where a level it goes on is no longer there', () => {
+    const doc = docWith({ t: [0, 0, 2, 0] })
+    doc.levels.push({ id: 'up', height: 3 })
+    doc.walls.t.levelId = 'up'
+    const { clip } = extractGroup(doc, walls(['t']))
+    expect(insertClip(doc, clip, move(0, 4), { freshIds: true })).not.toHaveProperty('error')
+    expect(insertClip(docWith({}), clip, move(0, 4), { freshIds: true })).toEqual({ error: 'The level this goes on is no longer there' })
+    expect(insertClip(docWith({}), clip, move(0, 4), { freshIds: true, levels: { up: 'ground' } })).not.toHaveProperty('error')
   })
 
   it('leaves out an opening without its wall, and counts it', () => {

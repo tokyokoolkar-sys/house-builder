@@ -5,6 +5,7 @@ import { wallReach, wallSides, wallThickness } from '../../core/wallFaces'
 import { distance } from '../../core/geometry'
 import { bottomOf, levelBase, levelIndex, wallTop } from '../../core/levels'
 import type { HouseDoc, Id, Vec2, Wall } from '../../core/types'
+import { restOf } from '../../core/untouched'
 import { arcLength, arcOf, circleCircle, lineCircle, tangentAt, type Circle } from './arc'
 import { TOLERANCE } from './planar'
 import { alongX, asOneLevel, isSquare, junctionsOf, wallEnds, type Member } from './wallShape'
@@ -384,8 +385,8 @@ export function wallBands(doc: HouseDoc, activeId: Id): Map<Id, Band[]> {
   return bands
 }
 
-/** Per doc (every commit makes a new one): which ends of every wall are free at its top, every level shown. */
-const freeTops = new WeakMap<HouseDoc, Map<Id, [boolean, boolean]>>()
+/** Per doc (every commit makes a new one; v55: per its walls and levels, restOf): which ends of every wall are free at its top, every level shown. */
+const freeTops = new WeakMap<object, Map<Id, [boolean, boolean]>>()
 
 /**
  * v42 (SPEC v42 rules F6, F2b): per wall, whether each end is free at the wall's top, its highest band, as wallBands
@@ -393,7 +394,8 @@ const freeTops = new WeakMap<HouseDoc, Map<Id, [boolean, boolean]>>()
  * What stands on a wall meets its top, so this is the end the parts on it must cover. Every level is taken as shown.
  */
 export function freeAtTop(doc: HouseDoc): Map<Id, [boolean, boolean]> {
-  let found = freeTops.get(doc)
+  const rest = restOf(doc)
+  let found = freeTops.get(rest)
   if (found) return found
   found = new Map()
   const top = doc.levels.at(-1)
@@ -406,7 +408,7 @@ export function freeAtTop(doc: HouseDoc): Map<Id, [boolean, boolean]> {
       }
     }
   }
-  freeTops.set(doc, found)
+  freeTops.set(rest, found)
   return found
 }
 

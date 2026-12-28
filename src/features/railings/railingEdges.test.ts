@@ -70,7 +70,7 @@ describe('the edges Edge mode offers (v42 R6)', () => {
 describe('a click on an edge (v42 R6)', () => {
   beforeEach(() => {
     useHouse.getState().load(house())
-    useRailingSettings.setState({ kind: 'solid', height: 1 })
+    useRailingSettings.setState({ look: 'plain-solid', height: 1 })
   })
 
   it('adds one railing of the card’s kind and height along the whole edge, linked, at the part’s top', () => {

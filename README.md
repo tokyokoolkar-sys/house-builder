@@ -50,6 +50,7 @@ Then open <http://localhost:5190>. Your house is saved in the browser as you wor
 | `Delete` | Delete the selection |
 | `Ctrl+Z` / `Ctrl+Y` | Undo / redo |
 | `Esc` | Cancel the current drawing |
+| Stair: press, then drag the way it climbs | Place a stair (`R` turns it, `Shift` places more than one) |
 | Digits, `.`, `x` while drawing | Type a size (`4.2` for a wall, `4x3` for a room); `Enter` places it |
 | `H` / `L` | Hide / lock the selection (the "Hidden" list in the top bar brings them back) |
 | `V` | View mode (look only); the top bar also has Elevation and Walk |

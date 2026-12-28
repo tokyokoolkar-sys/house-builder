@@ -109,6 +109,31 @@ describe('ArrowHandle', () => {
     expect(onEnd).toHaveBeenLastCalledWith(null)
   })
 
+  // Escape puts the handle back; until the next frame it is found where the drag had it, so what is behind it is under the pointer.
+  it('keeps the click its press ends in, also when it is no longer under the pointer; the next click is anyone\'s', async () => {
+    const onClick = vi.fn()
+    const scene = (at: number) => (
+      <>
+        <mesh onClick={onClick} position-y={-1}>
+          <boxGeometry args={[40, 1, 40]} />
+        </mesh>
+        <ArrowHandle name="test" at={{ x: at, y: 0, z: 0 }} direction={{ x: 1, y: 0, z: 0 }} value={1} rule={{ min: 0, max: 30, ...METRE_STEPS }} format={String} onDrag={onDrag} onEnd={onEnd} label="Change test" />
+      </>
+    )
+    rig = await mountScene(scene(0))
+    await drag([[3, 0, 0]], { release: false })
+    await rig.render(scene(5))
+    emitToolKey('Escape')
+    await rig.send('Up', [0.2, 0, 0])
+    await rig.send('Click', [0.2, 0, 0])
+    expect(onEnd).toHaveBeenLastCalledWith(null)
+    expect(onClick).not.toHaveBeenCalled()
+    // The next press, which the window hears first.
+    window.dispatchEvent(new Event('pointerdown'))
+    await rig.click([0.2, 0, 0])
+    expect(onClick).toHaveBeenCalledTimes(1)
+  })
+
   it('commits nothing when the house changes while it is held (an undo, say), and drops the preview', async () => {
     await open()
     await drag([[3, 0, 0]], { release: false })
@@ -127,11 +152,11 @@ describe('ArrowHandle', () => {
         .find(isMesh)
         .filter((mesh) => mesh.renderOrder === 11)
         .map((mesh) => `#${(mesh.material as MeshBasicMaterial).color.getHexString()}`)
-    expect(colours()).toEqual([HANDLE_COLOR, HANDLE_COLOR])
+    expect(colours()).toEqual([HANDLE_COLOR])
     const rims = rig.find(isMesh).filter((mesh) => mesh.renderOrder === 10 && mesh.name === '')
-    expect(rims.map((mesh) => `#${(mesh.material as MeshBasicMaterial).color.getHexString()}`)).toEqual([HANDLE_RIM_COLOR, HANDLE_RIM_COLOR])
+    expect(rims.map((mesh) => `#${(mesh.material as MeshBasicMaterial).color.getHexString()}`)).toEqual([HANDLE_RIM_COLOR])
     await drag([[3, 0, 0]], { release: false })
-    expect(colours()).toEqual([COLOR_POP, COLOR_POP])
+    expect(colours()).toEqual([COLOR_POP])
     emitToolKey('Escape')
   })
 })
@@ -214,10 +239,10 @@ describe('ArrowHandle as a wedge', () => {
     expect((hit() as unknown as Mesh).position.y).toBeCloseTo(0.35, 6)
   })
 
-  it('keeps the arrow four parts and a whole arrow long to grab', async () => {
+  it('keeps the arrow one face, one rim and a whole arrow long to grab', async () => {
     await open()
-    expect(faces()).toHaveLength(2)
-    expect(rims()).toHaveLength(2)
+    expect(faces()).toHaveLength(1)
+    expect(rims()).toHaveLength(1)
     const box = (hit() as unknown as Mesh).geometry as BoxGeometry
     expect(box.parameters.height).toBe(1)
     expect((hit() as unknown as Mesh).position.y).toBe(0.5)
@@ -228,6 +253,14 @@ describe('how big a handle reads', () => {
   const faces = () => rig.find(isMesh).filter((mesh) => mesh.renderOrder === 11)
   /** what a mesh's geometry was made from: radius, height and so on */
   const made = (mesh: Mesh) => (mesh.geometry as unknown as { parameters: Record<string, number> }).parameters
+  /** the arrow as drawn, in its own units: how thick it is at its tail, the widest there is, where that is, and its two ends */
+  function profile() {
+    const position = faces()[0].geometry.getAttribute('position')
+    const points = Array.from({ length: position.count }, (_, i) => ({ y: position.getY(i), out: Math.hypot(position.getX(i), position.getZ(i)) }))
+    const tail = Math.min(...points.map((p) => p.y))
+    const broad = Math.max(...points.map((p) => p.out))
+    return { tail, tip: Math.max(...points.map((p) => p.y)), shaft: Math.max(...points.filter((p) => p.y - tail < 1e-6).map((p) => p.out)), broad, broadAt: points.find((p) => p.out === broad)!.y }
+  }
 
   /**
    * The white parts as they land on a screen seen through the camera the app opens with, in pixels: the arrow
@@ -278,14 +311,14 @@ describe('how big a handle reads', () => {
 
   it('is a chunky arrow: a thick shaft and a broad head, a whole unit long between them', async () => {
     await open()
-    const [shaft, head] = faces()
-    expect(made(shaft).radiusTop).toBeCloseTo(0.11, 6)
-    expect(made(head).radius).toBeCloseTo(0.28, 6)
-    expect(made(head).height).toBeCloseTo(0.42, 6)
-    expect(made(shaft).height + made(head).height).toBeCloseTo(1, 6)
+    const { tail, tip, shaft, broad, broadAt } = profile()
+    expect(shaft).toBeCloseTo(0.11, 6)
+    expect(broad).toBeCloseTo(0.28, 6)
+    // The head is 0.42 long.
+    expect(broadAt).toBeCloseTo(0.58, 6)
     // The tail is at the origin and the tip at the end of the unit, where the label and the grab box count on it.
-    expect(shaft.position.y - made(shaft).height / 2).toBeCloseTo(0, 6)
-    expect(head.position.y + made(head).height / 2).toBeCloseTo(1, 6)
+    expect(tail).toBeCloseTo(0, 6)
+    expect(tip).toBeCloseTo(1, 6)
   })
 
   it.each(aimed)('reads at a glance seen from the default camera, pointing %s', async (where) => {
@@ -316,10 +349,9 @@ describe('how big a handle reads', () => {
 
   it('is at least as easy to grab as it was: a box a head and a half across, and wider on screen', async () => {
     await open()
-    const [, head] = faces()
     const { width } = made(hit() as unknown as Mesh)
     // It was 0.55 for a head 0.4 across, at 28 px: 1.375 heads, 15 px.
-    expect(width / (2 * made(head).radius)).toBeGreaterThanOrEqual(0.55 / 0.4)
+    expect(width / (2 * profile().broad)).toBeGreaterThanOrEqual(0.55 / 0.4)
     expect(width * ARROW_PX).toBeGreaterThanOrEqual(0.55 * 28)
   })
 

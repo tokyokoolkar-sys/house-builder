@@ -29,7 +29,7 @@ const docOf = (...railings: Railing[]): HouseDoc => ({ ...emptyDoc(), railings: 
 beforeEach(() => {
   useHouse.getState().load(emptyDoc())
   useUI.setState({ tool: 'select', selection: null, selected: [], activeLevelId: GROUND_LEVEL_ID })
-  useRailingSettings.setState({ kind: 'bars', height: 1 })
+  useRailingSettings.setState({ look: 'plain-bars', height: 1 })
 })
 
 describe('kind switching (v36 E2 review)', () => {

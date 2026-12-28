@@ -73,7 +73,7 @@ describe('stairPlan', () => {
     expect(plan.kind).toBe('straight')
     expect(plan.flights).toHaveLength(1)
     expect(plan.flights[0]).toMatchObject({ risers: 17, bottom: 0, top: 3 })
-    expect(plan.landing).toBeNull()
+    expect(plan.landings).toEqual([])
   })
 
   it.each(['l', 'u'] as const)('an %s for 3 m: 8 risers, the landing at 8 rises, then 9; the landing stands for one tread', (kind) => {
@@ -85,9 +85,9 @@ describe('stairPlan', () => {
     const treads = plan.flights.reduce((sum, flight) => sum + flight.risers - 1, 0)
     // 7 + 8 treads and the landing: one fewer step than risers, as a straight stair.
     expect(treads + 1).toBe(16)
-    expect(plan.landing?.top).toBeCloseTo((8 * 3) / 17)
-    expect(first.top).toBeCloseTo(plan.landing!.top)
-    expect(second.bottom).toBeCloseTo(plan.landing!.top)
+    expect(plan.landings[0].top).toBeCloseTo((8 * 3) / 17)
+    expect(first.top).toBeCloseTo(plan.landings[0].top)
+    expect(second.bottom).toBeCloseTo(plan.landings[0].top)
     expect(second.top).toBe(3)
   })
 

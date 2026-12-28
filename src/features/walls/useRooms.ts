@@ -23,16 +23,26 @@ const geometryKey = (doc: HouseDoc) =>
     .map(({ id, a, b, bulge }) => `${id}:${a.x},${a.z},${b.x},${b.z},${bulge}`)
     .join(';')
 
-const last = new Map<Id, { key: string; rooms: Room[] }>()
+interface Kept {
+  key: string
+  rooms: Room[]
+  /** v55: the lists of a published house they were found in. Not of the copy a change is being made in: that one is written to. */
+  walls?: HouseDoc['walls']
+  levels?: HouseDoc['levels']
+}
+
+const last = new Map<Id, Kept>()
 
 /** The rooms closed by one level's walls, handing back the same array until those walls' geometry changes. */
 export function roomsFor(doc: HouseDoc, levelId: Id = GROUND_LEVEL_ID): Room[] {
+  const cached = last.get(levelId)
+  // v55: a change of stairs or railings leaves both lists the objects they were (core/untouched), and this is asked dozens of times
+  // for every change.
+  if (cached && cached.walls === doc.walls && cached.levels === doc.levels) return cached.rooms
   const level = onLevel(doc, levelId)
   const key = geometryKey(level)
-  const cached = last.get(levelId)
-  if (cached?.key === key) return cached.rooms
-  const rooms = computeRooms(level)
-  last.set(levelId, { key, rooms })
+  const rooms = cached?.key === key ? cached.rooms : computeRooms(level)
+  last.set(levelId, { key, rooms, ...(useHouse.getState().doc === doc ? { walls: doc.walls, levels: doc.levels } : {}) })
   return rooms
 }
 

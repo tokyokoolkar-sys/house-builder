@@ -1,7 +1,8 @@
 // v36: the pattern card's small controls. A number row (label, −, a box to type in, +) that settles on Enter or blur
 // and steps with the arrow keys (fieldSession), and a segmented switch. Denser than the HUD's NumberField, so a whole
 // pattern fits the card.
-import { useState, type KeyboardEvent, type ReactNode } from 'react'
+import { useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
+import { FieldRest } from '../../../hud/FieldRest'
 import type { FieldRule } from '../../../hud/fieldValue'
 import { fieldStep, type Draft, type FieldEvent } from './fieldSession'
 
@@ -18,6 +19,7 @@ interface CardNumberProps {
 
 export function CardNumber({ label, value, rule, format, onCommit, disabled, bare }: CardNumberProps) {
   const [draft, setDraft] = useState<Draft>(null)
+  const rest = useRef<HTMLSpanElement>(null)
   const send = (event: FieldEvent, from: Draft = draft) => {
     const next = fieldStep(value, rule, from, event)
     setDraft(next.draft)
@@ -25,7 +27,7 @@ export function CardNumber({ label, value, rule, format, onCommit, disabled, bar
   }
   const name = label.toLowerCase()
   const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
-    if (event.key === 'Enter') event.currentTarget.blur()
+    if (event.key === 'Enter') rest.current?.focus({ preventScroll: true })
     else if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
       event.preventDefault()
       send({ type: 'step', direction: event.key === 'ArrowUp' ? 1 : -1 })
@@ -34,7 +36,7 @@ export function CardNumber({ label, value, rule, format, onCommit, disabled, bar
       event.stopPropagation()
       event.currentTarget.dataset.cancelled = 'true'
       setDraft(null)
-      event.currentTarget.blur()
+      rest.current?.focus({ preventScroll: true })
     }
   }
   return (
@@ -62,6 +64,7 @@ export function CardNumber({ label, value, rule, format, onCommit, disabled, bar
           send({ type: cancelled ? 'cancel' : 'settle' })
         }}
       />
+      <FieldRest ref={rest} says={`${label}: ${format(value)}`} />
       <button type="button" className="pc-step" aria-label={`Larger ${name}`} disabled={disabled || value >= rule.max} onClick={() => send({ type: 'step', direction: 1 }, null)}>
         +
       </button>

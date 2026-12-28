@@ -3,19 +3,26 @@ import { STAIR_CLIMB_MIN, STAIR_WIDTH_COMFORT, STAIR_WIDTH_MAX, STAIR_WIDTH_MIN,
 import { wallSides } from '../../core/wallFaces'
 import { pointInPolygon, segmentsIntersect } from '../../core/geometry'
 import { bottomOf, levelAbove, stairClimb, stairRise, wallsOnLevel, wallTop } from '../../core/levels'
-import { clampToLot, onLot, type HasLot } from '../../core/lot'
+import { clampToLot, lotHalf, onLot, type HasLot } from '../../core/lot'
 import { shapeStep, snapToGrid } from '../../core/snap'
-import { stairDirection, stairFootprint, stairKind, stairPlan } from '../../core/stairs'
+import { isBent, stairDirection, stairFootprint, stairKind, stairPlan } from '../../core/stairs'
 import type { HouseDoc, Id, Stair, Vec2, Wall } from '../../core/types'
 import { clipToRect } from '../furniture/clashes'
 import { objectSnapAllowed } from '../snapping'
 import { wallPolyline } from '../walls'
-import { fitStair } from './fit'
+import { fitLandings, fitStair } from './fit'
 import { reachesAbove, standingRise } from './landing'
+import { ownProblem } from './stairFit'
+import { areaOf, wallOverStair } from './stairPassage'
 import { stairUndersides } from './stairGeometry'
 
 export const STAIR_REFUSED = 'The stair would cross a wall or leave the lot'
 export const STAIR_NARROW = 'Narrower than 0.9 m: fine for a loft, tight for a home'
+/** v55 (SPEC v55 rule 24): these two and the others below are shown as they are, to who places, bends or moves the stair. */
+export const STAIR_THROUGH_WALL = 'It would go through a wall'
+/** v55 (SPEC v55 rule 7): the stair touches no wall, but one over it, or the top of a door it goes through, is too low for a walker. */
+export const STAIR_LOW_WALL = 'No room to walk under the wall'
+export const STAIR_OFF_LOT = 'It would leave the lot'
 /** v13 rule 18: a wall of the level above crossing the hole a stair cuts there. */
 export const STAIR_UPSTAIRS_WALL = 'A wall upstairs stands over this stair'
 /** v13: a stair whose bottom is at or above the floor it climbs to has no step to take. */
@@ -46,10 +53,23 @@ export function segmentToPolygon(a: Vec2, b: Vec2, polygon: readonly Vec2[]): nu
   return Math.min(...edges.flatMap(([p, q]) => [distanceToSegment(a, p, q), distanceToSegment(b, p, q), distanceToSegment(p, a, b)]))
 }
 
+/** Whether the boxes round two sets of points come within `reach` of each other. */
+function boxesMeet(some: readonly Vec2[], others: readonly Vec2[], reach: number): boolean {
+  const apart = (axis: 'x' | 'z') => {
+    let [least, most, from, to] = [Infinity, -Infinity, Infinity, -Infinity]
+    for (const p of some) [least, most] = [Math.min(least, p[axis]), Math.max(most, p[axis])]
+    for (const p of others) [from, to] = [Math.min(from, p[axis]), Math.max(to, p[axis])]
+    return least - to > reach || from - most > reach
+  }
+  return !apart('x') && !apart('z')
+}
+
 /** Whether a wall's body crosses a stair's outline: it reaches into the outline (an L's notch is free). Exported for tests. */
 export function crossesOutline(wall: Wall, outline: Vec2[]): boolean {
   const line = wallPolyline(wall)
   const sides = wallSides(wall)
+  // v55: every stair is asked on every commit (SPEC v55 rule 34), and most walls stand nowhere near it.
+  if (!boxesMeet(line, outline, Math.max(sides.left, sides.right))) return false
   // One that only touches the outline (within TOUCH_SLACK) does not count.
   return line.slice(1).some((b, i) => {
     // The face on the stair's side: a wall whose body lies all on the other side of its line leaves this side free.
@@ -63,20 +83,34 @@ export function stairProblem(doc: HouseDoc, stair: Stair): string | null {
   const rise = stairRise(doc, stair)
   if (rise < STAIR_CLIMB_MIN - EPSILON) return STAIR_NO_ROOM
   if (levelAbove(doc, stair.levelId) && rise > stairClimb(doc, stair.levelId) - bottomOf(stair) + EPSILON) return STAIR_ABOVE_FLOOR
+  // v55 (SPEC v55 rule 7): its own shape before what stands round it. A stair from before v55 is not asked.
+  const own = isBent(stair) ? ownProblem(stairPlan(stair, rise)) : null
+  if (own) return own
   const footprint = stairFootprint(stair, rise)
-  if (!footprint.every((p) => onLot(doc, p, EPSILON))) return 'off the lot'
+  if (!footprint.every((p) => onLot(doc, p, EPSILON))) return STAIR_OFF_LOT
 
-  // v25 (V17): one that crosses it may still stand under a flight or landing, where it is lower than the stair's underside.
-  const crossing = (wall: Wall) => crossesOutline(wall, footprint) && !underStair(doc, stair, rise, wall)
-  if (Object.values(doc.walls).some((wall) => wall.levelId === stair.levelId && crossing(wall))) return 'crosses a wall'
-  // The hole it cuts in the floor above must be clear of that level's walls (rule 18).
+  // v55: a wall that crosses it stops nobody where a walker on the stair passes under it, or through a door in it.
+  const over = (wall: Wall) => (crossesOutline(wall, footprint) ? wallOverStair(doc, stair, stairPlan(stair, rise), wall) : 'free')
+  let low = false
+  for (const wall of Object.values(doc.walls)) {
+    if (wall.levelId !== stair.levelId) continue
+    const is = over(wall)
+    // v25 (V17): one may also stand under a flight or landing, where it is lower than the stair's underside.
+    if (is === 'free' || underStair(doc, stair, rise, wall)) continue
+    if (is === 'meets') return STAIR_THROUGH_WALL
+    low = true
+  }
+  if (low) return STAIR_LOW_WALL
+  // The hole it cuts in the floor above must be clear of that level's walls (v13 rule 18): one that stands on that floor keeps the
+  // floor under it, however high it is over the steps; one that hangs over it is asked as those down here are.
   const above = levelAbove(doc, stair.levelId)
-  if (above && reachesAbove(doc, stair) && wallsOnLevel(doc, above.id).some((wall) => crossesOutline(wall, footprint))) return STAIR_UPSTAIRS_WALL
+  const stands = (wall: Wall) => bottomOf(wall) <= EPSILON && crossesOutline(wall, footprint)
+  if (above && reachesAbove(doc, stair) && wallsOnLevel(doc, above.id).some((wall) => stands(wall) || over(wall) !== 'free')) return STAIR_UPSTAIRS_WALL
   return null
 }
 
 /** A wall's body as one quad per piece of its drawn line, turned into the stair's frame (x = f, z = s). */
-function bodyInFrame(wall: Wall, stair: Stair): Vec2[][] {
+export function bodyInFrame(wall: Wall, stair: Pick<Stair, 'at' | 'dir'>): Vec2[][] {
   const line = wallPolyline(wall)
   const sides = wallSides(wall)
   const along = stairDirection(stair.dir)
@@ -95,9 +129,6 @@ function bodyInFrame(wall: Wall, stair: Stair): Vec2[][] {
     return [[side(a, sides.left), side(b, sides.left), side(b, -sides.right), side(a, -sides.right)].map(toFrame)]
   })
 }
-
-const areaOf = (points: readonly Vec2[]): number =>
-  Math.abs(points.reduce((sum, a, i) => sum + a.x * points[(i + 1) % points.length].z - points[(i + 1) % points.length].x * a.z, 0)) / 2
 
 /**
  * v25 (SPEC V17): whether a wall that reaches into the stair's outline stands wholly under it, with headroom: for each
@@ -134,8 +165,8 @@ function onLeft(a: Vec2, b: Vec2, outline: Vec2[]): boolean {
 
 /**
  * A stair standing at `at`, facing `dir` and `width` wide, fitted to the walls within `radius` (SPEC v11 Q11)
- * along its first flight: the new foot and width, or null when nothing is caught. Ctrl or the switch off: null, the
- * stair stays as it is. A spiral, which has no flight, is never fitted.
+ * along its first flight, v55 and its landings and last flight: the new foot and width, or null when nothing is caught.
+ * Ctrl or the switch off: null, the stair stays as it is. A spiral, which has no flight, is never fitted.
  */
 export function fitAt(
   doc: HouseDoc,
@@ -145,13 +176,20 @@ export function fitAt(
   width: number,
   radius: number,
   ctrlKey?: boolean,
-  shape: Pick<Stair, 'kind' | 'turn' | 'split' | 'going'> = {},
+  shape: Pick<Stair, 'kind' | 'turn' | 'split' | 'bends' | 'going'> = {},
 ): Pick<Stair, 'at' | 'width'> | null {
   if (!objectSnapAllowed({ ctrlKey })) return null
   // The first flight's length follows the stair's real rise, which a platform under its foot or head can change (v13).
-  const first = stairPlan({ ...shape, width, going: shape.going }, standingRise(doc, { levelId, at, dir, width, ...shape })).flights[0]
+  const planned = (wide: number) => stairPlan({ ...shape, width: wide, going: shape.going }, standingRise(doc, { levelId, at, dir, width: wide, ...shape }))
+  const plan = planned(width)
+  const first = plan.flights[0]
   if (!first) return null
-  return fitStair(doc, { levelId, at, dir, width }, (first.risers - 1) * first.going, radius)
+  const beside = fitStair(doc, { levelId, at, dir, width }, (first.risers - 1) * first.going, radius)
+  if (plan.landings.length === 0) return beside
+  // v55 (SPEC v55 rule 33): then its landings and its last flight, in the width the first flight took.
+  const now = beside ?? { at, width }
+  const moved = fitLandings(doc, { levelId, at: now.at, dir }, now.width === width ? plan : planned(now.width), radius, beside !== null)
+  return moved ? { ...now, at: moved } : beside
 }
 
 /** Where a pointer puts a stair's foot: the points grid, on the lot. */
@@ -164,6 +202,47 @@ export function dirToward(foot: Vec2, point: Vec2, last: Stair['dir']): Stair['d
   if (x === 0 && z === 0) return last
   if (Math.abs(x) >= Math.abs(z)) return x > 0 ? 0 : 2
   return z > 0 ? 1 : 3
+}
+
+/** v55 (SPEC v55 rule 21): a new stair climbs along a wall no further off than this, metres */
+const WALL_REACH = 1.5
+/** two ways with this much the same room have as much */
+const SAME_ROOM = 0.05
+
+/**
+ * v55 (SPEC v55 rule 21): the way a new stair climbs from `foot`: along the nearest wall within WALL_REACH, towards the side
+ * with more room before a wall or the lot's edge; `last` with no wall near, and between two ways with the same room.
+ */
+export function wayAlongWall(doc: HouseDoc, levelId: Id, foot: Vec2, last: Stair['dir']): Stair['dir'] {
+  const lines = wallsOnLevel(doc, levelId).flatMap((wall) => {
+    const line = wallPolyline(wall)
+    const { left, right } = wallSides(wall)
+    return line.slice(1).map((b, i): { a: Vec2; b: Vec2; off: number } => {
+      const a = line[i]
+      const onItsLeft = (b.x - a.x) * (foot.z - a.z) - (b.z - a.z) * (foot.x - a.x) < 0
+      return { a, b, off: Math.max(0, distanceToSegment(foot, a, b) - (onItsLeft ? left : right)) }
+    })
+  })
+  const near = lines.filter(({ off }) => off <= WALL_REACH + EPSILON).sort((p, q) => p.off - q.off)[0]
+  if (!near) return last
+  const half = lotHalf(doc)
+  /** how far one can go from the foot this way */
+  const room = (dir: Stair['dir']): number => {
+    const along = stairDirection(dir)
+    const edge = along.x ? half.x - foot.x * along.x : half.z - foot.z * along.z
+    return lines.reduce((least, { a, b }) => {
+      const across = (p: Vec2) => (p.z - foot.z) * along.x - (p.x - foot.x) * along.z
+      const ahead = (p: Vec2) => (p.x - foot.x) * along.x + (p.z - foot.z) * along.z
+      const [p, q] = [across(a), across(b)]
+      if (p * q > 0 || p === q) return least
+      const at = ahead(a) + ((ahead(b) - ahead(a)) * p) / (p - q)
+      return at > 0 ? Math.min(least, at) : least
+    }, edge)
+  }
+  const ways: Stair['dir'][] = Math.abs(near.b.x - near.a.x) >= Math.abs(near.b.z - near.a.z) ? [0, 2] : [1, 3]
+  const [one, other] = ways.map(room)
+  if (Math.abs(one - other) <= SAME_ROOM && ways.includes(last)) return last
+  return one >= other ? ways[0] : ways[1]
 }
 
 /** One card step up (+1) or down (-1); a step past a limit stays on the limit. */

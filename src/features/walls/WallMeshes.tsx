@@ -158,7 +158,7 @@ function WallMesh({ wall, openings, bands, open, outside }: WallMeshProps) {
   )
 }
 
-// Compared by value: every commit clones the whole doc, so identities always change.
+// Compared by value: a commit can make every object of the house anew (core/store.ts), so another one says nothing.
 const MemoWallMesh = memo(WallMesh, (before, after) => JSON.stringify(before) === JSON.stringify(after))
 
 export function WallMeshes() {

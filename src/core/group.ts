@@ -304,7 +304,7 @@ function withDormerIds(roof: RoofShape, fresh: boolean): RoofShape {
   return { ...roof, dormers: roof.dormers.map((d) => ({ ...d, id: crypto.randomUUID() })) }
 }
 
-function placeStair(stair: Stair, placement: Placement): Stair {
+export function placeStair(stair: Stair, placement: Placement): Stair {
   let dir: number = stair.dir
   if (placement.mirror === 'x' && dir % 2 === 0) dir = 2 - dir
   if (placement.mirror === 'z' && dir % 2 === 1) dir = 4 - dir
@@ -312,6 +312,8 @@ function placeStair(stair: Stair, placement: Placement): Stair {
   const placed: Stair = { ...stair, at: placePoint(stair.at, placement), dir: dir as Stair['dir'] }
   // v12: a mirrored L, U or spiral turns the other way.
   if (placement.mirror && stair.kind && stair.kind !== 'straight') placed.turn = (stair.turn ?? 'left') === 'left' ? 'right' : 'left'
+  // v55 (SPEC v55 rule 10): and one with `bends` at every landing, a spiral's kept ones too.
+  if (placement.mirror && stair.bends) placed.bends = stair.bends.map((bend) => ({ ...bend, turn: bend.turn === 'left' ? 'right' : 'left' }))
   return placed
 }
 
@@ -375,7 +377,12 @@ export function placeStep(step: Step3, { mirror, angle }: Placement): Step3 {
   return { x, y: step.y, z }
 }
 
-export type InsertClipResult = { doc: HouseDoc; selected: Selection[] } | { error: string }
+/** the house with the group in it, and the group's parts there, each kind in the clip's order */
+export interface Landed {
+  doc: HouseDoc
+  selected: Selection[]
+}
+export type InsertClipResult = Landed | { error: string }
 
 export interface InsertOptions {
   /** move, rotate, mirror: the group's own objects (by id, in `doc`) are taken out first */
@@ -387,6 +394,7 @@ export interface InsertOptions {
 }
 
 const OFF_LOT = 'Everything must stay on the lot'
+const NO_LEVEL = 'The level this goes on is no longer there'
 export const QUARTER_ONLY = 'Stairs and square columns turn in quarter turns'
 
 /**
@@ -398,8 +406,10 @@ export function insertClip(doc: HouseDoc, clip: Clip, placement: Placement, opti
   if (quarterTurns(placement.angle ?? 0) === null && (clip.stairs.length > 0 || clip.columns.some((c) => c.section === 'square'))) {
     return { error: QUARTER_ONLY }
   }
-  const next: HouseDoc = structuredClone(doc)
   const level = (id: Id) => options.levels?.[id] ?? id
+  // An undo while a copy is in the hand may take the level it was to go on.
+  if (clip.levels.some(({ id }) => levelIndex(doc, level(id)) < 0)) return { error: NO_LEVEL }
+  const next: HouseDoc = structuredClone(doc)
   // Each object's new id, by kind, so that a repeat can name its members' new ids.
   const fresh = new Map<string, Id>()
   const newId = (kind: RepeatMember['kind'], id: Id): Id => {
@@ -562,7 +572,8 @@ export function insertClip(doc: HouseDoc, clip: Clip, placement: Placement, opti
   for (const stair of Object.values(next.stairs)) {
     if (!selected.some((s) => s.kind === 'stair' && s.id === stair.id)) continue
     const trouble = stairProblem(next, stair)
-    if (trouble) return { error: trouble }
+    // Of all that moves it is the stair that does not fit.
+    if (trouble) return { error: `A stair cannot stand there. ${trouble}` }
   }
   for (const color of [...clip.customColors].reverse()) next.customColors = rememberCustom(next.customColors, color as ColorRef)
 

@@ -20,10 +20,10 @@ import { wallMaterial } from '../walls/materials'
 import { useRooms } from '../walls/useRooms'
 import { roundnessOf } from './roundness'
 import { endLatch, useBlendDrag } from './blendDrag'
-import { drawnFloorTop, useFloorCuts, useFloorWallBodies, useFlushedOutline, useFloorGeometry, useHoledTop, usePatchSlabs, useStairHoles } from './floorGeometry'
+import { drawnFloorTop, useFloorCuts, useFloorWallBodies, useFlushedOutline, useFloorGeometry, useHoledTop, usePatchSlabs } from './floorGeometry'
 import { floorMaterial, GLASS_RENDER_ORDER, isGlassFloor, previewMaterial } from './materials'
 import { pitRim, platformTop, usePitSides, usePlatformSides } from './platformGeometry'
-import { SlabMesh } from './SlabMesh'
+import { HoledSlab } from './SlabMesh'
 import { straightEdges } from './flush'
 import { useNodeDrag, type NodeHandlers } from './useNodeDrag'
 import { BendHandle } from './EdgeBendHandle'
@@ -197,7 +197,6 @@ function FloorView({ floor }: { floor: FloorShape }) {
   const painting = useUI((s) => s.tool === 'paint')
   // The measure tool reads its own rays against the floor (SPEC v14 rule 12); the floor's clicks stay the select tool's.
   const measuring = useUI((s) => s.tool === 'measure') && relation !== 'above'
-  const holes = useStairHoles(floor.levelId)
   const rooms = useRooms(floor.levelId)
   // Chalk (SlabMesh's own) until the level's slab edge is set.
   const edge = useHouse(useShallow((s) => s.doc.levels.find((level) => level.id === floor.levelId)?.slabEdge))
@@ -257,9 +256,8 @@ function FloorView({ floor }: { floor: FloorShape }) {
   const preview = drag || bend || pulled ? shape : undefined
   const cuts = useFloorCuts(floor, preview)
   const cutTop = useHoledTop(flushed, cuts, sheetTop, geometry)
-  const slabHoles = useMemo(() => [...holes, ...cuts], [holes, cuts])
   const patchOn = usePatchSlabs(floor, preview)
-  const patchBody = useMemo(() => [...slabHoles, ...patchOn], [slabHoles, patchOn])
+  const patchBody = useMemo(() => [...cuts, ...patchOn], [cuts, patchOn])
   const rim = useMemo(() => (floor.height < 0 ? pitRim(rooms, flushed) : 0), [floor.height, rooms, flushed])
   // v46 (SPEC v46 rule 25): a floor that rounds is outlined as drawn, rounded.
   const ring = roundnessOf(floor) > 0 ? flushed : nodes
@@ -293,8 +291,8 @@ function FloorView({ floor }: { floor: FloorShape }) {
         <>
           {/* v42 (SPEC v42 rule F3): a patch upstairs is a pad on the level's slabs, its underside on the level's floor,
               and past them a slab of its own under the pad; any other floor a slab from a slab's thickness down. */}
-          <SlabMesh outline={flushed} holes={slabHoles} top={sheetTop} bottom={patchOn.length ? 0 : undefined} base={base} levelId={floor.levelId} material={floor.finish} edge={edge} userData={pickData({ parts: ['top', 'slabEdge'] })} {...surface} />
-          {patchOn.length ? <SlabMesh outline={flushed} holes={patchBody} top={0} base={base} levelId={floor.levelId} material={floor.finish} edge={edge} userData={pickData({ parts: [null, 'slabEdge'] })} {...surface} /> : null}
+          <HoledSlab outline={flushed} cuts={cuts} top={sheetTop} bottom={patchOn.length ? 0 : undefined} base={base} levelId={floor.levelId} material={floor.finish} edge={edge} userData={pickData({ parts: ['top', 'slabEdge'] })} {...surface} />
+          {patchOn.length ? <HoledSlab outline={flushed} cuts={patchBody} top={0} base={base} levelId={floor.levelId} material={floor.finish} edge={edge} userData={pickData({ parts: [null, 'slabEdge'] })} {...surface} /> : null}
         </>
       )}
       {drag || bend || pulled ? (
@@ -327,7 +325,7 @@ function FloorView({ floor }: { floor: FloorShape }) {
   )
 }
 
-// Compared by value: every commit clones the whole doc, so identities always change.
+// Compared by value: a commit can make every object of the house anew (core/store.ts), so another one says nothing.
 const StoredFloor = memo(FloorView, (before, after) => JSON.stringify(before.floor) === JSON.stringify(after.floor))
 
 export function StoredFloors() {

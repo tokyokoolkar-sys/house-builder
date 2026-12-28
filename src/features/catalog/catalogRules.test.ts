@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { DEFAULT_FINISH } from '../../core/finishes'
 import type { CatalogTexture, Finish } from '../../core/types'
 import { addWall, at, house } from '../voids/testDocs'
 import {
@@ -47,6 +48,19 @@ describe('the ids a house uses and the cap (rule 4)', () => {
     w2.finish.left = { ...w2.finish.left, texture: tex('red_brick', 0.5) }
     doc.levels[0].slabEdge = { kind: 'plaster', color: 'chalk', texture: tex('aerial_beach_01') }
     expect(textureIds(doc)).toEqual(['aerial_beach_01', 'plywood', 'red_brick'])
+  })
+  it('counts no second colour that a Plain stair, railing or opening only carries (SPEC v55 rule 15)', () => {
+    const doc = house()
+    const levelId = doc.levels[0].id
+    const steel = DEFAULT_FINISH.steel()
+    const wood = (id: string) => ({ kind: 'wood', color: '#b98a5e', texture: tex(id) }) as const
+    doc.stairs.s = { id: 's', levelId, at: at(0, 0), dir: 0, width: 1, finish: wood('oak_veneer_01'), frame: wood('red_brick'), picked: { frame: true } }
+    doc.railings.r = { id: 'r', levelId, nodes: [at(5, 5), at(7, 5)], kind: 'bars', height: 1, finish: steel, rail: wood('plywood'), picked: { wood: true } }
+    doc.voids.v = { id: 'v', levelId, nodes: [at(1, 1), at(2, 1), at(2, 2)], railing: true, railingFinish: steel, railingRail: wood('bark_willow'), railingPicked: { wood: true } }
+    expect(textureIds(doc)).toEqual(['oak_veneer_01'])
+    for (const part of [doc.stairs.s, doc.railings.r]) part.style = 'classic'
+    doc.voids.v.railingStyle = 'classic'
+    expect(textureIds(doc)).toEqual(['bark_willow', 'oak_veneer_01', 'plywood', 'red_brick'])
   })
   it('a house with none has none', () => {
     expect(textureIds(house())).toEqual([])

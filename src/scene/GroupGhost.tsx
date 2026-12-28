@@ -1,12 +1,12 @@
 // A see-through stand-in for a group at a new place (SPEC v8 Q15, Q16), shared by the gizmo's drag
-// and the clipboard's paste: walls as full-height slabs, outlines as thin plates, columns and stair
-// feet as posts, free shapes as their own solids (SPEC v10 Q21). Pop colour when it can go there, red
-// when it cannot. It never takes the pointer.
+// and the clipboard's paste: walls as full-height slabs, outlines as thin plates, columns as posts, free
+// shapes as their own solids (SPEC v10 Q21), all in the pop colour; v55: stairs and railings as themselves
+// (SPEC v55 rule 21, group/HeldParts). Red when it cannot go there. It never takes the pointer.
 import { useEffect, useMemo } from 'react'
 import { BoxGeometry, DoubleSide, MeshBasicMaterial, type Matrix4 } from 'three'
 import { COLOR_INVALID, COLOR_POP } from '../core/constants'
 import { wallThickness } from '../core/wallFaces'
-import { clipShapes, placedShape, placePoint, type Clip, type Placement } from '../core/group'
+import { clipShapes, placedShape, placePoint, type Clip, type Landed, type Placement } from '../core/group'
 import { bottomOf, levelBase, levelHeight, levelIndex } from '../core/levels'
 import { useHouse } from '../core/store'
 import type { Id, Vec2 } from '../core/types'
@@ -14,6 +14,7 @@ import { floorOutline } from '../features/floors/floorOutline'
 import { freeShapePose, shapeLocalGeometry } from '../features/shapes/geometry'
 import { polyline } from '../features/walls/arc'
 import { drawnHeight, furnitureLift, furniturePoint } from '../features/furniture/furniturePose'
+import { HeldParts } from './group/HeldParts'
 import { endLanding, landedFor } from './groupLanding'
 
 const noRaycast = () => null
@@ -39,11 +40,13 @@ interface GroupGhostProps {
   /** clip level id → level id in this house; missing ones keep their id */
   levels?: Record<Id, Id>
   invalid: boolean
+  /** the house with the group in it (insertClip); none where it cannot go */
+  landed?: Landed
   /** true for a move or a turn: the group leaves where it stands; else (a paste) it lands beside what is there */
   replaces?: boolean
 }
 
-export function GroupGhost({ clip, placement, levels, invalid, replaces = false }: GroupGhostProps) {
+export function GroupGhost({ clip, placement, levels, invalid, landed: house, replaces = false }: GroupGhostProps) {
   const doc = useHouse((s) => s.doc)
   const landed = useMemo(() => landedFor(clip, doc, placement, levels, replaces), [doc, clip, placement, levels, replaces])
   useEffect(() => () => endLanding(clip), [clip])
@@ -79,7 +82,6 @@ export function GroupGhost({ clip, placement, levels, invalid, replaces = false 
       out.push({ from: { x: c.x - POST / 2, z: c.z }, to: { x: c.x + POST / 2, z: c.z }, bottom, height, thickness: POST })
     }
     for (const c of clip.columns) post(c.at, where(c.levelId).base + bottomOf(c), c.height)
-    for (const s of clip.stairs) post(s.at, where(s.levelId).base + bottomOf(s), PLATE * 3)
     // v18: a piece as its body, across its width and as deep as it is (placePoint is applied by `at`).
     for (const f of clip.furniture ?? []) {
       const from = furniturePoint(f, { x: -f.width / 2, z: 0 })
@@ -106,6 +108,7 @@ export function GroupGhost({ clip, placement, levels, invalid, replaces = false 
 
   return (
     <group>
+      <HeldParts clip={clip} placement={placement} levels={levels} invalid={invalid} landed={house} />
       {slabs.map(({ from, to, bottom, height, thickness }, i) => {
         const length = Math.hypot(to.x - from.x, to.z - from.z)
         return (

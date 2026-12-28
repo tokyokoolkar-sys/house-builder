@@ -95,6 +95,7 @@ import { isSimplePolygon } from './geometry'
 import { imageBytes, patternLimits } from './facadePattern'
 import { archRise, facadeLimits } from './openingShape'
 import { bottomOf, levelAbove, levelBase, stairClimb, wallBaseMax } from './levels'
+import { STAIR_SPLIT_MIN } from './stairs'
 import { isFlat } from '../features/shapes/flat'
 import { letGoOfHost } from './carrier'
 import { drawnStyle } from '../features/roofs/roofGeometry'
@@ -156,6 +157,7 @@ import type {
   Opening,
   OpeningSpec,
   Panes,
+  PickedColours,
   Railing,
   RailingAlong,
   RailingKind,
@@ -171,6 +173,8 @@ import type {
   Side,
   Site,
   Stair,
+  StairBend,
+  StairStyle,
   Step3,
   StreetContext,
   StreetSide,
@@ -733,6 +737,14 @@ function voidShape(f: Fields, id: string, path: string, context: Context): Void 
       context.version >= 5
         ? finish(f.railingFinish, TRIM_FINISH_KINDS, `${path}.railingFinish`)
         : DEFAULT_FINISH.steel(),
+    // v55 (save v35, SPEC v55 rules 14 and 15): the railing's style and its colours; read from v35 only.
+    ...(context.version >= 35
+      ? defined({
+          railingStyle: styleOf(f.railingStyle),
+          railingRail: optional(f.railingRail, (v) => finish(v, TRIM_FINISH_KINDS, `${path}.railingRail`)),
+          railingPicked: pickedOf(f.railingPicked),
+        })
+      : {}),
     ...shownFlags(f, path, context.version),
   }
 }
@@ -740,6 +752,39 @@ function voidShape(f: Fields, id: string, path: string, context: Context): Void 
 /** A roof outline: at least 3 points, or 2 points joined by two curved edges (a round outline). */
 /** v15: a stair's handrail sides (a railing's kinds are in railings/railingKinds); the new roof styles are read from v11 only. */
 const HANDRAIL_SIDES = ['left', 'right', 'both'] as const
+/** v55 (save v35, SPEC v55 rule 11): a handrail that follows the open sides, read from v35 only. */
+const HANDRAIL_SIDES_V35 = [...HANDRAIL_SIDES, 'auto'] as const
+const STAIR_STYLES: readonly StairStyle[] = ['classic', 'steelWood', 'glass', 'plaster']
+
+/** v55 (SPEC v55 rule 14): a part's style; one this version does not know is dropped, so the part is Plain, not refused. */
+const styleOf = (value: unknown): StairStyle | undefined => STAIR_STYLES.find((style) => style === value)
+
+/** v55 (SPEC v55 rule 15): the colours a hand chose; anything that does not say so is dropped, not refused. */
+function pickedOf(value: unknown): PickedColours | undefined {
+  if (typeof value !== 'object' || value === null) return undefined
+  const { wood, frame } = value as Fields
+  const picked: PickedColours = defined({ wood: wood === true ? true : undefined, frame: frame === true ? true : undefined })
+  return Object.keys(picked).length > 0 ? picked : undefined
+}
+
+/**
+ * v55 (SPEC v55 rule 1): a stair's landings, or none when they are not a list of them: one that is no landing drops the
+ * whole list, for the rest would climb another way, and the stair is then what its `kind` says. More steps before a landing
+ * than `split` may hold are pulled in to that.
+ */
+function bendsOf(value: unknown): StairBend[] | undefined {
+  if (!Array.isArray(value)) return undefined
+  const bends = value.flatMap((bend: unknown): StairBend[] => {
+    if (typeof bend !== 'object' || bend === null) return []
+    const { steps, turn, half, close } = bend as Fields
+    const side = SIDES.find((one) => one === turn)
+    if (!Number.isInteger(steps) || (steps as number) < STAIR_SPLIT_MIN || !side) return []
+    const read: StairBend = { steps: Math.min(steps as number, 99), turn: side }
+    if (half !== true) return [read]
+    return [close === true ? { ...read, half: true, close: true } : { ...read, half: true }]
+  })
+  return bends.length === value.length ? bends : undefined
+}
 const ROOF_STYLES_V10 = ['flat', 'gable', 'cone'] as const
 
 /** v15: a roof's high edge (shed): an index into its nodes. A whole number past its edges is left out, as an out-of-range size is pulled in. */
@@ -1006,9 +1051,20 @@ function stair(f: Fields, id: string, path: string, context: Context): Stair {
         })
       : {}),
     // v15: a handrail on one side or both, seen climbing; absent = none.
-    ...(context.version >= 11 ? defined({ handrail: optional(f.handrail, (v) => oneOf(v, HANDRAIL_SIDES, `${path}.handrail`)) }) : {}),
+    ...(context.version >= 11
+      ? defined({ handrail: optional(f.handrail, (v) => oneOf(v, context.version >= 35 ? HANDRAIL_SIDES_V35 : HANDRAIL_SIDES, `${path}.handrail`)) })
+      : {}),
     // v25 (save v20, SPEC V20): a stair's going; read from v20 only.
     ...(context.version >= 20 ? defined({ going: stairGoing(f.going, `${path}.going`) }) : {}),
+    // v55 (save v35, SPEC v55): its landings, its style and that style's colours; read from v35 only.
+    ...(context.version >= 35
+      ? defined({
+          bends: bendsOf(f.bends),
+          style: styleOf(f.style),
+          frame: optional(f.frame, (v) => finish(v, TRIM_FINISH_KINDS, `${path}.frame`)),
+          picked: pickedOf(f.picked),
+        })
+      : {}),
     ...shownFlags(f, path, context.version),
   }
   // v14 (Q23, rule 22): a climb that would take the stair's top past the floor above is cut down to reach it: left out.
@@ -1220,6 +1276,10 @@ function railings(doc: Fields, { levels, levelIds, version }: Context): Record<I
       ...shownFlags(f, path, version),
       // v42 (save v26, SPEC v42 R6): the edge it follows, read from v26 only; one not well formed is dropped, not refused.
       ...(version >= 26 ? defined({ along: alongOf(f.along) }) : {}),
+      // v55 (save v35, SPEC v55 rules 14 and 15): its style and its colours; read from v35 only.
+      ...(version >= 35
+        ? defined({ style: styleOf(f.style), rail: optional(f.rail, (v) => finish(v, TRIM_FINISH_KINDS, `${path}.rail`)), picked: pickedOf(f.picked) })
+        : {}),
     }
     return [[key, read] as const]
   })
@@ -1500,6 +1560,7 @@ function customColors(value: unknown): string[] {
  * Since v20 (SPEC v25) an opening may be fixed or sliding glass, and a stair may have a going; older ones have neither.
  * Since v21 (SPEC v34) an opening may have a glass unit; older ones have Thin glass.
  * Since v22 (SPEC v36) a facade layer may be a pattern, and a railing a screen; older ones are neither.
+ * Since v35 (SPEC v55) a stair may have a list of landings, and a stair or railing a style; older ones have neither.
  */
 function readDoc(value: unknown): HouseDoc {
   const doc = object(value, 'The file')
@@ -1547,9 +1608,10 @@ function readDocFields(doc: Fields): HouseDoc {
     version !== 31 &&
     version !== 32 &&
     version !== 33 &&
-    version !== 34
+    version !== 34 &&
+    version !== 35
   )
-    fail('version', '1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33 or 34')
+    fail('version', '1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34 or 35')
   // v19: the lot first, so that whatever is clamped to it reads the house's own (SPEC v19 rule 4).
   const savedLot = lot(doc.lot, version)
   const savedSite = readSite(doc.site, version)
@@ -1606,8 +1668,8 @@ function readDocFields(doc: Fields): HouseDoc {
     // v40 (save v25): catalog textures; v42 (save v26): railings linked to an edge; v45 (save v27): the street's style; v46 (save v28): Smooth points, Smooth blend, Roundness;
     // v47 (save v29): hex tiling; v48 (save v30): followers; v49 (save v31): roofs and floors that follow a room;
     // v50 (save v32): shapes the knife made on a drawn floor or a roof; v52 (save v33): plants' shapes and seeds, hedges.
-    // v53 (save v34): the four kinds of street.
-    version: 34,
+    // v53 (save v34): the four kinds of street; v55 (save v35): stairs of any number of landings, and finished styles.
+    version: 35,
     levels: docLevels,
     site: savedSite,
     walls,

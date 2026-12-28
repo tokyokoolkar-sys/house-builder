@@ -15,7 +15,8 @@ function before(plan: StairPlan) {
     risers: plan.risers,
     rise: plan.rise,
     flights: plan.flights.map(({ at, along, risers, bottom, top }) => ({ at, along, risers, bottom, top })),
-    landing: plan.landing && { from: plan.landing.from, to: plan.landing.to, top: plan.landing.top },
+    // v55: a list; the one landing an L or U has, or none.
+    landing: plan.landings.length > 0 ? { from: plan.landings[0].from, to: plan.landings[0].to, top: plan.landings[0].top } : null,
     spiral: plan.spiral && { post: plan.spiral.post, radius: plan.spiral.radius, treads: plan.spiral.treads },
     outline: plan.outline,
     arrival: plan.arrival,

@@ -1,6 +1,7 @@
 // The small textured tiles the finish cards show. Owned by the finishes renderer: each is the kind's
 // pattern drawn in neutral greys on white, so a card can tint it with any colour (CSS multiply).
 import type { FinishFamily } from '../../core/finishes'
+import { whenIdle } from '../../core/whenIdle'
 import { isPlain } from './patterns'
 import { patternCanvas } from './textures'
 
@@ -20,11 +21,30 @@ export function finishThumbnail(family: FinishFamily, kind: string): string {
     if (!source) return ''
     const canvas = document.createElement('canvas')
     canvas.width = canvas.height = THUMB
-    const g = canvas.getContext('2d')!
+    // v55: kept where it can be read at once. On the card, reading it back would wait for all that is being drawn there.
+    const g = canvas.getContext('2d', { willReadFrequently: true })!
     g.imageSmoothingQuality = 'high'
     g.drawImage(source, 0, 0, THUMB, THUMB)
     url = canvas.toDataURL('image/png')
     cache.set(key, url)
   }
   return url
+}
+
+/**
+ * v55 (SPEC v55 rule 44): makes the tiles a picker will show before it is opened, a little each time the page has nothing else to
+ * do, or half a second after the last at the latest: a tile's pattern in one go, its picture in the next. Hands back how to stop;
+ * what is not made then is made by the picker.
+ */
+export function makeThumbnailsAhead(tiles: readonly (readonly [FinishFamily, string])[]): () => void {
+  const goes = tiles
+    .filter(([family, kind]) => !isPlain(family, kind) && !cache.has(`${family}:${kind}`))
+    .flatMap(([family, kind]) => [() => void patternCanvas(family, kind), () => void finishThumbnail(family, kind)])
+  let stop = () => {}
+  const next = () => {
+    const go = goes.shift()
+    if (go) stop = whenIdle(() => (go(), next()))
+  }
+  next()
+  return () => stop()
 }

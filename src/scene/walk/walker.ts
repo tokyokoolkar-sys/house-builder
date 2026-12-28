@@ -4,6 +4,7 @@
 import { RUN_SPEED, STEP_UP, WALK_SPEED, WALKER_HEIGHT, WALKER_RADIUS } from '../../core/constants'
 import { lotHalf } from '../../core/lot'
 import type { HouseDoc, Vec2 } from '../../core/types'
+import { shared } from './cuts'
 import { meetings, topUnder, type Solid } from './meets'
 import { pushOut } from './plan'
 
@@ -78,14 +79,33 @@ export function walkWorld(doc: HouseDoc): WalkWorld {
 export const heightAt = (world: WalkWorld, x: number, z: number, below: number, radius = 0): number =>
   topUnder(world.surfaces, { x, z }, below, radius)
 
-/** What stops a body with its feet here: bodies in its height, and surfaces too high to step onto (a step too high is a wall). */
+const gaps = new WeakMap<Solid, Solid[]>()
+
+/** The gaps under a part of a stair that are too low for a body: each from a ground up to the part, where it hangs over that ground. */
+function lowUnder(world: WalkWorld, part: Solid): Solid[] {
+  let found = gaps.get(part)
+  if (!found) {
+    const grounds = world.surfaces.filter((s) => s.top < part.bottom && s.top + WALKER_HEIGHT > part.bottom + 1e-9)
+    found = grounds.flatMap((ground) => shared(part, ground).map((place) => ({ ...place, bottom: ground.top, top: part.bottom })))
+    gaps.set(part, found)
+  }
+  return found
+}
+
+/**
+ * What stops a body with its feet here: bodies in its height, and surfaces too high to step onto (a step too high is a wall).
+ * v55 (SPEC v55 rule 13): a body keeps the height of the step behind it until all of it has left that step, and by then its
+ * front is up to two steps up lower. So what a stair has that near over a head is asked for its headroom place by place, or
+ * one could go up under a flight that climbs the same way and not come down.
+ */
 function stops(world: WalkWorld, feet: number): Solid[] {
-  const head = feet + WALKER_HEIGHT
+  // A hair under it: what hangs exactly a body's height over the feet does not stop it, however the sum was rounded.
+  const head = feet + WALKER_HEIGHT - 1e-9
   const low = feet + FOOT_SLACK
   return [
     ...world.blockers.filter((b) => b.bottom < head && b.top > low),
     ...world.surfaces.filter((s) => s.top > feet + STEP_UP + 1e-9 && s.bottom < head),
-  ]
+  ].flatMap((s) => (s.overItself && s.bottom >= head - 2 * STEP_UP ? lowUnder(world, s).filter((gap) => gap.bottom <= feet + STEP_UP + 1e-9) : [s]))
 }
 
 /** The deepest way out of whatever the body at p overlaps, or null when it is clear. */

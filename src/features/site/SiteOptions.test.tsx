@@ -18,7 +18,7 @@ beforeEach(() => {
     floorMaterial: 'oak',
     floorSettings: { height: 0, sideFinish: { kind: 'plaster', color: 'chalk' } },
   })
-  useRailingSettings.setState({ kind: 'bars', height: 1 })
+  useRailingSettings.setState({ look: 'plain-bars', height: 1 })
   useFurnitureTool.setState({ picked: null })
 })
 
@@ -74,7 +74,7 @@ describe('a fence pick arms the Railing tool with that kind', () => {
   it('each fence kind is armed and the tool is the railing tool', () => {
     for (const { kind } of FENCE_PICKS) {
       armFence(kind)
-      expect(useRailingSettings.getState().kind).toBe(kind)
+      expect(useRailingSettings.getState().look).toBe(`plain-${kind}`)
       expect(useUI.getState().tool).toBe('railing')
     }
   })

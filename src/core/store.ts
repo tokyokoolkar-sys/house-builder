@@ -16,6 +16,7 @@ import { pullBackFromPlainEnds } from '../features/openings/cornerEnd'
 import { keepOpenings } from '../features/openings/stand'
 import { recordsOf } from './collections'
 import { useLastPointer } from './pointer'
+import { changedLists, keepUntouched, letGo, sharesTheRest, startAnew } from './untouched'
 import { settleWraps } from '../features/facade/wrap/settle'
 import { followEdges } from '../features/railings/railingFollow'
 import { dropStaleFollowers } from '../features/follow/links'
@@ -115,23 +116,32 @@ export const useHouse = create<HouseState>()((set, get) => ({
     settleWraps(doc, draft)
     // v12: copies are shown, never stored.
     if (import.meta.env.DEV) assertNoVirtual(draft)
-    // v44: fresh records, so nothing read from the draft while it was being changed is read again for the new house
-    // (openings/runs.ts keeps its readings by record).
-    // v46: floors and columns too (floors/blend.ts and roundness.ts keep readings by house and check these records).
-    Object.assign(draft, {
-      walls: { ...draft.walls },
-      openings: { ...draft.openings },
-      levels: [...draft.levels],
-      roofs: { ...draft.roofs },
-      floors: { ...draft.floors },
-      columns: { ...draft.columns },
-    })
     if (onFloors.refusedCuts) useUI.getState().toast(NO_ROOM_ON_ROOF)
     if (onFloors.removedCuts) useUI.getState().toast(removedCutsMessage(onFloors.removedCuts))
     // A change that changes nothing (a shape turned that its wall holds, say) is no undo step.
-    if (JSON.stringify(draft) === JSON.stringify(doc)) return
-    const entry = { label, doc: structuredClone(doc) }
-    set({ doc: draft, ...stacks([...past, entry].slice(-HISTORY_LIMIT), []) })
+    const changed = changedLists(doc, draft)
+    if (changed.length === 0) return
+    // v55: after a change of stairs or railings alone every other list is the old house's own, and so is every item that stayed
+    // the same. Else (v44) fresh records, so nothing read from the draft while it was being changed is read again for the new
+    // house (openings/runs.ts keeps its readings by record); v46: floors and columns too (floors/blend.ts and roundness.ts keep
+    // readings by house and check these records).
+    const sharing = sharesTheRest(changed)
+    const next = sharing
+      ? keepUntouched(doc, draft, changed)
+      : startAnew(
+          Object.assign(draft, {
+            walls: { ...draft.walls },
+            openings: { ...draft.openings },
+            levels: [...draft.levels],
+            roofs: { ...draft.roofs },
+            floors: { ...draft.floors },
+            columns: { ...draft.columns },
+          }),
+        )
+    // Where the lists are shared the history keeps the house itself: nothing writes to a published one (the tests freeze them), and
+    // an undo that brings back the very house it was finds all that was worked out for it. Else a copy, without all that.
+    const steps = [...past, { label, doc }].slice(-HISTORY_LIMIT)
+    set({ doc: next, ...stacks(sharing ? steps : letGo(steps), []) })
     // v49 (round 1 Q4): a roof that follows, reshaped so a dormer no longer fits, says so as a roof's own edit does.
     if (settled.removedDormers) useUI.getState().toast(removedDormersMessage(settled.removedDormers))
   },
@@ -319,6 +329,17 @@ export const useHouse = create<HouseState>()((set, get) => ({
     return true
   },
 }))
+
+// Under the tests a published house cannot be written to: a write throws.
+if (import.meta.env.MODE === 'test') {
+  const freeze = (value: unknown): void => {
+    if (typeof value !== 'object' || value === null || Object.isFrozen(value)) return
+    Object.freeze(value)
+    Object.values(value).forEach(freeze)
+  }
+  freeze(useHouse.getState().doc)
+  useHouse.subscribe((state) => freeze(state.doc))
+}
 
 // Whatever removed it (delete, undo, a feature's commit), a missing object cannot stay selected.
 useHouse.subscribe((state) => {

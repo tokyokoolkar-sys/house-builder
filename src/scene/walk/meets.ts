@@ -4,7 +4,7 @@
 // exactly what is on screen.
 import { AUTO_FLOOR_Y, GROUND_LEVEL_ID, HANDRAIL_HEIGHT, LOT_DEPTH, RAILING_HEIGHT, SLAB_THICKNESS, STEP_UP, STAIR_POST_RADIUS, STAIR_SPIRAL_STEP, WALKER_HEIGHT } from '../../core/constants'
 import { bottomOf, hangsOver, levelBase, levelIndex, levelTop, stairRise } from '../../core/levels'
-import { stairPlan, stairPoint, type StairLocal } from '../../core/stairs'
+import { isBent, stairPlan, stairPoint, type StairLocal } from '../../core/stairs'
 import type { Column, Dormer, FreeShape, HouseDoc, Opening, Stair, Step3, Vec2, Wall } from '../../core/types'
 import { pointInPolygon } from '../../core/geometry'
 import { houseView } from '../../core/view'
@@ -19,6 +19,8 @@ import { isFlat, isSloped, laidOutline, slopeSolid } from '../../features/shapes
 import { shapeCorners } from '../../features/shapes/geometry'
 import { LANDING_DEPTH, TREAD_THICKNESS, flightTreads } from '../../features/stairs/stairGeometry'
 import { HANDRAIL_SECTION, stairRails } from '../../features/stairs/handrails'
+import { openSides } from '../../features/stairs/openSides'
+import { stairBlockers, stairStyleOf } from '../../features/stairStyles/layout'
 import { railingWalls } from '../../features/railings/railingGeometry'
 import { RAIL_WIDTH, runPieces, stairRuns, voidRuns, type Run } from '../../features/voids/railing'
 import { isMounted } from '../../features/furniture/furnitureKinds'
@@ -46,6 +48,11 @@ import { area, overlaps, ROOF_CELL, type Area } from './plan'
 export interface Solid extends Area {
   bottom: number
   top: number
+  /**
+   * v55 (SPEC v55 rule 13): a part of a stair that can pass over itself. Overhead it stops a body only where it hangs too
+   * low over the ground there (walker.ts); anything else stops it by the height of its feet.
+   */
+  overItself?: true
 }
 
 /** sides of a round column or a stair post, seen from above */
@@ -112,8 +119,8 @@ function floorSurfaces(view: HouseDoc, cuts: readonly CutPrism[]): Solid[] {
   return out
 }
 
-/** One surface per tread and landing, laid out as StairMeshes draws them; a spiral's post stops the walker. */
-function stairParts(view: HouseDoc, stair: Stair): { surfaces: Solid[]; blockers: Solid[] } {
+/** One surface per tread and landing, laid out as StairParts draws them; a spiral's post stops the walker. Exported for tests. */
+export function stairParts(view: HouseDoc, stair: Stair): { surfaces: Solid[]; blockers: Solid[] } {
   const rise = stairRise(view, stair)
   const plan = stairPlan(stair, rise)
   const base = levelBase(view, stair.levelId) + bottomOf(stair)
@@ -135,26 +142,38 @@ function stairParts(view: HouseDoc, stair: Stair): { surfaces: Solid[]; blockers
       surfaces.push(solid(tread, base + top - TREAD_THICKNESS, base + top))
     }
   }
-  if (plan.landing) {
-    const { from, to, top } = plan.landing
+  for (const { from, to, top } of plan.landings) {
     const corners = world([from, { f: to.f, s: from.s }, to, { f: from.f, s: to.s }])
-    // The landing's top and the block under it, as StairMeshes draws them (SPEC V16): 0.24 m in all, as before.
+    // The landing's top and the block under it, as StairParts draws them (SPEC V16): 0.24 m in all, as before.
     surfaces.push(solid(corners, base + top - TREAD_THICKNESS - LANDING_DEPTH, base + top))
   }
-  // Each rail, piece by piece along its polyline, from the treads up to its point's height (rule 11).
-  for (const rail of stairRails(stair, plan)) {
+  // Each rail, piece by piece along its polyline, from the treads up to its point's height (rule 11); v55 (SPEC v55 rule 13):
+  // the ones an "auto" handrail is drawn with too.
+  // v55 (SPEC v55 rule 18): a styled stair's stand where its own rails, posts and walls do.
+  const style = stairStyleOf(stair)
+  if (style)
+    for (const { outline, bottom, top } of stairBlockers(view, { ...stair, style })) handrails.push(solid(world(outline.map(({ x, z }) => ({ f: x, s: z }))), base + bottom, base + top))
+  const open = !style && stair.handrail === 'auto' ? openSides(view, stair) : undefined
+  for (const rail of style ? [] : stairRails(stair, plan, open)) {
     const h = HANDRAIL_SECTION / 2
     for (let i = 0; i + 1 < rail.points.length; i++) {
       const [a, b] = [rail.points[i], rail.points[i + 1]]
       const length = Math.hypot(b.f - a.f, b.s - a.s) || 1
       const [nf, ns] = [((-(b.s - a.s)) / length) * h, ((b.f - a.f) / length) * h]
-      const quad = world([
-        { f: a.f + nf, s: a.s + ns },
-        { f: b.f + nf, s: b.s + ns },
-        { f: b.f - nf, s: b.s - ns },
-        { f: a.f - nf, s: a.s - ns },
-      ])
-      handrails.push(solid(quad, base + Math.min(a.y, b.y) - HANDRAIL_HEIGHT, base + Math.max(a.y, b.y)))
+      // One box as long as a sloped rail hangs far below its upper end, over the head of whoever walks under that flight: a
+      // stair that can pass over itself has one a step long. Any other keeps the one it had.
+      const boxes = isBent(stair) && a.y !== b.y ? Math.max(1, Math.round(length / plan.flights[0].going)) : 1
+      const along = (k: number) => (k === boxes ? b : { f: a.f + ((b.f - a.f) * k) / boxes, s: a.s + ((b.s - a.s) * k) / boxes, y: a.y + ((b.y - a.y) * k) / boxes })
+      for (let k = 0; k < boxes; k++) {
+        const [p, q] = [along(k), along(k + 1)]
+        const quad = world([
+          { f: p.f + nf, s: p.s + ns },
+          { f: q.f + nf, s: q.s + ns },
+          { f: q.f - nf, s: q.s - ns },
+          { f: p.f - nf, s: p.s - ns },
+        ])
+        handrails.push(solid(quad, base + Math.min(p.y, q.y) - HANDRAIL_HEIGHT, base + Math.max(p.y, q.y)))
+      }
     }
   }
   const blockers: Solid[] = [...handrails]
@@ -169,6 +188,7 @@ function stairParts(view: HouseDoc, stair: Stair): { surfaces: Solid[]; blockers
     }
     blockers.push(solid(ring(stair.at, STAIR_POST_RADIUS), base, base + rise))
   }
+  if (isBent(stair)) for (const part of [...surfaces, ...blockers]) part.overItself = true
   return { surfaces, blockers }
 }
 

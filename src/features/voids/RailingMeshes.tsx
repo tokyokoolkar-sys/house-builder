@@ -23,7 +23,10 @@ import {
   voidRuns,
   type Run,
 } from './railing'
+import { nearBoxes, useNearby, type EndBox } from '../railings/nearby'
 import { onePaneUnit, unitUserData, type GlassUnitData } from '../../scene/gi/glass/unitData'
+import { stairStyleOf } from '../stairStyles/layout'
+import { StyledHoleRailing, StyledVoidRailing } from '../stairStyles/StyledStair'
 
 /** the window's glass (openings/OpeningMeshes); it must not hide what lies behind it. v21: the Classic look's. */
 const glass = new MeshStandardMaterial({
@@ -91,8 +94,17 @@ function RailingBars({ runs, steel, pickable, owner }: BarsProps) {
   const { posts, rails, panels } = useMemo(() => railingParts(JSON.parse(runs) as Run[]), [runs])
   // v21: void and stair railings have no glass of their own, so New draws the default glass (SPEC v21 rule R2).
   const pane = siteGlass(glass, DEFAULT_GLASS, useLook())
+  const shape = useMemo(() => {
+    const box = ({ at, turn }: { at: Vec2; turn: number }, bottom: number, size: [number, number, number]): EndBox => ({ at: [at.x, bottom + size[1] / 2, at.z], size, yaw: turn })
+    const boxes = () => [
+      ...posts.map((post) => box(post, 0, [POST_SIZE, POST_HEIGHT, POST_SIZE])),
+      ...rails.map((rail) => box(rail, POST_HEIGHT, [rail.length, RAIL_HEIGHT, RAIL_WIDTH])),
+      ...panels.map((panel) => box(panel, GLASS_BOTTOM, [panel.length, GLASS_TOP - GLASS_BOTTOM, GLASS_THICKNESS])),
+    ]
+    return pickable ? nearBoxes(boxes) : null
+  }, [posts, rails, panels, pickable])
   return (
-    <>
+    <group ref={useNearby(shape)}>
       {posts.map(({ at, turn }, i) => (
         <Part key={`post-${i}`} at={at} turn={turn} bottom={0} size={[POST_SIZE, POST_HEIGHT, POST_SIZE]} material={steel} pickable={pickable} />
       ))}
@@ -112,15 +124,21 @@ function RailingBars({ runs, steel, pickable, owner }: BarsProps) {
           pane={onePaneUnit(`${owner}:${at.x.toFixed(3)},${at.z.toFixed(3)}`, GLASS_THICKNESS)}
         />
       ))}
-    </>
+    </group>
   )
 }
 
 /** `pickable` is false below the active level, where it is only a picture. */
-function RailingView({ shape, pickable }: { shape: Void; pickable: boolean }) {
+function PlainRailing({ shape, pickable }: { shape: Void; pickable: boolean }) {
   // As text, so it re-renders only when the runs move, not on every commit.
   const runs = useHouse((s) => JSON.stringify(voidRuns(s.doc, shape)))
   return <RailingBars runs={runs} steel={surfaceMaterial('trim', shape.railingFinish)} pickable={pickable} owner={`void:${shape.id}`} />
+}
+
+/** v55 (SPEC v55 rule 14): in its style, or Plain. */
+function RailingView({ shape, pickable }: { shape: Void; pickable: boolean }) {
+  if (shape.railingStyle) return <StyledVoidRailing shape={shape} style={shape.railingStyle} pickable={pickable} />
+  return <PlainRailing shape={shape} pickable={pickable} />
 }
 
 export const Railing = memo(RailingView)
@@ -129,9 +147,16 @@ export const Railing = memo(RailingView)
  * v12: the railing round a stair's hole, measured from the floor of the level above, so it goes in a group at that
  * level's base. Posts and rail wear the stair's own finish.
  */
-function StairRailingView({ stair, pickable }: { stair: Stair; pickable: boolean }) {
+function PlainStairRailing({ stair, pickable }: { stair: Stair; pickable: boolean }) {
   const runs = useHouse((s) => JSON.stringify(stairRuns(s.doc, stair)))
   return <RailingBars runs={runs} steel={surfaceMaterial('stair', stair.finish)} pickable={pickable} owner={`stair:${stair.id}`} />
+}
+
+/** v55 (SPEC v55 rule 14): in the stair's style, or Plain. */
+function StairRailingView({ stair, pickable }: { stair: Stair; pickable: boolean }) {
+  const style = stairStyleOf(stair)
+  if (style) return <StyledHoleRailing stair={{ ...stair, style }} pickable={pickable} />
+  return <PlainStairRailing stair={stair} pickable={pickable} />
 }
 
 export const StairRailing = memo(StairRailingView)

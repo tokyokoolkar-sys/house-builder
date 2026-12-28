@@ -117,7 +117,7 @@ export function GroupLayer() {
   const shown = ring && offset ? { ...ring, centre: { x: ring.centre.x + offset.x, z: ring.centre.z + offset.z } } : ring
   return (
     <>
-      {drag ? <GroupGhost clip={drag.clip} placement={drag.placement} invalid={drag.invalid} replaces /> : null}
+      {drag ? <GroupGhost clip={drag.clip} placement={drag.placement} invalid={drag.invalid} landed={drag.landed} replaces /> : null}
       {shown ? <TurnRing ring={shown} lit={lit} degrees={drag?.kind === 'turn' ? drag.degrees : null} /> : null}
     </>
   )
