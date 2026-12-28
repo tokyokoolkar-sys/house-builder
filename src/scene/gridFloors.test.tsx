@@ -6,7 +6,9 @@ import { Color } from 'three'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { emptyDoc } from '../core/doc'
 import { DEFAULT_FINISH } from '../core/finishes'
+import { useLookStore } from '../core/look'
 import { useHouse } from '../core/store'
+import { DEFAULT_HOUR, HOUR_STEP, useSunSettings } from '../core/sunSettings'
 import type { ColorRef, FloorFinishKind, HouseDoc, Vec2 } from '../core/types'
 import { useUI } from '../core/ui'
 import { setHidden } from '../core/visibility'
@@ -127,8 +129,8 @@ describe('the lines read on every floor (rule 9)', () => {
     expect(over(-2, 3.5)).toEqual([{ y: 0.015, light: false }])
     expect(over(-2, -8.5)).toEqual([{ y: 0.015, light: true }])
     const tone = (kind: FloorFinishKind, color?: ColorRef) => gridTone({ ...DEFAULT_FINISH.floor(kind), ...(color && { color }) })
-    expect((['oak', 'stone', 'carpet', 'lawn', 'deck'] as const).map((kind) => tone(kind))).toEqual(Array(5).fill('light'))
-    expect((['tile', 'gravel', 'concrete'] as const).map((kind) => tone(kind))).toEqual(Array(3).fill('dark'))
+    expect((['oak', 'carpet', 'lawn', 'deck'] as const).map((kind) => tone(kind))).toEqual(Array(4).fill('light'))
+    expect((['tile', 'gravel', 'concrete', 'stone'] as const).map((kind) => tone(kind))).toEqual(Array(4).fill('dark'))
     expect([tone('oak', '#ffffff'), tone('tile', '#202020'), tone('glass'), tone('water')]).toEqual(['dark', 'light', 'clear', 'clear'])
   })
 
@@ -137,6 +139,10 @@ describe('the lines read on every floor (rule 9)', () => {
     await act(async () => useHouse.getState().commit('Lay', (draft) => void (draft.floors.inside = { id: 'inside', levelId: 'ground', nodes: box(-9.5, -9.5, 2, 2), height: 0, finish: DEFAULT_FINISH.floor('tile'), sideFinish: DEFAULT_FINISH.wall() })))
     expect(over(-8, -8.5)).toEqual([{ y: 0.025, light: false }])
     expect(over(-7, -7.2)).toEqual([{ y: 0.015, light: true }])
+  })
+
+  it('takes the middle greys as they read by day: dark on concrete, light on a blue-grey carpet', () => {
+    expect([gridTone({ kind: 'concrete', color: '#a9a9a5' }), gridTone({ kind: 'carpet', color: '#8f9aa8' })]).toEqual(['dark', 'light'])
   })
 
   it('stand out by a quarter at least on any grey, whichever they are', () => {
@@ -150,6 +156,51 @@ describe('the lines read on every floor (rule 9)', () => {
       const floor = new Color(color).r
       const line = floor + 0.42 * ((gridTone({ kind: 'tile', color }) === 'dark' ? dark : light) - floor)
       expect((Math.max(floor, line) + 0.05) / (Math.min(floor, line) + 0.05), color).toBeGreaterThan(1.25)
+    }
+  })
+})
+
+describe('the lines on a light floor through the hours (rule 9)', () => {
+  const at = (state: Partial<ReturnType<typeof useSunSettings.getState>>) => act(async () => useSunSettings.setState({ mood: null, weather: 'clear', ...state }))
+  const onTile = () => over(-2, 3.5)[0].light
+  afterEach(() => act(async () => {
+    useSunSettings.setState({ hour: DEFAULT_HOUR, mood: null, weather: 'clear' })
+    useLookStore.setState({ look: 'new' })
+  }))
+
+  it('are dark by day and light from a low sun on, and change once each way, on lines that stay the same', async () => {
+    const before = lines().map((line) => line.geometry)
+    const seen: boolean[] = []
+    for (let hour = 0; hour <= 24; hour += HOUR_STEP) {
+      await at({ hour })
+      seen.push(onTile())
+    }
+    expect(seen.filter((light, i) => i > 0 && light !== seen[i - 1])).toEqual([false, true])
+    expect([8, 12, 17, 17.25, 22].map((hour) => seen[hour / HOUR_STEP])).toEqual([false, false, false, true, true])
+    lines().forEach((line, i) => expect(line.geometry).toBe(before[i]))
+  })
+
+  it('stay dark longer under cloud, and are light at night however little the sun sinks', async () => {
+    await at({ hour: 17.5 })
+    expect(onTile()).toBe(true)
+    await at({ hour: 17.5, weather: 'overcast' })
+    expect(onTile()).toBe(false)
+    await at({ hour: 18.25, weather: 'overcast' })
+    expect(onTile()).toBe(true)
+    await at({ hour: 12, mood: 'night' })
+    expect(onTile()).toBe(true)
+  })
+
+  it('are dark at every hour in Classic, whose light is the same at all of them', async () => {
+    await act(async () => useLookStore.setState({ look: 'classic' }))
+    await at({ hour: 22 })
+    expect(onTile()).toBe(false)
+  })
+
+  it('leave the other floors as they are: light on dark boards, glass and grass at every hour', async () => {
+    for (const hour of [12, 22]) {
+      await at({ hour })
+      expect([over(-2, -8.5), over(-8, 3.5), over(8, 8.5)].map(([line]) => line.light)).toEqual([true, true, true])
     }
   })
 })

@@ -55,8 +55,8 @@ export const useGridFloors = (levelId: Id): readonly GridFloor[] => useSyncExter
 
 /** What the lines are drawn in: light ones, dark ones on a light floor, and light ones drawn after a floor that is seen through. */
 export type GridTone = 'light' | 'dark' | 'clear'
-/** a floor lighter than this (linear luminance) takes dark lines: where a light and a dark one stand out alike */
-const LIGHT_FLOOR = 0.4
+/** a floor lighter than this (linear luminance) takes dark lines while the day lights it: by day a light and a dark one stand out alike there */
+const LIGHT_FLOOR = 0.36
 
 export function gridTone({ kind, color }: FloorFinish): GridTone {
   // Glass, and a pool, whose water lies over the lines on its bottom.
@@ -64,6 +64,13 @@ export function gridTone({ kind, color }: FloorFinish): GridTone {
   const { r, g, b } = new Color(resolveColor(color))
   return 0.2126 * r + 0.7152 * g + 0.0722 * b > LIGHT_FLOOR ? 'dark' : 'light'
 }
+
+/** the sun's height, degrees, under which light lines read on a light floor too and dark ones no more; under cloud the day keeps longer */
+const DUSK = 12
+const DUSK_CLOUD = 4
+
+/** v56 (SPEC v56 rule 9): whether it is too dark for dark lines. It hangs on the sun's height alone, so that as Time is dragged they change once. */
+export const tooDark = ({ elevation, overcast }: { elevation: number; overcast: boolean }): boolean => elevation < (overcast ? DUSK_CLOUD : DUSK)
 
 type Span = readonly [from: number, to: number]
 /** a line this near a floor's edge lies on the floor, whichever side of it the edge is */
