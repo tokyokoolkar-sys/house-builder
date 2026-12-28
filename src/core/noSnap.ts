@@ -51,23 +51,34 @@ function onKey(event: KeyboardEvent): void {
 
 function onPointer(event: PointerEvent): void {
   held = event.altKey
-  last = event
+  last = event.type === 'pointerup' && event.pointerType !== 'mouse' ? null : event
 }
 
 /** Alt + Tab takes the key's release to another window. */
 const onBlur = () => holdAlt(false)
 
+/**
+ * The pointer is no longer over the page: a mouse that left what it was over with no button held, a finger or a pen that was lifted, a
+ * pointer the browser took away. Told a move from there, whatever follows the pointer would come back.
+ */
+function onGone(event: PointerEvent): void {
+  if (event.type === 'pointercancel' || !event.buttons) last = null
+}
+
 const POINTER = ['pointerdown', 'pointermove', 'pointerup'] as const
+const GONE = ['pointerout', 'pointercancel'] as const
 const KEYS = ['keydown', 'keyup'] as const
 
 /** Listens for Alt until the returned function is called; before everything else, which asks while it hears the same event. */
 export function watchAlt(): () => void {
   for (const type of KEYS) window.addEventListener(type, onKey, true)
   for (const type of POINTER) window.addEventListener(type, onPointer, true)
+  for (const type of GONE) window.addEventListener(type, onGone, true)
   window.addEventListener('blur', onBlur)
   return () => {
     for (const type of KEYS) window.removeEventListener(type, onKey, true)
     for (const type of POINTER) window.removeEventListener(type, onPointer, true)
+    for (const type of GONE) window.removeEventListener(type, onGone, true)
     window.removeEventListener('blur', onBlur)
     held = false
     last = null

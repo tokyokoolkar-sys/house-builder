@@ -127,7 +127,7 @@ describe('SPEC v56 rule 7: a corner two walls make', () => {
    * The walls' bodies as they are drawn, seen from above. A point is a corner of them put together when what lies in them of a small
    * circle round it is neither nothing, nor all, nor one half: worked out without a word of wallCorners.ts.
    */
-  function visible(doc: HouseDoc) {
+  function bodiesOf(doc: HouseDoc) {
     const walls = Object.values(doc.walls)
     const joins = wallJoins(walls)
     const bodies = walls.flatMap((wall) => wallPrisms(wall, [], 1, joins.get(wall.id)!)).map(({ corners }) =>
@@ -138,11 +138,23 @@ describe('SPEC v56 rule 7: a corner two walls make', () => {
       }),
     )
     const inside = (x: number, z: number) => bodies.some((edges) => edges.every((e) => e.x * (z - e.a.z) - e.z * (x - e.a.x) >= -1e-7))
-    const round = ({ x, z }: Vec2, radius: number, of: number) => Array.from({ length: of }, (_, i) => inside(x + radius * Math.cos((2 * Math.PI * i) / of), z + radius * Math.sin((2 * Math.PI * i) / of)))
-    /** Part of the outline passes the point. */
-    const onOutline = (q: Vec2) => round(q, 3e-3, 48).includes(false) || round(q, 3e-3, 720).includes(false)
+    const covers = ({ x, z }: Vec2, radius: number, of: number) => (i: number) => inside(x + radius * Math.cos((2 * Math.PI * i) / of), z + radius * Math.sin((2 * Math.PI * i) / of))
+    const round = (q: Vec2, radius: number, of: number) => Array.from({ length: of }, (_, i) => covers(q, radius, of)(i))
+    /** Part of the outline passes the point: something of a small circle round it is bare. Looked for coarsely first, and no further than it is found. */
+    const onOutline = (q: Vec2) =>
+      [48, 720].some((of) => {
+        const covered = covers(q, 3e-3, of)
+        for (let i = 0; i < of; i++) if (!covered(i)) return true
+        return false
+      })
+    return { bodies, round, onOutline }
+  }
+
+  /** The corners of it that show. */
+  function corners(doc: HouseDoc) {
+    const { bodies, round } = bodiesOf(doc)
     /** `bend`: degrees off straight on; with three or less, or on something that sticks out less than three millimetres, nobody sees it: it may be offered or not */
-    const corners: (Vec2 & { bend: number })[] = []
+    const found: (Vec2 & { bend: number })[] = []
     const edges = bodies.flat()
     const on = (q: Vec2, e: (typeof edges)[number]) => {
       const along = (q.x - e.a.x) * e.x + (q.z - e.a.z) * e.z
@@ -154,7 +166,7 @@ describe('SPEC v56 rule 7: a corner two walls make', () => {
         if (Math.abs(by) < 1e-3) continue
         const t = ((n.a.x - m.a.x) * n.z - (n.a.z - m.a.z) * n.x) / by
         const q = p(m.a.x + m.x * t, m.a.z + m.z * t)
-        if (Math.hypot(q.x, q.z) > 5 || !on(q, m) || !on(q, n) || corners.some((one) => near(one, q, 1e-4))) continue
+        if (Math.hypot(q.x, q.z) > 5 || !on(q, m) || !on(q, n) || found.some((one) => near(one, q, 1e-4))) continue
         // A circle as small as a hair as well: another wall's edge may pass a millimetre from a corner that lies inside it.
         const bend = Math.min(...[1e-3, 1e-4].map((radius) => {
           const circle = round(q, radius, 720)
@@ -163,11 +175,11 @@ describe('SPEC v56 rule 7: a corner two walls make', () => {
           // Of a slit narrower than ten degrees the foot need not be offered, but may be.
           return turns > 2 ? 180 : turns === 2 ? (covered > 350 ? 1 : Math.abs(covered - 180)) : 0
         }))
-        if (bend) corners.push({ ...q, bend })
+        if (bend) found.push({ ...q, bend })
       }
     })
-    const nubs = new Set(corners.filter((one) => corners.some((other) => other !== one && near(one, other, 3e-3)) || Math.abs(round(one, 3e-3, 720).filter(Boolean).length / 2 - 180) < 5))
-    return { corners: corners.map((one) => (nubs.has(one) ? { ...one, bend: Math.min(one.bend, 3) } : one)), onOutline }
+    const nubs = new Set(found.filter((one) => found.some((other) => other !== one && near(one, other, 3e-3)) || Math.abs(round(one, 3e-3, 720).filter(Boolean).length / 2 - 180) < 5))
+    return found.map((one) => (nubs.has(one) ? { ...one, bend: Math.min(one.bend, 3) } : one))
   }
   /** Walls from the middle, each at its angle and as thick as it says. */
   const star = (walls: readonly [degrees: number, thickness: number][]) => {
@@ -197,9 +209,9 @@ describe('SPEC v56 rule 7: a corner two walls make', () => {
     for (const walls of stars) {
       const doc = star(walls)
       const offered = snapTargets(doc, 'ground').flatMap((t) => (t.kind === 'point' && t.mark === 'corner' ? [t.at] : []))
-      const { corners } = visible(doc)
-      const missing = corners.filter((one) => one.bend > 3 && !offered.some((other) => near(one, other, 3.1e-3)))
-      const extra = offered.filter((one) => !corners.some((other) => near(one, other, 3.1e-3)))
+      const shown = corners(doc)
+      const missing = shown.filter((one) => one.bend > 3 && !offered.some((other) => near(one, other, 3.1e-3)))
+      const extra = offered.filter((one) => !shown.some((other) => near(one, other, 3.1e-3)))
       if (missing.length || extra.length) wrong.push(JSON.stringify({ walls, missing, extra }))
     }
     expect(wrong.length, wrong.slice(0, 5).join('\n')).toBe(0)
@@ -209,7 +221,7 @@ describe('SPEC v56 rule 7: a corner two walls make', () => {
     const wrong: string[] = []
     for (const walls of stars) {
       const doc = star(walls)
-      const { onOutline } = visible(doc)
+      const { onOutline } = bodiesOf(doc)
       for (const target of snapTargets(doc, 'ground')) {
         if (target.kind !== 'line' || target.mark !== 'face') continue
         const length = Math.hypot(target.b.x - target.a.x, target.b.z - target.a.z)

@@ -84,5 +84,7 @@ export function shortenToLot(lot: HasLot, from: Vec2, to: Vec2): Vec2 {
     t = Math.min(t, Math.max(0, (edge - from[axis]) / d))
   }
   const clamp = (v: number, h: number) => Math.min(h, Math.max(-h, v))
+  // Not shortened, it ends on `to` itself: gone to along the line it would be a last digit beside it (v56).
+  if (t === 1) return { x: clamp(to.x, half.x), z: clamp(to.z, half.z) }
   return { x: clamp(from.x + (to.x - from.x) * t, half.x), z: clamp(from.z + (to.z - from.z) * t, half.z) }
 }

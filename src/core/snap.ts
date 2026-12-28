@@ -18,6 +18,12 @@ export function snapToGrid(p: Vec2, step: number): Vec2 {
   return { x: axis(p.x), z: axis(p.z) }
 }
 
+/** To the nanometre, as a grid point is: what is added up or measured along a line comes out a last digit beside its centimetre (v56). */
+export const toNanometre = (v: number): number => Math.round(v * 1e9) / 1e9 + 0
+
+/** A coordinate moved on by `by`: -7.27 and 5 are -2.27, not -2.2699999999999996 (v56). Not moved, it stays to the last digit. */
+export const movedBy = (from: number, by: number): number => (by === 0 ? from + 0 : toNanometre(from + by))
+
 /** The nearest of `points` within `radius` of p (as a copy), else null. */
 export function snapToPoints(p: Vec2, points: readonly Vec2[], radius = SNAP_RADIUS): Vec2 | null {
   let best: Vec2 | null = null

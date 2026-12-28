@@ -1853,8 +1853,9 @@ The step after v55 in the order of ROADMAP section E, before the new screen. Not
 - **The side and the underside of a glass slab take no paint (rule 4).** The brush finds nothing there: no tint, no label, no stroke, nothing to pick up. It painted every edge of the storey, because glass has no edge of its own to paint. The storey's card still sets them all.
 - **The corners a point catches at a junction of walls (rule 7)** are the corners of the walls' bodies put together, as seen. Not offered: a nub under 3 mm, the foot of a slit narrower than about 3 degrees, a bend of about 1 degree or less. Past the junction's farthest corner the edge of a floor, a roof or an opening is caught again.
 - **The grid's lines (rules 8 and 9)** are light, and dark on a floor whose colour is lighter than a middle tone (luminance 0.4), both as faint as the grid was. The colour chosen for the floor decides, not the hour, so they do not change as the sun goes down. On glass and in a pool they are light and drawn after it, for the water would cover those on the pool's bottom.
+- Over a hole in a platform the lines run on at the platform's height: at the storey's the platform would hide them.
 - The grid no longer glides from storey to storey with the camera: the floors change at once, and lines on their way up would pass through them.
-- Over a stair's hole or an opening the lines run on at the storey's height, as where there is no floor.
+- Over a stair's hole or an opening in a storey's floor the lines run on at the storey's height, as where there is no floor.
 - **Alt (rules 11 to 16).** Kept although Alt is held, as limits or as what the tool is for:
   - a stair's bends move by whole steps, as a flight has no half ones; a stair near a wall still turns along it, to its own centimetre;
   - the grid of the facade's cell editor, which draws a pattern and places nothing in the house;

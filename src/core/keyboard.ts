@@ -228,7 +228,8 @@ function altKey(key: string, event: KeyPress): boolean {
   if (key === 'Escape' || key === 'r') return false
   if (event.repeat) return true
   if (TYPED_KEY.test(key)) emitTypedKey(key)
-  else if (key === 'Enter' || key === 'Backspace') emitToolKey(key)
+  // A focused button handles Enter itself, with Alt as without.
+  else if (key === 'Backspace' || (key === 'Enter' && asElement(event.target)?.tagName !== 'BUTTON')) emitToolKey(key)
   return true
 }
 

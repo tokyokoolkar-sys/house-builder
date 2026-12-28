@@ -91,6 +91,33 @@ describe('Alt pressed and let go (SPEC v56 rule 14)', () => {
     expect(moves).toHaveLength(1)
   })
 
+  it.each([
+    ['the mouse has left the page', 'pointerout', { buttons: 0 }],
+    ['a finger was lifted', 'pointerup', { pointerType: 'touch' }],
+    ['a pen was lifted', 'pointerup', { pointerType: 'pen' }],
+    ['the browser took a finger away', 'pointercancel', { pointerType: 'touch' }],
+  ])('tells nothing once %s, so that what follows the pointer does not come back', (_, type, fields) => {
+    pointer('pointermove', canvas, { buttons: 1, ...fields })
+    pointer(type, canvas, fields)
+    const moves = heardBy(canvas)
+    key('keydown', 'Alt', true)
+    page.dispatchEvent(new Event('blur'))
+    expect(moves).toEqual([])
+    pointer('pointermove', canvas)
+    key('keydown', 'Alt', true)
+    expect(moves).toHaveLength(1)
+  })
+
+  it('tells a drag that has gone outside the page, and the mouse where its button came up', () => {
+    pointer('pointermove', canvas, { buttons: 1 })
+    pointer('pointerout', canvas, { buttons: 1 })
+    const moves = heardBy(canvas)
+    key('keydown', 'Alt', true)
+    pointer('pointerup', canvas, { altKey: true })
+    key('keyup', 'Alt', false)
+    expect(moves.map(({ buttons }) => buttons)).toEqual([1, 0])
+  })
+
   it('tells nothing in view mode, where nothing is placed', () => {
     pointer('pointermove', canvas)
     const moves = heardBy(canvas)
@@ -149,6 +176,14 @@ describe('the keys of a drawing with Alt held (SPEC v56 rule 11)', () => {
     for (const name of ['Enter', 'Backspace', 'Escape', 'R'] as const) stops.push(subscribeToolKey(name, () => (heard.push(name), true)))
     for (const name of ['4', '.', '2', 'Enter', 'Backspace', 'Escape', 'r']) press(name)
     expect(heard).toEqual(['4', '.', '2', 'Enter', 'Backspace', 'Escape', 'R'])
+  })
+
+  it('leave Enter to a button that has the focus, as without Alt', () => {
+    const heard: string[] = []
+    useUI.setState({ tool: 'wall' })
+    stops.push(subscribeToolKey('Enter', () => (heard.push('Enter'), true)))
+    press('Enter', { target: { tagName: 'BUTTON' } })
+    expect(heard).toEqual([])
   })
 
   it('do nothing else: no digit picks a tool, Backspace deletes nothing, no letter is a shortcut', () => {

@@ -2663,7 +2663,7 @@ Words: a slab's **edge** is its upright outside face and its underside; a **rim*
 
 ### The grid (phase 3)
 
-8. While the grid is on, no floor hides it: it lies on the ground, on the rooms' floors, on drawn floors, on platforms and in sunken floors, on each at that floor's own height, on whichever storey is in view. Where there is no floor (the grass, an empty new storey, over an opening) it runs on across the whole lot at the storey's height, as today. Walls, furniture, stairs and everything else that stands on a floor stand in front of it.
+8. While the grid is on, no floor hides it: it lies on the ground, on the rooms' floors, on drawn floors, on platforms and in sunken floors, on each at that floor's own height, on whichever storey is in view. Where there is no floor (the grass, an empty new storey, over an opening in a storey's floor) it runs on across the whole lot at the storey's height, as today; over a hole in a platform it runs on at the platform's, since the platform would hide it any lower. Walls, furniture, stairs and everything else that stands on a floor stand in front of it.
 9. Its lines read on light and on dark floors alike, quietly. The G key, its button and view mode hide it as today; Walk and Elevation show it no more than they do now.
 10. It is worked out anew only when a floor, the lot or the grid's size changes.
 

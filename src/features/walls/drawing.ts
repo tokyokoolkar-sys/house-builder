@@ -1,7 +1,7 @@
 // What a drag with the wall or room tool means, before it touches the doc.
 import { distance } from '../../core/geometry'
 import { clampToLot, lotHalf, onLot as onTheLot, type HasLot } from '../../core/lot'
-import { snapToGrid, wallStep } from '../../core/snap'
+import { movedBy, snapToGrid, wallStep } from '../../core/snap'
 import { useHouse } from '../../core/store'
 import type { HouseDoc, Id, Vec2, Wall } from '../../core/types'
 import { useUI } from '../../core/ui'
@@ -29,9 +29,6 @@ export interface Catch {
 /** Whole grid steps from `from` towards `direction` that stay on the lot, `half` its half-size on this axis. */
 const stepsInLot = (half: number, from: number, direction: number) =>
   direction === 0 ? Infinity : Math.floor((half - from * direction) / wallStep() + 1e-9)
-
-/** A coordinate moved on by `by`, to the nanometre: -7.27 and 5 are -2.27, not -2.2699999999999996 (v56). Not moved, it stays to the last digit. */
-const movedBy = (from: number, by: number): number => (by === 0 ? from : Math.round((from + by) * 1e9) / 1e9) + 0
 
 /** The grid point on the nearest of the eight 45° rays from `start`, judged on the raw pointer. */
 function endOnRay(lot: HasLot, start: Vec2, pointer: Vec2): Vec2 {

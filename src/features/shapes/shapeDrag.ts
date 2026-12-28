@@ -5,7 +5,7 @@ import type { ThreeEvent } from '@react-three/fiber'
 import { create } from 'zustand'
 import { onLot } from '../../core/lot'
 import { OFF_LOT } from '../../core/pullEdge'
-import { shapeStep, snapToGrid } from '../../core/snap'
+import { movedBy, shapeStep, snapToGrid } from '../../core/snap'
 import { setCutDragging, setCutPreview } from './cut/cutStore'
 import { useHouse } from '../../core/store'
 import type { FreeShape, HouseDoc, Id, Vec2 } from '../../core/types'
@@ -115,10 +115,11 @@ export function moveShapeTo(point: Vec2, snap?: ShapeSnap): void {
     grid: (p) => snapToGrid(p, shapeStep()),
   })
   if (at.x === drag.shape.at.x && at.z === drag.shape.at.z) return
-  // A joined move carries every member by the same step; any one of them off the lot stops the whole move.
+  // A joined move carries every member by the same step; any one of them off the lot stops the whole move. The step is added to where
+  // the last one left it, so what a sum is off by would add up as well.
   const dx = at.x - drag.shape.at.x
   const dz = at.z - drag.shape.at.z
-  const group = drag.group?.map((member) => (member.id === drag.id ? { ...member, at } : { ...member, at: { x: member.at.x + dx, z: member.at.z + dz } }))
+  const group = drag.group?.map((member) => (member.id === drag.id ? { ...member, at } : { ...member, at: { x: movedBy(member.at.x, dx), z: movedBy(member.at.z, dz) } }))
   const { doc } = useHouse.getState()
   if (!onLot(doc, at) || (group && !group.every((member) => onLot(doc, member.at)))) {
     if (!drag.toasted) useUI.getState().toast(OFF_LOT)

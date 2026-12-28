@@ -7,7 +7,7 @@ import { GROUND_LEVEL_ID } from '../../core/constants'
 import { holdAlt } from '../../core/noSnap'
 import { shapeStep } from '../../core/snap'
 import { useHouse } from '../../core/store'
-import type { HouseDoc, Opening, Railing, Vec2 } from '../../core/types'
+import type { FreeShape, HouseDoc, Opening, Railing, Vec2 } from '../../core/types'
 import { useUI } from '../../core/ui'
 import { ArrowHandle } from '../../scene/ArrowHandle'
 import { METRE_STEPS } from '../../scene/arrowMath'
@@ -28,9 +28,11 @@ import { edgeBulgeUnder, shapeBendStep } from '../roofs/handles'
 import { snapInHouse } from '../roofs/draft'
 import { RoofTool } from '../roofs/RoofTool'
 import { useRoofDraft } from '../roofs/roofDraft'
+import { moveShapeTo, useShapeDrag } from '../shapes/shapeDrag'
 import { knifeClick, knifePoint, resetKnife, useKnife } from '../shapes/knife/knifeStore'
 import { useShapeTool } from '../shapes/shapeToolStore'
 import { wallPresetShape, wallSnapBox } from '../shapes/wallSnap'
+import { shortenToLot } from '../sizes/typedSize'
 import { fitAt, snapStairFoot } from '../stairs/stairRules'
 import { VoidTool } from '../voids/VoidTool'
 import { bulgeUnder } from '../walls/bend'
@@ -212,6 +214,40 @@ describe('a point (SPEC v56 rules 11 and 14)', () => {
     holdAlt(true)
     addWallPoint('a', { x: 0.837, z: 0.02 })
     expect(joints()).toContain(0.84)
+  })
+
+  // Every one of these came out a last digit off, as 0.8399999999999999.
+  it('put on whole centimetres is on them to the last digit', () => {
+    const house = structuredClone(doc())
+    Object.assign(house.walls, docWith({ far: [-7.27, 3, -1.27, 3] }).walls)
+    useHouse.getState().load(house)
+    holdAlt(true)
+    addWallPoint('far', { x: -4.9, z: 3 })
+    const ends = Object.values(doc().walls).flatMap((w) => [w.a.x, w.b.x])
+    expect(ends).toContain(-4.9)
+    expect(moveWhole({ nodes: [{ x: -7.27, z: 0.1 }] } as Railing, 5, 0.2).nodes).toEqual([{ x: -2.27, z: 0.3 }])
+    expect(shortenToLot(doc(), { x: -7.27, z: 0.07 }, { x: -2.27, z: 0.3 })).toEqual({ x: -2.27, z: 0.3 })
+  })
+
+  it('the other parts of a joined shape keep to whole centimetres however often they are moved', () => {
+    const part = (id: string, x: number) => ({ id, levelId: GROUND_LEVEL_ID, kind: 'box', at: { x, z: -7.27 }, size: { x: 1, y: 1, z: 1 }, base: 0, rotation: { yaw: 0, pitch: 0, roll: 0 } }) as unknown as FreeShape
+    const [held, other] = [part('one', -7), part('two', -7.27)]
+    useShapeDrag.setState({ drag: { id: 'one', kind: 'move', shape: held, start: { x: 0, y: 0 }, grip: { y: 0, offset: { x: 0, z: 0 } }, doc: doc(), toasted: false, group: [held, other] } })
+    holdAlt(true)
+    const places = Array.from({ length: 60 }, (_, i) => {
+      moveShapeTo({ x: -7 + ((i * 37) % 101) / 10, z: -7.27 + ((i * 53) % 89) / 10 })
+      return useShapeDrag.getState().drag!.group![1].at
+    })
+    expect(places.filter(({ x, z }) => x !== Number(x.toFixed(2)) || z !== Number(z.toFixed(2)))).toEqual([])
+    useShapeDrag.setState({ drag: null })
+  })
+})
+
+describe('what the game says (SPEC v56 rule 16)', () => {
+  it('tells of Alt wherever it tells what a point snaps to', () => {
+    const texts = Object.keys(code).filter((path) => !isTest(path)).flatMap((path) => code[path].replace(/^\s*(\/\/|\/?\*).*$/gm, '').match(/(['"`>])[^'"`<>\n]*\bsnaps? to (the|wall)\b[^'"`<>\n]*/gi) ?? [])
+    expect(texts.length).toBeGreaterThan(1)
+    expect(texts.filter((text) => !text.includes('Alt'))).toEqual([])
   })
 })
 
