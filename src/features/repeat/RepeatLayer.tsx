@@ -55,7 +55,7 @@ function useCopyEvents(repeatId: Id, levelId: Id) {
   return { place, raycast: live ? InstancedMesh.prototype.raycast : noRaycast, onClick: tool === 'select' && live ? select : undefined }
 }
 
-/** Puts each copy's matrix in, from the member's own and a step. */
+/** Puts each copy's matrix in, from the member's own and a step; again for the new mesh when the copies come back into the picture. */
 function placeCopies(instanced: InstancedMesh | null, own: Matrix4, steps: Step3[]): void {
   if (!instanced) return
   steps.forEach((step, k) => instanced.setMatrixAt(k, matrix.multiplyMatrices(moveBy.makeTranslation(step.x, step.y, step.z), own)))
@@ -73,8 +73,9 @@ function ColumnCopies({ repeatId, steps, first, column }: CopiesProps & { column
   // v13: from where the member stands (a platform); an Up step adds to it.
   const bottom = place.base + bottomOf(column)
   const own = useMemo(() => new Matrix4().makeTranslation(column.at.x, bottom + height / 2, column.at.z), [column.at.x, column.at.z, bottom, height])
-  useLayoutEffect(() => placeCopies(mesh.current, own, steps), [own, steps])
-  if (place.relation === 'above') return null
+  const above = place.relation === 'above'
+  useLayoutEffect(() => placeCopies(mesh.current, own, steps), [own, steps, above])
+  if (above) return null
   return (
     <instancedMesh
       ref={mesh}
@@ -100,8 +101,9 @@ function ShapeCopies({ repeatId, steps, first, shape, doc }: CopiesProps & { sha
   useLayoutEffect(() => () => geometry.dispose(), [geometry])
   // An attached shape follows its wall, and every shape its level's base: the pose is read from the whole doc.
   const own = useMemo(() => shapePose(doc, shape), [doc, shape])
-  useLayoutEffect(() => placeCopies(mesh.current, own, steps), [own, steps])
-  if (place.relation === 'above') return null
+  const above = place.relation === 'above'
+  useLayoutEffect(() => placeCopies(mesh.current, own, steps), [own, steps, above])
+  if (above) return null
   return (
     <instancedMesh
       ref={mesh}

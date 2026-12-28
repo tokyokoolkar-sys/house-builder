@@ -3,6 +3,7 @@
 import { describe, expect, it } from 'vitest'
 import { AUTO_FLOOR_Y, RAILING_HEIGHT } from '../../core/constants'
 import { emptyDoc } from '../../core/doc'
+import { useHouse } from '../../core/store'
 import { stairRise } from '../../core/levels'
 import { styledRailing, styledStair, styledVoid } from '../../core/stairStyles'
 import { stairPlan } from '../../core/stairs'
@@ -105,6 +106,30 @@ describe('what the house says of a styled stair', () => {
     const changed = structuredClone(doc)
     delete changed.walls['ground-own-0']
     expect(stairSite(changed, stair)).not.toEqual(site)
+  })
+
+  it('stays while it and the other stairs do, is new with one of those, and never looks at a railing', () => {
+    const { doc, stair } = hall('classic', { railing: true })
+    useHouse.getState().load(doc)
+    const now = () => useHouse.getState().doc
+    const site = stairSite(now(), now().stairs[stair.id])
+    expect(site.hole!.runs.length).toBeGreaterThan(0)
+    const was = now().stairs[stair.id]
+    useHouse.getState().commit('Wider', (d) => void (d.stairs[stair.id].width += 0.1))
+    // What draws it still asks for the stair it was drawn as, in the house after the change.
+    expect(stairSite(now(), was)).toBe(site)
+    const wider = stairSite(now(), now().stairs[stair.id])
+    expect(wider).not.toEqual(site)
+    // Another whose hole takes in the whole of this one's: no edge of it is left to guard.
+    useHouse.getState().commit('Another over it', (d) => void (d.stairs.other = { ...structuredClone(d.stairs[stair.id]), id: 'other', at: at(was.at.x - 0.2, was.at.z), width: 3, railing: false }))
+    const beside = stairSite(now(), now().stairs[stair.id])
+    expect(beside).not.toEqual(wider)
+    expect(beside).toEqual(stairSite(structuredClone(now()), now().stairs[stair.id]))
+    useHouse.getState().undo()
+    expect(stairSite(now(), now().stairs[stair.id])).toBe(wider)
+
+    const watched = Object.defineProperty(hall('classic', { railing: true, handrail: 'auto' }).doc, 'railings', { enumerable: false, get: () => expect.unreachable('looked at the railings') })
+    expect(stairSite(watched, watched.stairs[stair.id]).hole).not.toBeNull()
   })
 
   it.each(STYLES)('%s: is left as it was by whoever lays the stair out or walks it', (style) => {
@@ -288,6 +313,23 @@ describe('a styled stair', () => {
     ]
     expect(partMeshes(broken)).toEqual([])
     expect(partMeshes([...broken, sound])).toHaveLength(1)
+  })
+
+  it.each(CASES)('%s, %s: draws each part in one shape with others as it draws it alone', (style, _, patch) => {
+    const { drawn } = laid(style, patch)
+    const parts = [...drawn.stair, ...drawn.hole].filter((part) => !part.thin && part.of !== 'glass' && part.kind !== 'round')
+    const numbers = (some: readonly Part[], of: string, name: string) => partMeshes(some).filter((mesh) => mesh.of === of && !mesh.at).flatMap(({ geometry }) => Array.from(geometry.getAttribute(name).array))
+    for (const of of new Set(parts.map((part) => part.of)))
+      for (const name of ['position', 'normal', 'uv']) expect(numbers(parts, of, name)).toEqual(parts.filter((part) => part.of === of).flatMap((part) => numbers([part], of, name)))
+  })
+
+  it('is made of the same sorts of shapes however wide it is pulled: a new sort wants a shader, and the picture waits for it', () => {
+    for (const style of ['classic', 'steelWood', 'glass', 'plaster'] as const)
+      for (const bends of [[], [{ steps: 8, turn: 'right' as const }, { steps: 2, turn: 'right' as const }]]) {
+        const sorts = new Set<string>()
+        for (let width = 0.6; width <= 1.6; width += 0.02) sorts.add([...new Set(partMeshes(stairLayout({ at: { x: 0, z: 0 }, dir: 0, width, bends, handrail: 'both', style }, 2.7).stair).map(({ of, at }) => `${of}${at ? ' copies' : ''}`))].sort().join())
+        expect([...sorts], `${style}, ${bends.length} bends`).toHaveLength(1)
+      }
   })
 
   it.each(CASES)('%s, %s: is drawn in sound triangles', (style, _, patch) => {

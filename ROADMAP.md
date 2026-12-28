@@ -299,7 +299,7 @@ The user built a whole house on the live version (v54) and wrote down what went 
 | F4 | (found) A balcony floor does not lie straight along a slantwise wall | At a corner a point can catch where one wall's face crosses the dashed line on past another wall, a few centimetres beside the corner the two faces make (`pickSnap`; replayed). The corner of the faces should win | First |
 | F5 | The grid cannot be seen where a floor lies | The grid is drawn 5 mm over the level and the tops of the floors lie at 10 mm or more, so they cover it | First |
 | F6 | Roofs still flicker where they meet (z-fighting) | Two roofs can have a face in one plane, and nothing cuts them against each other. The user knows that fusing is not built yet | With fusing |
-| F7 | The railing of an opening in a floor cannot be changed | Live: on or off, and its finish. v55: click it and pick a style and handrail from the pictures | Done in v55, not live yet |
+| F7 | The railing of an opening in a floor cannot be changed | Live: on or off, and its finish. v55: click it and pick a style and handrail from the pictures | Done in v55 |
 
 ## Wishes
 

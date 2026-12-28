@@ -24,6 +24,7 @@ import { HAZE, hazed } from './atmosphere/hazeGPU'
 import { softLightGrain } from './grainGPU'
 import { HoverTracker } from './highlight/HoverTracker'
 import { drawWithOutline, OUTLINE_SHOWN, outlinesAgain, outlinesReplaced } from './highlight/outlineAhead'
+import { overOnly } from './highlight/outlineOver'
 import { OutlineSelection, type OutlineTarget } from './highlight/OutlineSelection'
 import { GRAIN } from './occlusion'
 import { occlusionNode } from './occlusionGPU'
@@ -72,8 +73,8 @@ export function EffectsGPU() {
 
   const outlines = useMemo(
     () => ({
-      soft: outline(scene, camera, { edgeThickness: uniform(1), edgeGlow: uniform(0) }),
-      strong: outline(scene, camera, { edgeThickness: uniform(1), edgeGlow: uniform(0) }),
+      soft: overOnly(outline(scene, camera, { edgeThickness: uniform(1), edgeGlow: uniform(0) })),
+      strong: overOnly(outline(scene, camera, { edgeThickness: uniform(1), edgeGlow: uniform(0) })),
     }),
     [scene, camera],
   )

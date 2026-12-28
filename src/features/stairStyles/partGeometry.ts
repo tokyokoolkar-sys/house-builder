@@ -39,16 +39,18 @@ class Triangles {
     const n: Vec = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]]
     const size = Math.hypot(...n)
     if (size < 1e-12) return
-    const normal = n.map((x) => x / size) as Vec
+    const normal: Vec = [n[0] / size, n[1] / size, n[2] / size]
     for (let i = 2; i < corners.length; i++) this.triangle([corners[0], corners[i - 1], corners[i]], [normal, normal, normal], uv)
   }
 
   triangle(corners: readonly [Vec, Vec, Vec], normals: readonly [Vec, Vec, Vec], uv: (p: Vec, i: number) => UV): void {
-    corners.forEach((p, i) => {
-      this.positions.push(...p)
-      this.normals.push(...normals[i])
-      this.uvs.push(...uv(p, i))
-    })
+    for (let i = 0; i < 3; i++) {
+      const [p, n] = [corners[i], normals[i]]
+      const at = uv(p, i)
+      this.positions.push(p[0], p[1], p[2])
+      this.normals.push(n[0], n[1], n[2])
+      this.uvs.push(at[0], at[1])
+    }
   }
 
   geometry(): BufferGeometry {
@@ -286,9 +288,8 @@ function flat(out: Triangles, { outline, top, thick, grain }: FlatPart): void {
     }
 }
 
-/** One part in its own frame. */
-function shape(part: Part): Triangles {
-  const out = new Triangles()
+/** One part in its own frame, added to what is there. */
+function shape(part: Part, out = new Triangles()): Triangles {
   if (part.kind === 'box') box(out, part)
   else if (part.kind === 'plate') plate(out, part)
   else if (part.kind === 'point') point(out, part)
@@ -309,18 +310,19 @@ const placeOf = ({ x, y, z, yaw }: Place) => new Matrix4().compose(new Vector3(x
 /** All of them in one geometry, in the stair's frame. */
 function merged(parts: readonly Part[]): BufferGeometry {
   const all = new Triangles()
-  const [p, turn] = [new Vector3(), new Euler()]
+  const { positions, normals } = all
+  const [p, euler, turn] = [new Vector3(), new Euler(), new Quaternion()]
   for (const part of parts) {
-    const { positions, normals, uvs } = shape(part)
-    if (part.kind !== 'flat') {
-      const matrix = placeOf(part.at)
-      turn.set(0, part.at.yaw, 0)
-      for (let i = 0; i < positions.length; i += 3) {
-        p.fromArray(positions, i).applyMatrix4(matrix).toArray(positions, i)
-        p.fromArray(normals, i).applyEuler(turn).toArray(normals, i)
-      }
+    // Each is put in its place where it lies in the whole: this runs at every step of a pull.
+    const start = positions.length
+    shape(part, all)
+    if (part.kind === 'flat') continue
+    const matrix = placeOf(part.at)
+    turn.setFromEuler(euler.set(0, part.at.yaw, 0))
+    for (let i = start; i < positions.length; i += 3) {
+      p.fromArray(positions, i).applyMatrix4(matrix).toArray(positions, i)
+      p.fromArray(normals, i).applyQuaternion(turn).toArray(normals, i)
     }
-    for (const [to, from] of [[all.positions, positions], [all.normals, normals], [all.uvs, uvs]] as const) for (const value of from) to.push(value)
   }
   return all.geometry()
 }
@@ -386,15 +388,22 @@ function shapeKey(part: Part): string | null {
   return null
 }
 
+/** No number in it is none. */
+function finite(value: unknown): boolean {
+  if (typeof value === 'number') return Number.isFinite(value)
+  if (typeof value !== 'object' || value === null) return true
+  if (Array.isArray(value)) {
+    for (let i = 0; i < value.length; i++) if (!finite(value[i])) return false
+    return true
+  }
+  for (const key in value) if (!finite(value[key as keyof typeof value])) return false
+  return true
+}
+
 /** Whether a part has a size and no number in it is none: one that is not would make its whole mesh be hit by every ray. */
 function sound(part: Part): boolean {
-  let finite = true
-  JSON.stringify(part, (_, value: unknown) => {
-    if (typeof value === 'number' && !Number.isFinite(value)) finite = false
-    return value
-  })
   const sizes = 'size' in part ? part.size : part.kind === 'round' ? [part.radius, part.length] : part.kind === 'prism' ? [part.width] : part.kind === 'flat' ? [part.thick] : [part.length]
-  return finite && Math.min(...sizes) > 0
+  return finite(part) && Math.min(...sizes) > 0
 }
 
 /** The meshes these parts are drawn as. */
@@ -412,8 +421,9 @@ export function partMeshes(all: readonly Part[]): PartMesh[] {
   const meshes: PartMesh[] = []
   for (const [key, group] of same) {
     const [first] = group
-    // A pane is a unit of its own in the traced glass, so it is never merged with another.
-    if (group.length < INSTANCES && first.of !== 'glass') {
+    // A pane is a unit of its own in the traced glass, so it is never merged with another. The wood always is: it has a few
+    // equal caps at most, and where a pull made them a fourth one, they had to be drawn in a way that still wanted its shader.
+    if (first.of === 'wood' || (group.length < INSTANCES && first.of !== 'glass')) {
       add(rest, alone(first), group)
       continue
     }

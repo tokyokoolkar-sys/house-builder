@@ -20,6 +20,7 @@ import { pickData } from '../../core/pick'
 import { useIsHidden } from '../../core/visibility'
 import { eventSnapRadius } from '../snapping'
 import { keepsPress, selects } from '../railings/railingPress'
+import { stairStyleOf } from '../stairStyles/layout'
 
 // The stair tool draws its ghost with them.
 export { StairParts }
@@ -39,7 +40,9 @@ function StairMesh({ stair }: { stair: Stair }) {
   // v13: its rise and bottom are its own (a platform under its foot, a climb to one under its head), not the level's.
   const height = useHouse((s) => stairRise(s.doc, drawn))
   // v55 (SPEC v55 rule 11): read from the house as shown, as Walk does; as text, so it is drawn anew only when they change.
-  const sides = useView((view) => (drawn.handrail === 'auto' ? JSON.stringify(openSides(view, drawn)) : null))
+  // One in a style asks for itself (stairStyles/layout stairSite).
+  const styled = stairStyleOf(drawn) !== undefined
+  const sides = useView((view) => (!styled && drawn.handrail === 'auto' ? JSON.stringify(openSides(view, drawn)) : null))
   const open = useMemo(() => (sides ? (JSON.parse(sides) as OpenSides) : undefined), [sides])
   const selected = useUI((s) => s.selection?.kind === 'stair' && s.selection.id === stair.id)
   const selecting = useUI((s) => s.tool === 'select')

@@ -1,12 +1,14 @@
 // v55 (SPEC v55 rule 19): a styled stair and the railing round its hole laid out together, so that what stands at the stair's
 // head, and wherever else the two meet, is worked out once and stands there once: the stair owns it, the railing leaves it out.
 // StairParts draws the one half, voids/RailingMeshes the other; both ask here.
+import { byList } from '../../core/byList'
 import { AUTO_FLOOR_Y, RAILING_HEIGHT } from '../../core/constants'
 import { signedArea } from '../../core/geometry'
 import { bottomOf, levelAbove, levelBase, stairRise, wallsOnLevel, wallTop } from '../../core/levels'
 import { shapeOutline } from '../../core/openingShape'
 import { stairDirection, stairFootprint, stairPlan, type StairPlan } from '../../core/stairs'
 import type { HouseDoc, Railing as PlacedRailing, Stair, StairStyle, Vec2, Void, Wall } from '../../core/types'
+import { restOf } from '../../core/untouched'
 import { virtualOf } from '../../core/virtual'
 import { floorOutline } from '../floors/floorOutline'
 import { holesOf } from '../openings/runs'
@@ -68,22 +70,21 @@ function bodiesOf(doc: HouseDoc, walls: readonly Wall[], frame: Pick<Stair, 'at'
   })
 }
 
-const sites = new WeakMap<HouseDoc, Map<Stair['id'], { of: string; site: StairSite }>>()
+const sites = new WeakMap<object, Map<Stair['id'], (list: readonly unknown[], view: HouseDoc, stair: Stair) => StairSite>>()
 
 /**
- * What the house round a stair says of it; `view`: the house as shown, or as stored. Worked out once per house for the stair,
- * its railing upstairs and Walk, which share the answer: it is only ever read. By what the stair says, not by which object it
- * is, as every commit clones them all; so one held elsewhere than it is stored has an answer of its own.
+ * What the house round a stair says of it; `view`: the house as shown, or as stored. Worked out once for the stair, its railing
+ * upstairs and Walk, which share the answer: it is only ever read. By what the stair says, not by which object it is, so one held
+ * elsewhere than it is stored has an answer of its own; and kept by the other stairs and all of the house but its railings, which
+ * it does not read. In the change of a stair what draws it first asks for it as it was, and that is still there.
  */
 export function stairSite(view: HouseDoc, stair: Stair): StairSite {
-  let known = sites.get(view)
-  if (!known) sites.set(view, (known = new Map()))
-  const of = JSON.stringify(stair)
-  const last = known.get(stair.id)
-  if (last?.of === of) return last.site
-  const site = siteOf(view, stair)
-  known.set(stair.id, { of, site })
-  return site
+  const rest = restOf(view)
+  let known = sites.get(rest)
+  if (!known) sites.set(rest, (known = new Map()))
+  let site = known.get(stair.id)
+  if (!site) known.set(stair.id, (site = byList((_, house: HouseDoc, one: Stair) => siteOf(house, one), 4)))
+  return site([JSON.stringify(stair), ...Object.values(view.stairs).filter(({ id }) => id !== stair.id)], view, stair)
 }
 
 function siteOf(view: HouseDoc, stair: Stair): StairSite {

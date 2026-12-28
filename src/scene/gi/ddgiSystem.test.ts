@@ -868,7 +868,7 @@ describe('the GlassHost (v35 P1)', () => {
     const meshes = Array.from({ length: 70 }, () => new Mesh(new BoxGeometry(), new MeshStandardMaterial()))
     for (const mesh of meshes) mesh.frustumCulled = false
     scene.add(...meshes)
-    const outlines = { soft: { selectedObjects: [] }, strong: { selectedObjects: [] } }
+    const outlines = { soft: { selectedObjects: [], whole: false }, strong: { selectedObjects: [], whole: false } }
     /** how many of the next pictures have an outline in them */
     const drawn = () => {
       let count = 0

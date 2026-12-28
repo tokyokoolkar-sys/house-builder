@@ -175,26 +175,24 @@
   font-weight: 700;
 }
 
+/* As the picker's tiles: the pattern is grey on white and takes the colour under it; a texture is a picture with its own. */
 .bar-swatch {
   position: relative;
   overflow: hidden;
   width: 28px;
   height: 28px;
   border-radius: 999px;
+  background-position: center;
+  background-size: cover;
+  background-blend-mode: multiply;
   box-shadow: inset 0 0 0 1px rgb(36 27 19 / 0.3);
 }
 
-/* As the picker's tiles: the pattern is grey on white and takes the colour under it; a texture has its own. */
 .bar-swatch img {
   display: block;
   width: 100%;
   height: 100%;
   object-fit: cover;
-  mix-blend-mode: multiply;
-}
-
-.bar-swatch[data-texture] img {
-  mix-blend-mode: normal;
 }
 
 .hud .bar-icon[aria-expanded='true'] {
