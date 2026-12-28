@@ -205,6 +205,15 @@ const QUICK_MS = 120
 const SLICE_MS = 8
 /** v55: and splits the tree over all of them, once the longest piece by far, in slices of this long (ms) */
 const TREE_SLICE_MS = 5
+/**
+ * v55: a rebuild under way does nothing in a picture that follows one with a change in it, as the next one is likely to have one
+ * too; all in all it lets pictures go by for no longer than this (ms), so that someone who never stops sees new light as well
+ */
+const HOLD_MS = 600
+/** v55: a hand that moves with the button down is taken to go on with the change for this long (ms) after the last one it made */
+const HAND_MS = 150
+/** v55: how often a rebuild looks again for shapes that changed while it built the others, before it goes on */
+const SHAPE_PASSES = 3
 /** a buffer that must grow is made this much larger than it needs, so the next edit seldom grows it again */
 const HEADROOM = 1.5
 /** a sun that turns further than this (degrees) is a sun step */
@@ -365,14 +374,17 @@ const SUPERSEDED = Symbol('superseded')
 const nextTask = () => new Promise<void>((resolve) => setTimeout(resolve, 0))
 /** a page hidden while it waited draws no picture, and nobody sees one held up */
 const NO_PICTURE_MS = 100
-/** v55: once the coming picture is drawn (at once where none are), so that two pieces of a rebuild never stand in one picture. */
-const nextPicture = () => {
-  if (typeof requestAnimationFrame !== 'function' || document.hidden) return nextTask()
-  return new Promise<void>((resolve) => {
-    const late = setTimeout(resolve, NO_PICTURE_MS)
-    requestAnimationFrame(() => {
+/**
+ * v55: once the coming picture is drawn (at once where none are), so that two pieces of a rebuild never stand in one picture.
+ * Gives when that picture began, or null where none was drawn.
+ */
+const nextPicture = (): Promise<number | null> => {
+  if (typeof requestAnimationFrame !== 'function' || document.hidden) return nextTask().then(() => null)
+  return new Promise((resolve) => {
+    const late = setTimeout(() => resolve(null), NO_PICTURE_MS)
+    requestAnimationFrame((began = performance.now()) => {
       clearTimeout(late)
-      setTimeout(resolve, 0)
+      setTimeout(() => resolve(began), 0)
     })
   })
 }
@@ -464,7 +476,7 @@ function opaqueAnyHitFn(view: { storage: { objects: unknown }; fns: { getTriangl
  * BVHComputeData for a scene that is edited while it is traced. Three changes from the library:
  * - its update (`update` below) is the library's (BVHComputeData.update in three-mesh-bvh 0.10.1, pinned), done in
  *   slices: the changed geometries' BVHs, the cluster tree, then the geometry and node packing, waiting for the next
- *   picture whenever a slice has run SLICE_MS, and the buffers swapped in one step at the end. One update in one go held the
+ *   picture whenever a slice has run SLICE_MS (v55: and past those that are changing, see HOLD_MS), and the buffers swapped in one step at the end. One update in one go held the
  *   main thread for about 55 ms on the 40-room house even when one wall had changed. v55: the cluster tree, its longest
  *   piece, is split in slices too (ClusterTree). Each geometry's BVH is kept across updates (the library clears its own cache). v36: a
  *   mesh of one material has one root over its whole geometry (indirect, see oneRoot), not one per group.
@@ -495,6 +507,8 @@ export class GIBVH extends BVHComputeData {
   ready = false
   /** the longest the last update ran without yielding (ms) */
   longestSlice = 0
+  /** v55: whether the house is being changed, told when the picture just drawn began: an update then lets the next one go by */
+  changing: (picture: number) => boolean = () => false
   /** v35: objects packed but hidden from the probes (the glass proxy): visible in the glass records only */
   extra: Object3D[] = []
   /** v52: as `extra`, but solid to the glass rays (the plants' stand-ins, giMeshes) */
@@ -573,6 +587,7 @@ export class GIBVH extends BVHComputeData {
 
   private async sliced(state: PackedState, updateId: number) {
     let longest = 0
+    let held = 0
     let start = performance.now()
     const current = () => {
       if (updateId !== state._updateId) throw SUPERSEDED
@@ -582,31 +597,45 @@ export class GIBVH extends BVHComputeData {
       const spent = performance.now() - start
       if (spent < limit) return
       longest = Math.max(longest, spent)
-      await nextPicture()
+      let picture = await nextPicture()
       current()
+      while (picture !== null && held < HOLD_MS && this.changing(picture)) {
+        const from = performance.now()
+        picture = await nextPicture()
+        current()
+        held += performance.now() - from
+      }
       start = performance.now()
     }
 
     // 1. The BVHs of geometries that are new or changed (the library's walk: the given meshes and their children).
     // v36: the grouped ones first, as a grouped build drops the geometry's one-root BVH (see build).
+    // v55: and once more for those that changed during a pause, which the cluster tree would otherwise build in its one piece.
     const root = this.getRootObject()
-    const grouped = new Set<BufferGeometry>()
-    const indirect = new Set<BufferGeometry>()
     let total = 0
-    root.traverse((object) => {
-      const mesh = object as PlainMesh
-      if (!mesh.isMesh) return
-      total++
-      if (!isPlainMesh(mesh)) return
-      ;(oneRoot(mesh) ? indirect : grouped).add(mesh.geometry)
-    })
-    for (const [geometries, oneRooted] of [[grouped, false], [indirect, true]] as const) {
-      for (const geometry of geometries) {
-        if (this.upToDate(geometry, oneRooted)) continue
-        current()
-        this.build(geometry, oneRooted)
-        await pause()
+    for (let pass = 0, fresh = true; fresh && pass < SHAPE_PASSES; pass++) {
+      const grouped = new Set<BufferGeometry>()
+      const indirect = new Set<BufferGeometry>()
+      total = 0
+      fresh = false
+      root.traverse((object) => {
+        const mesh = object as PlainMesh
+        if (!mesh.isMesh) return
+        total++
+        if (!isPlainMesh(mesh)) return
+        ;(oneRoot(mesh) ? indirect : grouped).add(mesh.geometry)
+      })
+      for (const [geometries, oneRooted] of [[grouped, false], [indirect, true]] as const) {
+        for (const geometry of geometries) {
+          if (this.upToDate(geometry, oneRooted)) continue
+          current()
+          this.build(geometry, oneRooted)
+          fresh = true
+          await pause()
+        }
       }
+      // The clusters take about 4 ms on the 40-room house: a piece of their own, unless next to nothing was done yet.
+      await pause(1)
     }
     // Non-plain meshes (skinned, morphed, batched) go through the library's own getBVH, which may build.
     const bvhOf = (object: Object3D, instanceId: number, target: Range) => {
@@ -620,8 +649,6 @@ export class GIBVH extends BVHComputeData {
     // same ones even if an edit during a pause has since given a mesh new geometry (asking again would build a new BVH,
     // whose roots the ids do not fit, and block the page while it builds).
     const used = new Map<Object3D, { bvh: BVHRoots | null; range: Range }[]>()
-    // The clusters take about 4 ms on the 40-room house: a piece of their own, unless next to nothing was done yet.
-    await pause(1)
     const bvh = new ClusterTree(root, {
       strategy: SAH,
       getBVH: (object: Object3D, instance: number) => {
@@ -1070,13 +1097,19 @@ export interface DDGISources {
   camera?: () => Camera | null
   /** a pressed pointer or a repeating key: an edit seen now may be a drag, so it waits for the scene to settle */
   inputHeld?: () => boolean
+  /** v55: whether a pressed pointer has just moved */
+  handMoving?: () => boolean
+  /** v55: when something of the house was last drawn changed (performance.now()) */
+  changedAt?: () => number
   /** v54: writes which probes of this layout stand in a room (1) and which out of doors (0); absent = none does */
   rooms?: (layout: ProbeLayout, into: Float32Array) => void
 }
 
 const noCamera = () => null
 const notHeld = () => false
+const neverChanged = () => -Infinity
 const noRooms = () => {}
+const NO_SOURCES = { camera: noCamera, inputHeld: notHeld, handMoving: notHeld, changedAt: neverChanged, rooms: noRooms }
 
 /** A material the probes light: three's standard and physical materials, unless it has an environment of its own. */
 function takesProbes(material: Material): boolean {
@@ -1311,7 +1344,7 @@ export class DDGISystem implements GlassHost {
     private readonly scene: Scene,
     content: DDGISources | (() => Object3D | null),
   ) {
-    this.sources = { camera: noCamera, inputHeld: notHeld, rooms: noRooms, ...(typeof content === 'function' ? { content } : content) }
+    this.sources = { ...NO_SOURCES, ...(typeof content === 'function' ? { content } : content) }
     this.applyLayout(this.layout)
   }
 
@@ -1492,7 +1525,7 @@ export class DDGISystem implements GlassHost {
   }
 
   setSources(sources: DDGISources) {
-    this.sources = { camera: noCamera, inputHeld: notHeld, rooms: noRooms, ...sources }
+    this.sources = { ...NO_SOURCES, ...sources }
   }
 
   get probes(): number {
@@ -2180,6 +2213,12 @@ export class DDGISystem implements GlassHost {
     return this.pending !== null || this.building
   }
 
+  /** v55: whether the picture that began at `picture` had a change of the house in it, or the hand is about to make one. */
+  private readonly changing = (picture: number): boolean => {
+    const at = this.sources.changedAt()
+    return at >= picture || (this.sources.handMoving() && performance.now() - at < HAND_MS)
+  }
+
   /** The hemisphere fill off while the probes give the diffuse light; R3F makes a new light when its args change. */
   private quietFills() {
     for (const child of this.scene.children) {
@@ -2446,6 +2485,7 @@ export class DDGISystem implements GlassHost {
       if (this.disposed) return
       if (!this.bvh) this.bvh = new GIBVH(meshes, { attributes: { position: 'vec4f' } })
       const bvh = this.bvh
+      bvh.changing = this.changing
       bvh.extra = proxy ? [proxy.mesh] : []
       bvh.plants = panes ? plants : []
       bvh.objects = bvh.extra.length || bvh.plants.length ? [...meshes, ...bvh.plants, ...bvh.extra] : meshes

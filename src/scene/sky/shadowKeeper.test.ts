@@ -1,7 +1,7 @@
 // The sun's shadow is drawn again when something in it changed, and only then (SPEC v51 rule 1).
 import { BoxGeometry, DirectionalLight, DoubleSide, FrontSide, Group, InstancedMesh, Matrix4, Mesh, MeshStandardMaterial, PointLight, Scene, Texture, Vector3, type Camera, type WebGLRenderer } from 'three'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { keepShadow } from './shadowKeeper'
+import { castersChangedAt, keepShadow } from './shadowKeeper'
 import { createStreetLight, STREET_LAYER } from './streetShadow'
 
 let scene: Scene
@@ -239,4 +239,17 @@ describe("the street's own shadow (SPEC v53 rules 2, 3, 6)", () => {
     both()
     expect(covered()).toEqual(Array(8).fill(true))
   })
+})
+
+it('v55: tells when something that casts last changed, and not of the sun alone', () => {
+  frame()
+  const first = castersChangedAt()
+  sun.position.x += 1
+  frame()
+  frame()
+  expect(castersChangedAt()).toBe(first)
+  wall.position.x += 1
+  const before = performance.now()
+  frame()
+  expect(castersChangedAt()).toBeGreaterThanOrEqual(before)
 })

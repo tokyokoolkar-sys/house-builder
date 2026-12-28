@@ -85,6 +85,10 @@ function addSun(trace: Trace, sun: DirectionalLight): void {
   trace.add(sun.shadow.mapSize.y)
 }
 
+let castersChanged = -Infinity
+/** v55: when something of the house that casts was last drawn changed (performance.now()): Bounced light keeps out of such pictures. */
+export const castersChangedAt = (): number => castersChanged
+
 /**
  * Keeps `sun`'s shadow from being drawn when nothing in it changed since it last was. `onChange` hears of each change,
  * and whether it was the house's, not the sun's alone. v53: the same for `street`, the light whose shadow is the
@@ -111,6 +115,7 @@ export function keepShadow(sun: DirectionalLight, scene: Scene, onChange?: (hous
       else addCaster(casters, mesh)
     })
     const house = casters.finish()
+    if (house) castersChanged = performance.now()
     const changed = light.finish() || house
     // A shadow map not made yet, or made anew, has nothing in it.
     const map = sun.shadow.map

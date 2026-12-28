@@ -2,7 +2,7 @@
 // intensity of 0 is allowed).
 import { Box3, BoxGeometry, Color, Group, InstancedMesh, Matrix4, Mesh, MeshStandardMaterial, PerspectiveCamera, PointLight, Scene, Texture, Vector3, type BufferGeometry } from 'three'
 import { validateBounds, type MeshBVH } from 'three-mesh-bvh'
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { DEFAULT_GLASS } from '../../core/constants'
 import { glassMaterial } from '../../features/glass/glassMaterial'
 import { drawWithOutline } from '../highlight/outlineAhead'
@@ -378,6 +378,174 @@ describe('the BVH buffers (v35)', () => {
       now.mockRestore()
       vi.unstubAllGlobals()
     }
+  })
+
+  describe('v55: a rebuild while the house is being changed', () => {
+    let pictures: ((began?: number) => void)[] = []
+    let clock = 0
+    beforeEach(() => {
+      pictures = []
+      clock = 0
+      vi.stubGlobal('document', { hidden: false })
+      vi.stubGlobal('requestAnimationFrame', (callback: () => void) => pictures.push(callback))
+      // Every piece takes long enough to be the last of its picture.
+      vi.spyOn(performance, 'now').mockImplementation(() => (clock += 10))
+    })
+    afterEach(() => {
+      vi.restoreAllMocks()
+      vi.unstubAllGlobals()
+    })
+    const tasks = () => new Promise((resolve) => setTimeout(resolve, 0))
+    /** One picture drawn, and what waited for it done; false where nothing waited. */
+    const draw = async () => {
+      const picture = pictures.shift()
+      picture?.()
+      await tasks()
+      return picture !== undefined
+    }
+    const started = (some: Mesh[]) => {
+      const bvh = new GIBVH(some, { attributes: { position: 'vec4f' } })
+      bvh.allowed = new Set(some)
+      const run = { bvh, done: undefined as boolean | undefined }
+      void bvh.refresh().then((ok) => (run.done = ok))
+      return run
+    }
+    const finish = async (run: { done?: boolean }) => {
+      let drawn = 0
+      for (; run.done === undefined && drawn < 1000; drawn++) await draw()
+      return drawn
+    }
+    /** What the rays would trace now. */
+    const traced = (bvh: GIBVH) => {
+      const { kept } = bvh as unknown as { kept: Record<string, { attribute: { array: Uint32Array } }> }
+      return ['nodes', 'objects', 'geometry'].map((key) => [...kept[key].attribute.array])
+    }
+
+    it('lets pictures with a change in them go by, and does nothing until one comes without', async () => {
+      const still = await finish(started(boxes(4)))
+      const run = started(boxes(4))
+      await draw()
+      const build = vi.spyOn(run.bvh as unknown as { build: () => unknown }, 'build')
+      run.bvh.changing = () => true
+      for (let i = 0; i < 6; i++) expect(await draw()).toBe(true)
+      // The first of them had its piece coming before anyone knew of the change.
+      expect(build.mock.calls.length).toBe(0)
+      run.bvh.changing = () => false
+      await draw()
+      expect(build.mock.calls.length).toBe(1)
+      expect(7 + (await finish(run))).toBe(still + 5)
+      expect(run.done).toBe(true)
+    })
+
+    it('ends all the same when the changes never stop: the light still comes', async () => {
+      const still = await finish(started(boxes(4)))
+      const run = started(boxes(4))
+      run.bvh.changing = () => true
+      const drawn = await finish(run)
+      expect(run.done).toBe(true)
+      expect(run.bvh.ready).toBe(true)
+      expect(drawn).toBeGreaterThan(still)
+      // 600 ms of the clock above, which ticks at every look at it: twice a picture let go by.
+      expect(drawn).toBeLessThanOrEqual(still + 60)
+    })
+
+    it('waits for nothing on a hidden page', async () => {
+      vi.stubGlobal('document', { hidden: true })
+      const run = started(boxes(4))
+      run.bvh.changing = () => true
+      for (let i = 0; i < 100 && run.done === undefined; i++) await tasks()
+      expect(run.done).toBe(true)
+      expect(pictures.length).toBe(0)
+    })
+
+    it('stops where it stands when its house is gone, and writes nothing', async () => {
+      const run = started(boxes(4))
+      run.bvh.changing = () => true
+      for (let i = 0; i < 4; i++) await draw()
+      run.bvh.dispose()
+      await draw()
+      expect(run.done).toBe(false)
+      expect(run.bvh.ready).toBe(false)
+      expect(pictures.length).toBe(0)
+    })
+
+    it('takes a mesh as it is by then: a shape changed in place, a shape put in its place, another number of copies', async () => {
+      const make = () => {
+        const some: Mesh[] = boxes(4)
+        const copies = new InstancedMesh(new BoxGeometry(), new MeshStandardMaterial(), 5)
+        for (let i = 0; i < 5; i++) copies.setMatrixAt(i, new Matrix4().makeTranslation(i, 5, 0))
+        copies.count = 2
+        copies.updateMatrixWorld()
+        return [...some, copies] as Mesh[]
+      }
+      const change = (some: Mesh[]) => {
+        some[0].geometry.translate(0, 3, 0)
+        some[1].geometry = new BoxGeometry(2, 3, 4)
+        ;(some[4] as InstancedMesh).count = 5
+      }
+      const after = make()
+      change(after)
+      const fresh = started(after)
+      await finish(fresh)
+
+      const some = make()
+      const run = started(some)
+      // The meshes' own trees are built; a change while it waits for the tree over them.
+      const build = vi.spyOn(run.bvh as unknown as { build: () => unknown }, 'build')
+      for (let i = 0; i < 4; i++) await draw()
+      expect(build.mock.calls.length).toBe(4)
+      run.bvh.changing = () => true
+      for (let i = 0; i < 3; i++) await draw()
+      change(some)
+      run.bvh.changing = () => false
+      // Each changed shape in a picture of its own, not all in the one of the clusters.
+      let most = 0
+      while (run.done === undefined) {
+        const before = build.mock.calls.length
+        await draw()
+        most = Math.max(most, build.mock.calls.length - before)
+      }
+      expect(build.mock.calls.length).toBe(6)
+      expect(most).toBe(1)
+      expect(traced(run.bvh)).toEqual(traced(fresh.bvh))
+    })
+
+    it('is told of a change by the picture it stood in, or by a hand that moves on from one', async () => {
+      const at = { changed: -Infinity, moving: false }
+      const system = new DDGISystem(stubRenderer() as never, new Scene(), { content: () => null, changedAt: () => at.changed, handMoving: () => at.moving })
+      const { changing } = system as unknown as { changing: (picture: number) => boolean }
+      expect(changing(1000)).toBe(false)
+      at.changed = 1005
+      expect(changing(1000)).toBe(true)
+      expect(changing(1006)).toBe(false)
+      // Just after a change (the clock ticks 10), a hand still moving is taken to make the next one, but not for long.
+      clock = 1050
+      at.moving = true
+      expect(changing(1040)).toBe(true)
+      clock = 1200
+      expect(changing(1190)).toBe(false)
+      system.dispose()
+    })
+
+    it('ends when Bounced light is switched off half-way, and lets the page rest', async () => {
+      const scene = new Scene()
+      scene.add(...boxes(4).map((mesh) => Object.assign(mesh, { castShadow: true, receiveShadow: true })))
+      const system = new DDGISystem(stubRenderer() as never, scene, { content: () => scene, changedAt: () => Infinity })
+      const inside = system as unknown as { building: boolean }
+      system.setEnabled(true)
+      for (let i = 0; i < 60 && !inside.building; i++) {
+        clock += 50
+        system.frame()
+      }
+      expect(inside.building).toBe(true)
+      for (let i = 0; i < 3; i++) await draw()
+      expect(inside.building).toBe(true)
+      expect(system.settled).toBe(false)
+      system.setEnabled(false)
+      for (let i = 0; i < 500 && inside.building; i++) await draw()
+      expect(inside.building).toBe(false)
+      system.dispose()
+    })
   })
 
   it('a buffer that must grow keeps its storage node and swaps its value: no new trace kernel', async () => {
