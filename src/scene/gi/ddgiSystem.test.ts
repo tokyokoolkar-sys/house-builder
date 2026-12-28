@@ -543,6 +543,8 @@ describe('the BVH buffers (v35)', () => {
       for (let i = 0; i < 60 && !inside.building; i++) look()
       expect(inside.building).toBe(true)
       some[0].position.x += 1
+      // As the picture that tells of it has it.
+      some[0].updateMatrixWorld()
       at.changed = clock
       for (let i = 0; i < 500 && inside.building; i++) await draw()
       expect(system.bvhBuilds).toBe(1)
@@ -559,6 +561,104 @@ describe('the BVH buffers (v35)', () => {
       at.changed = clock
       look()
       expect(inside.building).toBe(false)
+      system.dispose()
+    })
+
+    const EVERY = new Box3(new Vector3(-1e8, -1e8, -1e8), new Vector3(1e8, 1e8, 1e8))
+    /** A house whose rebuild has begun, looked at every 50 ms: what it traces at the end is held to what a new build gives. */
+    const begun = () => {
+      const scene = new Scene()
+      const some = boxes(6).map((mesh) => Object.assign(mesh, { castShadow: true, receiveShadow: true }))
+      scene.add(...some)
+      const at = { changed: -Infinity }
+      const system = new DDGISystem(stubRenderer() as never, scene, { content: () => scene, changedAt: () => at.changed })
+      const inside = system as unknown as { building: boolean; bvh: GIBVH; fastRegion: Box3; clock: number }
+      const look = () => {
+        clock += 50
+        system.frame()
+      }
+      const end = async () => {
+        for (let i = 0; i < 500 && inside.building; i++) await draw()
+        expect(inside.building).toBe(false)
+      }
+      const settle = async () => {
+        for (let i = 0; i < 8; i++) {
+          look()
+          if (inside.building) await end()
+        }
+      }
+      system.setEnabled(true)
+      return { scene, some, at, system, inside, look, end, settle }
+    }
+
+    it.each([
+      ['moved', (mesh: Mesh) => void (mesh.position.x += 40), (mesh: Mesh) => void (mesh.position.x -= 40)],
+      ['hidden', (mesh: Mesh) => void (mesh.visible = false), (mesh: Mesh) => void (mesh.visible = true)],
+    ])('does not keep a mesh that was %s for a while as it ran, at any time, and is back as it was', { timeout: 30000 }, async (_, away, back) => {
+      const right = begun()
+      right.some[3].position.x += 0.1
+      await right.settle()
+      const wanted = traced(right.inside.bvh)
+      right.system.dispose()
+      let begunAgain = 0
+      let pictures = Infinity
+      for (const [from, to] of [0, 1, 2, 4].flatMap((start) => [1, 3, 100].map((length) => [start, start + length]))) {
+        if (from > pictures) break
+        const { some, system, inside, look, end, settle } = begun()
+        await settle()
+        // Past the first build's window, so that the next one's own region shows.
+        inside.clock = 100
+        // One in the middle, so that the house's bounds and the probes stay.
+        some[3].position.x += 0.1
+        for (let i = 0; i < 60 && !inside.building; i++) look()
+        for (let i = 0; i < to && (inside.building || ((pictures = i), false)); i++) {
+          if (i === from) {
+            away(some[2])
+            some[2].updateMatrixWorld()
+          }
+          await draw()
+        }
+        // Back while it runs, or only at its end.
+        if (to >= 100) await end()
+        back(some[2])
+        some[2].updateMatrixWorld()
+        await end()
+        const [builds, resets] = [system.bvhBuilds, system.resets]
+        inside.clock = 200
+        await settle()
+        expect(traced(inside.bvh), `away from picture ${from} to ${to}`).toEqual(wanted)
+        begunAgain += system.bvhBuilds - builds
+        expect(system.rebuildPending).toBe(false)
+        // Where the mesh had been, or stood hidden, the light is made anew: round it, not all over the house.
+        if (system.bvhBuilds > builds) {
+          expect(system.resets).toBeGreaterThan(resets)
+          expect(inside.fastRegion.containsBox(EVERY)).toBe(false)
+        }
+        system.dispose()
+      }
+      expect(begunAgain).toBeGreaterThan(0)
+    })
+
+    it('waits for a new change after a rebuild that another came into', async () => {
+      const { some, at, system, inside, look, end, settle } = begun()
+      await settle()
+      const change = () => {
+        some[0].position.x += 1
+        at.changed = clock
+      }
+      change()
+      for (let i = 0; i < 60 && !inside.building; i++) look()
+      expect(inside.building).toBe(true)
+      change()
+      some[0].updateMatrixWorld()
+      await end()
+      // Before the first look another edit, which the picture that is to tell of it has not drawn: it may have more to come.
+      some[1].position.x += 1
+      look()
+      expect(inside.building).toBe(false)
+      for (let i = 0; i < 6 && !inside.building; i++) look()
+      expect(inside.building).toBe(true)
+      await end()
       system.dispose()
     })
 

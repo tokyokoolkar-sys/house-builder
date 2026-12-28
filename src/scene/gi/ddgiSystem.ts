@@ -509,6 +509,8 @@ export class GIBVH extends BVHComputeData {
   longestSlice = 0
   /** v55: whether the house is being changed, told when the picture just drawn began: an update then lets the next one go by */
   changing: (picture: number) => boolean = () => false
+  /** v55: called in one step with each reading of where the meshes stand: the tree's bounds, and at the end the records */
+  reading: () => void = () => {}
   /** v35: objects packed but hidden from the probes (the glass proxy): visible in the glass records only */
   extra: Object3D[] = []
   /** v52: as `extra`, but solid to the glass rays (the plants' stand-ins, giMeshes) */
@@ -661,6 +663,7 @@ export class GIBVH extends BVHComputeData {
       },
       primitiveLimit: total < 3 ? Infinity : 64,
     })
+    this.reading()
     await pause(1)
     // Asked after every node, it looks at the clock after every sixteenth: a look costs about as much as a small node.
     let asked = 0
@@ -756,6 +759,7 @@ export class GIBVH extends BVHComputeData {
     current()
 
     // 6. In one step: the TLAS, the records from the current matrices, and the kept buffers refilled.
+    this.reading()
     for (const info of primitiveInfo) info.nodeOffset = info.subtree.base
     appendBVHData(bvh, primitiveInfo, 0, bvhNodesBuffer)
     const packedObjects: PackedState['_packedObjects'] = []
@@ -1046,6 +1050,12 @@ function worldBox(mesh: Mesh, target: Box3): Box3 {
   return target.copy(mesh.geometry.boundingBox as Box3).applyMatrix4(mesh.matrixWorld)
 }
 
+/** Whether a mesh is drawn, as its record for the rays reads it. */
+function isShown(mesh: Mesh): boolean {
+  for (let up: Object3D | null = mesh; up; up = up.parent) if (!up.visible) return false
+  return true
+}
+
 /** A changed region widened by FAST_REGION_MARGIN, or the whole volume when it holds it. */
 const widened = (region: Box3): Box3 => (region.containsBox(EVERYWHERE) ? EVERYWHERE.clone() : region.expandByScalar(FAST_REGION_MARGIN))
 
@@ -1111,7 +1121,9 @@ const noCamera = () => null
 const notHeld = () => false
 const neverChanged = () => -Infinity
 const noRooms = () => {}
-const NO_BUILD = { from: Infinity, to: -Infinity }
+/** no signature of a scene: what the rays trace was read while a mesh stood elsewhere than the rebuild began with (seeMoved) */
+const MOVED = 'moved'
+const NO_BUILD = { signature: '', changedAt: 0 }
 const NO_SOURCES = { camera: noCamera, inputHeld: notHeld, handMoving: notHeld, changedAt: neverChanged, rooms: noRooms }
 
 /** A material the probes light: three's standard and physical materials, unless it has an environment of its own. */
@@ -1296,7 +1308,7 @@ export class DDGISystem implements GlassHost {
   /** the meshes whose render data the switch is still to make again, a batch a frame */
   private refreshing: Mesh[] = []
   private compiling = false
-  /** v55: when the last rebuild began and ended, until the scene has been looked at after it (checkScene) */
+  /** v55: the scene as the last rebuild left it and when it had changed, if it did meanwhile, until it is looked at again (checkScene) */
   private lastBuild = NO_BUILD
   /**
    * counts the turnings on and off (and dispose): a compile ahead belongs to the turning on it started in, and one
@@ -2215,7 +2227,7 @@ export class DDGISystem implements GlassHost {
   }
 
   get rebuildPending(): boolean {
-    return this.pending !== null || this.building
+    return this.pending !== null || this.building || (this.signature === MOVED && !this.disposed)
   }
 
   /** v55: whether the picture that began at `picture` had a change of the house in it, or the hand is about to make one. */
@@ -2383,25 +2395,18 @@ export class DDGISystem implements GlassHost {
     this.lampLights = lamps
     this.pruneTouched()
     if (this.building) return
-    // v55: a change made while the last rebuild ran is as old as it is, not as this first look at it after it: the stillness
-    // that is waited for has begun with the change. So a rebuild that let pictures go by does not put the next one off too.
-    const { from, to } = this.lastBuild
-    const changedAt = this.sources.changedAt()
-    const since = changedAt > from && changedAt <= to ? changedAt : now
-    this.lastBuild = NO_BUILD
     // The world matrices as the coming draw will have them: this runs before the frame's render, which is where three
     // brings them up to date, so a mesh a React commit has just added or moved still has its old (or no) placement.
     // Read stale, its signature changed again a frame later, and the later rebuild's houseBounds (which updates them)
     // changed it once more: two rebuilds per cutaway toggle in the view-state harness. Updating twice in a frame is
     // the same matrices, about 0.3 ms for the 40-room house.
     if (this.scene.matrixWorldAutoUpdate) this.scene.updateMatrixWorld()
-    const plants: Mesh[] = []
-    const meshes = giMeshes(this.scene, plants)
-    // v35: with traced glass wanted, the glass panes are a second half of the signature, kept apart: a change of glass
-    // only rebuilds without resetting the probes (see rebuild). v52: so are the plants, which only the glass rays meet.
-    const panes = this.glassWanted ? glassPanes(this.scene) : null
-    const giSignature = meshSignature(meshes)
-    const signature = panes ? `${giSignature}|${glassSignature(panes)}|${meshSignature(plants)}` : giSignature
+    const { meshes, plants, panes, giSignature, signature } = this.traceable()
+    // v55: a change made while the last rebuild ran is as old as it is, not as this first look at it after it: the stillness
+    // that is waited for has begun with the change. So a rebuild that let pictures go by does not put the next one off too.
+    // One made since is new, whatever came before it.
+    const since = signature === this.lastBuild.signature ? this.lastBuild.changedAt : now
+    this.lastBuild = NO_BUILD
     if (signature === this.signature) {
       this.pending = null
       this.refreshSurfaces()
@@ -2421,6 +2426,34 @@ export class DDGISystem implements GlassHost {
     this.pending = null
     this.signature = signature
     void this.rebuild(meshes, panes, giSignature, plants)
+  }
+
+  /** What the rays are to trace, and its signature, as the scene's matrices now have it. */
+  private traceable() {
+    const plants: Mesh[] = []
+    const meshes = giMeshes(this.scene, plants)
+    // v35: with traced glass wanted, the glass panes are a second half of the signature, kept apart: a change of glass
+    // only rebuilds without resetting the probes (see rebuild). v52: so are the plants, which only the glass rays meet.
+    const panes = this.glassWanted ? glassPanes(this.scene) : null
+    const giSignature = meshSignature(meshes)
+    const signature = panes ? `${giSignature}|${glassSignature(panes)}|${meshSignature(plants)}` : giSignature
+    return { meshes, plants, panes, giSignature, signature }
+  }
+
+  /**
+   * v55: whether a rebuild now reading these meshes finds one that is not as it was when the rebuild began (`signature`),
+   * or is hidden. Nothing else would tell once it is back: the scene is then the one the rebuild was begun for, and the
+   * light would keep it where it was for good. So the signature is let go, and each mesh found elsewhere keeps the bounds of
+   * both places without its key, which is what the next rebuild's light is made anew round (changedRegion).
+   */
+  private seeMoved(meshes: Mesh[], signature: string): boolean {
+    if (meshSignature(meshes) === signature && meshes.every(isShown)) return false
+    this.signature = MOVED
+    for (const mesh of meshes) {
+      const record = this.records.get(mesh)
+      if (record && (record.key !== meshKey(mesh) || !isShown(mesh))) this.records.set(mesh, { key: '', box: worldBox(mesh, new Box3()).union(record.box) })
+    }
+    return true
   }
 
   /**
@@ -2500,6 +2533,13 @@ export class DDGISystem implements GlassHost {
       bvh.objects = bvh.extra.length || bvh.plants.length ? [...meshes, ...bvh.plants, ...bvh.extra] : meshes
       bvh.shading = panes !== null
       bvh.allowed = new Set(meshes)
+      const plantSignature = meshSignature(plants)
+      let moved = false
+      bvh.reading = () => {
+        if (this.seeMoved(meshes, giSignature)) moved = true
+        // The panes are merged already, where they stood as it began; the plants are read as the meshes are.
+        if (panes) this.seeMoved(plants, plantSignature)
+      }
       const done = await bvh.refresh()
       // Superseded: dispose (an unmount) bumped the update id, or the BVH was replaced. Nothing to write or report.
       if (!done || this.disposed || this.bvh !== bvh) return
@@ -2508,14 +2548,14 @@ export class DDGISystem implements GlassHost {
       const surfacesStart = performance.now()
       this.writeSurfaces(bvh)
       this.goLive(bvh, proxy, panes !== null)
-      const moved = !sameLayout(layout, this.layout)
-      if (moved) this.applyLayout(layout)
+      const relaid = !sameLayout(layout, this.layout)
+      if (relaid) this.applyLayout(layout)
       if (traced) this.markRooms()
       this.lastBvhBlockMs = Math.max(this.lastProxyMs + repaintMs, bvh.longestSlice + (performance.now() - surfacesStart))
       this.bvhBuilds++
       this.lastBvhMs = performance.now() - start
-      this.giSignature = giSignature
-      if (region && moved) this.reset(EVERYWHERE)
+      this.giSignature = moved ? MOVED : giSignature
+      if (region && relaid) this.reset(EVERYWHERE)
       else if (region && repainted) this.reset(region.union(repainted))
       else if (region || repainted) this.reset((region ?? repainted) as Box3)
     } catch (error) {
@@ -2530,7 +2570,8 @@ export class DDGISystem implements GlassHost {
       this.giSignature = ''
     } finally {
       this.building = false
-      this.lastBuild = { from: start, to: performance.now() }
+      const changedAt = this.sources.changedAt()
+      this.lastBuild = changedAt > start && !this.disposed ? { signature: this.traceable().signature, changedAt } : NO_BUILD
     }
   }
 
