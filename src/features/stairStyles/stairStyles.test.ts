@@ -290,6 +290,14 @@ describe('a styled stair', () => {
     expect(partMeshes([...broken, sound])).toHaveLength(1)
   })
 
+  it.each(CASES)('%s, %s: draws each part in one shape with others as it draws it alone', (style, _, patch) => {
+    const { drawn } = laid(style, patch)
+    const parts = [...drawn.stair, ...drawn.hole].filter((part) => !part.thin && part.of !== 'glass' && part.kind !== 'round')
+    const numbers = (some: readonly Part[], of: string, name: string) => partMeshes(some).filter((mesh) => mesh.of === of && !mesh.at).flatMap(({ geometry }) => Array.from(geometry.getAttribute(name).array))
+    for (const of of new Set(parts.map((part) => part.of)))
+      for (const name of ['position', 'normal', 'uv']) expect(numbers(parts, of, name)).toEqual(parts.filter((part) => part.of === of).flatMap((part) => numbers([part], of, name)))
+  })
+
   it.each(CASES)('%s, %s: is drawn in sound triangles', (style, _, patch) => {
     const { drawn } = laid(style, patch)
     for (const { geometry, at: places } of [...partMeshes(drawn.stair), ...partMeshes(drawn.hole)]) {
