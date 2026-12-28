@@ -9,6 +9,7 @@ import type { HouseDoc } from '../../core/types'
 import { useUI } from '../../core/ui'
 import { RepeatLayer } from '../../features/repeat/RepeatLayer'
 import { RoofBeams } from '../../features/roofs/RoofBeams'
+import { newShape } from '../../features/shapes/shapeRules'
 import { docWith } from '../../features/walls/testDocs'
 import { mountScene } from '../../features/walls/testRig'
 
@@ -58,6 +59,38 @@ describe("the bound of a mesh's copies", () => {
     expect(now.equals(before)).toBe(false)
     // None yet is as good: three works it out when it draws them.
     if (kept) expect([kept.center.distanceTo(now.center), kept.radius - now.radius].map((v) => Math.abs(v) < 1e-9)).toEqual([true, true])
+    await rig.unmount()
+  })
+})
+
+// A mesh that comes back into the picture is a new one, with every copy at the lot's middle until its places are written.
+describe('copies drawn again after a while out of the picture', () => {
+  const upstairs = (): HouseDoc => {
+    const d = doc()
+    d.levels.push({ id: 'up', height: 3 })
+    d.columns.c.levelId = d.roofs.r.levelId = 'up'
+    d.shapes.s = newShape('s', 'up', 'box', 'solid', { x: 1, z: 1 })
+    d.repeats.r.members.push({ kind: 'shape', id: 's' })
+    return d
+  }
+  const levelBelow = [() => useUI.setState({ activeLevelId: 'ground' }), () => useUI.setState({ activeLevelId: 'up' })]
+  const plan = [() => useUI.setState({ cameraMode: 'plan' }), () => useUI.setState({ cameraMode: 'orbit' })]
+  it.each([
+    ['a repeated column and shape, the storey below in hand', <RepeatLayer key="r" />, 2, levelBelow],
+    ['the beams of a roof, the storey below in hand', <RoofBeams key="b" />, 1, levelBelow],
+    ['the beams of a roof, in Plan', <RoofBeams key="b" />, 1, plan],
+  ] as const)('stand where they stood: %s', async (_, layer, count, [away, back]) => {
+    useHouse.getState().load(upstairs())
+    useUI.setState({ tool: 'select', activeLevelId: 'up', cameraMode: 'orbit' })
+    const rig = await mountScene(layer)
+    const meshes = () => rig.find((o): o is InstancedMesh => o instanceof InstancedMesh)
+    const places = () => meshes().map((mesh) => [...mesh.instanceMatrix.array])
+    const before = places()
+    expect(before).toHaveLength(count)
+    await act(async () => away())
+    expect(meshes()).toEqual([])
+    await act(async () => back())
+    expect(places()).toEqual(before)
     await rig.unmount()
   })
 })

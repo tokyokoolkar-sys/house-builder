@@ -201,4 +201,17 @@ describe('a finish drawn ahead, some rows at a time', () => {
       same(begun)
     }
   })
+
+  it('is begun anew after an error halfway, which the next to wear it does not get', async () => {
+    const { finishPixels: drawn } = await anew()
+    const imul = Math.imul
+    let calls = 0
+    const once = vi.spyOn(Math, 'imul').mockImplementation((a, b) => {
+      if (++calls === 50_000) throw new Error('once')
+      return imul(a, b)
+    })
+    expect(() => drawn('corten')).toThrow('once')
+    once.mockRestore()
+    expect(Buffer.from(drawn('corten').data).equals(Buffer.from(finishPixels('corten').data))).toBe(true)
+  })
 })

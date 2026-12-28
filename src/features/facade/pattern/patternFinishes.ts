@@ -239,14 +239,15 @@ const begunNormals: Begun<Uint8Array> = new Map()
 /** Goes on with a kind's work, begun or not, until it is done or it is `until` (performance.now()); undefined while it is not done. */
 function goOn<T>(begun: Begun<T>, kind: DrawnKind, begin: () => Generator<void, T>, until = Infinity): T | undefined {
   const steps = begun.get(kind) ?? begin()
-  begun.set(kind, steps)
+  // Kept only while it waits: one that threw is over, and would hand the next caller nothing.
+  begun.delete(kind)
   for (;;) {
     const step = steps.next()
-    if (step.done) {
-      begun.delete(kind)
-      return step.value
+    if (step.done) return step.value
+    if (until !== Infinity && performance.now() >= until) {
+      begun.set(kind, steps)
+      return undefined
     }
-    if (until !== Infinity && performance.now() >= until) return undefined
   }
 }
 
