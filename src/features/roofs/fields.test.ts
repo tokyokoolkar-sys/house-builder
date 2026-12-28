@@ -32,12 +32,12 @@ describe('fieldsFor', () => {
     expect(fieldsFor('gable').map((f) => f.label)).toEqual(['Overhang', 'Above walls', 'Pitch A', 'Pitch B'])
   })
 
-  it('uses the ranges of the arrows: 0 to 1 m overhang, 15° to 60°, the base within 1 m, thickness 0.1 to 0.5 m', () => {
+  it('uses the ranges of the arrows: 0 to 2 m overhang, 5° to 60° (SPEC v56 rule 17), the base within 1 m, thickness 0.1 to 0.5 m', () => {
     const rules = Object.fromEntries([...fieldsFor('flat'), ...fieldsFor('gable')].map((f) => [f.key, f.rule]))
-    expect(rules.overhang).toMatchObject({ min: 0, max: 1, step: 0.05 })
+    expect(rules.overhang).toMatchObject({ min: 0, max: 2, step: 0.05 })
     expect(rules.baseOffset).toMatchObject({ min: -1, max: 1, step: 0.05 })
     expect(rules.slabThickness).toMatchObject({ min: 0.1, max: 0.5, step: 0.05 })
-    expect(rules.pitchDeg).toMatchObject({ min: 15, max: 60, step: 1 })
+    expect(rules.pitchDeg).toMatchObject({ min: 5, max: 60, step: 1 })
   })
 
   it('reads lengths in metres and pitches in degrees', () => {

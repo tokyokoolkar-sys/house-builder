@@ -1,11 +1,12 @@
 // The selected shape's rings in edit mode (SPEC v10 Q12): drag one round to turn the shape about that ring's axis,
-// in 15° steps (Shift: 0.1°). The shape shows the turn through the shape drag store and the release commits it,
+// in 15° steps (Shift, v56 or Alt: 0.1°). The shape shows the turn through the shape drag store and the release commits it,
 // "Turn shape"; Escape, a lost pointer or a house changed since the press give it up. Each ring is drawn by the
 // group's TurnRing laid across its axis, and taken hold of within a few pixels of it on screen, as the group's is.
 import { useThree, type ThreeEvent } from '@react-three/fiber'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Plane, Vector3, type Camera, type Intersection, type Mesh, type Raycaster } from 'three'
 import { useLevelPlace } from '../../core/levels'
+import { fineHeld } from '../../core/noSnap'
 import { useHouse } from '../../core/store'
 import { useToolKey } from '../../core/toolKeys'
 import type { FreeShape, HouseDoc } from '../../core/types'
@@ -177,7 +178,7 @@ function TurningRing({ ring, shape }: { ring: ShapeRing; shape: FreeShape }) {
       if (!on || current.start === null) return
       angle = wrapAngle(angleOnRing(ring, basis, on) - current.start)
     }
-    const degrees = turnDegrees(angle, event.shiftKey, false)
+    const degrees = turnDegrees(angle, fineHeld(event), false)
     setHeld(degrees)
     if (degrees === current.degrees) return
     current.degrees = degrees

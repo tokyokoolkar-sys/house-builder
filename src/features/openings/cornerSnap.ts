@@ -1,6 +1,7 @@
 // v44 (SPEC v44 E3): an end placed, dragged or sized near a corner snaps onto it, and joins a window already ending
 // there. Replaces v16's Corner button. Pure, so the ghost draws exactly the opening a commit writes.
 import { CORNER_SNAP } from '../../core/constants'
+import { snapsOff } from '../../core/noSnap'
 import type { HouseDoc, Opening, OpeningDepth, Side } from '../../core/types'
 import { runOf } from './alongRun'
 import { cornerEndAt, depthAtCorner, endsAtCorners, innerSide, intoWall, spanEndsAt, worldSill } from './corner'
@@ -20,11 +21,12 @@ const swapped = (depth: OpeningDepth | undefined): OpeningDepth | undefined => (
  * Where an opening of the same fill already ends at that corner on the other wall, it takes that one's sill, height
  * and depth side, so the two join (on stacked windows there, the one nearest in height). Unchanged when no corner is
  * in reach, or the opening may not end at a corner (SPEC v16 rule 11: rect glass and bare holes). Its offset stays in
- * its own wall's frame, so it may lie past that wall: `anchored` puts it on the wall under its centre.
+ * its own wall's frame, so it may lie past that wall: `anchored` puts it on the wall under its centre. v56 (SPEC v56 rule 11):
+ * with Alt held no corner takes hold.
  */
 export function cornerSnapped(doc: HouseDoc, asked: Opening, edge?: 'start' | 'end'): Opening {
   const wall = doc.walls[asked.wallId]
-  if (!wall || !endsAtCorners(asked)) return asked
+  if (!wall || snapsOff() || !endsAtCorners(asked)) return asked
   const run = runOf(doc, asked)
   if (!run.length) return asked
   const [lo, hi] = [run[0].from, run.at(-1)!.to]

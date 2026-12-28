@@ -221,7 +221,7 @@ describe('picking up (Alt-click)', () => {
       write: () => {},
       unset: () => true,
     }
-    const target: Target = { key: 'level:ground:slabEdge', part: 'slabEdge', levelId: 'ground', finish: standIn }
+    const target: Target = { key: 'room:ground/r:slabEdge', part: 'slabEdge', selection: { kind: 'room', id: 'r', levelId: 'ground', at: { x: 0, z: 0 } }, finish: standIn }
     expect(pickedUp(doc(), target)).toEqual({ family: 'wall', kind: 'plaster', color: '#5a1f12', texture: undefined })
   })
 })

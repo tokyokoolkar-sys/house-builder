@@ -4,6 +4,7 @@
 import { useEffect } from 'react'
 import { currentLevel, useActiveLevel } from '../../core/levels'
 import { clampToLot } from '../../core/lot'
+import { snapsOff } from '../../core/noSnap'
 import { useHouse } from '../../core/store'
 import { useToolKey } from '../../core/toolKeys'
 import type { Vec2 } from '../../core/types'
@@ -35,7 +36,7 @@ function ghostAt(point: Vec2) {
   if (!kind) return null
   const levelId = currentLevel().id
   const { doc } = useHouse.getState()
-  const { placed, memory } = snapWithTurn(doc, levelId, kind, clampToLot(doc, point), free, snap)
+  const { placed, memory } = snapWithTurn(doc, levelId, kind, clampToLot(doc, point), free, snap, undefined, undefined, useFurnitureGhost.getState().ghost?.rotationDeg)
   snap = memory
   const piece = newFurniture(kind, clampToLot(doc, placed.at), levelId, placed.rotationDeg, nextId)
   return shapedPlant(piece, useFurnitureTool.getState().shapes[kind])
@@ -85,6 +86,9 @@ export function FurnitureTool() {
     const step = shiftHeld ? -90 : 90
     if (snap.back) snap = { ...snap, turnDeg: normalDeg(snap.turnDeg + step) }
     else free = normalDeg(free + step)
+    // v56: with Alt held it stands turned as it is shown, whatever a wall would have it.
+    const { ghost } = useFurnitureGhost.getState()
+    if (snapsOff() && ghost) useFurnitureGhost.setState({ ghost: { ...ghost, rotationDeg: normalDeg(ghost.rotationDeg + step) } })
     if (last) showGhost(last)
     return true
   })

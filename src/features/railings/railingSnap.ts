@@ -2,6 +2,7 @@
 // walls profile, with Ctrl turning it off), then the corners and edges of the level's floors and flat roofs, else the
 // point as given. Pure enough to test: it reads the store and the snap settings, and nothing else.
 import { Vector3, type Ray } from 'three'
+import { snapsOff } from '../../core/noSnap'
 import { useHouse } from '../../core/store'
 import type { Id, Vec2 } from '../../core/types'
 import { clearSnapMark, snapPlanPoint } from '../snapping'
@@ -23,7 +24,8 @@ export interface RailingSnapRequest {
 export function railingSnap(point: Vec2, levelId: Id, request: RailingSnapRequest): Vec2 {
   // The identity grid: with no object catch the point comes back as it was, and the outline snap below decides.
   const caught = snapPlanPoint({ ...request, point, levelId, profile: 'walls', grid: (p) => p })
-  if (caught.x !== point.x || caught.z !== point.z) return caught
+  // v56 (SPEC v56 rule 11): with Alt held it is the pointer's own centimetre.
+  if (snapsOff() || caught.x !== point.x || caught.z !== point.z) return caught
   return snapRailingPoint(point, useHouse.getState().doc, levelId, SNAP_CORNER, request.edges?.map(({ nodes }) => nodes))
 }
 

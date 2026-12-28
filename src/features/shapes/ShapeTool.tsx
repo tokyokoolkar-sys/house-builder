@@ -12,7 +12,7 @@ import { useToolKey } from '../../core/toolKeys'
 import type { FreeShape, Id, ShapeMode, Vec2 } from '../../core/types'
 import { useUI } from '../../core/ui'
 import { useGroundPointer } from '../../scene/groundPointer'
-import { clearSnapMark, snapPlanPoint, useSnapRadius } from '../snapping'
+import { clearSnapMark, snapPlanPoint, useClosingReach, useSnapRadius } from '../snapping'
 import { useWallPointer } from '../walls/wallPointer'
 import type { WallHit } from '../walls/wallMath'
 import { KnifeTool } from './knife/KnifeTool'
@@ -65,6 +65,7 @@ export function ShapeTool() {
   const kind = useShapeTool((s) => s.kind)
   const camera = useThree((s) => s.camera)
   const radiusAt = useSnapRadius()
+  const reachAt = useClosingReach()
   // The last pointer move's Ctrl: a wall's hover reports no event of its own.
   const ctrl = useRef(false)
   const [ghost, setGhost] = useState<Ghost | null>(null)
@@ -116,7 +117,7 @@ export function ShapeTool() {
       const shape = sample.hit ? wallPresetShape(useHouse.getState().doc, sample.hit, GHOST_ID, tool.preset) : null
       return show(shape ? { shape, refused: false } : null)
     }
-    if (tool.kind === 'knife') return knifeHover(sample)
+    if (tool.kind === 'knife') return knifeHover({ ...sample, reachAt })
     show(placing(sample, active.id, tool.kind, tool.mode, standAt))
   }
   const click = (sample: Sample, travelled: number) => {
@@ -126,7 +127,7 @@ export function ShapeTool() {
       if (sample.hit) placeWallPreset(sample.hit, preset)
       return
     }
-    if (chosen === 'knife') return knifeClick(sample)
+    if (chosen === 'knife') return knifeClick({ ...sample, reachAt })
     if (sample.hit && snapsIntoWalls(chosen, mode)) {
       placeWallBox(sample.hit)
       return

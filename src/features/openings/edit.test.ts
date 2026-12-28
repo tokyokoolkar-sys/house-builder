@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest'
-import { OPENING_PRESETS } from '../../core/constants'
+import { DOOR_MAX_HEIGHT, OPENING_PRESETS } from '../../core/constants'
 import { emptyDoc } from '../../core/doc'
 import { DEFAULT_FINISH } from '../../core/finishes'
 import { parseDoc } from '../../core/save'
@@ -71,10 +71,10 @@ describe('editing the selected opening', () => {
   })
 
   it('refuses a change that breaks a size rule, and says why', () => {
-    editOpening('d', { ...spec('d'), height: 2.7 })
+    editOpening('d', { ...spec('d'), height: DOOR_MAX_HEIGHT + 0.1 })
     expect(spec('d').height).toBe(2.1)
     expect(labels()).toEqual([])
-    expect(toasts()).toEqual(['Doors are 1.9 to 2.6 m tall'])
+    expect(toasts()).toEqual([`Doors are 1.9 to ${DOOR_MAX_HEIGHT} m tall`])
   })
 
   it('lets an opening already past its limit come down step by step, but never rise', () => {
@@ -181,8 +181,8 @@ describe('the opening tool card', () => {
 
   it('refuses a size no wall could take', () => {
     const before: OpeningSpec = useUI.getState().openingSpec
-    editPlacingSpec({ ...before, height: 2.7 })
+    editPlacingSpec({ ...before, height: DOOR_MAX_HEIGHT + 0.1 })
     expect(useUI.getState().openingSpec).toEqual(before)
-    expect(toasts()).toEqual(['Doors are 1.9 to 2.6 m tall'])
+    expect(toasts()).toEqual([`Doors are 1.9 to ${DOOR_MAX_HEIGHT} m tall`])
   })
 })

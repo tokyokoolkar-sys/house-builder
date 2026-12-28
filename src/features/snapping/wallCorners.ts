@@ -1,9 +1,9 @@
 // v56 (SPEC v56 rule 7): where the walls of a level meet, seen from above as they are drawn: how far each face runs, and
 // the corners the faces make. Pure; worked out once per house.
-import type { HouseDoc, Id, Side, Vec2, Wall } from '../../core/types'
+import type { HouseDoc, Id, Side, Vec2 } from '../../core/types'
 import { wallsOnLevel } from '../../core/levels'
 import { restOf } from '../../core/untouched'
-import { straightFaces, wallThickness } from '../../core/wallFaces'
+import { straightFaces } from '../../core/wallFaces'
 import { wallPrisms, type Prism } from '../walls/footprint'
 import { wallJoins } from '../walls/joins'
 import { asOneLevel, junctionsOf } from '../walls/wallShape'
@@ -18,105 +18,187 @@ export interface WallCorners {
   /** each straight wall's faces, left then right, as far as they are drawn; to its own end where no wall joins it */
   faces: ReadonlyMap<Id, readonly [Vec2, Vec2][]>
   corners: readonly FaceCorner[]
-  /** each wall's ends (at a, at b) another wall joins, with how far round the point the corner's own faces cross; null at a free end */
+  /** each wall's ends (at a, at b) another wall joins, with how far off the farthest corner there is; null at a free end and where no corner is made */
   joints: ReadonlyMap<Id, readonly [number | null, number | null]>
 }
 
 const SAME = 1e-4
 /** a curved wall is drawn in chords, which stop up to this short of the corner its curve would make: one corner all the same */
 const ONE_CORNER = 0.003
-/** where another wall's body is looked for at a face's end, metres: this far off the face, and this far back along it, so that a sharp corner's other wall is not taken for one standing over it */
+/** another wall's body is looked for this far off a face, metres: one standing against the face hides it as well */
 const OFF = 2e-4
-const BACK = 2e-3
 
 const apart = (p: Vec2, q: Vec2) => Math.hypot(p.x - q.x, p.z - q.z)
+const between = (p: Vec2, q: Vec2, t: number): Vec2 => ({ x: p.x + (q.x - p.x) * t, z: p.z + (q.z - p.z) * t })
 
-/** One face at one end of its wall. */
-interface FaceEnd {
-  wall: Id
-  side: Side
-  end: 0 | 1
-  at: Vec2
-  /** the way the face runs on past its end, and the way it looks */
-  on: Vec2
-  out: Vec2
+/** A piece of a wall, and the box round it. */
+interface Body {
+  corners: Prism['corners']
+  low: Vec2
+  high: Vec2
 }
 
-/** The point is in a piece of a wall, or on its edge. */
-const inPrism = (p: Vec2, { corners }: Prism): boolean =>
-  corners.every((a, i) => {
-    const b = corners[(i + 1) % corners.length]
-    // A prism's corners run with a positive signedArea.
-    return (b.x - a.x) * (p.z - a.z) - (b.z - a.z) * (p.x - a.x) >= -1e-9
-  })
+const boxed = ({ corners }: Pick<Prism, 'corners'>): Body => {
+  const [xs, zs] = [corners.map((p) => p.x), corners.map((p) => p.z)]
+  return { corners, low: { x: Math.min(...xs) - OFF, z: Math.min(...zs) - OFF }, high: { x: Math.max(...xs) + OFF, z: Math.max(...zs) + OFF } }
+}
 
-/** Where one face of a wall is drawn to at both its ends; null for a wall with nothing of the face left. */
-function faceEnds(wall: Wall, prisms: readonly Prism[], side: Side): [FaceEnd, FaceEnd] | null {
-  let [first, last]: [{ s: number; at: Vec2; to: Vec2 } | null, { s: number; at: Vec2; to: Vec2 } | null] = [null, null]
-  for (const { corners } of prisms)
-    corners.forEach((p, i) => {
-      if (p.face !== side) return
-      const q = corners[(i + 1) % corners.length]
-      const [sp, sq] = [p.s ?? 0, q.s ?? 0]
-      if (apart(p, q) <= SAME) return
-      const [low, high] = sp <= sq ? [p, q] : [q, p]
-      if (!first || Math.min(sp, sq) < first.s) first = { s: Math.min(sp, sq), at: low, to: high }
-      if (!last || Math.max(sp, sq) > last.s) last = { s: Math.max(sp, sq), at: high, to: low }
-    })
-  if (!first || !last) return null
-  const endAt = ({ at, to }: { at: Vec2; to: Vec2 }, end: 0 | 1): FaceEnd => {
-    const length = apart(at, to)
-    const on = { x: (at.x - to.x) / length, z: (at.z - to.z) / length }
-    // a→b is against `on` at a and along it at b; the left of a→b is (dz, -dx).
-    const turn = (end === 1) === (side === 'left') ? 1 : -1
-    return { wall: wall.id, side, end, at: { x: at.x, z: at.z }, on, out: { x: on.z * turn, z: -on.x * turn } }
+/** The boxes round a body and round the line p–q have something in common. */
+const reaches = ({ low, high }: Body, p: Vec2, q: Vec2): boolean =>
+  Math.min(p.x, q.x) <= high.x && Math.max(p.x, q.x) >= low.x && Math.min(p.z, q.z) <= high.z && Math.max(p.z, q.z) >= low.z
+
+/** A stretch of a wall's outline that shows: one of its sides, or an end of it. */
+interface Stretch {
+  wall: Id
+  side: Side | null
+  from: Vec2
+  to: Vec2
+  /** of a piece no other wall comes near, nor what one cuts: it makes no corner by itself */
+  alone?: true
+}
+
+/**
+ * The parts of the line p–q (0 to 1 along it) no body stands on or against, `out` being the way it looks. Whether one does is seen a
+ * hair off the line; where it begins is where its own edge crosses the line itself, so that a sharp corner stays where it is drawn.
+ */
+function showing(p: Vec2, q: Vec2, out: Vec2, bodies: readonly Body[]): [number, number][] {
+  const covered: [number, number][] = []
+  const [dx, dz] = [q.x - p.x, q.z - p.z]
+  for (const { corners } of bodies) {
+    let [low, high, from, to] = [0, 1, 0, 1]
+    for (let i = 0; i < corners.length && low < high; i++) {
+      const [a, b] = [corners[i], corners[(i + 1) % corners.length]]
+      const [ex, ez] = [b.x - a.x, b.z - a.z]
+      const length = Math.hypot(ex, ez)
+      if (length < 1e-9) continue
+      // How far inside this edge, a prism's corners running with a positive signedArea: on the line, and that hair off it.
+      const inside = (ex * (p.z - a.z) - ez * (p.x - a.x)) / length
+      const hair = ((ex * out.z - ez * out.x) / length) * OFF
+      const gain = (ex * dz - ez * dx) / length
+      if (Math.abs(gain) < 1e-9) {
+        if (inside + hair < 0) high = -1
+        continue
+      }
+      const [seen, exact] = [-(inside + hair) / gain, -inside / gain]
+      if (gain > 0) {
+        if (seen > low) [low, from] = [seen, exact]
+      } else if (seen < high) [high, to] = [seen, exact]
+    }
+    if (low < high && from < to) covered.push([from, to])
   }
-  return [endAt(first, 0), endAt(last, 1)]
+  covered.sort((one, other) => one[0] - other[0])
+  const shown: [number, number][] = []
+  let at = 0
+  for (const [from, to] of covered) {
+    if (from > at) shown.push([at, Math.min(1, from)])
+    at = Math.max(at, to)
+  }
+  if (at < 1) shown.push([at, 1])
+  return shown.filter(([from, to]) => (to - from) * Math.hypot(dx, dz) > SAME)
+}
+
+/** What shows of the outlines of these walls, their bodies put together. */
+function outlineOf(walls: readonly { id: Id; body: readonly Body[] }[]): Stretch[] {
+  const bodies = walls.flatMap(({ body }) => body)
+  return walls.flatMap(({ id, body }) => {
+    const cut = body.filter(({ corners }) => corners.some((p) => p.face === 'end'))
+    const others = [...cut, ...walls.flatMap((other) => (other.id === id ? [] : other.body))]
+    return body.flatMap((prism) => {
+      // A curve is many chords, most of them far from the other walls and from what those cut: its sides all show, and only its seams are looked at.
+      const alone = body.length > 4 && !others.some((other) => reaches(other, prism.low, prism.high))
+      return prism.corners.flatMap((p, i): Stretch[] => {
+        const q = prism.corners[(i + 1) % prism.corners.length]
+        const length = apart(p, q)
+        if (length <= SAME) return []
+        const out = { x: (q.z - p.z) / length, z: -(q.x - p.x) / length }
+        const side = p.face === 'left' || p.face === 'right' ? p.face : null
+        if (alone && side) return [{ wall: id, side, from: p, to: q, alone }]
+        return showing(p, q, out, bodies.filter((other) => other !== prism && reaches(other, p, q))).map(([from, to]) => ({ wall: id, side, from: between(p, q, from), to: between(p, q, to) }))
+      })
+    })
+  })
+}
+
+/** A way the outline goes on from a point of it. */
+interface Way {
+  stretch: Stretch
+  x: number
+  z: number
+}
+
+/** The ways these stretches go on from a point: one from a stretch's end, two where it runs on through. */
+function waysFrom(at: Vec2, outline: readonly Stretch[]): Way[] {
+  return outline.flatMap((stretch) => {
+    const { from, to } = stretch
+    const length = apart(from, to)
+    const [x, z] = [(to.x - from.x) / length, (to.z - from.z) / length]
+    const along = (at.x - from.x) * x + (at.z - from.z) * z
+    // Asked of every stretch for every end of one: the commonest no first.
+    if (Math.abs((at.x - from.x) * z - (at.z - from.z) * x) > ONE_CORNER || along < -ONE_CORNER || along > length + ONE_CORNER) return []
+    return [...(along < length - ONE_CORNER ? [{ stretch, x, z }] : []), ...(along > ONE_CORNER ? [{ stretch, x: -x, z: -z }] : [])]
+  })
+}
+
+/** as good as in one line: the cosine of a degree and a bit */
+const IN_LINE = 0.9998
+/** a slit between two walls' cuts that nearly meet, narrower than three degrees: nobody sees it, and its foot is no corner */
+const SLIT = 0.9986
+
+/** The outline turns at a point these are the ways from: not where it runs straight on, nor from chord to chord of one curved face. */
+function turns(ways: readonly Way[]): boolean {
+  const [first] = ways
+  if (ways.length === 2 && first.stretch.side && first.stretch.side === ways[1].stretch.side && first.stretch.wall === ways[1].stretch.wall) return false
+  const cosine = ways.map((way) => way.x * first.x + way.z * first.z)
+  return cosine.some((by) => by < SLIT) && cosine.some((by) => Math.abs(by) < IN_LINE)
 }
 
 function workOut(doc: HouseDoc, levelId: Id): WallCorners {
   const walls = asOneLevel(wallsOnLevel(doc, levelId))
   const joins = wallJoins(walls)
-  const bodies = new Map(walls.map((wall) => [wall.id, wallPrisms(wall, [], 1, joins.get(wall.id)!)]))
-  const drawn = new Map(walls.map((wall) => [wall.id, (['left', 'right'] as const).map((side) => faceEnds(wall, bodies.get(wall.id)!, side))]))
   const faces = new Map<Id, [Vec2, Vec2][]>(walls.flatMap((wall) => {
     const own = straightFaces(wall)
     return own ? [[wall.id, own.map(([a, b]): [Vec2, Vec2] => [a, b])]] : []
   }))
   const joints = new Map<Id, [number | null, number | null]>(walls.map((wall) => [wall.id, [null, null]]))
+  const bodies = new Map(walls.map((wall) => [wall.id, wallPrisms(wall, [], 1, joins.get(wall.id)!).map(boxed)]))
   const corners: FaceCorner[] = []
   for (const meeting of junctionsOf(walls)) {
     if (meeting.length < 2) continue
-    const ends = meeting.flatMap(({ wall, end }) => drawn.get(wall.id)!.flatMap((pair) => (pair ? [pair[end]] : [])))
-    // A face that runs on under a wall standing against it ends where that wall starts: the face end of its own that
-    // lies on it, the farthest from the junction.
-    const under = ({ wall, at, on, out }: FaceEnd) => {
-      const beside = { x: at.x + out.x * OFF - on.x * BACK, z: at.z + out.z * OFF - on.z * BACK }
-      return meeting.some((other) => other.wall.id !== wall && bodies.get(other.wall.id)!.some((prism) => inPrism(beside, prism)))
-    }
-    const seen = ends.filter((one) => !under(one))
-    const stops = ends.map((one): FaceEnd | null => {
-      if (seen.includes(one)) return one
-      const back = (p: Vec2) => -((p.x - one.at.x) * one.on.x + (p.z - one.at.z) * one.on.z)
-      const on = seen.filter(({ wall, at }) => wall !== one.wall && Math.abs((at.x - one.at.x) * one.out.x + (at.z - one.at.z) * one.out.z) <= SAME && back(at) > SAME)
-      if (!on.length) return null
-      return { ...one, at: on.reduce((far, next) => (back(next.at) > back(far.at) ? next : far)).at }
-    })
-    const here: (FaceCorner & { ends: FaceEnd[] })[] = []
-    // The straight walls' first: where a curve's chord stops beside a straight face's end, that end is the corner.
-    for (const one of [...stops.filter((s) => s && faces.has(s.wall)), ...stops.filter((s) => s && !faces.has(s.wall))]) {
-      if (!one) continue
-      const ring = faces.get(one.wall)?.[one.side === 'left' ? 0 : 1]
-      if (ring) ring[one.end] = one.at
-      const at = here.find((corner) => apart(corner.at, one.at) <= ONE_CORNER)
-      if (at) at.ends.push(one)
-      else here.push({ at: one.at, faces: [], ends: [one] })
-    }
-    // Two faces that carry on in one line make no corner.
-    const made = here.filter(({ ends: [p, q, more] }) => !(p && q && !more && p.on.x * q.on.x + p.on.z * q.on.z < -1 + 1e-6))
-    corners.push(...made.map((corner) => ({ at: corner.at, faces: corner.ends.map(({ wall, side }) => ({ wall, side })) })))
     const node = meeting[0].end === 0 ? meeting[0].wall.a : meeting[0].wall.b
-    const reach = Math.max(0, ...made.map((corner) => apart(corner.at, node))) + Math.max(...meeting.map(({ wall }) => wallThickness(wall)))
+    const members = [...new Set(meeting.map(({ wall }) => wall))]
+    const outline = outlineOf(members.map((wall) => ({ id: wall.id, body: bodies.get(wall.id)! })))
+    // Two walls may meet at both their ends: each corner is one of the end it is nearer to.
+    const farOf = new Map(meeting.map(({ wall, end }) => [wall.id, end === 0 ? wall.b : wall.a]))
+    const isHere = (at: Vec2, ids: readonly Id[]) => ids.every((id) => apart(at, node) <= apart(at, farOf.get(id)!))
+    const made: Vec2[] = []
+    // The straight walls' first: where a curve's chord stops beside a straight face's end, that end is the corner.
+    const near = outline.filter(({ alone }) => !alone)
+    for (const stretch of [...near.filter(({ wall }) => faces.has(wall)), ...near.filter(({ wall }) => !faces.has(wall))]) {
+      for (const at of [stretch.from, stretch.to]) {
+        if (!isHere(at, [stretch.wall]) || made.some((corner) => apart(corner, at) <= ONE_CORNER)) continue
+        const ways = waysFrom(at, outline)
+        const ids = [...new Set(ways.map((way) => way.stretch.wall))]
+        if (!turns(ways) || !isHere(at, ids)) continue
+        made.push(at)
+        const sides = ways.flatMap(({ stretch: { wall, side } }) => (side ? [{ wall, side }] : []))
+        corners.push({ at, faces: sides.filter((one, i) => sides.findIndex((other) => other.wall === one.wall && other.side === one.side) === i) })
+      }
+    }
+    // A straight wall's face runs to where another wall stands on it or against it.
+    for (const { wall, end } of meeting)
+      (faces.get(wall.id) ?? []).forEach((face, i) => {
+        const [x, z] = [face[1].x - face[0].x, face[1].z - face[0].z]
+        const along = (p: Vec2) => ((p.x - face[0].x) * x + (p.z - face[0].z) * z) / (x * x + z * z)
+        const side = i === 0 ? 'left' : 'right'
+        const shown = outline.filter((one) => one.wall === wall.id && one.side === side)
+        // From the wall's other end on, as far as nothing covers it.
+        const runs = shown.map(({ from, to }) => ((along(from) < along(to)) === (end === 1) ? [from, to] : [to, from]))
+        runs.sort((one, other) => (along(one[0]) - along(other[0])) * (end === 1 ? 1 : -1))
+        const stop = runs.findIndex(([near], k) => k > 0 && apart(runs[k - 1][1], near) > SAME)
+        const last = runs.at(stop < 0 ? -1 : stop - 1)
+        if (last) face[end] = last[1]
+      })
+    const reach = Math.max(0, ...made.map((corner) => apart(corner, node)))
     for (const { wall, end } of meeting) joints.get(wall.id)![end] = made.length ? reach : null
   }
   return { faces, corners, joints }

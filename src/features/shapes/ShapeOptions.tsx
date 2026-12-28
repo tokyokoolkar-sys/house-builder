@@ -103,7 +103,7 @@ export function ShapeOptions() {
       {/* An armed preset makes what it makes (a niche is a cut): the chips show that, and picking one goes back to the kind. */}
       <ModeButtons mode={preset ? PRESET_MODES[preset] : mode} onChange={(next) => useShapeTool.getState().setMode(next)} />
       <p className="shape-hint">
-        {preset ? PRESET_HINTS[preset] : kind === 'knife' ? KNIFE_HINTS[draw] : 'Click to place a 1 m shape. Snaps to the points grid.'}
+        {preset ? PRESET_HINTS[preset] : kind === 'knife' ? KNIFE_HINTS[draw] : 'Click to place a 1 m shape. Snaps to the points grid; hold Alt and nothing snaps.'}
       </p>
     </>
   )

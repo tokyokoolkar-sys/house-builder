@@ -32,14 +32,14 @@ export function addNode(nodes: readonly Vec2[], point: Vec2): Vec2[] {
   return [...nodes, { x: point.x, z: point.z }]
 }
 
-/** At least three nodes, and the pointer back on the first one. */
-export function closesShape(nodes: readonly Vec2[], point: Vec2): boolean {
-  return nodes.length >= 3 && distance(point, nodes[0]) <= SNAP_RADIUS
+/** At least three nodes, and the pointer back on the first one (v56: within `reach`, useClosingReach's). */
+export function closesShape(nodes: readonly Vec2[], point: Vec2, reach = SNAP_RADIUS): boolean {
+  return nodes.length >= 3 && distance(point, nodes[0]) <= reach
 }
 
 /** A click on the first node before the shape can close: nothing to add, so it is ignored. */
-export function onFirstNode(nodes: readonly Vec2[], point: Vec2): boolean {
-  return nodes.length > 0 && distance(point, nodes[0]) <= SNAP_RADIUS
+export function onFirstNode(nodes: readonly Vec2[], point: Vec2, reach = SNAP_RADIUS): boolean {
+  return nodes.length > 0 && distance(point, nodes[0]) <= reach
 }
 
 /** Two points on the same grid spot, so a snapped pointer that did not move does not count as a change. */

@@ -5,6 +5,7 @@ import { create } from 'zustand'
 import { shapeStep } from '../../../core/snap'
 import { currentLevel, levelBase } from '../../../core/levels'
 import { lockedIn } from '../../../core/lockFlags'
+import { snapsOff } from '../../../core/noSnap'
 import { useHouse } from '../../../core/store'
 import type { HouseDoc, Selection, Vec2 } from '../../../core/types'
 import { useUI } from '../../../core/ui'
@@ -12,7 +13,7 @@ import { faceScale } from '../bend'
 import type { WallHit } from '../../walls/wallMath'
 import { cutIntoOf, MEETS_NEXT, pushed, type CutInto } from '../push'
 import { useShapeTool } from '../shapeToolStore'
-import { faceHit, faceOf, flatHit, onWall, sameFace, snapOnFace, type Face, type FaceRef } from './face'
+import { faceHit, faceOf, faceWorld, flatHit, onWall, sameFace, snapOnFace, type Face, type FaceRef } from './face'
 import { canAdd, canClose, drawnFrom, knifePrism, samePoint } from './outline'
 import { outlineWithin } from './inside'
 import { hasRoom } from './seat'
@@ -34,6 +35,8 @@ export interface KnifeOutline {
 export interface KnifeCursor {
   face: FaceRef
   at: Vec2
+  /** the step it was put on, which a rectangle's sides on a cone are whole ones of */
+  step?: number
 }
 
 interface KnifeState {
@@ -51,6 +54,8 @@ export const resetKnife = () => useKnife.setState({ outline: null, cursor: null,
 export interface KnifeSample {
   hit: WallHit | null
   ray: Ray
+  /** v56: how near an outline's first point a click closes it, metres (useClosingReach) */
+  reachAt?: (first: { x: number; z: number }, y: number) => number
 }
 
 /**
@@ -69,6 +74,15 @@ function faceUnder({ hit, ray }: KnifeSample): FaceRef | null {
   return flat && flat.distance < wallAt ? flat.ref : { wallId: hit.wallId, side: hit.side }
 }
 
+/** v56 (SPEC v56 rule 14): the first point of an outline that may close, with Alt held and the pointer within reach of it. */
+function closingPoint(face: Face, at: Vec2, reachAt: KnifeSample['reachAt']): Vec2 | null {
+  const points = useKnife.getState().outline?.points ?? []
+  if (!snapsOff() || !reachAt || useShapeTool.getState().draw !== 'points' || !canClose(points, face)) return null
+  const [first] = points
+  const [x, y, z] = faceWorld(face, first)
+  return Math.hypot(at.x - first.x, at.z - first.z) <= reachAt({ x, z }, y) ? first : null
+}
+
 /**
  * The point a pointer names: once an outline has its first point, wherever the ray meets that face's plane (on the
  * face or off it); before, the spot on the face it is over. Snapped to the point grid.
@@ -82,17 +96,17 @@ export function knifePoint(sample: KnifeSample, step = shapeStep()): KnifeCursor
   const on = face && (!begun && sample.hit && onWall(ref) ? { x: sample.hit.along * faceScale(doc.walls[ref.wallId], ref.side), z: sample.hit.y } : faceHit(face, sample.ray))
   // On a cone a rectangle's sides are whole steps instead, square to the line up to its tip: a corner put on the grid first would be put twice.
   const free = begun && face?.cone && useShapeTool.getState().draw === 'rectangle'
-  return on ? { face: ref, at: free ? on : snapOnFace(on, step) } : null
+  return on ? { face: ref, at: closingPoint(face, on, sample.reachAt) ?? (free ? on : snapOnFace(on, step)), step } : null
 }
 
 /** What a click at the cursor would do: add a point, close the outline, nothing at all (a repeat), or be refused. */
 export type KnifeStep = 'add' | 'close' | 'same' | 'refused'
 
 /** The rectangle or circle a second click at the cursor would make (SPEC v50 rule 6); null while there is none. */
-export function knifeDrawn({ at }: KnifeCursor): Vec2[] | null {
+export function knifeDrawn({ at, step = shapeStep() }: KnifeCursor): Vec2[] | null {
   const { outline } = useKnife.getState()
   const mode = useShapeTool.getState().draw
-  return outline && !outline.closed && mode !== 'points' ? drawnFrom(mode, outline.points[0], at, shapeStep(), outlineFace(outline) ?? undefined) : null
+  return outline && !outline.closed && mode !== 'points' ? drawnFrom(mode, outline.points[0], at, step, outlineFace(outline) ?? undefined) : null
 }
 
 export function knifeStep(cursor: KnifeCursor): KnifeStep {
@@ -121,7 +135,7 @@ export function knifeHover(sample: KnifeSample): void {
   if (outline?.closed) return
   const found = knifePoint(sample)
   const cursor = lockedFace(found?.face) ? null : found
-  const same = cursor && was && samePoint(cursor.at, was.at) && sameFace(cursor.face, was.face)
+  const same = cursor && was && cursor.step === was.step && samePoint(cursor.at, was.at) && sameFace(cursor.face, was.face)
   if (!same && (cursor || was)) useKnife.setState({ cursor })
 }
 

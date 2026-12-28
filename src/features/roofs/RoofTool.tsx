@@ -16,7 +16,7 @@ import { formatMetres, LABEL_LIFT, labelStyle } from '../walls/label'
 import type { RoofShape, Vec2 } from '../../core/types'
 import { useUI } from '../../core/ui'
 import { useGroundPointer } from '../../scene/groundPointer'
-import { clearSnapMark, useSnapRadius } from '../snapping'
+import { clearSnapMark, useClosingReach, useSnapRadius } from '../snapping'
 import { useRooms } from '../walls'
 import { addNode, closesShape, closingError, onFirstNode, sameSpot, snapInHouse, straight } from './draft'
 import { sampleOutline } from './outline'
@@ -73,6 +73,7 @@ function PointsTool() {
   const top = active.base + active.height
   const height = top + choices.baseOffset
   const radiusAt = useSnapRadius()
+  const reachAt = useClosingReach()
   // The point the pointer lands on, snapped to objects first (SPEC v11 rule 1), on the plane the roof's base is on.
   const snapAt = (point: Vec2, event: { nativeEvent: { ctrlKey: boolean } }): Vec2 =>
     snapInHouse(point, useHouse.getState().doc, currentLevel().id, {
@@ -87,8 +88,9 @@ function PointsTool() {
     const draft = useRoofDraft.getState()
     const last = draft.nodes[draft.nodes.length - 1]
     const at = shortenToLot(useHouse.getState().doc, last, pointAlong(last, draft.cursor ?? last, length))
-    if (closesShape(draft.nodes, at)) closeDraft()
-    else if (!onFirstNode(draft.nodes, at)) draft.setNodes(addNode(draft.nodes, at))
+    const reach = reachAt(draft.nodes[0], height)
+    if (closesShape(draft.nodes, at, reach)) closeDraft()
+    else if (!onFirstNode(draft.nodes, at, reach)) draft.setNodes(addNode(draft.nodes, at))
     clearTypedSize()
   }
 
@@ -105,8 +107,9 @@ function PointsTool() {
       const draft = useRoofDraft.getState()
       // Judged after snapping, so a click near the first node closes it the way the grid would place it.
       const snapped = snapAt(point, event)
-      if (closesShape(draft.nodes, snapped)) return closeDraft()
-      if (onFirstNode(draft.nodes, snapped)) return
+      const reach = reachAt(draft.nodes[0], height)
+      if (closesShape(draft.nodes, snapped, reach)) return closeDraft()
+      if (onFirstNode(draft.nodes, snapped, reach)) return
       draft.setNodes(addNode(draft.nodes, snapped))
     },
   })

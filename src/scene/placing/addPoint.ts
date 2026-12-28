@@ -1,6 +1,8 @@
 // Adding a point by double-click (SPEC v8 Q19): on the edge of a floor, void or roof, or in a wall.
 import { WALL_THICKNESS } from '../../core/constants'
 import { distance } from '../../core/geometry'
+import { FREE_STEP, snapsOff } from '../../core/noSnap'
+import { toNanometre } from '../../core/snap'
 import { useHouse } from '../../core/store'
 import type { HouseDoc, Id, RoofShape, ShapeKind, Vec2 } from '../../core/types'
 import { useUI } from '../../core/ui'
@@ -151,19 +153,22 @@ export function addShapePoint(kind: ShapeKind, id: Id, p: Vec2): boolean {
   return true
 }
 
-/** Splits the wall at `p`, its distance from the nearer end rounded to 0.05 m, as one commit. */
+/** Splits the wall at `p`, its distance from the nearer end rounded to 0.05 m (v56: 0.01 m with Alt held), as one commit. */
 export function addWallPoint(wallId: Id, p: Vec2): void {
   const { doc, commit } = useHouse.getState()
   const wall = doc.walls[wallId]
   if (!wall) return
   const length = arcLength(wall)
   const along = closestAlong(wall, p)
-  const step = (metres: number) => Math.round(metres / WALL_STEP) * WALL_STEP
+  const by = snapsOff() ? FREE_STEP : WALL_STEP
+  const step = (metres: number) => Math.round(metres / by) * by
   const snapped = along <= length / 2 ? step(along) : length - step(length - along)
   if (snapped < WALL_STEP / 2 || snapped > length - WALL_STEP / 2) return
 
   const next: HouseDoc = { ...doc, walls: { ...doc.walls }, openings: { ...doc.openings }, shapes: { ...doc.shapes }, repeats: structuredClone(doc.repeats) }
-  splitWall(next, wall, [pointAt(wall, snapped)])
+  const at = pointAt(wall, snapped)
+  // v56: with Alt held the point is on its centimetre to the last digit, where the wall runs along one.
+  splitWall(next, wall, [snapsOff() ? { x: toNanometre(at.x), z: toNanometre(at.z) } : at])
   // v44 (SPEC v44 F7): a plain split inside an opening is fine while it still stands (an arch does not cross a joint).
   const broken = newlyBroken(doc, next)
   if (broken) return useUI.getState().toast(brokenText(next, broken))

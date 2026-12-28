@@ -16,7 +16,6 @@ import {
   roofEndsPart,
   roofSlopesPart,
   shapePart,
-  slabEdgePart,
   stairFramePart,
   stairPart,
   stairRimPart,
@@ -36,7 +35,7 @@ import { virtualOf } from '../../core/virtual'
 import type { CatalogTexture, ColorRef, HouseDoc, Id, Selection, Side, Vec2, WallFinish } from '../../core/types'
 import { hostLayer, screenHost, wallHost, type PatternHost } from '../facade/card/patternHost'
 import { mayPick, sameFinish, untextured } from '../catalog/catalogRules'
-import { floorEdge, interiorPoints, roomEdge, slabEdgeFinish } from '../finishes/roomFinishes'
+import { floorEdge, interiorPoints, roomEdge } from '../finishes/roomFinishes'
 import type { SlabFace } from '../floors/slabFaces'
 import { roomPart, type RoomPartName } from '../rooms/roomEdit'
 import { DEFAULT_ROOM, roomAt, roomFinishFor, roomSelectionAt } from '../rooms/roomFinish'
@@ -61,13 +60,14 @@ export interface Brush {
   texture?: BrushTexture
 }
 
-/** One part under the pointer: of an object, or of a level (its slab edge, which nothing selects). */
-export type Target = {
+/** One part of an object under the pointer. */
+export interface Target {
   /** the same for the same part of the same object, so a stroke counts it once */
   key: string
   part: PartName
   finish: FinishPart
-} & ({ selection: Selection } | { levelId: Id })
+  selection: Selection
+}
 
 /** The colours of a host's pattern parts (a wall side's, v36 a screen's), or undefined while it has no pattern layer. */
 function patternColours(doc: HouseDoc, host: PatternHost): ColorRef[] | undefined {
@@ -236,7 +236,7 @@ export function faceOwner(face: SlabFace): Exclude<Selection, { kind: 'room' }> 
 const edgeKey = (tag: PickTag): string => ('room' in tag ? `room:${tag.room.levelId}/${tag.room.id}:slabEdge` : `floor:${tag.selection.id}:slabEdge`)
 
 /** Whether a target paints this face of a slab (slabTargetAt, but told by name first: a stroke asks it of every slab there is). */
-export function paintsFace(doc: HouseDoc, target: Target & { selection: Selection }, tag: PickTag, face: SlabFace): boolean {
+export function paintsFace(doc: HouseDoc, target: Target, tag: PickTag, face: SlabFace): boolean {
   const owner = faceOwner(face)
   if (!owner) return target.key === edgeKey(tag)
   const { selection } = target
@@ -245,13 +245,12 @@ export function paintsFace(doc: HouseDoc, target: Target & { selection: Selectio
 
 /**
  * v56 (SPEC v56 rule 4): what the brush paints on one face of a slab: a rim, the side of the wall whose paint an edge wears, or the
- * edge of that slab alone, its underside with it. A glass slab's sides show no paint: it reaches the storey's, as before.
+ * edge of that slab alone, its underside with it. A glass slab's sides show no paint, so the brush finds nothing there.
  */
 export function slabTargetAt(doc: HouseDoc, tag: PickTag, face: SlabFace = { kind: 'edge' }): Target | null {
   const levelId = slabLevel(doc, tag)
   const shown = edgeShown(doc, tag)
-  if (!levelId || !shown) return null
-  if (glassSlab(doc, tag)) return slabEdgeTarget(doc, tag)
+  if (!levelId || !shown || glassSlab(doc, tag)) return null
   const target = ((): Target | null => {
     const owner = faceOwner(face)
     if (owner && face.kind === 'wall') {
@@ -268,26 +267,6 @@ export function slabTargetAt(doc: HouseDoc, tag: PickTag, face: SlabFace = { kin
     return found && { key: edgeKey(tag), part: 'slabEdge', selection: found.selection, finish: roomPart(found.selection, 'edge') }
   })()
   return target?.finish.read(doc) ? target : null
-}
-
-/**
- * The slab edge of the level a hit slab belongs to, all of it. While unset it reads as what the hit piece wears.
- */
-function slabEdgeTarget(doc: HouseDoc, tag: PickTag): Target | null {
-  let levelId: Id | undefined
-  let shown: (now: HouseDoc) => WallFinish = () => DEFAULT_ROOM.ceiling
-  if ('room' in tag) {
-    const { levelId: level, id } = tag.room
-    const polygon = roomsFor(doc, level).find((room) => room.id === id)?.polygon
-    if (polygon) shown = (now) => slabEdgeFinish(now, level, polygon)
-    levelId = level
-  } else if (tag.selection.kind === 'floor') {
-    // A drawn floor's slab wears chalk until the level's edge is set.
-    levelId = doc.floors[tag.selection.id]?.levelId
-  }
-  if (!levelId) return null
-  const finish = slabEdgePart(levelId, shown)
-  return finish.read(doc) ? { key: `level:${levelId}:slabEdge`, part: 'slabEdge', levelId, finish } : null
 }
 
 /** Whether a hit lies on a locked object: the brush leaves its parts alone and says so (SPEC v14 rule 14). A room is never locked. */
@@ -331,7 +310,7 @@ const WALL_LABELS: Partial<Record<PartName, string>> = {
 const capital = (word: string) => word[0].toUpperCase() + word.slice(1)
 
 /**
- * The label by the pointer: "Wall · Side B", "Door · Frame", "Column", "Level 1 · Slab edge"; v41: with a texture on the
+ * The label by the pointer: "Wall · Side B", "Door · Frame", "Column", "Room · Slab edge"; v41: with a texture on the
  * brush, a part that takes none says so ("Facade · Side B · no texture").
  */
 export function partLabel(doc: HouseDoc, target: Target, brush?: Pick<Brush, 'texture'>): string {
@@ -343,8 +322,6 @@ export function partLabel(doc: HouseDoc, target: Target, brush?: Pick<Brush, 'te
 const railingLabel = (part: PartName) => (part === 'frame' ? 'Railing · Frame' : 'Railing · Handrail')
 
 function partName(doc: HouseDoc, target: Target): string {
-  // The number is the one the level picker shows.
-  if (!('selection' in target)) return `Level ${levelIndex(doc, target.levelId)} · Slab edge`
   const { selection, part } = target
   if (part === 'slabEdge') return `${capital(selection.kind)} · Slab edge`
   if (part === 'rim') return `${selection.kind === 'void' ? 'Opening' : selection.kind === 'shape' ? 'Cut' : 'Stair'} · Rim`
@@ -393,7 +370,7 @@ export function painted(brush: Brush, current: AnyFinish, kinds: readonly string
 function withJoinMembers(doc: HouseDoc, targets: readonly Target[]): Target[] {
   const out = [...targets]
   for (const target of targets) {
-    if (!('selection' in target) || target.selection.kind !== 'shape') continue
+    if (target.selection.kind !== 'shape') continue
     const { id } = target.selection
     const key = doc.shapes[id] && keyOf(doc.shapes[id])
     if (key === undefined) continue
@@ -425,7 +402,7 @@ export function paintStroke(hits: readonly Target[], brush: Brush): StrokeResult
   for (let target of targets) {
     if (changes.has(target.key)) continue
     if (brush.texture && !takesTexture(target)) continue
-    if ('selection' in target && target.selection.kind === 'room') {
+    if (target.selection.kind === 'room') {
       const object = target.key.slice(0, target.key.lastIndexOf(':'))
       const first = rooms.get(object)
       if (!first) rooms.set(object, target.selection)

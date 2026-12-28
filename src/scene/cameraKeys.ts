@@ -1,12 +1,7 @@
+import { isTypingTarget } from '../core/typing'
 import type { HeldKeys } from './cameraMove'
 
 const held: HeldKeys = { w: false, a: false, s: false, d: false, q: false, e: false, shift: false }
-
-// Same test as isTypingTarget in core/keyboard.ts: keys typed into a field are not camera keys.
-function isTypingTarget(target: EventTarget | null): boolean {
-  const element = target as Partial<HTMLElement> | null
-  return element?.tagName === 'INPUT' || element?.tagName === 'TEXTAREA' || element?.isContentEditable === true
-}
 
 type Name = keyof HeldKeys
 
@@ -22,8 +17,9 @@ function release(): void {
 }
 
 function onKeyDown(event: KeyboardEvent): void {
-  // Ctrl, Meta and Alt combinations belong to the browser or the app's own shortcuts.
-  if (event.ctrlKey || event.metaKey || event.altKey || isTypingTarget(event.target)) return
+  // Ctrl and Meta combinations belong to the browser or the app's own shortcuts. v56 (SPEC v56 rule 15): Alt goes with a drag, and so
+  // do these keys (core/noSnap keeps the browser from them).
+  if (event.ctrlKey || event.metaKey || isTypingTarget(event.target)) return
   const name = nameOf(event.key)
   if (name) held[name] = true
 }

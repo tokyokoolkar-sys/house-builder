@@ -4,11 +4,13 @@ import { copyText, duplicate, pasteText, rememberCopy, selectAll } from './clipb
 import { TOOL_IDS } from './constants'
 import { canTurnSelection, cancelPlacing, turnSelection, usePlacing } from './groupActions'
 import { stepActiveLevel } from './levels'
+import { watchAlt } from './noSnap'
 import { useHouse } from './store'
 import { resetRoom } from '../features/rooms/roomEdit'
 import { emitToolKey, emitTypedKey } from './toolKeys'
 import { takeTool } from '../features/bar/barStore'
 import { enterBar } from '../features/bar/enterBar'
+import { isTypingTarget } from './typing'
 import { isEditing, useUI } from './ui'
 import { toggleHidden, toggleLocked } from './visibility'
 import { stepElevationSide, togglePlan } from '../features/view/cameraMode'
@@ -35,11 +37,6 @@ const asElement = (target: EventTarget | null) => target as Partial<HTMLElement>
 /** v55: the inputs one moves or presses and does not type in: Escape is not theirs (SPEC v55 rule 51). */
 const UNTYPED = ['color', 'range', 'checkbox', 'radio']
 const escapesInput = (event: KeyPress) => event.key === 'Escape' && UNTYPED.includes((event.target as Partial<HTMLInputElement> | null)?.type ?? '')
-
-function isTypingTarget(target: EventTarget | null): boolean {
-  const element = asElement(target)
-  return element?.tagName === 'INPUT' || element?.tagName === 'TEXTAREA' || element?.isContentEditable === true
-}
 
 /** What Delete does once the active tool has passed on it: hovered node, else the node a finger picked, else selection. */
 function deleteTarget(): void {
@@ -221,9 +218,25 @@ function viewKey(key: string, event: KeyPress): void {
   }
 }
 
+/**
+ * v56 (SPEC v56 rule 11): a key with Alt held. Alt goes with what is placed or dragged, so the keys that serve it are heard as ever:
+ * a typed size, Enter, Backspace, Escape and R; in Elevation the arrows. True for one that is no concern of the game's, or is done with.
+ */
+function altKey(key: string, event: KeyPress): boolean {
+  if (event.ctrlKey || event.metaKey) return true
+  if (useUI.getState().viewing) return !key.startsWith('Arrow')
+  if (key === 'Escape' || key === 'r') return false
+  if (event.repeat) return true
+  if (TYPED_KEY.test(key)) emitTypedKey(key)
+  // A focused button handles Enter itself, with Alt as without.
+  else if (key === 'Backspace' || (key === 'Enter' && asElement(event.target)?.tagName !== 'BUTTON')) emitToolKey(key)
+  return true
+}
+
 export function handleKeyDown(event: KeyPress): void {
-  if (event.altKey || (isTypingTarget(event.target) && !escapesInput(event))) return
+  if (isTypingTarget(event.target) && !escapesInput(event)) return
   const key = event.key.length === 1 ? event.key.toLowerCase() : event.key
+  if (event.altKey && altKey(key, event)) return
   if (useUI.getState().viewing) return viewKey(key, event)
 
   if (event.ctrlKey || event.metaKey) {
@@ -364,11 +377,13 @@ export function useKeyboardShortcuts(): void {
     const copy = (event: ClipboardEvent) => handleClipboard('copy', event)
     const cut = (event: ClipboardEvent) => handleClipboard('cut', event)
     const paste = (event: ClipboardEvent) => handleClipboard('paste', event)
+    const unwatchAlt = watchAlt()
     window.addEventListener('keydown', handleKeyDown)
     document.addEventListener('copy', copy)
     document.addEventListener('cut', cut)
     document.addEventListener('paste', paste)
     return () => {
+      unwatchAlt()
       window.removeEventListener('keydown', handleKeyDown)
       document.removeEventListener('copy', copy)
       document.removeEventListener('cut', cut)

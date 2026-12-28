@@ -58,9 +58,9 @@ export function refusal(nodes: readonly Vec2[]): string {
   return Math.abs(signedArea(nodes)) < NO_AREA ? 'A floor needs some area' : "A floor can't cross itself"
 }
 
-/** A click near the first node closes the shape, but only once there are enough nodes to close. */
-export function closesShape(nodes: readonly Vec2[], p: Vec2): boolean {
-  return nodes.length >= MIN_SHAPE_NODES && distance(p, nodes[0]) <= SNAP_RADIUS
+/** A click near the first node (v56: within `reach`, useClosingReach's) closes the shape, but only once there are enough nodes to close. */
+export function closesShape(nodes: readonly Vec2[], p: Vec2, reach = SNAP_RADIUS): boolean {
+  return nodes.length >= MIN_SHAPE_NODES && distance(p, nodes[0]) <= reach
 }
 
 /** The shared validity rule: the same one a dragged node has to pass. */

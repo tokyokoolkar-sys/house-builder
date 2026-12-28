@@ -1,7 +1,7 @@
 // What a drag with the wall or room tool means, before it touches the doc.
 import { distance } from '../../core/geometry'
 import { clampToLot, lotHalf, onLot as onTheLot, type HasLot } from '../../core/lot'
-import { snapToGrid, wallStep } from '../../core/snap'
+import { movedBy, snapToGrid, wallStep } from '../../core/snap'
 import { useHouse } from '../../core/store'
 import type { HouseDoc, Id, Vec2, Wall } from '../../core/types'
 import { useUI } from '../../core/ui'
@@ -42,7 +42,7 @@ function endOnRay(lot: HasLot, start: Vec2, pointer: Vec2): Vec2 {
   const step = wallStep()
   const nearest = Math.round((dx * sx + dz * sz) / ((sx * sx + sz * sz) * step))
   const steps = Math.max(0, Math.min(nearest, stepsInLot(half.x, start.x, sx), stepsInLot(half.z, start.z, sz)))
-  return { x: start.x + sx * steps * step + 0, z: start.z + sz * steps * step + 0 }
+  return { x: movedBy(start.x, sx * steps * step), z: movedBy(start.z, sz * steps * step) }
 }
 
 /**

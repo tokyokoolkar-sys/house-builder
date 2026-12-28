@@ -2,6 +2,7 @@
 // face within FURNITURE_SNAP, turned to face away from it, then a side against a wall across it (a bed in a corner).
 // Pure: the tool's ghost and the drag both call it, so the click places exactly what the ghost shows.
 import { FURNITURE_SNAP } from '../../core/constants'
+import { snapsOff, toCentimetre } from '../../core/noSnap'
 import type { FurnitureKind, HouseDoc, Id, Vec2 } from '../../core/types'
 import { straightFaces } from '../../core/wallFaces'
 import { hangsFromCeiling, kindInfo, normalDeg } from './furnitureKinds'
@@ -140,7 +141,10 @@ export interface TurnMemory {
   turnDeg: number
 }
 
-/** snapPlacement with the user's turn kept, and the memory as it stands after this place. */
+/**
+ * snapPlacement with the user's turn kept, and the memory as it stands after this place. v56 (SPEC v56 rule 11): with Alt held no wall
+ * takes hold: the piece is where the pointer is, turned as it was `shown`, and the memory waits for Alt to be let go.
+ */
 export function snapWithTurn(
   doc: HouseDoc,
   levelId: Id,
@@ -150,7 +154,9 @@ export function snapWithTurn(
   memory: TurnMemory,
   ignoreId?: Id,
   size?: PlaceOptions['size'],
+  shown = rotationDeg,
 ): { placed: Placed; memory: TurnMemory } {
+  if (snapsOff()) return { placed: { at: toCentimetre(point), rotationDeg: shown, snapped: {} }, memory }
   const placed = snapPlacement(doc, levelId, kind, point, rotationDeg, ignoreId, { size, turnDeg: memory.turnDeg })
   if (placed.snapped.back === memory.back) return { placed, memory }
   // Another wall, or none: the snap decides afresh.

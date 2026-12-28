@@ -442,6 +442,8 @@ export function GridPopover({ onClose }: { onClose: () => void }) {
           ))}
         </div>
       </div>
+      {/* v56 (SPEC v56 rule 16) */}
+      <p className="popover-hint">Hold Alt while you place or drag: nothing snaps</p>
     </section>
   )
 }
@@ -457,7 +459,7 @@ function GridButton() {
         aria-label="Grid"
         aria-pressed={gridShown}
         aria-expanded={open}
-        title="Grid: shown or not, and its sizes (G toggles); snapping works either way"
+        title="Grid: shown or not, and its sizes (G toggles); snapping works either way, and Alt held stops it"
         onClick={() => setOpen(!open)}
       >
         {gridIcon}
