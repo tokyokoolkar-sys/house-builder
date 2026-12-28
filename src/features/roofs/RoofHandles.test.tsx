@@ -4,7 +4,7 @@
 import { act, type ReactNode } from 'react'
 import { Object3D, Vector3 } from 'three'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { ROOF_OVERHANG_MAX, ROOF_PITCH_MIN } from '../../core/constants'
+import { MANSARD_OVERHANG_MAX, ROOF_OVERHANG_MAX, ROOF_PITCH_MIN } from '../../core/constants'
 import { DEFAULT_FINISH } from '../../core/finishes'
 import { emptyDoc } from '../../core/doc'
 import { OFF_LOT, PULL_STOPPED } from '../../core/pullEdge'
@@ -323,6 +323,17 @@ describe('pulling a wedge', () => {
     await rig.send('Move', [from[0], from[1], from[2] - 0.2], 1)
     expect(labels()).toEqual(['0.50 m'])
     await release([from[0], from[1], from[2] - 0.2])
+  })
+
+  it("on a mansard stops at a mansard's own limit, and reads that while held (SPEC v17 rule 11)", async () => {
+    await open(roof({ style: 'mansard', pitchDeg: 70, pitchDegB: 70, pitchDegUpper: 30, breakHeight: 1.2, overhangs: [0, 0, 0, 0] }))
+    const from = arrowCentre(rig, 'wedge:0')!
+    const out: World = [from[0], from[1], from[2] - 3]
+    await rig.send('Down', from, 1)
+    await rig.send('Move', out, 1)
+    expect(labels()).toEqual(['0.10 m'])
+    await release(out)
+    expect(stored().overhangs).toEqual([MANSARD_OVERHANG_MAX, 0, 0, 0])
   })
 })
 

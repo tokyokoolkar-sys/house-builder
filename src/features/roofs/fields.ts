@@ -16,11 +16,16 @@ import { withConePitch, withOverhang, withSlopePitch } from './handles'
 export type FieldKey = 'overhang' | 'baseOffset' | 'slabThickness' | 'pitchDeg' | 'pitchDegB'
 
 /** Ranges and steps, shared by a field and the arrow of the same value. */
-export const OVERHANG_RULE: ValueRule = { min: 0, max: ROOF_OVERHANG_MAX, ...METRE_STEPS }
+const OVERHANG_RULE: ValueRule = { min: 0, max: ROOF_OVERHANG_MAX, ...METRE_STEPS }
 export const BASE_RULE: ValueRule = { min: -ROOF_BASE_OFFSET_MAX, max: ROOF_BASE_OFFSET_MAX, ...METRE_STEPS }
 export const THICKNESS_RULE: ValueRule = { min: ROOF_SLAB_MIN, max: ROOF_SLAB_MAX, ...METRE_STEPS }
 export const PITCH_RULE: ValueRule = { min: ROOF_PITCH_MIN, max: ROOF_PITCH_MAX, ...DEGREE_STEPS }
-export const MANSARD_OVERHANG_RULE: ValueRule = { min: 0, max: MANSARD_OVERHANG_MAX, ...METRE_STEPS }
+const MANSARD_OVERHANG_RULE: ValueRule = { min: 0, max: MANSARD_OVERHANG_MAX, ...METRE_STEPS }
+/**
+ * v17: a mansard's overhang stays small, so the steep slope stays under the break (SPEC v17 rule 11). The card and the arrow both ask
+ * here: with the common range the arrow's label ran on to 2 m while the roof had stopped.
+ */
+export const overhangRule = (style: RoofStyle): ValueRule => (style === 'mansard' ? MANSARD_OVERHANG_RULE : OVERHANG_RULE)
 
 export const metres = (value: number): string => `${value.toFixed(2)} m`
 /** whole degrees read whole; a Shift-dragged tenth reads as one */
@@ -54,8 +59,7 @@ export function fieldsFor(style: RoofStyle): (FieldSpec & { key: FieldKey })[] {
   return keys.map((key) => ({
     key,
     ...FIELDS[key],
-    // v17: a mansard's overhang stays small, so the steep slope stays under the break (SPEC v17 rule 11).
-    ...(style === 'mansard' && key === 'overhang' ? { rule: MANSARD_OVERHANG_RULE } : {}),
+    ...(key === 'overhang' ? { rule: overhangRule(style) } : {}),
     label: (style === 'gable' || style === 'butterfly') && key === 'pitchDeg' ? 'Pitch A' : FIELDS[key].label,
   }))
 }
