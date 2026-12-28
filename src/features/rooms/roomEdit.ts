@@ -2,22 +2,33 @@
 // pins one at the clicked point, with the other part left at the default.
 import { FLOOR_FINISH_KINDS, WALL_FINISH_KINDS } from '../../core/constants'
 import type { FinishPart } from '../../core/finishEdit'
+import { levelIndex } from '../../core/levels'
 import { useHouse } from '../../core/store'
 import type { RoomSelection } from '../../core/types'
+import { sameFinish } from '../catalog/catalogRules'
+import { roomEdge } from '../finishes/roomFinishes'
 import { roomsFor } from '../walls/useRooms'
 import { DEFAULT_ROOM, roomAt } from './roomFinish'
 
-export type RoomPartName = 'floor' | 'ceiling'
+export type RoomPartName = 'floor' | 'ceiling' | 'edge'
 
-/** The room's floor or ceiling. Reads as undefined (so edits do nothing) once no room contains the point. */
+const TITLES: Record<RoomPartName, string> = { floor: 'Room floor', ceiling: 'Room ceiling', edge: 'Slab edge' }
+
+/**
+ * The room's floor or ceiling, or (v56, SPEC v56 rule 2) the edge of the slab it stands on, which while it has no paint of its own
+ * reads as what shows there. Reads as undefined (so edits do nothing) once no room contains the point.
+ */
 export function roomPart(selection: RoomSelection, which: RoomPartName): FinishPart {
   const { id, levelId, at } = selection
   return {
-    title: which === 'floor' ? 'Room floor' : 'Room ceiling',
+    ...(which === 'edge' ? { unset: (doc) => !doc.rooms[id]?.edge, standInWhole: true } : {}),
+    title: TITLES[which],
     family: which === 'floor' ? 'floor' : 'wall',
     kinds: which === 'floor' ? FLOOR_FINISH_KINDS : WALL_FINISH_KINDS,
     read: (doc) => {
-      if (!roomAt(roomsFor(doc, levelId), at)) return undefined
+      const room = roomAt(roomsFor(doc, levelId), at)
+      if (!room) return undefined
+      if (which === 'edge') return levelIndex(doc, levelId) > 0 ? roomEdge(doc, levelId, room).finish : undefined
       return (Object.hasOwn(doc.rooms, id) ? doc.rooms[id] : DEFAULT_ROOM)[which]
     },
     write: (draft, finish) => {
@@ -35,10 +46,18 @@ export function roomPart(selection: RoomSelection, which: RoomPartName): FinishP
   }
 }
 
-/** Back to oak and chalk: removes the room's finish. Nothing happens when it has none. */
+/**
+ * Back to oak and chalk: removes the room's finish. Nothing happens when it has none. v56: the edge of its slab is the storey
+ * card's to reset, so a paint of its own stays.
+ */
 export function resetRoom(selection: RoomSelection): boolean {
   const { doc, commit } = useHouse.getState()
   if (!Object.hasOwn(doc.rooms, selection.id)) return false
-  commit('Reset room', (draft) => void delete draft.rooms[selection.id])
+  const { floor, ceiling, edge } = doc.rooms[selection.id]
+  if (edge && sameFinish(floor, DEFAULT_ROOM.floor) && sameFinish(ceiling, DEFAULT_ROOM.ceiling)) return false
+  commit('Reset room', (draft) => {
+    if (edge) Object.assign(draft.rooms[selection.id], structuredClone(DEFAULT_ROOM))
+    else delete draft.rooms[selection.id]
+  })
   return true
 }

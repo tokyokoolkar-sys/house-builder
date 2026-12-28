@@ -15,6 +15,7 @@ import {
 import { dropMissingMembers } from '../features/repeat/members'
 import { liesAlong } from '../features/walls/arc'
 import { carryParapets, roofTopOnLevel } from './parapets'
+import { carryRims } from './slabPaint'
 import { useHouse } from './store'
 import type { HouseDoc, Id, Level, Stair, Wall } from './types'
 import { useUI } from './ui'
@@ -363,7 +364,11 @@ export function addLevelAbove(id: Id): boolean {
     useUI.getState().toast(plan.problem)
     return false
   }
-  commit('Add level', (draft) => void (draft.levels = plan.levels))
+  commit('Add level', (draft) => {
+    draft.levels = plan.levels
+    // v56: a cut through the slab above the new level keeps its rim's paint there.
+    carryRims(doc, draft)
+  })
   useUI.getState().setActiveLevel(plan.level.id)
   return true
 }
@@ -433,6 +438,8 @@ export function deleteLevel(id: Id): boolean {
         if (item.levelId === id) delete items[item.id]
       }
     }
+    // v56 (SPEC v56 rule 3): the paint of a cut's rim goes with the slab it was in, and stays with the others.
+    carryRims(doc, draft)
     // v13 rule 15: a repeat drops the members that went with the level, and goes when none is left.
     dropMissingMembers(draft)
   })

@@ -2,7 +2,6 @@ import { Mesh } from 'three'
 import type { ThreeEvent } from '@react-three/fiber'
 import { memo, useMemo } from 'react'
 import { SLAB_THICKNESS } from '../../core/constants'
-import { DEFAULT_FINISH } from '../../core/finishes'
 import { bottomOf, useLevelPlace, wallTop } from '../../core/levels'
 import { useHouse } from '../../core/store'
 import { houseView, useView } from '../../core/view'
@@ -10,6 +9,7 @@ import type { Opening, Side, Wall } from '../../core/types'
 import { useUI } from '../../core/ui'
 import { useBendStore } from './bendStore'
 import { usePlanHanging, usePlanSectioned, useWallCutHeight } from './cutStore'
+import { clearances, type Clear } from './clearance'
 import { wallBands, type Band } from './joins'
 import type { OpenEnd } from './footprint'
 import { openCornerEnds } from '../openings/corner'
@@ -22,6 +22,7 @@ import { HangingOutline } from './HangingOutline'
 import { raisedTop, type TopPoint } from './toRoof'
 import { skinSide } from './thickness'
 import { wallHit } from './wallMath'
+import { stripWall } from './wallShape'
 import { emitWallClick, emitWallDown, emitWallMove, emitWallUp } from './wallPointer'
 import { pickData } from '../../core/pick'
 import { useWallRuns } from '../finishes/levelRuns'
@@ -31,6 +32,7 @@ import { clickSlop, fromFinger } from '../../core/pointer'
 const NO_OPENINGS: Opening[] = []
 const NO_BANDS: Band[] = []
 const NO_OPEN: OpenEnd[] = []
+const NO_CLEAR: Clear[] = []
 const noRaycast = () => null
 
 interface WallMeshProps {
@@ -39,11 +41,13 @@ interface WallMeshProps {
   bands: Band[]
   /** v16: the ends cut out for a corner window */
   open: OpenEnd[]
+  /** v56 (SPEC v56 rule 6): where it would stand inside another wall's opening through more than one storey */
+  clear: Clear[]
   /** v42: the side its unpainted ends and top follow (skinSide) */
   outside: Side
 }
 
-function WallMesh({ wall, openings, bands, open, outside }: WallMeshProps) {
+function WallMesh({ wall, openings, bands, open, clear, outside }: WallMeshProps) {
   const cutHeight = useWallCutHeight(wall.id)
   // v14: Plan's cut, whose top is drawn in the section colour.
   const section = usePlanSectioned(wall.id)
@@ -71,6 +75,9 @@ function WallMesh({ wall, openings, bands, open, outside }: WallMeshProps) {
   const rest = useHouse((s) => wallRestKey(s.doc, wall.id))
   // v43 (SPEC v43 J2): the runs its faces and its rest's take u from.
   const runs = useWallRuns(wall)
+  const strip = useMemo(() => stripWall(wall), [wall])
+  // The same in the strip's own heights, which start a slab lower.
+  const stripClear = useMemo(() => clear.map((one) => ({ ...one, low: one.low + SLAB_THICKNESS, high: one.high + SLAB_THICKNESS })), [clear])
   // v24 (SPEC H6): in Plan, a wall hanging over the active level is only a dashed outline (and a footprint Select picks).
   const hanging = usePlanHanging(wall.id)
 
@@ -131,22 +138,28 @@ function WallMesh({ wall, openings, bands, open, outside }: WallMeshProps) {
         section={section}
         raised={raised}
         open={open}
+        clear={clear}
         outside={outside}
         runs={runs}
       />
       {/* An upper wall rests on the slab's thickness, so it never floats where no room puts a slab under it. v43 (SPEC
-          v43 J3): not where the slabs lie under the whole wall; their edges reach its face, where this would lie. */}
+          v43 J3): not where the slabs lie under the whole wall; their edges reach its face, where this would lie. v56 (SPEC
+          v56 rule 1): in the wall's own paint, each face the part of the wall it is. */}
       {base > 0 && bottom === 0 && bands.length > 0 && rest !== '' && rest !== '[]' && (
-        <RestPieces pieces={rest} floor={base} raycast={active || picking || pointing ? Mesh.prototype.raycast : noRaycast} runs={runs} />
+        <RestPieces wall={strip} ends={bands[0].ends} outside={outside} pieces={rest} floor={base} raycast={active || picking || pointing ? Mesh.prototype.raycast : noRaycast} runs={runs} />
       )}
       {base > 0 && bottom === 0 && bands.length > 0 && rest === '' && (
         <group position-y={-SLAB_THICKNESS}>
           <WallBody
-            wall={wall}
+            wall={strip}
             openings={NO_OPENINGS}
             cutHeight={SLAB_THICKNESS}
             ends={bands[0].ends}
-            materialFor={() => wallMaterial(DEFAULT_FINISH.wall())}
+            clear={stripClear}
+            materialFor={wallMaterial}
+            parts
+            strip
+            outside={outside}
             shadows
             raycast={active || picking || pointing ? Mesh.prototype.raycast : noRaycast}
             cutY={base - SLAB_THICKNESS}
@@ -178,6 +191,8 @@ export function WallMeshes() {
   }, [walls])
   // v44 (SPEC v44 F2): each wall cuts the part of every opening it carries, its own and its neighbours'.
   const openingsByWall = useMemo(() => holesOn({ ...useHouse.getState().doc, walls, openings, levels }), [walls, openings, levels])
+  // v56 (SPEC v56 rule 6): what of a wall stands inside a neighbour's opening through more than one storey is not drawn.
+  const clear = useMemo(() => clearances({ ...useHouse.getState().doc, walls, openings, levels }, bands), [walls, openings, levels, bands])
 
   return Object.values(walls).map((wall) => (
     <MemoWallMesh
@@ -186,6 +201,7 @@ export function WallMeshes() {
       openings={openingsByWall.get(wall.id) ?? NO_OPENINGS}
       bands={bands.get(wall.id) ?? NO_BANDS}
       open={openEnds.get(wall.id) ?? NO_OPEN}
+      clear={clear.get(wall.id) ?? NO_CLEAR}
       outside={outsides.get(wall.id) ?? 'left'}
     />
   ))

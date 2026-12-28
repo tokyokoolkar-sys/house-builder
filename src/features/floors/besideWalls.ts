@@ -12,14 +12,17 @@ import { houseView } from '../../core/view'
 import { roomLook } from '../finishes/roomFinishes'
 import { openCornerEnds } from '../openings/corner'
 import { holesOf, throughPieces } from '../openings/runs'
+import { tallWindowPieces } from '../openings/throughWindows'
 import { wallSides } from '../../core/wallFaces'
-import { polyline } from '../walls/arc'
+import { arcLength, leftNormalAt, pointAt } from '../walls/arc'
+import { clearOf, clearPrisms } from '../walls/clearance'
 import { solidOutlines } from '../railings/railingBody'
 import { drawnStyle, FLAT_THICKNESS } from '../roofs/roofGeometry'
 import { flatRoofOutline } from '../roofs/surface'
 import { wallPrisms, type OpenEnd, type Prism } from '../walls/footprint'
 import { wallBands, type Band } from '../walls/joins'
 import { roomsFor } from '../walls/useRooms'
+import { alongStations } from '../walls/wallMath'
 import { drawnOf, levelSlabOutlines } from './fit'
 import { stairHoles, voidHoles } from './slab'
 
@@ -37,7 +40,7 @@ interface Standing {
 const standingOf = new WeakMap<object, Map<Id, Standing[]>>()
 
 /** The walls of a level standing on its floor (not on a platform), each with its lowest band. */
-function standing(view: HouseDoc, levelId: Id): Standing[] {
+export function standing(view: HouseDoc, levelId: Id): Standing[] {
   const rest = restOf(view)
   let levels = standingOf.get(rest)
   if (!levels) standingOf.set(rest, (levels = new Map()))
@@ -77,7 +80,8 @@ function wallBodies(view: HouseDoc, levelId: Id, height: number): WallBodies {
     const own = standing(view, levelId)
       .filter(({ wall }) => !isHidden(view, 'wall', wall))
       .flatMap(({ wall, band }) =>
-        wallPrisms(wall, holesOf(view, wall.id), Math.min(height, band.top), band.ends, 0, null, open.get(wall.id) ?? [])
+        // v56 (SPEC v56 rule 6): less what stands inside another wall's opening through more than one storey.
+        clearPrisms(wallPrisms(wall, holesOf(view, wall.id), Math.min(height, band.top), band.ends, 0, null, open.get(wall.id) ?? []), clearOf(view, wall))
           .filter(solid)
           .map((prism) => prism.corners.map(({ x, z }) => ({ x, z }))),
       )
@@ -251,7 +255,7 @@ function levelRests(view: HouseDoc, levelId: Id, stairs: Vec2[][]): Map<Id, Rest
       .filter((floor) => floor.levelId === levelId && floor.height === 0 && floor.nodes.length >= 3 && !isHidden(view, 'floor', floor) && !isGlass(floor.finish))
       // The outline each floor is drawn with, worked out once per doc (drawnOf): the floors' meshes ask for it too.
       .map((floor) => drawnOf(view, floor))
-    const tall = [...throughWallBodies(view, levelId), ...terraces(view, levelId), ...windowBodies(throughPieces(view, levelId))]
+    const tall = [...throughWallBodies(view, levelId), ...terraces(view, levelId), ...windowBodies([...throughPieces(view, levelId), ...tallWindowPieces(view, levelId)])]
     const on = (p: Vec2) =>
       (outlines.some((o) => pointInPolygon(p, o)) && !holes.some((h) => pointInPolygon(p, h))) ||
       (drawn.some((o) => pointInPolygon(p, o)) && !stairs.some((h) => pointInPolygon(p, h))) ||
@@ -353,20 +357,15 @@ function windowBodies(pieces: readonly Wall[]): Vec2[][] {
   return pieces.flatMap((wall) => {
     const sides = wallSides(wall)
     const [left, right] = [sides.left + BESIDE_TOUCH, sides.right + BESIDE_TOUCH]
-    const points = polyline(wall)
-    return points.slice(1).flatMap((b, k) => {
-      const a = points[k]
-      const length = Math.hypot(b.x - a.x, b.z - a.z)
-      if (length < 1e-9) return []
-      // The left normal of a→b (u.z, -u.x), as wallSides reads its left.
-      const n = { x: (b.z - a.z) / length, z: -(b.x - a.x) / length }
-      return [[
-        { x: a.x + n.x * left, z: a.z + n.z * left },
-        { x: b.x + n.x * left, z: b.z + n.z * left },
-        { x: b.x - n.x * right, z: b.z - n.z * right },
-        { x: a.x - n.x * right, z: a.z - n.z * right },
-      ]]
+    const length = arcLength(wall)
+    if (length < 1e-9) return []
+    // v56 (SPEC v56 rule 6): each point by the normal there, as the wall's own pieces are, so that a curved one's meet with
+    // nothing left between them: the walls over them would leave a sliver of their rest at every joint.
+    const across = alongStations(wall, 0, length).map((s) => {
+      const [p, n] = [pointAt(wall, s), leftNormalAt(wall, s)]
+      return { left: { x: p.x + n.x * left, z: p.z + n.z * left }, right: { x: p.x - n.x * right, z: p.z - n.z * right } }
     })
+    return across.slice(1).map((b, k) => [across[k].left, b.left, b.right, across[k].right])
   })
 }
 
@@ -411,7 +410,7 @@ function lowerWallBodies(view: HouseDoc, levelId: Id, from: number, to: number, 
     const prisms = open
       ? wallPrisms(wall, holesOf(view, wall.id), band.top, band.ends, band.bottom, null, open.get(wall.id) ?? [])
       : wallPrisms(wall, holesOf(view, wall.id), band.top, band.ends, band.bottom)
-    for (const prism of prisms) if (solid(prism)) found.push(prism.corners.map(({ x, z }) => ({ x, z })))
+    for (const prism of clearPrisms(prisms, clearOf(view, wall))) if (solid(prism)) found.push(prism.corners.map(({ x, z }) => ({ x, z })))
   }
   return found
 }

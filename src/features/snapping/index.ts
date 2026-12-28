@@ -14,6 +14,7 @@ export {
   type SnapTarget,
 } from './objectSnap'
 export { clearSnapMark, snapPlanPoint, type PlanSnapRequest } from './snapPoint'
+export { wallCorners, type FaceCorner } from './wallCorners'
 export { objectSnapAllowed, useSnapMark } from './markStore'
 export { eventSnapRadius, useSnapRadius } from './useSnapRadius'
 
