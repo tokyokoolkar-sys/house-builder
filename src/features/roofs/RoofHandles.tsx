@@ -34,11 +34,11 @@ import {
   type ArrowSpec,
 } from './arrows'
 import {
-  OVERHANG_RULE,
   PITCH_RULE,
   THICKNESS_RULE,
   degrees,
   metres,
+  overhangRule,
   withField,
   type FieldKey,
 } from './fields'
@@ -287,7 +287,7 @@ function RoofArrows({ roof, shown, base, linked }: { roof: RoofShape; shown: Roo
         shape="wedge"
         spec={spec}
         value={shown.overhangs[i]}
-        rule={OVERHANG_RULE}
+        rule={overhangRule(roof.style)}
         format={metres}
         label="Change roof overhang"
         apply={field('overhang', i)}
