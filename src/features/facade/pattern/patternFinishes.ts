@@ -1,7 +1,7 @@
 // v36 (SPEC v36 rule 15): the drawn finishes of the facade materials that have no wall finish of their own:
 // terracotta, corten, aluminium, timber (slats) and GRC. Each is a grey picture around white, drawn once in code on
 // first use (as data, not on a canvas: the same in the browser and the tests, and ready at once, so bounced light reads
-// it the first time), repeating once per its tile in metres; a part's coordinates are metres on its faces
+// it the first time) or ahead of it, some rows at a time (finishesAhead), repeating once per its tile in metres; a part's coordinates are metres on its faces
 // (partGeometry), so a thin slat and a tall fin wear the same grain at the same scale. The part's colour, shaded per
 // copy, is the instance (or a cut copy's vertex) colour that tints it.
 //
@@ -17,6 +17,7 @@
 // Each texture carries its exact linear mean (userData.meanLinear), which bounced light reads instead of a read-back.
 import { DataTexture, LinearFilter, LinearMipmapLinearFilter, NoColorSpace, RepeatWrapping, RGBAFormat, SRGBColorSpace, UnsignedByteType } from 'three'
 import type { FacadeMaterialKind } from '../../../core/types'
+import { whenIdle } from '../../../core/whenIdle'
 import { heightToNormals } from '../../finishes/normalMaps'
 
 /** The facade materials drawn here. */
@@ -209,9 +210,8 @@ function spec(kind: DrawnKind): FinishSpec {
   return made
 }
 
-function draw(kind: DrawnKind): Drawn {
-  let done = drawn.get(kind)
-  if (done) return done
+/** A finish drawn row by row, a step for each. */
+function* rows(kind: DrawnKind): Generator<void, Drawn> {
   const finish = spec(kind)
   const [w, h] = finish.size
   const data = new Uint8Array(w * h * 4)
@@ -226,9 +226,33 @@ function draw(kind: DrawnKind): Drawn {
       height[k] = byte / 255
       sum += srgbToLinear(byte / 255)
     }
+    yield
   }
-  done = { spec: finish, data, height, mean: sum / (w * h) }
-  drawn.set(kind, done)
+  return { spec: finish, data, height, mean: sum / (w * h) }
+}
+
+/** What was begun ahead of its first use and is not done, by kind. */
+type Begun<T> = Map<DrawnKind, Generator<void, T>>
+const begunRows: Begun<Drawn> = new Map()
+const begunNormals: Begun<Uint8Array> = new Map()
+
+/** Goes on with a kind's work, begun or not, until it is done or it is `until` (performance.now()); undefined while it is not done. */
+function goOn<T>(begun: Begun<T>, kind: DrawnKind, begin: () => Generator<void, T>, until = Infinity): T | undefined {
+  const steps = begun.get(kind) ?? begin()
+  begun.set(kind, steps)
+  for (;;) {
+    const step = steps.next()
+    if (step.done) {
+      begun.delete(kind)
+      return step.value
+    }
+    if (until !== Infinity && performance.now() >= until) return undefined
+  }
+}
+
+function draw(kind: DrawnKind): Drawn {
+  let done = drawn.get(kind)
+  if (!done) drawn.set(kind, (done = goOn(begunRows, kind, () => rows(kind))!))
   return done
 }
 
@@ -256,7 +280,7 @@ function texture(data: Uint8Array, finish: FinishSpec, colorSpace: string): Data
 }
 
 const maps = new Map<DrawnKind, DataTexture>()
-const normals = new Map<DrawnKind, DataTexture>()
+const normalMaps = new Map<DrawnKind, DataTexture>()
 
 /** A finish's colour map (sRGB), repeating once per its tile in metres; drawn on first use, the same object after. */
 export function finishMap(kind: DrawnKind): DataTexture {
@@ -272,18 +296,21 @@ export function finishMap(kind: DrawnKind): DataTexture {
 
 /** A finish's normal map for the New look, its grey taken as height, repeating as its colour map does. */
 export function finishNormal(kind: DrawnKind): DataTexture {
-  let map = normals.get(kind)
+  let map = normalMaps.get(kind)
   if (!map) {
-    const { height, spec: finish } = draw(kind)
-    // heightToNormals takes a square; a finish that is not square is one width by height, so it is filtered per axis here.
-    map = texture(normalsOf(height, finish), finish, NoColorSpace)
-    normals.set(kind, map)
+    const { spec: finish } = draw(kind)
+    map = texture(goOn(begunNormals, kind, () => normalRows(kind))!, finish, NoColorSpace)
+    normalMaps.set(kind, map)
   }
   return map
 }
 
-/** heightToNormals for any tile: square tiles go to it directly; others are done here the same way (Sobel, wrapping). */
-function normalsOf(height: Float32Array, finish: FinishSpec): Uint8Array {
+/**
+ * heightToNormals for any tile: square tiles go to it directly, in one go; one that is not square is one width by height, so it is
+ * filtered per axis here, row by row, the same way (Sobel, wrapping).
+ */
+function* normalRows(kind: DrawnKind): Generator<void, Uint8Array> {
+  const { height, spec: finish } = draw(kind)
   const [w, h] = finish.size
   if (w === h) return heightToNormals(height, w, finish.strength)
   const out = new Uint8Array(w * h * 4)
@@ -300,6 +327,44 @@ function normalsOf(height: Float32Array, finish: FinishSpec): Uint8Array {
       out[k + 2] = Math.round((0.5 / length + 0.5) * 255)
       out[k + 3] = 255
     }
+    yield
   }
   return out
+}
+
+/** what one go at them may take, in milliseconds, and the longest wait for the next: so little fits into each picture of a page that is never idle */
+const GO_MS = 6
+const NEXT_MS = 30
+
+/**
+ * v55 (SPEC v55 rule 39): draws these kinds' pictures before they are first worn, some rows each time the page has nothing else to
+ * do, or NEXT_MS after the last at the latest; `normals`: New's normal maps too. Then calls `done`. Hands back how to stop:
+ * what is begun is gone on with by whoever wears it first.
+ */
+export function finishesAhead(kinds: readonly DrawnKind[], normals: boolean, done: () => void): () => void {
+  const left = kinds.flatMap((kind) => [
+    (until: number) => {
+      if (drawn.has(kind)) return true
+      const found = goOn(begunRows, kind, () => rows(kind), until)
+      if (found) drawn.set(kind, found)
+      return found !== undefined
+    },
+    (until: number) => {
+      if (!normals || normalMaps.has(kind)) return true
+      const found = goOn(begunNormals, kind, () => normalRows(kind), until)
+      if (found) normalMaps.set(kind, texture(found, spec(kind), NoColorSpace))
+      return found !== undefined
+    },
+  ])
+  let stop = () => {}
+  const next = () => {
+    if (left.length === 0) return done()
+    stop = whenIdle(() => {
+      const until = performance.now() + GO_MS
+      while (left.length > 0 && performance.now() < until && left[0](until)) left.shift()
+      next()
+    }, NEXT_MS)
+  }
+  next()
+  return () => stop()
 }

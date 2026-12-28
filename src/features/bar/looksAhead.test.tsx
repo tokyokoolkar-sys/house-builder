@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { HouseDoc, Selection } from '../../core/types'
 import { setAheadCompiler, meshSort, standInsFor } from '../../scene/gi/shapesAhead'
 import { RailingMeshes } from '../railings/RailingMeshes'
+import { screenFacade } from '../railings/screen/screenFace'
 import { StairMeshes } from '../stairs/StairMeshes'
 import { StoredVoids } from '../voids/VoidMeshes'
 import { isMesh, mountScene, type Rig } from '../walls/testRig'
@@ -46,7 +47,7 @@ afterEach(async () => {
 })
 
 describe('the shaders of the strip’s styles', () => {
-  // Not a Screen, whose pattern comes later, nor plain glass: it has the windows' shader.
+  // Not plain glass: it has the windows' shader. A Screen is below.
   const things: [Selection, () => React.ReactNode, AnyLook[]][] = [
     [{ kind: 'stair', id: 's' }, () => <StairMeshes />, ['plain']],
     [{ kind: 'railing', id: 'r' }, () => <RailingMeshes />, ['plain-solid', 'plain-picket', 'plain-bars']],
@@ -71,6 +72,30 @@ describe('the shaders of the strip’s styles', () => {
         expect(sortsIn(rig).filter((sort) => !made.has(sort)), look).toEqual([])
       }
     })
+
+  // A Slat is made to measure, so all its copies are whole; as high as it comes, all are cut.
+  it.each(['stretch', 'fixed'] as const)('of a Screen too, once its picture is drawn: %s', async (fit) => {
+    const thing = { kind: 'railing', id: 'r' } as const
+    const doc = walled()
+    const facade = screenFacade()
+    doc.railings.r.facade = { ...facade, pattern: { ...facade.pattern!, fit } }
+    open(doc, thing)
+    rig = await mountScene(
+      <>
+        <RailingMeshes />
+        <LooksAhead />
+      </>,
+    )
+    await act(async () => toggleChange('railing'))
+    const coloured = () => [...made].filter((sort) => sort.includes('"vertexColors","true"') || sort.startsWith('[[["normal",3,false],["position",3,false],["uv",2,false]],true,true'))
+    for (let i = 0; i < 100 && coloured().length < 2; i++) await wait(50)
+    expect(coloured()).toHaveLength(2)
+    await act(async () => pickChange(barThing()!, 'plain-screen'))
+    const drawn = () => sortsIn(rig!).filter((sort) => coloured().includes(sort))
+    for (let i = 0; i < 60 && drawn().length === 0; i++) await wait(50)
+    expect(drawn()[0]).toContain(fit === 'fixed' ? '"vertexColors","true"' : '"vertexColors","false"')
+    expect(sortsIn(rig).filter((sort) => !made.has(sort))).toEqual([])
+  })
 
   it('of what the thing wears are kept, for when a pick is taken back', async () => {
     open(barHouse({ stair: { kind: 'spiral' } }), { kind: 'stair', id: 's' })

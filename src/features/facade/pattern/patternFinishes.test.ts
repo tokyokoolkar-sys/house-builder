@@ -1,5 +1,5 @@
 import { NoColorSpace, SRGBColorSpace } from 'three'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { textureMean } from '../../../scene/gi/albedo'
 import { DRAWN_KINDS, finishMap, finishMean, finishNormal, finishPixels, finishTile, type DrawnKind } from './patternFinishes'
 
@@ -163,5 +163,28 @@ describe('the drawn facade finishes (SPEC v36 rule 15)', () => {
       expect(z / n, kind).toBeGreaterThan(0.95)
       expect(finishNormal(kind)).toBe(normal)
     }
+  })
+})
+
+// v55 (SPEC v55 rule 39)
+describe('a finish drawn ahead, some rows at a time', () => {
+  const anew = async () => (vi.resetModules(), import('./patternFinishes'))
+  const bytes = (map: { image: { data: ArrayBufferView | null } }) => Buffer.from((map.image.data as Uint8Array).buffer)
+
+  it.each(['timber', 'terracotta'] as const)('%s is the one that is drawn at once, its normal map too, whether it was done or only begun', async (kind) => {
+    const whole = { map: bytes(finishMap(kind)), normal: bytes(finishNormal(kind)), mean: finishMean(kind) }
+    const same = (its: Awaited<ReturnType<typeof anew>>) => {
+      expect(bytes(its.finishMap(kind)).equals(whole.map)).toBe(true)
+      expect(bytes(its.finishNormal(kind)).equals(whole.normal)).toBe(true)
+      expect(its.finishMean(kind)).toBe(whole.mean)
+    }
+    const done = await anew()
+    await new Promise<void>((resolve) => void done.finishesAhead([kind], true, resolve))
+    same(done)
+    const begun = await anew()
+    const stop = begun.finishesAhead([kind], true, () => expect.unreachable('was stopped'))
+    await new Promise((resolve) => setTimeout(resolve, 80))
+    stop()
+    same(begun)
   })
 })
