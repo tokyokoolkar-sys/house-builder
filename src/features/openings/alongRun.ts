@@ -1,11 +1,11 @@
 // v44 (SPEC v44 E2): the pointer read along an opening's run, so a drag or a resize carries on across the joints the
 // opening may cross. Pure: the handles and the drag only report where the pointer is.
 import { Plane, Ray, Vector3 } from 'three'
-import { OPENING_SNAP_STEP } from '../../core/constants'
 import type { HouseDoc, Id, Opening, Vec2, Wall } from '../../core/types'
 import { wallSides } from '../../core/wallFaces'
 import { arcLength, arcOf, closestAlong, pointAt } from '../walls/arc'
 import { wallLeftNormalAt } from '../walls/wallMath'
+import { snapAlong } from './placement'
 import { crosses, localAt, runAt, wholeRun, type Segment } from './runs'
 
 /**
@@ -162,8 +162,7 @@ export function alongRunNearRay(run: readonly Segment[], ray: Ray, height: numbe
 /** A centre under the pointer, on the move grid from the run's anchor and held within the run ("+ 0": no -0). */
 export function snapAlongRun(run: readonly Segment[], s: number): number {
   if (!run.length) return s
-  const snapped = Math.round(s / OPENING_SNAP_STEP) * OPENING_SNAP_STEP
-  return Math.min(run.at(-1)!.to, Math.max(run[0].from, snapped)) + 0
+  return Math.min(run.at(-1)!.to, Math.max(run[0].from, snapAlong(s))) + 0
 }
 
 const UP = new Vector3(0, 1, 0)

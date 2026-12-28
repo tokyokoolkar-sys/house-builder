@@ -1,13 +1,14 @@
 import { SNAP_RADIUS } from './constants'
 import { distance } from './geometry'
+import { FREE_STEP, snapsOff } from './noSnap'
 import type { Vec2 } from './types'
 import { useUI } from './ui'
 
-/** The wall and room tools' grid step now, in metres (SPEC v9 Q15). */
-export const wallStep = (): number => useUI.getState().gridSizes.wall
+/** The wall and room tools' grid step now, in metres (SPEC v9 Q15). v56: a centimetre with Alt held (SPEC v56 rule 11). */
+export const wallStep = (): number => (snapsOff() ? FREE_STEP : useUI.getState().gridSizes.wall)
 
-/** The points' grid step now: floors, voids, roofs, columns, stair feet. */
-export const shapeStep = (): number => useUI.getState().gridSizes.shape
+/** The points' grid step now: floors, voids, roofs, columns, stair feet. v56: a centimetre with Alt held. */
+export const shapeStep = (): number => (snapsOff() ? FREE_STEP : useUI.getState().gridSizes.shape)
 
 /** Round x and z to the nearest multiple of step. */
 export function snapToGrid(p: Vec2, step: number): Vec2 {

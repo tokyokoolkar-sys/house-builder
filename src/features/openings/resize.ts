@@ -1,5 +1,6 @@
 // The maths of dragging one edge of an opening. Pure, so the handles only report where the pointer is.
 import { OPENING_SIZE_STEP } from '../../core/constants'
+import { FREE_STEP, snapsOff } from '../../core/noSnap'
 import type { OpeningDepth, OpeningFill, OpeningSpec } from '../../core/types'
 import { archRise, openingShape } from '../../core/openingShape'
 import { rounded } from './spec'
@@ -21,7 +22,11 @@ export function resizeEdges(fill: OpeningFill): Edge[] {
   return fill === 'door' || fill === 'doubleDoor' ? ['start', 'end', 'top'] : ['start', 'end', 'top', 'bottom']
 }
 
-const snapped = (metres: number) => rounded(Math.round(metres / OPENING_SIZE_STEP) * OPENING_SIZE_STEP)
+/** v56 (SPEC v56 rule 11): to the centimetre with Alt held */
+const snapped = (metres: number) => {
+  const step = snapsOff() ? FREE_STEP : OPENING_SIZE_STEP
+  return rounded(Math.round(metres / step) * step)
+}
 
 /** A dragged edge stops a step short of its opposite, so the hole never turns inside out. */
 const atLeastStep = (metres: number) => rounded(Math.max(OPENING_SIZE_STEP, metres))

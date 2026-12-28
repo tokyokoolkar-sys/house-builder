@@ -1,5 +1,6 @@
 // The snap marker's state: what the pointer caught last, shown by SnapMarker until the drag ends.
 import { create } from 'zustand'
+import { snapsOff } from '../../core/noSnap'
 import { useUI } from '../../core/ui'
 import type { SnapHit } from './objectSnap'
 
@@ -21,6 +22,6 @@ export const useSnapMark = create<MarkState>()((set, get) => ({
   },
 }))
 
-/** Whether a pointer event may snap to objects: the switch is on and Ctrl is not held (SPEC v11 Q4, Q8). */
+/** Whether a pointer event may snap to objects: the switch is on and Ctrl is not held (SPEC v11 Q4, Q8), v56: nor Alt. */
 export const objectSnapAllowed = (event: { ctrlKey?: boolean } | null | undefined): boolean =>
-  useUI.getState().objectSnap && !event?.ctrlKey
+  useUI.getState().objectSnap && !event?.ctrlKey && !snapsOff()

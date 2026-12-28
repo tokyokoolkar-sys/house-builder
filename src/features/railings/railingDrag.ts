@@ -1,6 +1,7 @@
 // v15 rule 8: moving a selected railing by its handles. The drag previews through a draft; release writes one commit.
 // Plain functions and a store, so the component beside them exports components only.
 import { create } from 'zustand'
+import { snapsOff, toCentimetre } from '../../core/noSnap'
 import { useHouse } from '../../core/store'
 import type { HouseDoc, Railing, Vec2 } from '../../core/types'
 import { hasScreenLength } from './screen/screenFace'
@@ -25,9 +26,10 @@ export function movePoint(railing: Railing, index: number, point: Vec2): Railing
   return { ...railing, nodes }
 }
 
-/** The whole railing moved by (dx, dz) on the plan. */
+/** The whole railing moved by (dx, dz) on the plan; v56 (SPEC v56 rule 11): by whole centimetres with Alt held. */
 export function moveWhole(railing: Railing, dx: number, dz: number): Railing {
-  return { ...railing, nodes: railing.nodes.map((p) => ({ x: p.x + dx, z: p.z + dz })) }
+  const by = snapsOff() ? toCentimetre({ x: dx, z: dz }) : { x: dx, z: dz }
+  return { ...railing, nodes: railing.nodes.map((p) => ({ x: p.x + by.x, z: p.z + by.z })) }
 }
 
 /**

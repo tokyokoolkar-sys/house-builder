@@ -11,6 +11,7 @@ import {
   ROUND_MIN,
 } from '../../core/constants'
 import { levelHeight } from '../../core/levels'
+import { FREE_STEP, snapsOff } from '../../core/noSnap'
 import type { HouseDoc, Id, Opening, OpeningFill, OpeningPreset, OpeningSpec, Vec2, Wall } from '../../core/types'
 import { distance } from '../../core/geometry'
 import { openingShape } from '../../core/openingShape'
@@ -44,9 +45,15 @@ export const FILL_LABELS: Record<OpeningFill, string> = {
   glass: 'Window',
 }
 
+/** Metres along a wall on the snap step; v56 (SPEC v56 rule 11): to the centimetre with Alt held. Kept to the nanometre. */
+export function snapAlong(along: number): number {
+  const step = snapsOff() ? FREE_STEP : OPENING_SNAP_STEP
+  return Math.round(Math.round(along / step) * step * 1e9) / 1e9
+}
+
 /** Rounds to the snap step and keeps the centre on the wall. */
 export function snapOffset(along: number, length: number): number {
-  const snapped = Math.round(along / OPENING_SNAP_STEP) * OPENING_SNAP_STEP
+  const snapped = snapAlong(along)
   // "+ 0" turns -0 into 0.
   return Math.min(length, Math.max(0, snapped)) + 0
 }

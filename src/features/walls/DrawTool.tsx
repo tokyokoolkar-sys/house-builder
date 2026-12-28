@@ -7,6 +7,7 @@ import { COLOR_INVALID, COLOR_POP, INVALID_OPACITY } from '../../core/constants'
 import { DEFAULT_FINISH } from '../../core/finishes'
 import { currentLevel, useActiveLevel } from '../../core/levels'
 import { standingBase } from '../../core/standing'
+import { snapsOff } from '../../core/noSnap'
 import { useHouse } from '../../core/store'
 import { fingerCancelled, tapAllowed } from '../../core/pointer'
 import { useToolKey } from '../../core/toolKeys'
@@ -154,7 +155,8 @@ export function DrawTool({ kind }: { kind: DrawKind }) {
   // A Curve drag from a free end ends on the grid or an object catch, never on the 45° ray (SPEC v19 rule 2).
   const endAt = (point: Vec2, start: Vec2, shift: boolean, ctrlKey: boolean): Vec2 => {
     const { caught } = land(point, ctrlKey)
-    const free = shift || tangent.current !== null
+    // v56 (SPEC v56 rule 11): nor with Alt held, when nothing catches either.
+    const free = shift || tangent.current !== null || snapsOff()
     if (kind === 'wall' && !free && !caught?.exact) clearSnapMark()
     return dragEnd(useHouse.getState().doc, kind, start, point, free, caught, turnRef.current)
   }
@@ -173,11 +175,12 @@ export function DrawTool({ kind }: { kind: DrawKind }) {
       const levelId = currentLevel().id
       const landed = land(point, event.ctrlKey).at
       // With Curve on, a press on a wall's free end starts there, leaving along the wall (SPEC v19 rule 2).
-      const free = kind === 'wall' && useWallSettings.getState().curve ? freeEndAt(doc, levelId, landed, radiusAt(point.x, base, point.z)) : null
+      // v56: with Alt held no end and no wall takes hold of the press.
+      const free = kind === 'wall' && !snapsOff() && useWallSettings.getState().curve ? freeEndAt(doc, levelId, landed, radiusAt(point.x, base, point.z)) : null
       tangent.current = free?.tangent ?? null
       setTangentShown(tangent.current)
       // A room whose press corner lies on a straight wall starts turned along it (SPEC v19 rule 1).
-      if (kind === 'room') {
+      if (kind === 'room' && !snapsOff()) {
         const along = wallTurnAt(doc, levelId, landed)
         if (along !== null) setTurn(along)
       }
