@@ -213,7 +213,10 @@ export const WINDOW_STYLES: readonly WindowStyle[] = ['classic', 'modern']
 export const OPENING_SIZE_STEP = 0.1
 export const OPENING_MIN_SIZE = 0.3
 export const DOOR_MIN_HEIGHT = 1.9
-export const DOOR_MAX_HEIGHT = 2.6
+/** v56 (SPEC v56 rule 17): as tall as the tallest storey (LEVEL_HEIGHT_MAX); taller, one leaf looks like a plank */
+export const DOOR_MAX_HEIGHT = 4
+/** the tallest a window or a hole becomes when it is made a door */
+export const NEW_DOOR_MAX_HEIGHT = 2.6
 /** v16: an opening's outline: rect (as before), arch, or round (a circle) */
 export const OPENING_SHAPES: readonly OpeningShape[] = ['rect', 'arch', 'round']
 /** v16: an arch's rise is at least this, metres (a flat head would be a lintel) */

@@ -1,6 +1,6 @@
 // The opening's head and sill arrows: there on the selected opening, a drag edits through the existing rules.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { GROUND_LEVEL_ID, WALL_THICKNESS } from '../../core/constants'
+import { DOOR_MAX_HEIGHT, GROUND_LEVEL_ID, WALL_THICKNESS } from '../../core/constants'
 import { useHouse } from '../../core/store'
 import { useUI } from '../../core/ui'
 import { arrowCentre, dragArrow, sideView } from '../../scene/arrowTestKit'
@@ -20,9 +20,10 @@ const opening = () => useHouse.getState().doc.openings.o
 const labels = () => useHouse.getState().past.map((entry) => entry.label)
 
 /** A window (sill 0.9, height 1.2 at first) or a door in a 3 m wall along x, selected. */
-async function open(preset: OpeningPreset = 'windowSmall', bulge = 0, active = GROUND_LEVEL_ID) {
+async function open(preset: OpeningPreset = 'windowSmall', bulge = 0, active = GROUND_LEVEL_ID, wallHeight?: number) {
   const doc = addOpening(docWith({ w: [-3, 0, 3, 0] }), 'o', 'w', 3, preset)
   doc.walls.w.bulge = bulge
+  if (wallHeight) doc.walls.w.height = wallHeight
   doc.levels.push({ id: 'l1', height: 3 })
   useHouse.getState().load(doc)
   useUI.setState({ tool: 'select', activeLevelId: active, selection: { kind: 'opening', id: 'o' }, toasts: [] })
@@ -113,10 +114,16 @@ describe('OpeningArrows', () => {
     expect(opening().sill + opening().height).toBe(3)
   })
 
-  it('stops a door at the tallest doors go, with the rule toast once', async () => {
+  it('stops a door at the top of its wall, where that is lower (SPEC v56 rule 17)', async () => {
     await open('door')
-    await dragArrow(rig, 'head', [[0, 0.8, 0], [0, 0.9, 0], [0, 1, 0]])
-    expect(opening().height).toBe(2.6)
+    await dragArrow(rig, 'head', [[0, 1.2, 0], [0, 1.3, 0], [0, 1.4, 0]])
+    expect(opening().height).toBe(3)
+  })
+
+  it('stops a door at the tallest doors go, with the rule toast once', async () => {
+    await open('door', 0, GROUND_LEVEL_ID, 5)
+    await dragArrow(rig, 'head', [[0, 2.2, 0], [0, 2.3, 0], [0, 2.4, 0]])
+    expect(opening().height).toBe(DOOR_MAX_HEIGHT)
     expect(useHouse.getState().past).toHaveLength(1)
     expect(useUI.getState().toasts.filter((t) => t.message.startsWith('Doors are'))).toHaveLength(1)
   })

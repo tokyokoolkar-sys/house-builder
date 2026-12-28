@@ -67,11 +67,13 @@ describe('sizeProblem: the rules that need no wall', () => {
     expect(sizeOn3m(hole({ sill: -0.1 }))).toBe("Can't go below the floor")
   })
 
-  it('stands doors on the floor, 1.9 to 2.6 m tall', () => {
+  it('stands doors on the floor, 1.9 to 4 m tall (SPEC v56 rule 17), and no taller than their wall', () => {
     expect(sizeOn3m(door({ height: 1.9 }))).toBeNull()
-    expect(sizeOn3m(door({ height: 2.6 }))).toBeNull()
-    expect(sizeOn3m(door({ height: 1.8 }))).toBe('Doors are 1.9 to 2.6 m tall')
-    expect(sizeOn3m(double({ height: 2.7 }))).toBe('Doors are 1.9 to 2.6 m tall')
+    expect(sizeOn3m(door({ height: 3 }))).toBeNull()
+    expect(sizeProblem(double({ height: 4 }), 6)).toBeNull()
+    expect(sizeOn3m(door({ height: 1.8 }))).toBe('Doors are 1.9 to 4 m tall')
+    expect(sizeProblem(double({ height: 4.1 }), 6)).toBe('Doors are 1.9 to 4 m tall')
+    expect(sizeOn3m(door({ height: 3.1 }))).toBe('Too tall: the top may reach 3 m here')
     expect(sizeOn3m(door({ sill: 0.1 }))).toBe('Doors stand on the floor')
   })
 

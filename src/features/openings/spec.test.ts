@@ -13,6 +13,14 @@ describe('patchSpec', () => {
     expect(tall).toMatchObject({ height: 2.6, width: 2 })
   })
 
+  it('makes a window through two storeys a door its own storey has room for (SPEC v56 rule 18)', () => {
+    expect(patchSpec({ ...window, width: 1, height: 5.5, sill: 0 }, { fill: 'doubleDoor' }).height).toBe(2.6)
+  })
+
+  it('leaves a tall door its height when its leaves change (SPEC v56 rule 17)', () => {
+    expect(patchSpec({ ...OPENING_PRESETS.door, height: 3.5 }, { fill: 'doubleDoor' })).toMatchObject({ fill: 'doubleDoor', height: 3.5 })
+  })
+
   it('leaves the size alone for glass and holes', () => {
     for (const fill of ['glass', 'none'] as const) {
       expect(patchSpec(window, { fill })).toEqual({ ...window, fill })
