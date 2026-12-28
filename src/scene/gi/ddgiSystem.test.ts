@@ -362,17 +362,18 @@ describe('the BVH buffers (v35)', () => {
       return drawn
     }
     try {
-      const some = boxes(8)
+      const some = boxes(33)
       const bvh = new GIBVH(some, { attributes: { position: 'vec4f' } })
       bvh.allowed = new Set(some)
       await rebuilt(bvh)
       const before = (bvh as unknown as { bvh: unknown }).bvh
       expect(before).toBeTruthy()
-      // Every mesh's own tree is kept, so what is left is the tree over them (15 nodes) and the packing (two pieces a mesh).
+      // Every mesh's own tree is kept: what is left is what to pack and the packing (two pieces a mesh), and before them the
+      // tree over all, which was in one piece with them: its clusters, and its 65 nodes with a look at the clock every 16.
       const run = rebuilt(bvh)
       for (let i = 0; i < 5; i++) await new Promise((resolve) => setTimeout(resolve, 1))
       expect((bvh as unknown as { bvh: unknown }).bvh).toBe(before)
-      expect(await run).toBeGreaterThan(15 + 16)
+      expect(await run).toBeGreaterThanOrEqual(2 * 33 + 2 + 4)
       expect((bvh as unknown as { bvh: unknown }).bvh).not.toBe(before)
     } finally {
       now.mockRestore()

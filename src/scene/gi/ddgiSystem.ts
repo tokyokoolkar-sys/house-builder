@@ -662,7 +662,9 @@ export class GIBVH extends BVHComputeData {
       primitiveLimit: total < 3 ? Infinity : 64,
     })
     await pause(1)
-    while (!bvh.split(() => performance.now() - start >= TREE_SLICE_MS)) await pause(TREE_SLICE_MS)
+    // Asked after every node, it looks at the clock after every sixteenth: a look costs about as much as a small node.
+    let asked = 0
+    while (!bvh.split(() => ++asked % 16 === 0 && performance.now() - start >= TREE_SLICE_MS)) await pause(TREE_SLICE_MS)
     await pause()
 
     // 3. What to pack: each geometry once, each referenced cluster subtree once (as the library does, with maps).
