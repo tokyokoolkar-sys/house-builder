@@ -114,11 +114,13 @@ function partMaterial(part: Pick<OpeningPart, 'material'>, opening: Pick<Opening
 
 /**
  * The brush's name for a box: the frame or the door; brass, glass and spacers take no finish. v34: a spacer is left out of
- * the bounced light's rays, as the glass it stands between is (SPEC v34 rule 11, giSource's UNTRACED).
+ * the bounced light's rays, as the glass it stands between is (SPEC v34 rule 11, giSource's UNTRACED). v56: none is a name of its
+ * own, not undefined, which R3F passes over: the handle of a door made of a window kept the name of the frame it had been.
  */
 const brushPart = ({ material }: Pick<OpeningPart, 'material'>) =>
-  material === 'frame' ? pickData({ part: 'frame' }) : material === 'leaf' ? pickData({ part: 'door' }) : material === 'spacer' ? UNTRACED_DATA : undefined
+  material === 'frame' ? pickData({ part: 'frame' }) : material === 'leaf' ? pickData({ part: 'door' }) : material === 'spacer' ? UNTRACED_DATA : NO_DATA
 const UNTRACED_DATA = { [UNTRACED]: true }
+const NO_DATA = {}
 
 /**
  * A part's userData: the brush's name, or v35 a glass part's unit data with the opening's id in its key (SPEC v35 rule

@@ -21,7 +21,7 @@ import { uprightFaceUVs } from '../finishes/uv'
 import { wall } from '../walls/testDocs'
 import { isMesh, mountScene, type Rig } from '../walls/testRig'
 import { WallMeshes } from '../walls/WallMeshes'
-import { floorWallBodies, nearSides, throughWallBodies } from './besideWalls'
+import { floorWallBodies, nearSides, throughWallBodies, wallRests } from './besideWalls'
 import { FloorsLayer } from './FloorsLayer'
 import { roomsFor } from '../walls/useRooms'
 import { levelSlabOutlines, roomSlabCuts } from './fit'
@@ -202,6 +202,38 @@ it('what was found for the sides of a slab is not kept for another house, nor fo
   // The second of each pair gave the very same objects, and the houses are not one and the same.
   expect(kept).toBeGreaterThanOrEqual(180)
   expect(found.size).toBeGreaterThan(20)
+})
+
+describe('what is left of the walls’ rests', () => {
+  /** the least distance of two parallel lines with all of it between them */
+  const width = (ring: readonly Vec2[]) =>
+    Math.min(
+      ...ring.flatMap((p) =>
+        ring.map((q) => {
+          const length = Math.hypot(q.x - p.x, q.z - p.z)
+          const off = ring.map((r) => ((q.x - p.x) * (r.z - p.z) - (q.z - p.z) * (r.x - p.x)) / length)
+          return length < 1e-9 ? Infinity : Math.max(...off) - Math.min(...off)
+        }),
+      ),
+    )
+
+  it('has no piece, and no tail of one, narrower than the clipper can tell', () => {
+    const count = { pieces: 0, tips: 0, narrowest: Infinity }
+    for (let seed = 1; seed <= 4 * ODD; seed++)
+      for (const left of wallRests(odd(seed)).values())
+        for (const [outline] of left) {
+          count.pieces++
+          count.narrowest = Math.min(count.narrowest, width(outline))
+          outline.forEach((corner, i) => {
+            const [p, q] = [outline.at(i - 1)!, outline[(i + 1) % outline.length]]
+            const sharp = (p.x - corner.x) * (q.x - corner.x) + (p.z - corner.z) * (q.z - corner.z) > 0
+            if (sharp && width([p, corner, q]) < 0.00014) count.tips++
+          })
+        }
+    expect(count.pieces).toBeGreaterThan(300)
+    expect(count.tips).toBe(0)
+    expect(count.narrowest).toBeGreaterThan(0.00014)
+  })
 })
 
 describe('the slabs of an upper storey as drawn', () => {

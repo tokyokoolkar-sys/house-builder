@@ -318,7 +318,8 @@ const restLeft = byText((pieces: Vec2[][], filling: Filling): RestLeft | null =>
   const bounds = Object.values(filling).flat()
   if (hits.every(Boolean) && !pieces.some((piece) => bounds.some((ring) => enters(ring, piece)))) return []
   const [rooms, drawn] = [minus(slabs, open), minus(floors, stairwells)]
-  return rooms && drawn && minus(pieces, [], [...rooms, ...drawn, ...bodies.map((ring) => [ring])])
+  const left = rooms && drawn && minus(pieces, [], [...rooms, ...drawn, ...bodies.map((ring) => [ring])])
+  return left && left.map(([outline, ...inner]) => [withoutHairs(outline), ...inner]).filter(([outline]) => outline.length)
 })
 
 /** The walls whose rest gives way in whole (wallRests with nothing left). */
@@ -334,6 +335,40 @@ export function wallRestKey(doc: HouseDoc, wallId: Id): string {
 
 /** the clipper's grid, per metre: a tenth of a millimetre */
 const GRID = 10000
+/** two corners each put on that grid come off by half its diagonal at most: what is narrower than both together may be no more than that */
+const HAIR = Math.SQRT2 / GRID
+
+/** How wide a triangle is, across its longest side. */
+function triangleWidth(p: Vec2, q: Vec2, r: Vec2): number {
+  const longest = Math.max(Math.hypot(q.x - p.x, q.z - p.z), Math.hypot(r.x - q.x, r.z - q.z), Math.hypot(p.x - r.x, p.z - r.z))
+  return longest && Math.abs((q.x - p.x) * (r.z - p.z) - (q.z - p.z) * (r.x - p.x)) / longest
+}
+
+/**
+ * v56: the outline of a piece left of a rest without the hairs the clipper leaves along an edge askew to its grid, on their own or as
+ * a tail of the piece; empty when it was no more than that. On the plan they are nothing, but they stand as high as the slab: metres
+ * of the wall's colour a hair in front of the slab's edge. A corner goes when it is the tip of a sliver narrower than HAIR,
+ * and not when it is blunt: those of a wall bent a little would all go, one after the other.
+ */
+function withoutHairs(outline: readonly Vec2[]): Vec2[] {
+  const left = [...outline]
+  for (let i = 0, kept = 0; kept < left.length; ) {
+    if (left.length < 3) return []
+    const at = i % left.length
+    const [before, corner, after] = [left.at(at - 1)!, left[at], left[(at + 1) % left.length]]
+    const [p, q] = [before, after].map(({ x, z }) => ({ x: x - corner.x, z: z - corner.z }))
+    if (p.x * q.x + p.z * q.z > 0 && triangleWidth(before, corner, after) <= HAIR) {
+      left.splice(at, 1)
+      // The one before it may be a tip now.
+      i = at + left.length - 1
+      kept = 0
+    } else {
+      i = at + 1
+      kept++
+    }
+  }
+  return left
+}
 
 /**
  * The union of `rings` less the union of `holes` and of the polygons `less`, as polygons (an outline and its holes,

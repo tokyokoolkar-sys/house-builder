@@ -100,6 +100,8 @@ it('is what the same house loaded anew shows, whatever of it changed', async () 
     ['wider, higher, lower', (d) => void Object.assign(at(d, 'up-e'), { width: 1.7, height: 1.1, sill: 0.6 })],
     ['turned', (d) => void (at(d, 'up-s').flip = true)],
     ['deeper in its wall', (d) => void (at(d, 'up-e').depth = 'left')],
+    ['of many panes', (d) => void (at(d, 'up-on').panes = { across: 3, down: 2 })],
+    ['a door in its place', (d) => void Object.assign(at(d, 'up-on'), structuredClone(OPENING_PRESETS.door))],
     ['its frame painted', (d) => void (at(d, 'up-e').frame = { kind: 'metal', color: '#112233' } as never)],
     ['its leaf painted', (d) => void (at(d, 'up-s').leaf = { kind: 'wood', color: '#443322' } as never)],
     ['another shape', (d) => void (at(d, 'up-n').shape = 'arch')],
