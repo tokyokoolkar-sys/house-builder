@@ -207,9 +207,10 @@ const SLICE_MS = 8
 const TREE_SLICE_MS = 5
 /**
  * v55: a rebuild under way does nothing in a picture that follows one with a change in it, as the next one is likely to have one
- * too; all in all it lets pictures go by for no longer than this (ms), so that someone who never stops sees new light as well
+ * too; all in all it lets pictures go by for no longer than this (ms), so that someone who never stops sees new light as well, and
+ * the light of a short stop comes at most 0.25 s later for it (holdLag.test.ts)
  */
-const HOLD_MS = 600
+const HOLD_MS = 150
 /** v55: a hand that moves with the button down is taken to go on with the change for this long (ms) after the last one it made */
 const HAND_MS = 150
 /** v55: how often a rebuild looks again for shapes that changed while it built the others, before it goes on */

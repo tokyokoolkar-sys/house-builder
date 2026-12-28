@@ -446,8 +446,8 @@ describe('the BVH buffers (v35)', () => {
       expect(run.done).toBe(true)
       expect(run.bvh.ready).toBe(true)
       expect(drawn).toBeGreaterThan(still)
-      // 600 ms of the clock above, which ticks at every look at it: twice a picture let go by.
-      expect(drawn).toBeLessThanOrEqual(still + 60)
+      // 150 ms of the clock above, which ticks at every look at it: twice a picture let go by.
+      expect(drawn).toBeLessThanOrEqual(still + 15)
     })
 
     it('waits for nothing on a hidden page', async () => {
