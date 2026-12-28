@@ -4,6 +4,7 @@
 import { expandAfter } from '../features/repeat/expand'
 import { useHouse } from './store'
 import type { HouseDoc } from './types'
+import { isPublished, publish } from './untouched'
 export { VIRTUAL_MARK, virtualId, virtualOf } from './virtual'
 
 const views = new WeakMap<HouseDoc, HouseDoc>()
@@ -18,6 +19,7 @@ export function houseView(doc: HouseDoc): HouseDoc {
     const published = useHouse.getState().doc === doc
     view = expandAfter(published ? last : null, doc)
     views.set(doc, view)
+    if (isPublished(doc)) publish(view)
     if (published) last = { doc, view }
   }
   return view

@@ -5,6 +5,7 @@ import { CARRY_ON_TURN, OPENING_END_MARGIN, SLAB_THICKNESS } from '../../core/co
 import { bottomOf, levelBase, levelHeight, wallRisesInto, wallTop } from '../../core/levels'
 import { openingShape } from '../../core/openingShape'
 import type { HouseDoc, Id, Level, Opening, OpeningDepth, Vec2, Wall } from '../../core/types'
+import { isPublished } from '../../core/untouched'
 import { wallSides } from '../../core/wallFaces'
 import { arcLength, arcOf, pointAt, subBulge, tangentAt } from '../walls/arc'
 import { endPoint, endsAt, intoWall, SAME, type EndIndex, type WallEnd } from './cornerEnd'
@@ -257,8 +258,19 @@ interface Reading {
 const readings = new WeakMap<Record<Id, Opening>, WeakMap<Record<Id, Wall>, Reading>>()
 const sameList = (list: readonly unknown[], values: readonly unknown[]) => list.length === values.length && list.every((value, i) => value === values[i])
 
+/** v56: the reading of a house as published: such a one does not change, so it is looked through once, not at every question. */
+const settled = new WeakMap<HouseDoc, Reading>()
+
 /** The document's reading, kept while it holds (see Reading). */
 export function readingOf(doc: HouseDoc): Reading {
+  const known = settled.get(doc)
+  if (known) return known
+  const reading = currentReading(doc)
+  if (isPublished(doc)) settled.set(doc, reading)
+  return reading
+}
+
+function currentReading(doc: HouseDoc): Reading {
   const byWalls = readings.get(doc.openings) ?? new WeakMap<Record<Id, Wall>, Reading>()
   readings.set(doc.openings, byWalls)
   const [walls, openings, roofs] = [Object.values(doc.walls), Object.values(doc.openings), Object.values(doc.roofs ?? {})]
