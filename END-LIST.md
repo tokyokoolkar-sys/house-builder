@@ -119,6 +119,7 @@
 - v52: the plants' lighter weights for phones and tablets are not tried on one.
 - v54: in Walk with Bounced light off, and in WebGL, the light goes with the walker, so from a room the outdoors through the window is still the bright, bluish one, and from outdoors the rooms look darker. Nothing in the scene knows there what is indoors.
 - v54: with Bounced light on, rooms in Walk are dimmer for the moment the probes warm up after opening.
+- The boards of a door run sideways where its leaf is under an arch or in a curved wall, and upright in a straight one (older than v56).
 - v53: the streets are not tried on a phone or a tablet.
 - While Time is dragged, a rare stray frame goes over 33.3 ms (live before v53 as well as with its streets); the cause is not found.
 - The first click after a rest has a frame of 66 to 114 ms with nothing built in it (older than v53); not looked into.

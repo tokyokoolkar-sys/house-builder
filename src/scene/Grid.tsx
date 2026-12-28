@@ -12,6 +12,13 @@ const noRaycast = () => null
 
 /** v56 (SPEC v56 rule 9): light lines vanish on a light floor, so there they are dark while it is day (useNight). */
 const COLORS: Record<GridTone, string> = { light: '#fff8e6', dark: '#3a2f25', clear: '#fff8e6' }
+/**
+ * v56 (SPEC v56 rule 9): how strong the lines are. Dark ones need more: in full sun a light floor is brighter than the
+ * picture can show, and a faint line on it stays as good as white.
+ */
+const STRENGTH: Record<GridTone, number> = { light: 0.42, dark: 0.6, clear: 0.42 }
+/** The finer step's lines, against those of the wall step. */
+const FINE = 0.2 / 0.42
 /** after glass floors and water, which are drawn at 1 */
 const CLEAR_ORDER = 2
 
@@ -32,8 +39,8 @@ function Lines({ points, color, order, opacity }: { points: number[]; color: str
   )
 }
 
-/** Lines every `step` metres, leaving out those every `skip`. */
-function Mesh({ levelId, step, skip, opacity }: { levelId: string; step: number; skip?: number; opacity: number }) {
+/** Lines every `step` metres, leaving out those every `skip`; `share` of their full strength. */
+function Mesh({ levelId, step, skip, share = 1 }: { levelId: string; step: number; skip?: number; share?: number }) {
   // v19: across the doc's lot.
   const hx = useHouse((s) => lotHalf(s.doc).x)
   const hz = useHouse((s) => lotHalf(s.doc).z)
@@ -41,9 +48,10 @@ function Mesh({ levelId, step, skip, opacity }: { levelId: string; step: number;
   // v56 (SPEC v56 rule 10): worked out anew only when a floor, the lot or the grid's size is another.
   const lines = useMemo(() => gridOnFloors(floors, { hx, hz, step, skip }), [floors, hx, hz, step, skip])
   const night = useNight()
-  return (Object.keys(lines) as GridTone[]).map((tone) =>
-    lines[tone].length ? <Lines key={tone} points={lines[tone]} color={COLORS[night ? 'light' : tone]} order={tone === 'clear' ? CLEAR_ORDER : 0} opacity={opacity} /> : null,
-  )
+  return (Object.keys(lines) as GridTone[]).map((tone) => {
+    const drawn = night ? 'light' : tone
+    return lines[tone].length ? <Lines key={tone} points={lines[tone]} color={COLORS[drawn]} order={tone === 'clear' ? CLEAR_ORDER : 0} opacity={share * STRENGTH[drawn]} /> : null
+  })
 }
 
 /**
@@ -58,8 +66,8 @@ export function Grid() {
   const { id, base } = useActiveLevel()
   return (
     <group position-y={base}>
-      <Mesh levelId={id} step={sizes.wall} opacity={0.42} />
-      {showFine ? <Mesh levelId={id} step={sizes.shape} skip={sizes.wall} opacity={0.2} /> : null}
+      <Mesh levelId={id} step={sizes.wall} />
+      {showFine ? <Mesh levelId={id} step={sizes.shape} skip={sizes.wall} share={FINE} /> : null}
     </group>
   )
 }

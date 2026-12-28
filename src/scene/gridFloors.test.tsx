@@ -53,6 +53,8 @@ const settle = () => act(async () => void (await new Promise((done) => setTimeou
 const show = (state: Partial<ReturnType<typeof useUI.getState>>) => act(async () => useUI.setState(state))
 const lines = () => rig.find(isGrid)
 const colour = (line: LineSegments) => (line.material as LineBasicMaterial).color
+/** How strong the dark lines are, and the light ones. */
+const strengths = () => [false, true].map((light) => [...new Set(lines().filter((line) => colour(line).r > 0.5 === light).map((line) => (line.material as LineBasicMaterial).opacity.toFixed(2)))].sort())
 
 /** The lines over a spot, as drawn: their heights in the world, and in what. */
 function over(x: number, z: number): { y: number; light: boolean }[] {
@@ -149,12 +151,13 @@ describe('the lines read on every floor (rule 9)', () => {
     const [light, dark] = ['light', 'dark'].map((tone) => {
       const line = lines().find((one) => colour(one).r > 0.5 === (tone === 'light'))!
       const { r, g, b } = colour(line)
-      return 0.2126 * r + 0.7152 * g + 0.0722 * b
+      return { lum: 0.2126 * r + 0.7152 * g + 0.0722 * b, opacity: (line.material as LineBasicMaterial).opacity }
     })
     for (let grey = 0; grey < 256; grey += 5) {
       const color = `#${grey.toString(16).padStart(2, '0').repeat(3)}` as ColorRef
       const floor = new Color(color).r
-      const line = floor + 0.42 * ((gridTone({ kind: 'tile', color }) === 'dark' ? dark : light) - floor)
+      const drawn = gridTone({ kind: 'tile', color }) === 'dark' ? dark : light
+      const line = floor + drawn.opacity * (drawn.lum - floor)
       expect((Math.max(floor, line) + 0.05) / (Math.min(floor, line) + 0.05), color).toBeGreaterThan(1.25)
     }
   })
@@ -189,6 +192,16 @@ describe('the lines on a light floor through the hours (rule 9)', () => {
     expect(onTile()).toBe(true)
     await at({ hour: 12, mood: 'night' })
     expect(onTile()).toBe(true)
+  })
+
+  it('are stronger where they are dark, the finer step in the same proportion, and all as light ones are at night', async () => {
+    await show({ tool: 'floor', gridSizes: { ...useUI.getState().gridSizes, wall: 1, shape: 0.5 } })
+    await at({ hour: 12 })
+    expect(strengths()).toEqual([['0.29', '0.60'], ['0.20', '0.42']])
+    await at({ hour: 22 })
+    expect(strengths()).toEqual([[], ['0.20', '0.42']])
+    await act(async () => useLookStore.setState({ look: 'classic' }))
+    expect(strengths()).toEqual([['0.29', '0.60'], ['0.20', '0.42']])
   })
 
   it('are dark at every hour in Classic, whose light is the same at all of them', async () => {
