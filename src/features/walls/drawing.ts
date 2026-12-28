@@ -30,6 +30,9 @@ export interface Catch {
 const stepsInLot = (half: number, from: number, direction: number) =>
   direction === 0 ? Infinity : Math.floor((half - from * direction) / wallStep() + 1e-9)
 
+/** A coordinate moved on by `by`, to the nanometre: -7.27 and 5 are -2.27, not -2.2699999999999996 (v56). Not moved, it stays to the last digit. */
+const movedBy = (from: number, by: number): number => (by === 0 ? from : Math.round((from + by) * 1e9) / 1e9) + 0
+
 /** The grid point on the nearest of the eight 45° rays from `start`, judged on the raw pointer. */
 function endOnRay(lot: HasLot, start: Vec2, pointer: Vec2): Vec2 {
   const half = lotHalf(lot)
@@ -42,7 +45,7 @@ function endOnRay(lot: HasLot, start: Vec2, pointer: Vec2): Vec2 {
   const step = wallStep()
   const nearest = Math.round((dx * sx + dz * sz) / ((sx * sx + sz * sz) * step))
   const steps = Math.max(0, Math.min(nearest, stepsInLot(half.x, start.x, sx), stepsInLot(half.z, start.z, sz)))
-  return { x: start.x + sx * steps * step + 0, z: start.z + sz * steps * step + 0 }
+  return { x: movedBy(start.x, sx * steps * step), z: movedBy(start.z, sz * steps * step) }
 }
 
 /**
