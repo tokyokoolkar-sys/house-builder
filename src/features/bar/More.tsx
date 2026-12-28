@@ -7,6 +7,7 @@ import { BAR_NAMES, useBarThing, type BarThing } from './barThing'
 import { useLeaving } from './leaving'
 import { RailingMore } from './RailingMore'
 import { StairMore } from './StairMore'
+import { useStillRows } from './stillRows'
 import './bar.css'
 
 const moreButton = () => document.querySelector<HTMLElement>('.bar .bar-more-button')
@@ -14,6 +15,7 @@ const moreButton = () => document.querySelector<HTMLElement>('.bar .bar-more-but
 function Card({ thing: { kind, id } }: { thing: BarThing }) {
   const card = useRef<HTMLElement>(null)
   useLeaving(card, moreButton)
+  useStillRows(card)
   useEffect(() => measured('more')(card.current), [])
   useLayoutEffect(() => {
     const element = card.current

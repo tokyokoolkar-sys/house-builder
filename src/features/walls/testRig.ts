@@ -48,7 +48,7 @@ export async function mountScene(content: ReactNode) {
   store.getState().camera.lookAt(0, 0, 0)
   store.getState().camera.updateMatrixWorld()
 
-  const target = { setPointerCapture: () => {}, releasePointerCapture: () => {}, hasPointerCapture: () => true }
+  const target = Object.assign(new EventTarget(), { setPointerCapture: () => {}, releasePointerCapture: () => {}, hasPointerCapture: () => true })
 
   /** Sends one DOM pointer event aimed at a world point; `ctrlKey` held as Ctrl is (object snapping off), `shiftKey` as Shift. */
   async function send(type: EventName, [x, y, z]: World, buttons = 0, ctrlKey = false, shiftKey = false) {
@@ -58,6 +58,10 @@ export async function mountScene(content: ReactNode) {
     const name = type === 'Click' || type === 'DoubleClick' ? (`on${type}` as const) : (`onPointer${type}` as const)
     const offsetX = ((ndc.x + 1) / 2) * SIZE
     const offsetY = ((1 - ndc.y) / 2) * SIZE
+    // As on a page: the canvas hears it before R3F on its wrapper does, and may keep it.
+    const heard = new Event(type === 'Click' ? 'click' : `pointer${type.toLowerCase()}`)
+    if (type !== 'DoubleClick') target.dispatchEvent(heard)
+    if (heard.cancelBubble) return
     await act(async () => {
       manager.handlers![name]({
         type: type === 'DoubleClick' ? 'dblclick' : type.toLowerCase(),

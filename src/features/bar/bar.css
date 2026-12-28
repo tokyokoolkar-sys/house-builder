@@ -210,6 +210,8 @@
 .hud .bar-more {
   width: 300px;
   outline: none;
+  /* Its rows are kept in their place by stillRows, which the browser's own way of doing that would add to. */
+  overflow-anchor: none;
 }
 
 .bar-more-head {
@@ -277,6 +279,14 @@
 
 .bar-more > .bar-problem + .option-group {
   margin-top: 12px;
+}
+
+/* One that came where it could not be seen stands over the rows at an end of the card until it is scrolled (stillRows). */
+.hud .bar-more > .bar-problem[data-aside] {
+  position: sticky;
+  z-index: 1;
+  background: linear-gradient(rgb(240 170 40 / 0.2) 0 0), var(--cream);
+  box-shadow: 0 0 0 8px var(--cream);
 }
 
 .bar-pop .finish-chips {
