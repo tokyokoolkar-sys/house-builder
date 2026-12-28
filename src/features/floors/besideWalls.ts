@@ -40,7 +40,7 @@ interface Standing {
 const standingOf = new WeakMap<object, Map<Id, Standing[]>>()
 
 /** The walls of a level standing on its floor (not on a platform), each with its lowest band. */
-function standing(view: HouseDoc, levelId: Id): Standing[] {
+export function standing(view: HouseDoc, levelId: Id): Standing[] {
   const rest = restOf(view)
   let levels = standingOf.get(rest)
   if (!levels) standingOf.set(rest, (levels = new Map()))

@@ -10,7 +10,7 @@ import { hasLevelAbove, levelTop, useLevelPlace } from '../../core/levels'
 import { useHouse } from '../../core/store'
 import type { HouseDoc, Id, Vec2, WallFinish } from '../../core/types'
 import { useUI } from '../../core/ui'
-import { useRoomLook, useSlabEdge } from '../finishes/roomFinishes'
+import { useRoomEdge, useRoomLook } from '../finishes/roomFinishes'
 import { selectRoomAt } from '../rooms/roomFinish'
 import { useCutSheet } from '../shapes/cut/targets'
 import { useCutGeometry } from '../shapes/cut/useCut'
@@ -102,11 +102,23 @@ interface RoomSlabProps {
 function RoomSlab({ levelId, base, room, cuts, top, outline }: RoomSlabProps) {
   const pick = useRoomPick(levelId)
   const { floor } = useRoomLook(levelId, room)
-  // The level's own edge finish, else the ceiling colour of the room below.
-  const edge = useSlabEdge(levelId, room.polygon)
-  // The edge and underside are one material, which the brush paints as the level's slab edge.
-  const tag = pickData({ room: { levelId, id: room.id }, parts: ['floor', 'slabEdge'] })
-  return <HoledSlab outline={outline} cuts={cuts} voids top={top} base={base} levelId={levelId} material={floor} edge={edge} userData={tag} {...pick} />
+  // Its own edge finish, its level's, else the ceiling colour of the room below (v56: but for the walls standing on it).
+  const { finish, painted } = useRoomEdge(levelId, room)
+  return (
+    <HoledSlab
+      outline={outline}
+      cuts={cuts}
+      voids
+      top={top}
+      base={base}
+      levelId={levelId}
+      material={floor}
+      edge={finish}
+      painted={painted}
+      tag={{ room: { levelId, id: room.id }, parts: ['floor', 'slabEdge'] }}
+      {...pick}
+    />
+  )
 }
 
 /** How far a ceiling hangs below the slab's underside, so the two do not fight for the same pixels. */
