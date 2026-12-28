@@ -492,7 +492,7 @@ export function ownedVoidHoles(doc: HouseDoc, levelId: Id): OwnedHole[] {
 export const slabHoles = (doc: HouseDoc, levelId: Id): Vec2[][] => [...stairHoles(doc, levelId), ...voidHoles(doc, levelId)]
 
 /** One piece of floor: its outer edge and the holes inside it. */
-interface Piece {
+export interface Piece {
   outline: Vec2[]
   holes: Vec2[][]
 }
@@ -541,7 +541,7 @@ function difference(outline: readonly Vec2[], holes: readonly Vec2[][]): { steps
  * touch, be concave, reach past the outline or run right across it. In what comes back no two edges
  * cross or lie on each other, outer rings wind with positive signedArea and holes the other way.
  */
-function cut(outline: readonly Vec2[], holes: readonly Vec2[][]): Piece[] {
+export function slabPieces(outline: readonly Vec2[], holes: readonly Vec2[][]): Piece[] {
   const { steps, polygons } = difference(outline, holes)
   // v43 (SPEC v43 J3): a corner the clipper was given goes back where it was, off its grid, so a side along a wall's
   // face stays in that face; only the corners it makes (where edges cross) keep the grid.
@@ -631,6 +631,17 @@ export function slabTriangles(
   beside: readonly (readonly Vec2[])[] = [],
   through: readonly (readonly Vec2[])[] = [],
 ): SlabTriangles {
+  return slabSolid(slabPieces(outline, holes), bottom, top, beside, through)
+}
+
+/** slabTriangles of an outline its holes are already cut out of (slabPieces). */
+export function slabSolid(
+  pieces: readonly Piece[],
+  bottom: number,
+  top: number,
+  beside: readonly (readonly Vec2[])[] = [],
+  through: readonly (readonly Vec2[])[] = [],
+): SlabTriangles {
   const corners: number[] = []
   const corner = (p: Vec2, y: number) => corners.push(p.x, y, p.z)
   const side = (p: Vec2, q: Vec2, low: number, high: number) => {
@@ -641,7 +652,6 @@ export function slabTriangles(
     corner(q, high)
     corner(p, high)
   }
-  const pieces = cut(outline, holes)
   const floor = floorOf(pieces)
   for (const triangle of floor) for (const p of triangle) corner(p, top)
   const topCount = corners.length / 3

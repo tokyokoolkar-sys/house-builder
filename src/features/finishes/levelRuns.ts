@@ -157,6 +157,33 @@ export function useLevelRuns(levelId: Id | undefined): UprightRuns {
   }, [key])
 }
 
+/** The runs near each slab's sides, and what they were picked from: for as long as the slab keeps its sides. */
+const nearOf = new WeakMap<Sides, { from: readonly RunLookup[]; runs: UprightRuns }>()
+type Sides = readonly (readonly [Vec2, Vec2])[]
+
+/**
+ * v56: of the level's runs (useLevelRuns) those the upright faces along these sides, or up to `inwards` metres in from them, can
+ * take u from: they are laid by these as by all, and the same object while these are the same. A wall moved anywhere changes the
+ * runs of its level, and each slab of the storey was laid anew for it.
+ */
+export function useRunsNear(levelId: Id | undefined, sides: Sides, inwards: number): UprightRuns {
+  return useView((view) => runsNear(view, levelId, sides, inwards))
+}
+
+export function runsNear(view: HouseDoc, levelId: Id | undefined, sides: Sides, inwards: number): UprightRuns {
+  const at = view.levels.findIndex((level) => level.id === levelId)
+  if (at < 0) return NO_RUNS
+  const here = levelRuns(view, view.levels[at].id)
+  const from = [here.walls, at > 0 ? levelRuns(view, view.levels[at - 1].id).walls : NO_RUNS, here.edges].flatMap(({ runs }) => runs)
+  const was = nearOf.get(sides)
+  if (was && was.from.length === from.length && was.from.every((runs, i) => runs === from[i])) return was.runs
+  const near = from.map((runs) => runs.near(sides, inwards)).filter((faces) => faces.length)
+  const key = near.map(keyOf).join('|')
+  const runs = was?.runs.key === key ? was.runs : near.length ? { key, runs: near.map((faces) => new RunLookup(faces)) } : NO_RUNS
+  nearOf.set(sides, { from, runs })
+  return runs
+}
+
 /**
  * The runs worked out under a key. A key just read from the doc is always there (it was read last, and KEPT is far more
  * than one doc makes); one missing would lay faces by their own runs alone, so it is told.

@@ -4,6 +4,7 @@ import { DEFAULT_FINISH } from '../../core/finishes'
 import { pointInPolygon, signedArea } from '../../core/geometry'
 import type { HouseDoc, Id, RoomFinish, RoomSelection, Vec2 } from '../../core/types'
 import { useUI } from '../../core/ui'
+import { isPublished } from '../../core/untouched'
 import { roomsFor } from '../walls/useRooms'
 import type { Room } from '../walls/rooms'
 
@@ -23,10 +24,25 @@ export function roomAt(rooms: readonly Room[], at: Vec2): Room | undefined {
  * lies in it, and in no smaller room of the level. None when no finish is pinned there.
  */
 export function roomFinishFor(doc: HouseDoc, levelId: Id, room: Room): RoomFinish | undefined {
+  if (!isPublished(doc)) return pinnedIn(doc, levelId).get(room.id)
+  let levels = pinned.get(doc)
+  if (!levels) pinned.set(doc, (levels = new Map()))
+  let found = levels.get(levelId)
+  if (!found) levels.set(levelId, (found = pinnedIn(doc, levelId)))
+  return found.get(room.id)
+}
+
+/** v56: the finishes of a published house by the room they lie in, found once: every room's slab, floor and pick asks. */
+const pinned = new WeakMap<HouseDoc, Map<Id, Map<string, RoomFinish>>>()
+
+function pinnedIn(doc: HouseDoc, levelId: Id): Map<string, RoomFinish> {
   const rooms = roomsFor(doc, levelId)
-  return Object.values(doc.rooms).find(
-    (finish) => finish.levelId === levelId && roomAt(rooms, finish.at)?.id === room.id,
-  )
+  const found = new Map<string, RoomFinish>()
+  for (const finish of Object.values(doc.rooms)) {
+    const room = finish.levelId === levelId ? roomAt(rooms, finish.at) : undefined
+    if (room && !found.has(room.id)) found.set(room.id, finish)
+  }
+  return found
 }
 
 /** What a room shows when no finish is pinned in it: oak floor, chalk ceiling. */

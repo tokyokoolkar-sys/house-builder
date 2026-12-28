@@ -5,6 +5,7 @@ import { pointInPolygon } from '../../core/geometry'
 import { levelIndex } from '../../core/levels'
 import { isHidden } from '../../core/lockFlags'
 import type { FloorShape, HouseDoc, Id, Vec2 } from '../../core/types'
+import { byText } from '../../core/byText'
 import { restOf } from '../../core/untouched'
 import { windowsThroughFloor, type ThroughWindow } from '../openings/throughWindows'
 import { roomsFor } from '../walls/useRooms'
@@ -169,8 +170,8 @@ function shared(a: readonly Vec2[], b: readonly Vec2[]): number {
 const GRID = 10000
 let warned = false
 
-/** The outer rings of a less b. A piece's hole would be b's inside, which only a nested b has, so holes are left out. */
-function minus(a: readonly Vec2[], b: readonly Vec2[]): Vec2[][] {
+/** The outer rings of a less b. A piece's hole would be b's inside, which only a nested b has, so holes are left out. v56: kept (byText). */
+const minus = byText((a: readonly Vec2[], b: readonly Vec2[]): Vec2[][] => {
   const grid = (ring: readonly Vec2[]): [number, number][] => ring.map((p) => [Math.round(p.x * GRID), Math.round(p.z * GRID)])
   try {
     return polygonClipping.difference([grid(a)], [grid(b)]).map(([outer]) => outer.slice(1).map(([x, z]) => ({ x: x / GRID, z: z / GRID })))
@@ -179,7 +180,7 @@ function minus(a: readonly Vec2[], b: readonly Vec2[]): Vec2[][] {
     warned = true
     return []
   }
-}
+})
 
 /**
  * What is cut out of one room's slab where it meets the level's other rooms (SPEC v42 rule F3): a neighbour's room
@@ -190,10 +191,12 @@ function minus(a: readonly Vec2[], b: readonly Vec2[]): Vec2[][] {
  */
 export function roomSlabCuts(rooms: readonly { polygon: readonly Vec2[]; slab: readonly Vec2[] }[], index: number): Vec2[][] {
   const own = rooms[index]
+  const box = boxOf([...own.polygon, ...own.slab])
   return rooms.flatMap((other, j) => {
-    if (j === index) return []
+    // v56: a room clear of this one cuts nothing and lies in neither: the clipper went through the whole storey for each of its slabs.
+    if (j === index || !touches(box, boxOf([...other.polygon, ...other.slab]))) return []
     if (nestedIn(other.polygon, own.polygon)) return [[...other.slab]]
     if (nestedIn(own.polygon, other.polygon)) return []
-    return j < index ? [[...other.polygon], ...minus(other.slab, own.polygon)] : [[...other.polygon]]
+    return j < index ? [[...other.polygon], ...minus(other.slab, own.polygon).map((ring) => [...ring])] : [[...other.polygon]]
   })
 }

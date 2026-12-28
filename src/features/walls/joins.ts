@@ -5,7 +5,7 @@ import { wallReach, wallSides, wallThickness } from '../../core/wallFaces'
 import { distance } from '../../core/geometry'
 import { bottomOf, levelBase, levelIndex, wallTop } from '../../core/levels'
 import type { HouseDoc, Id, Vec2, Wall } from '../../core/types'
-import { restOf } from '../../core/untouched'
+import { isPublishedList, restOf } from '../../core/untouched'
 import { arcLength, arcOf, circleCircle, lineCircle, tangentAt, type Circle } from './arc'
 import { TOLERANCE } from './planar'
 import { alongX, asOneLevel, isSquare, junctionsOf, wallEnds, type Member } from './wallShape'
@@ -413,8 +413,22 @@ export function freeAtTop(doc: HouseDoc): Map<Id, [boolean, boolean]> {
 }
 
 /** The walls standing up to the active level, and per height stretch between their bottoms and tops, who stands there, how they join, and which ends meet another wall. */
-function heightStretches(doc: HouseDoc, activeId: Id) {
+function heightStretches(doc: HouseDoc, activeId: Id): Stretches {
   const shownUpTo = Math.max(0, levelIndex(doc, activeId))
+  if (!isPublishedList(doc.walls) || !isPublishedList(doc.levels)) return workOutStretches(doc, shownUpTo)
+  let known = stretchesOf.get(doc.walls)
+  if (known?.levels !== doc.levels) stretchesOf.set(doc.walls, (known = { levels: doc.levels, upTo: new Map() }))
+  let found = known.upTo.get(shownUpTo)
+  if (!found) known.upTo.set(shownUpTo, (found = workOutStretches(doc, shownUpTo)))
+  return found
+}
+
+type Stretches = ReturnType<typeof workOutStretches>
+
+/** v56: by the walls and storeys of a published house, all that is read: the walls drawn, the slabs and the free ends ask for the same. Read only. */
+const stretchesOf = new WeakMap<HouseDoc['walls'], { levels: HouseDoc['levels']; upTo: Map<number, Stretches> }>()
+
+function workOutStretches(doc: HouseDoc, shownUpTo: number) {
   const standing = Object.values(doc.walls)
     .filter((wall) => levelIndex(doc, wall.levelId) <= shownUpTo)
     .map((wall) => {

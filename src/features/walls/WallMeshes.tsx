@@ -28,6 +28,7 @@ import { pickData } from '../../core/pick'
 import { useWallRuns } from '../finishes/levelRuns'
 import { useIsHidden } from '../../core/visibility'
 import { clickSlop, fromFinger } from '../../core/pointer'
+import { sameValue } from '../../core/sameValue'
 
 const NO_OPENINGS: Opening[] = []
 const NO_BANDS: Band[] = []
@@ -172,7 +173,7 @@ function WallMesh({ wall, openings, bands, open, clear, outside }: WallMeshProps
 }
 
 // Compared by value: a commit can make every object of the house anew (core/store.ts), so another one says nothing.
-const MemoWallMesh = memo(WallMesh, (before, after) => JSON.stringify(before) === JSON.stringify(after))
+const MemoWallMesh = memo(WallMesh, sameValue)
 
 export function WallMeshes() {
   const walls = useView((v) => v.walls)

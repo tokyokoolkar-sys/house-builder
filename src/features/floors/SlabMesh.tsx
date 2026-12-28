@@ -6,12 +6,12 @@ import { AUTO_FLOOR_Y } from '../../core/constants'
 import { DEFAULT_FINISH } from '../../core/finishes'
 import { pickData, type PartName, type PartTag, type PickTag } from '../../core/pick'
 import type { FloorFinish, Id, Vec2, WallFinish } from '../../core/types'
-import { useLevelRuns } from '../finishes/levelRuns'
+import { useRunsNear } from '../finishes/levelRuns'
 import { uprightFaceUVs } from '../finishes/uv'
 import { useCutGeometry } from '../shapes/cut/useCut'
-import { useFloorWallBodies, useLevelHoles, useOpenSlabGeometry, useSlabGeometry, useThroughWallBodies } from './floorGeometry'
+import { useBodiesNear, useLevelHoles, useOpenSlabGeometry, useSlabGeometry, useSlabPlan } from './floorGeometry'
 import { floorMaterial, GLASS_RENDER_ORDER, isGlassFloor } from './materials'
-import { cutGroup, type OwnedHole, type SlabSide } from './slabFaces'
+import { cutGroup, LEDGE, type OwnedHole, type SlabSide } from './slabFaces'
 import { useSlabFaces } from './useSlabFaces'
 
 type SlabMeshProps = Omit<ThreeElements['mesh'], 'geometry' | 'material' | 'userData'> & {
@@ -43,23 +43,25 @@ const EDGE = 1
 
 /** Measured from its level's floor, so it goes in a group at the level's base. */
 export function SlabMesh({ outline, holes, material, edge = CHALK, painted = false, owned = NO_HOLES, tag, top, bottom, base, levelId, ...mesh }: SlabMeshProps) {
-  const geometry = useSlabGeometry(outline, holes, top, bottom)
+  const plan = useSlabPlan(outline, holes)
+  const geometry = useSlabGeometry(plan, top, bottom)
   // A glass floor's sides are glass too (SPEC v24 rule 3); it casts and takes no shadow, so the light goes through it.
   const glass = isGlassFloor(material)
   // v43 (SPEC v43 J3): as drawn, open where its sides give way to the walls on the floor; cut shapes carve the closed one.
   // Glass joins only glass (Q7): a glass slab keeps its sides, as the walls' rests keep theirs over it.
-  const bodies = useFloorWallBodies(glass ? undefined : levelId)
-  const through = useThroughWallBodies(glass ? undefined : levelId)
-  const open = useOpenSlabGeometry(outline, holes, bodies, top, bottom, through)
+  // v56: only those by its own sides, and below only their runs, so a wall moved elsewhere in the storey leaves it as it is.
+  const sides = geometry.userData.sides as SlabSide[]
+  const { beside, through } = useBodiesNear(glass ? undefined : levelId, sides)
+  const open = useOpenSlabGeometry(plan, beside, top, bottom, through)
   // The slab's own coordinates put the edge's upright faces on x and z alone, which would streak its pattern.
   // v43 (SPEC v43 J2): v counts from the house's ground (the slab's group stands at its level's base), u along the
   // level's runs.
   const lift = base ?? 0
-  const runs = useLevelRuns(levelId)
+  const runs = useRunsNear(levelId, sides, LEDGE)
   const laid = useMemo(() => uprightFaceUVs(geometry, EDGE, { lift, runs: runs.runs }), [geometry, lift, runs])
   const laidOpen = useMemo(() => (open ? uprightFaceUVs(open, EDGE, { lift, runs: runs.runs }) : laid), [open, laid, lift, runs])
   // A cut shape passing through it opens a hole (SPEC v14 rule 17); the slab is a closed solid as it is drawn.
-  const key = base === undefined ? null : `slab:${JSON.stringify([outline, holes])}:${top ?? 'auto'}${bottom === undefined ? '' : `:${bottom}`}:${runs.key}`
+  const key = base === undefined ? null : `slab:${plan.key}:${top ?? 'auto'}${bottom === undefined ? '' : `:${bottom}`}:${runs.key}`
   // Its top is read as the level's floor, which it stands a hair over: a doorway standing on the floor leaves it whole.
   const floor = { level: base ?? 0, top: (base ?? 0) + (top ?? AUTO_FLOOR_Y) }
   const shown = useCutGeometry(key, laid, new Matrix4().makeTranslation(0, base ?? 0, 0), {
@@ -68,7 +70,6 @@ export function SlabMesh({ outline, holes, material, edge = CHALK, painted = fal
     uncut: laidOpen,
   })
   // v56 (SPEC v56 rules 2 and 3): its faces told apart, each in its paint. A glass slab's sides stay glass, all one.
-  const sides = geometry.userData.sides as SlabSide[]
   const faced = useSlabFaces({ whole: laidOpen, shown, sides, outline, levelId: glass ? undefined : levelId, holes: owned, edge, painted, lift, runs })
   const faces = glass ? [floorMaterial(material), floorMaterial(material)] : [floorMaterial(material), ...faced.materials]
   return (

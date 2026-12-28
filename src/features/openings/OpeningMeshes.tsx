@@ -1,6 +1,6 @@
 // Every opening in the house, with its pointer handling and its drag.
 import type { ThreeEvent } from '@react-three/fiber'
-import { useEffect, useMemo, useRef } from 'react'
+import { memo, useEffect, useMemo, useRef } from 'react'
 import { BoxGeometry, Mesh, MeshStandardMaterial } from 'three'
 import { COLOR_INVALID } from '../../core/constants'
 import { bottomOf, useLevelPlace } from '../../core/levels'
@@ -40,6 +40,7 @@ import { UNTRACED } from '../../scene/gi/giSource'
 import { ownedUnit, unitUserData } from '../../scene/gi/glass/unitData'
 import { useIsHidden } from '../../core/visibility'
 import { clickSlop, fingerCancelled } from '../../core/pointer'
+import { sameValue } from '../../core/sameValue'
 
 const INVALID_GLOW = 0.45
 const GLASS_OPACITY = 0.35
@@ -344,6 +345,12 @@ function OpeningMesh({ opening: stored, wall, tool, selected, corners, line = wa
   )
 }
 
+/**
+ * v56: compared by value, as the walls are (WallMeshes): a commit makes every object of the house anew, and every part of every
+ * window was drawn again for it. A line is read only where the wall under the opening bends, and says nothing by value.
+ */
+const MemoOpeningMesh = memo(OpeningMesh, ({ line, ...before }, { line: next, ...after }) => ((before.straight && after.straight) || line === next) && sameValue(before, after))
+
 export function OpeningMeshes() {
   const openings = useView((v) => v.openings)
   const walls = useView((v) => v.walls)
@@ -359,7 +366,7 @@ export function OpeningMeshes() {
     if (!wall) return null
     const drawn = openingLine(doc, opening)
     return (
-      <OpeningMesh
+      <MemoOpeningMesh
         key={opening.id}
         opening={opening}
         wall={wall}

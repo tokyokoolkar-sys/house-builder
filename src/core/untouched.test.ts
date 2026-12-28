@@ -3,7 +3,7 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { bigHouse } from '../dev/bigHouse'
 import { levelRuns } from '../features/finishes/levelRuns'
-import { floorWallBodies, floorWallBodiesKey, throughWallBodiesKey } from '../features/floors/besideWalls'
+import { floorWallBodies, floorWallBodiesKey, throughWallBodies } from '../features/floors/besideWalls'
 import { drawnOf, floorCuts, levelSlabOutlines, patchSlabs } from '../features/floors/fit'
 import { glassRoom, slabOutline, tallInto } from '../features/floors/slab'
 import { cornerCuts, openCornerEnds } from '../features/openings/corner'
@@ -241,7 +241,7 @@ describe('what the walls, openings and rooms are drawn from', () => {
     expect(freeAtTop(doc).size).toBe(Object.keys(doc.walls).length)
     for (const { id } of doc.levels) {
       expect(levelRuns(doc, id).walls.key).not.toBe('')
-      throughWallBodiesKey(doc, id)
+      throughWallBodies(doc, id)
     }
     expect(levelSlabOutlines(doc, upper).length).toBeGreaterThan(0)
     for (const floor of Object.values(doc.floors)) expect(drawnOf(doc, floor).length).toBeGreaterThan(2)
