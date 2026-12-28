@@ -96,7 +96,8 @@ function restGeometry(polygons: readonly Vec2[][][], faces: readonly WallFace[])
  * wall wears what the wall wears there, and is that part of it.
  */
 export function RestPieces({ wall, ends, outside, pieces, floor, raycast, runs }: RestPiecesProps) {
-  const faces = JSON.stringify(facesOf(wall, ends))
+  // Kept by the wall and its ends; as text, so that another finish alone builds nothing anew.
+  const faces = useMemo(() => JSON.stringify(facesOf(wall, ends)), [wall, ends])
   // v43 (SPEC v43 J2): v counts from the house's ground (the pieces stand on the wall's floor), u along the wall's runs.
   const geometry = useMemo(
     () => uprightFaceUVs(restGeometry(JSON.parse(pieces) as Vec2[][][], JSON.parse(faces) as WallFace[]), undefined, { lift: floor, runs: runs.runs }),

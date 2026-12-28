@@ -28,15 +28,19 @@ export function throughWindows(doc: HouseDoc): readonly ThroughWindow[] {
   const reading = carriersOn(doc)
   const known = found.get(reading)
   if (known) return known
+  const bases = new Map(doc.levels.map(({ id }) => [id, levelBase(doc, id)]))
+  const past = (low: number, high: number, id: Id) => low < bases.get(id)! - SLAB_THICKNESS + 1e-6 && high > bases.get(id)! + 1e-6
   const all = Object.values(doc.openings).flatMap((opening): ThroughWindow[] => {
     const own = doc.walls[opening.wallId]
     if (!own) return []
+    const low = bases.get(own.levelId)! + bottomOf(own) + opening.sill
+    // Most openings end under the floor above whatever carries them, and are asked no more: this runs at every change of a wall.
+    if (!doc.levels.some(({ id }) => past(low, low + opening.height, id))) return []
     const { carriers } = standingOf(doc, opening)
     const floors = doc.levels.slice(levelIndex(doc, own.levelId) + 1).filter((level) => wallRisesInto(doc, own, level.id) || carriers.some((c) => c.storey > 0 && c.wall.levelId === level.id))
-    const low = levelBase(doc, own.levelId) + bottomOf(own) + opening.sill
     const top = Math.max(...carriers.map(({ wall }) => levelBase(doc, wall.levelId) + wallTop(doc, wall)))
     const high = Math.min(low + opening.height, top)
-    if (!floors.some(({ id }) => low < levelBase(doc, id) - SLAB_THICKNESS + 1e-6 && high > levelBase(doc, id) + 1e-6)) return []
+    if (!floors.some(({ id }) => past(low, high, id))) return []
     const body = carriers
       .filter((c) => c.storey === 0)
       .flatMap(({ wall, from, to }) => {
