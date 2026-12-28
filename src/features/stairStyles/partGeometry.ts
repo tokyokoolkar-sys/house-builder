@@ -421,8 +421,9 @@ export function partMeshes(all: readonly Part[]): PartMesh[] {
   const meshes: PartMesh[] = []
   for (const [key, group] of same) {
     const [first] = group
-    // A pane is a unit of its own in the traced glass, so it is never merged with another.
-    if (group.length < INSTANCES && first.of !== 'glass') {
+    // A pane is a unit of its own in the traced glass, so it is never merged with another. The wood always is: it has a few
+    // equal caps at most, and where a pull made them a fourth one, they had to be drawn in a way that still wanted its shader.
+    if (first.of === 'wood' || (group.length < INSTANCES && first.of !== 'glass')) {
       add(rest, alone(first), group)
       continue
     }

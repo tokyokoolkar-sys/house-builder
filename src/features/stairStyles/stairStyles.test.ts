@@ -298,6 +298,15 @@ describe('a styled stair', () => {
       for (const name of ['position', 'normal', 'uv']) expect(numbers(parts, of, name)).toEqual(parts.filter((part) => part.of === of).flatMap((part) => numbers([part], of, name)))
   })
 
+  it('is made of the same sorts of shapes however wide it is pulled: a new sort wants a shader, and the picture waits for it', () => {
+    for (const style of ['classic', 'steelWood', 'glass', 'plaster'] as const)
+      for (const bends of [[], [{ steps: 8, turn: 'right' as const }, { steps: 2, turn: 'right' as const }]]) {
+        const sorts = new Set<string>()
+        for (let width = 0.6; width <= 1.6; width += 0.02) sorts.add([...new Set(partMeshes(stairLayout({ at: { x: 0, z: 0 }, dir: 0, width, bends, handrail: 'both', style }, 2.7).stair).map(({ of, at }) => `${of}${at ? ' copies' : ''}`))].sort().join())
+        expect([...sorts], `${style}, ${bends.length} bends`).toHaveLength(1)
+      }
+  })
+
   it.each(CASES)('%s, %s: is drawn in sound triangles', (style, _, patch) => {
     const { drawn } = laid(style, patch)
     for (const { geometry, at: places } of [...partMeshes(drawn.stair), ...partMeshes(drawn.hole)]) {
