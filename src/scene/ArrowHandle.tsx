@@ -21,7 +21,7 @@ const SHAFT_LENGTH = 0.58
 const SHAFT_RADIUS = 0.11
 const HEAD_LENGTH = 0.42
 const HEAD_RADIUS = 0.28
-/** how far the dark rim stands out around the arrow, in its own units */
+/** how far the dark rim stands out around a wedge and a ball, in their own units (an arrow's: HandleParts) */
 const RIM = 0.06
 /**
  * The wedge (SPEC v9 Q11), in the same units: a prism with a triangular end, its base across the tail at the
@@ -44,6 +44,10 @@ const HIT_WIDTH = 0.8
  */
 const BALL_RADIUS = 0.28
 const BALL_HIT = 0.8
+const ARROW: HandlePiece[] = [
+  { solid: 'rod', radius: SHAFT_RADIUS, length: SHAFT_LENGTH, at: [0, SHAFT_LENGTH / 2, 0] },
+  { solid: 'cone', radius: HEAD_RADIUS, length: HEAD_LENGTH, at: [0, SHAFT_LENGTH + HEAD_LENGTH / 2, 0] },
+]
 /** v55 (SPEC v55 rule 27): an arrow with a head at both ends, centred on `at` as the ball is. */
 const DOUBLE_ARROW: HandlePiece[] = [
   { solid: 'rod', radius: SHAFT_RADIUS, length: 0.44, at: [0, 0, 0] },
@@ -221,25 +225,7 @@ export function ArrowHandle(props: ArrowHandleProps) {
             </mesh>
           </>
         ) : (
-          <>
-            {/* The rim: the same arrow a little larger and dark, drawn first, so a white arrow reads on pale plaster. */}
-            <mesh position-y={SHAFT_LENGTH / 2} renderOrder={10} raycast={() => null}>
-              <cylinderGeometry args={[SHAFT_RADIUS + RIM, SHAFT_RADIUS + RIM, SHAFT_LENGTH, 12]} />
-              <meshBasicMaterial color={HANDLE_RIM_COLOR} transparent opacity={HANDLE_RIM_OPACITY} depthTest={false} depthWrite={false} />
-            </mesh>
-            <mesh position-y={SHAFT_LENGTH + HEAD_LENGTH / 2} renderOrder={10} raycast={() => null}>
-              <coneGeometry args={[HEAD_RADIUS + RIM * 1.5, HEAD_LENGTH + RIM * 2.5, 16]} />
-              <meshBasicMaterial color={HANDLE_RIM_COLOR} transparent opacity={HANDLE_RIM_OPACITY} depthTest={false} depthWrite={false} />
-            </mesh>
-            <mesh position-y={SHAFT_LENGTH / 2} renderOrder={11} raycast={() => null}>
-              <cylinderGeometry args={[SHAFT_RADIUS, SHAFT_RADIUS, SHAFT_LENGTH, 12]} />
-              <meshBasicMaterial color={color} transparent depthTest={false} depthWrite={false} />
-            </mesh>
-            <mesh position-y={SHAFT_LENGTH + HEAD_LENGTH / 2} renderOrder={11} raycast={() => null}>
-              <coneGeometry args={[HEAD_RADIUS, HEAD_LENGTH, 16]} />
-              <meshBasicMaterial color={color} transparent depthTest={false} depthWrite={false} />
-            </mesh>
-          </>
+          <HandleDrawing pieces={ARROW} color={color} />
         )}
         <HandleCatch
           ref={hit}
