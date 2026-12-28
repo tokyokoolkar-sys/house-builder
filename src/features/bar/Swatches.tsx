@@ -10,14 +10,21 @@ import type { BarThing } from './barThing'
 import { coloursOf, type Colour } from './colours'
 import { Popover } from './Popover'
 
-/** The finish as its tile shows it, round: its texture, or its pattern over its colour. */
+/**
+ * The finish as its tile shows it, round: its texture, or its pattern multiplied over its colour. The pattern is a background and no
+ * picture over one: a picture that blends with what is under it wants a shader of the browser's own, and the first press on
+ * a stair in a browser that had never made it waited 60 to 100 ms for that.
+ */
 function Swatch({ part, finish }: { part: FinishPart; finish: AnyFinish }) {
-  const pattern = finish.texture ? thumbUrl(finish.texture.id) : finishThumbnail(part.family, finish.kind)
-  return (
-    <span className="bar-swatch" data-texture={finish.texture ? true : undefined} style={{ background: resolveColor(finish.color) }}>
-      {pattern ? <img src={pattern} alt="" /> : null}
-    </span>
-  )
+  const color = resolveColor(finish.color)
+  if (finish.texture)
+    return (
+      <span className="bar-swatch" style={{ backgroundColor: color }}>
+        <img src={thumbUrl(finish.texture.id)} alt="" />
+      </span>
+    )
+  const pattern = finishThumbnail(part.family, finish.kind)
+  return <span className="bar-swatch" style={{ backgroundColor: color, backgroundImage: pattern ? `url("${pattern}")` : undefined }} />
 }
 
 function ColourButton({ colour: { menu, label, part } }: { colour: Colour }) {
