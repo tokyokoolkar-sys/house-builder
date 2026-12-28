@@ -116,9 +116,10 @@ function PointsTool() {
     clearSnapMark()
   }
 
+  const { base } = useActiveLevel()
   const reachAt = useClosingReach()
   // The raw point decides closing: a click within the radius of the first node closes, snapped or not.
-  const { base, cursor } = useVoidPointer((snapped, point) => {
+  const { cursor } = useVoidPointer((snapped, point) => {
     const reach = reachAt(nodes[0], base)
     if (closesShape(nodes, point, reach) || closesShape(nodes, snapped, reach)) close()
     else setNodes(addNode(nodes, snapped))
