@@ -245,6 +245,8 @@ describe('random roofs at random taller walls', () => {
         // Eaves on both sides of a gap cross once they reach its middle, at whatever overhang: the U's is 3 m wide.
         check({ nodes, style: 'hip', walls, overhang: nodes === SHAPES[4] ? 1.4 : ROOF_OVERHANG_MAX })
         check({ nodes, style: 'mansard', walls, overhang: 0.1, patch: { pitchDegUpper: ROOF_PITCH_MIN } })
+        // A flat one's edge goes round the outside of all its eaves together, across the U's gap too.
+        check({ nodes, style: 'flat', walls })
       }
       for (const style of ['gable', 'shed', 'butterfly'] as const) for (const ridgeAlongFirstEdge of [true, false]) check({ nodes: RECT, style, walls, patch: { ...low, ridgeAlongFirstEdge } })
       check({ cone: { x: -2.5, z: 3, r: 2.5 }, style: 'cone', walls })

@@ -2,7 +2,7 @@
 import { act } from 'react'
 import { Vector3 } from 'three'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { SLAB_THICKNESS, WALL_HEIGHT } from '../../core/constants'
+import { DOOR_MAX_HEIGHT, SLAB_THICKNESS, WALL_HEIGHT } from '../../core/constants'
 import { useHouse } from '../../core/store'
 import type { HouseDoc, Opening } from '../../core/types'
 import { useUI } from '../../core/ui'
@@ -81,6 +81,19 @@ describe('SPEC v56 rule 6: an opening through more than one storey', () => {
     for (const id of ['s', 'us']) bent.walls[id].bulge = 0.5
     bent.openings.o.offset = arcLength(bent.walls.s) - 1.5
     expect(await inside(bent)).toEqual({})
+  })
+
+  it('a door as tall as they go (rule 18), through the floor in a tall wall', async () => {
+    const door = (height: number) => {
+      const doc = house({ m: [3, 0, 3, 4], n: [6, 4, 0, 4], e: [6, 0, 6, 4], w: [0, 4, 0, 0] }, 2, 4, { fill: 'door', sill: 0, height })
+      doc.walls.s.heightTo = 'l1'
+      return doc
+    }
+    // The floor it stands on runs in under it, as under any door.
+    const threshold = await inside(door(2.1))
+    await rig!.unmount()
+    expect(Object.keys(threshold)).toEqual(['room ground floor'])
+    expect(await inside(door(DOOR_MAX_HEIGHT))).toEqual(threshold)
   })
 
   it('in a tall wall, a wall upstairs that meets it from the side ends at its face', async () => {
