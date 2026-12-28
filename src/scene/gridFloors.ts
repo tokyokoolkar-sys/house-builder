@@ -16,8 +16,6 @@ export interface GridFloor {
   /** its top, metres over its level's floor */
   top: number
   finish: FloorFinish
-  /** a floor somebody drew: over a room's own at the very same height (a platform of a centimetre), it is the one that shows */
-  drawn?: boolean
 }
 
 const floors = new Map<string, GridFloor>()
@@ -110,7 +108,7 @@ export interface GridSize {
  */
 export function gridOnFloors(all: readonly GridFloor[], { hx, hz, step, skip }: GridSize): Record<GridTone, number[]> {
   const lines: Record<GridTone, number[]> = { light: [], dark: [], clear: [] }
-  const highest = [...all].sort((a, b) => b.top - a.top || Number(b.drawn ?? false) - Number(a.drawn ?? false)).map((floor) => ({ floor, tone: gridTone(floor.finish), box: boxOf(floor.outline) }))
+  const highest = [...all].sort((a, b) => b.top - a.top).map((floor) => ({ floor, tone: gridTone(floor.finish), box: boxOf(floor.outline) }))
   const lay = (across: 'x' | 'z', half: number, other: number) => {
     const draw = (tone: GridTone, at: number, y: number, [from, to]: Span) =>
       void (across === 'x' ? lines[tone].push(at, y, from, at, y, to) : lines[tone].push(from, y, at, to, y, at))
