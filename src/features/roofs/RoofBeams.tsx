@@ -31,6 +31,8 @@ function RoofBeamSet({ roof }: { roof: RoofShape }) {
       mesh.setMatrixAt(i, matrix)
     })
     mesh.instanceMatrix.needsUpdate = true
+    // What is out of the picture, and what lies over an outlined object (highlight/outlineOver.ts), go by this.
+    mesh.computeBoundingSphere()
   }, [beams])
   if (place.relation === 'above' || hidden || plan || beams.length === 0 || !material) return null
   return (

@@ -6,6 +6,7 @@
 // they would be one more long picture in it.
 import { Frustum, Matrix4, type Camera, type InstancedMesh, type Material, type Mesh, type Object3D } from 'three'
 import { uniform } from 'three/tsl'
+import type { OutlineOver } from './outlineOver'
 
 type Which = 'soft' | 'strong'
 
@@ -59,7 +60,7 @@ export function outlinesLost(): void {
 }
 
 /** Draws the picture by `render`, with the next outline that waits in it, unseen. */
-export function drawWithOutline(outlines: Record<Which, { selectedObjects: Object3D[] }>, scene: Object3D, camera: Camera, render: () => void): void {
+export function drawWithOutline(outlines: Record<Which, OutlineOver>, scene: Object3D, camera: Camera, render: () => void): void {
   const [which] = waiting
   const showing = which && outlines[which].selectedObjects.length > 0
   const sorts = which && !showing ? twoOfEachSort(scene, camera) : []
@@ -69,13 +70,18 @@ export function drawWithOutline(outlines: Record<Which, { selectedObjects: Objec
   const meshes = others.length ? others : sorts.map(([first]) => first)
   // One that shows something is being drawn already. With nothing in the picture yet, it waits for one that has.
   if (showing || meshes.length) waiting.delete(which)
-  if (!meshes.length) return render()
-  outlines[which].selectedObjects = meshes
-  OUTLINE_SHOWN[which].value = 0
+  if (!showing && !meshes.length) return render()
+  // What it is drawn for now is all the house's render data, so none is left out of its depth (outlineOver.ts).
+  outlines[which].whole = true
+  if (!showing) {
+    outlines[which].selectedObjects = meshes
+    OUTLINE_SHOWN[which].value = 0
+  }
   try {
     render()
   } finally {
-    outlines[which].selectedObjects = []
+    outlines[which].whole = false
+    if (!showing) outlines[which].selectedObjects = []
     OUTLINE_SHOWN[which].value = STRENGTH[which]
   }
 }
