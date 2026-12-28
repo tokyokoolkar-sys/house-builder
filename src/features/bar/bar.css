@@ -219,7 +219,7 @@
 /* A warning over the numbers stands higher than the card may be without one, so that it is seen as it comes and no row moves:
    two lines with the space round them. A card that is not full is no lower for it. */
 .hud .bar-more:has(> .bar-warnings:empty) {
-  max-height: calc(var(--tall) - 73px);
+  max-height: calc(var(--tall) - 67px);
 }
 
 .bar-more-head {
