@@ -30,8 +30,10 @@ export type PartName =
   | 'floor'
   | 'ceiling'
   | 'body'
-  /** of a level, not of an object: the edge of the slab it stands on */
+  /** the edge and underside of an upper floor's slab: v56 (SPEC v56 rule 4) of a room's or a drawn floor's own */
   | 'slabEdge'
+  /** v56 (SPEC v56 rule 3): the upright face inside a hole in a slab, of the opening, stair or cut that makes it */
+  | 'rim'
 
 /** A mesh's part, for a mesh holding one (`part`) or several as material groups (`parts`, by material index; null = no part). */
 interface Parts {

@@ -1,4 +1,4 @@
-// SPEC v8.1 Q5, Q11: one finish for the edge of the slab a level stands on.
+// SPEC v8.1 Q5, Q11: one finish for the edge of the slab a level stands on; v56 (SPEC v56 rule 4): the brush paints one slab's.
 import { act } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -58,6 +58,12 @@ function house(): HouseDoc {
 const doc = () => useHouse.getState().doc
 const level = (id: string) => doc().levels.find((one) => one.id === id)!
 const labels = () => useHouse.getState().past.map((entry) => entry.label)
+/** v56: what the rooms' own edges wear, west to east; the ones with none left out */
+const own = () =>
+  Object.values(doc().rooms)
+    .filter((room) => room.edge)
+    .sort((p, q) => p.at.x - q.at.x)
+    .map((room) => room.edge)
 
 /** The brush's target on the slab piece of the level's room at x; the hit point is out on the edge, in no room. */
 function edge(levelId: string, x: number) {
@@ -95,38 +101,42 @@ describe('the save', () => {
 })
 
 describe('the brush', () => {
-  it('names the level, and is nothing on the ground', () => {
-    expect(partLabel(doc(), edge('l1', -2))).toBe('Level 1 · Slab edge')
-    expect(partLabel(doc(), edge('l2', 2))).toBe('Level 2 · Slab edge')
+  it('names the slab, and is nothing on the ground', () => {
+    expect(partLabel(doc(), edge('l1', -2))).toBe('Room · Slab edge')
     expect(targetAt(doc(), { room: { levelId: 'ground' } }, 'slabEdge', { x: 0, z: 0 })).toBeNull()
   })
 
-  it('counts two pieces of one level as one part, in one commit', () => {
-    paintStroke([edge('l1', -2), edge('l1', 2)], stone)
+  it('paints one slab of a level, passed twice, as one part in one commit, and none beside it', () => {
+    paintStroke([edge('l1', -2), edge('l1', -2)], stone)
     expect(labels()).toEqual(['Paint 1 part'])
-    expect(level('l1').slabEdge).toEqual({ kind: 'stone', color: 'sage' })
-    expect(level('l2').slabEdge).toBeUndefined()
+    expect([own(), level('l1').slabEdge]).toEqual([[{ kind: 'stone', color: 'sage' }], undefined])
     useHouse.getState().undo()
-    expect(level('l1').slabEdge).toBeUndefined()
+    expect(own()).toEqual([])
     useHouse.getState().redo()
-    expect(level('l1').slabEdge).toEqual({ kind: 'stone', color: 'sage' })
+    expect(own()).toEqual([{ kind: 'stone', color: 'sage' }])
   })
 
-  it('counts the edges of two levels as two parts', () => {
-    paintStroke([edge('l1', -2), edge('l2', -2)], stone)
-    expect(labels()).toEqual(['Paint 2 parts'])
+  it('counts two slabs as two parts', () => {
+    paintStroke([edge('l1', -2), edge('l1', 2), edge('l2', -2)], stone)
+    expect(labels()).toEqual(['Paint 3 parts'])
   })
 
-  it('sets an unset edge even with the finish the first piece already shows, so the other pieces follow', () => {
-    paintStroke([edge('l1', -2), edge('l1', 2)], { family: 'wall', kind: BRICK.kind, color: BRICK.color, colourOnly: false })
-    expect(level('l1').slabEdge).toEqual(BRICK)
+  it('sets an unset edge even with the finish it already shows, so it no longer follows the ceiling below', () => {
+    paintStroke([edge('l1', -2)], { family: 'wall', kind: BRICK.kind, color: BRICK.color, colourOnly: false })
+    expect(own()).toEqual([BRICK])
+  })
+
+  it("shares one new record with the same room's floor", () => {
+    const floor = targetAt(doc(), { room: { levelId: 'l1' } }, 'floor', { x: -2, z: 0 })!
+    paintStroke([floor, edge('l1', -2)], stone)
+    expect(Object.values(doc().rooms).filter((room) => room.levelId === 'l1')).toMatchObject([{ floor: { color: 'sage' }, edge: { kind: 'stone', color: 'sage' } }])
   })
 
   it('keeps the kind shown at the hit piece when painting colour only, or a kind a wall cannot take', () => {
     paintStroke([edge('l1', 2)], { ...stone, colourOnly: true })
-    expect(level('l1').slabEdge).toEqual({ kind: 'wood', color: 'sage' })
+    expect(own()).toEqual([{ kind: 'wood', color: 'sage' }])
     paintStroke([edge('l1', 2)], { family: 'floor', kind: 'carpet', color: 'rose', colourOnly: false })
-    expect(level('l1').slabEdge).toEqual({ kind: 'wood', color: 'rose' })
+    expect(own()).toEqual([{ kind: 'wood', color: 'rose' }])
   })
 
   it('picks up what the hit piece wears, with no commit', () => {
@@ -137,13 +147,14 @@ describe('the brush', () => {
     expect(labels()).toEqual([])
   })
 
-  it("reaches the level through a drawn floor's slab, which shows chalk while unset", () => {
+  it("paints a drawn floor's own, which shows chalk while unset", () => {
     useHouse.getState().commit('floor', (draft) => {
       draft.floors.f = { id: 'f', levelId: 'l1', nodes: [{ x: 5, z: 0 }, { x: 6, z: 0 }, { x: 6, z: 1 }], finish: { kind: 'oak', color: '#be9060' }, height: 0, sideFinish: CHALK }
     })
     const target = targetAt(doc(), { selection: { kind: 'floor', id: 'f' } }, 'slabEdge', { x: 5.5, z: 0 })!
-    expect(target.key).toBe(edge('l1', -2).key)
     expect(target.finish.read(doc())).toEqual(CHALK)
+    paintStroke([target], stone)
+    expect([doc().floors.f.edge, own(), level('l1').slabEdge]).toEqual([{ kind: 'stone', color: 'sage' }, [], undefined])
   })
 })
 
@@ -183,7 +194,8 @@ describe('the level card', () => {
 
 describe('the level list', () => {
   it('takes the finish away with a deleted level, and undo brings it back', () => {
-    paintStroke([edge('l1', -2)], stone)
+    setPartKind(levelSlabEdgePart('l1'), 'stone')
+    setPartColor(levelSlabEdgePart('l1'), 'sage')
     deleteLevel('l1')
     expect(doc().levels.some((one) => one.slabEdge)).toBe(false)
     useHouse.getState().undo()
@@ -191,7 +203,7 @@ describe('the level list', () => {
   })
 
   it('is never overwritten by pasting a group', () => {
-    paintStroke([edge('l1', -2)], stone)
+    setPartKind(levelSlabEdgePart('l1'), 'stone')
     const { clip } = extractGroup(doc(), [{ kind: 'wall', id: 'l1-0' }])
     const target = house()
     target.walls = {}
@@ -240,7 +252,7 @@ describe('drawn', () => {
     expect(edges('l2')).toEqual([slabEdgeFor(CHALK), slabEdgeFor(CHALK)])
   })
 
-  it('fills the edge faces of every piece of the level a stroke passed', async () => {
+  it('fills the edge faces of the slab a stroke passed, and of no other', async () => {
     await open(house(), (
       <>
         <FloorsLayer />
@@ -249,7 +261,6 @@ describe('drawn', () => {
     ))
     const before = rig.find(isMesh).length
     await act(async () => useBrush.setState({ stroke: [edge('l1', -2)] }))
-    // One fill on each of the level's two pieces.
-    expect(rig.find(isMesh)).toHaveLength(before + 2)
+    expect(rig.find(isMesh)).toHaveLength(before + 1)
   })
 })

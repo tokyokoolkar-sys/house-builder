@@ -13,6 +13,7 @@ import { wallPrisms } from '../walls/footprint'
 import { finishesAt, stripWall } from '../walls/wallShape'
 import { SLAB_THICKNESS } from '../../core/constants'
 import { levelIndex } from '../../core/levels'
+import { rimKey } from '../../core/slabPaint'
 import { standing } from './besideWalls'
 
 /**
@@ -61,6 +62,8 @@ const ALONG = 0.05
 const ALONG_CURVE = 0.175
 /** a gap between two walls' faces narrower than this shows no paint of its own */
 const GAP = 0.01
+/** a stretch standing out further than this has its texture laid as if it stood in its wall's face */
+export const LAID = 5e-4
 const EPS = 1e-6
 
 const EDGE_FACE: SlabFace = { kind: 'edge' }
@@ -244,6 +247,46 @@ export interface FacedSlab {
 export const NO_FACE = 0xffff
 export const facedSlab = (geometry: BufferGeometry): FacedSlab | undefined => geometry.userData.faced as FacedSlab | undefined
 
+/** All that a slab's faces are told apart by, for one drawn in one paint all round, which nothing but the brush asks it of. */
+interface Facing {
+  sides: readonly SlabSide[]
+  stretches: readonly (readonly Stretch[])[]
+  faces: readonly SlabFace[]
+  lift: number
+  runs: readonly RunLookup[]
+}
+const facings = new WeakMap<BufferGeometry, { facing: Facing; made?: BufferGeometry }>()
+
+/** Keeps what a slab drawn as it is would be told apart by, or (null) that there is nothing to tell. */
+export const faceLater = (geometry: BufferGeometry, facing: Facing | null): void => void (facing ? facings.set(geometry, { facing }) : facings.delete(geometry))
+
+/** The slab with its faces told apart, itself where it is drawn so; undefined for one with no faces to tell. Never drawn when made here. */
+export function facedOf(geometry: BufferGeometry): BufferGeometry | undefined {
+  if (facedSlab(geometry)) return geometry
+  const later = facings.get(geometry)
+  if (!later) return undefined
+  const { sides, stretches, faces, lift, runs } = later.facing
+  return (later.made ??= facedGeometry(geometry, sides, stretches, faces, faces.map(() => 1), lift, runs))
+}
+
+/** What the slab is painted as where a ray met this triangle of it, over this point of the plan. */
+export function faceAt(geometry: BufferGeometry, triangle: number, at: Vec2): SlabFace {
+  const faced = facedSlab(geometry)
+  if (faced) return faced.faces[faced.owner[triangle]] ?? EDGE_FACE
+  const later = facings.get(geometry)
+  if (!later) return EDGE_FACE
+  const { sides, stretches } = later.facing
+  const lines = sides.map(lineOf)
+  const [position, index] = [geometry.getAttribute('position'), geometry.getIndex()]
+  const corners = [0, 1, 2].map((k) => index?.getX(triangle * 3 + k) ?? triangle * 3 + k)
+  const side = sideOf(corners.map((k) => [position.getX(k), position.getY(k), position.getZ(k)]), lines)
+  if (side < 0) return EDGE_FACE
+  const { p, u } = lines[side]
+  const along = (at.x - p.x) * u.x + (at.z - p.z) * u.z
+  // As facedGeometry cuts it: the first and the last reach as far as the side does.
+  return (stretches[side].find(({ to }) => along <= to) ?? stretches[side].at(-1))?.face ?? EDGE_FACE
+}
+
 /** the slab's groups: its top, then its edge and underside; a cut shape's faces come from CUT on (cutGroup) */
 const [TOP, CUT] = [0, 2]
 const cutGroups = new Map<Id, number>()
@@ -258,6 +301,9 @@ export function cutGroup(id: Id): number {
   }
   return CUT + at
 }
+
+/** Whether a cut shape opened faces in it, whose groups have no material of their own (cutGroup): it is never drawn as it is. */
+export const carved = (geometry: BufferGeometry): boolean => geometry.groups.some(({ materialIndex = 0 }) => materialIndex >= CUT)
 
 /** Every face a slab drawn as `geometry` may have, the slab's own first. */
 export function facesIn(geometry: BufferGeometry, stretches: readonly (readonly Stretch[])[]): SlabFace[] {
@@ -301,7 +347,7 @@ export function facedGeometry(
   const [position, normal, uv] = ['position', 'normal', 'uv'].map((name) => shown.getAttribute(name))
   const index = shown.getIndex()
   const placeOf = new Map(faces.map((face, i) => [faceKey(face), i]))
-  const lines = sides.map((side) => lineOf(side))
+  const lines = sides.map(lineOf)
   const top: Corner[] = []
   const by: Corner[][] = faces.map(() => [])
   /** triangles standing out past their wall, by how far and which way: laid in its face below */
@@ -335,7 +381,7 @@ export function facedGeometry(
         if (k < list.length - 1) part = past(part, p, u, to, -1)
         const place = placeOf.get(faceKey(face))!
         for (let j = 1; j + 1 < part.length; j++) {
-          if (Math.abs(out) > 5e-4) ledges.push({ face: place, at: by[place].length, dx: -n.x * out, dz: -n.z * out })
+          if (Math.abs(out) > LAID) ledges.push({ face: place, at: by[place].length, dx: -n.x * out, dz: -n.z * out })
           by[place].push(part[0], part[j], part[j + 1])
         }
       })
@@ -412,9 +458,6 @@ export function faceFinish(view: HouseDoc, levelId: Id, face: SlabFace, edge: Wa
       return rimOf(view, face.id, levelId) ?? edge
   }
 }
-
-/** Which of a cut's rims is the one in this level's slab: how many levels that is over its own. */
-export const rimKey = (doc: HouseDoc, shapeLevel: Id, levelId: Id): string => String(levelIndex(doc, levelId) - levelIndex(doc, shapeLevel))
 
 const rimOf = (doc: HouseDoc, id: Id, levelId: Id): WallFinish | undefined => {
   const shape = doc.shapes[id]

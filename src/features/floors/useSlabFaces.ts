@@ -5,7 +5,7 @@ import type { Id, Vec2, WallFinish } from '../../core/types'
 import { useView } from '../../core/view'
 import type { UprightRuns } from '../finishes/levelRuns'
 import { slabEdgeFor } from './materials'
-import { facedGeometry, faceFinish, facesIn, linesNear, sideStretches, wallLines, type OwnedHole, type SlabFace, type SlabSide, type Stretch, type WallLine } from './slabFaces'
+import { carved, facedGeometry, faceFinish, faceLater, facesIn, LAID, linesNear, sideStretches, wallLines, type OwnedHole, type SlabFace, type SlabSide, type Stretch, type WallLine } from './slabFaces'
 
 interface SlabLook {
   /** the slab as drawn while no cut shape meets it, and as it is now: that one, or carved */
@@ -50,17 +50,21 @@ export function useSlabFaces({ whole, shown, sides, outline, levelId, holes, edg
   const rank = all.map((material) => materials.indexOf(material) + 1)
   const faced = { sides, stretches, lift, runs }
   const uncut = useFaced(whole, useMemo(() => facesIn(whole, stretches), [whole, stretches]), rank, faced)
-  const carved = useFaced(shown === whole ? null : shown, faces, rank, faced)
-  return { geometry: carved ?? uncut!, materials }
+  const cut = useFaced(shown === whole ? null : shown, faces, rank, faced)
+  return { geometry: cut ?? uncut!, materials }
 }
 
-/** `geometry` with its faces told apart, itself while it has one paint; released when another takes its place. */
+/** `geometry` with its faces told apart, itself while it has one paint all round (the brush then asks slabFaces.ts); released when another takes its place. */
 function useFaced(geometry: BufferGeometry | null, faces: readonly SlabFace[], ranks: readonly number[], { sides, stretches, lift, runs }: Pick<SlabLook, 'sides' | 'lift' | 'runs'> & { stretches: readonly (readonly Stretch[])[] }): BufferGeometry | null {
   const rank = ranks.slice(0, faces.length).join()
-  const made = useMemo(
-    () => (!geometry || faces.length < 2 ? geometry : facedGeometry(geometry, sides, stretches, faces, rank.split(',').map(Number), lift, runs.runs)),
-    [geometry, sides, stretches, faces, rank, lift, runs],
-  )
+  const made = useMemo(() => {
+    if (!geometry) return geometry
+    const places = rank.split(',').map(Number)
+    // A ledge is laid as its wall is, so it is made even in one paint: a pattern has to run on.
+    const told = faces.length > 1 && (carved(geometry) || places.some((place) => place !== 1) || stretches.some((list) => list.some(({ out }) => Math.abs(out) > LAID)))
+    faceLater(geometry, faces.length > 1 && !told ? { sides, stretches, faces, lift, runs: runs.runs } : null)
+    return told ? facedGeometry(geometry, sides, stretches, faces, places, lift, runs.runs) : geometry
+  }, [geometry, sides, stretches, faces, rank, lift, runs])
   useEffect(() => () => void (made === geometry || made?.dispose()), [made, geometry])
   return made
 }

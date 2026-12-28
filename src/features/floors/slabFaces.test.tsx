@@ -219,6 +219,15 @@ describe('the edge of a slab (rule 2)', () => {
     expect(edge.uv.x).toBeCloseTo(face.uv.x, 4)
   })
 
+  it('under a wall thicker than the slab reaches nothing pale shows from outside, nor under the wall beside it', async () => {
+    const doc = twoStoreys()
+    doc.walls['l1-0'].thickness = 0.5
+    await open(doc)
+    const base = levelBase(doc, 'l1')
+    const outside = (x: number, z: number, out: Vec2, height: number) => seen(new Vector3(x + out.x, base + height, z + out.z), new Vector3(-out.x, 0, -out.z), (mesh) => !!pickOf(mesh))?.color
+    for (const height of [-0.19, -0.1, -0.01, 0.02]) expect([outside(0, -3.25, N, height), outside(4, 0, E, height)]).toEqual([NORTH.color, EAST.color])
+  })
+
   it('two walls in one line, one thicker: the slab steps between them, and the step wears the one standing farther out', async () => {
     const doc = twoStoreys()
     for (const levelId of ['ground', 'l1']) {
@@ -264,6 +273,17 @@ describe('the rim of a hole (rule 3)', () => {
     expect([edgeAt(0, -3, N), underAt(0, 0)]).toEqual([NORTH.color, BELOW.color])
     await act(async () => useHouse.getState().commit('own', (draft) => void (draft.rooms.r = pinned('l1', at(0, 0), { edge: OWN }))))
     expect([edgeAt(2, -0.5, at(0, 0.3)), edgeAt(-2, -0.5, at(0, 0.3))]).toEqual([OWN.color, RIM.color])
+  })
+
+  it("right beside a wall it is a rim all the same: a wall's side toward the hole paints none of it", async () => {
+    const doc = twoStoreys()
+    // Its north side runs along the inner face of the north wall.
+    doc.voids = { a: opening('a', [at(-2, -3 + HALF), at(-1, -3 + HALF), at(-1, -2), at(-2, -2)]), b: opening('b', [at(1, -3 + HALF), at(2, -3 + HALF), at(2, -2), at(1, -2)], RIM) }
+    doc.walls['l1-0'].finish.right = EAST
+    await open(doc)
+    const sides = (x: number) => [edgeAt(x, -2, at(0, -0.3)), edgeAt(x - 0.5, -2.4, at(0.3, 0)), edgeAt(x + 0.5, -2.4, at(-0.3, 0))]
+    expect([sides(-1.5), sides(1.5)]).toEqual([Array(3).fill(BELOW.color), Array(3).fill(RIM.color)])
+    expect([edgeAt(-1.5, -3, N), edgeAt(1.5, -3, N)]).toEqual([NORTH.color, NORTH.color])
   })
 
   it('a round one is painted all round', async () => {

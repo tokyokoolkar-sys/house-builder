@@ -15,6 +15,8 @@ export interface PickHit {
   part: PartName | undefined
   /** where on the ground plane the ray met it */
   point: Vec2
+  /** v56 (SPEC v56 rule 4): which triangle of the mesh, by its number; a slab's sides are told apart by it */
+  face?: number
 }
 
 function shown(object: Object3D): boolean {
@@ -39,7 +41,7 @@ export function pickHit(raycaster: Raycaster, scene: Object3D, beside?: (hits: r
     if (!(mesh instanceof Mesh) || !shown(mesh)) continue
     if (!materialOf(mesh)?.visible && mesh.name !== 'void-pick') continue
     const tag = pickOf(mesh)
-    if (tag) return { mesh, tag, part: partOf(hit), point: { x: hit.point.x, z: hit.point.z } }
+    if (tag) return { mesh, tag, part: partOf(hit), point: { x: hit.point.x, z: hit.point.z }, face: hit.faceIndex ?? undefined }
   }
   return null
 }
