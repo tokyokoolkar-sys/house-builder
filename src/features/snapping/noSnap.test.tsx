@@ -1,7 +1,7 @@
 // v56 (SPEC v56 rules 11, 12 and 14): with Alt held nothing snaps, whichever tool or drag it is. The list below names every one of
 // them; a new one that is not in it fails, until somebody has said there what Alt does in it.
 import { act, type ReactNode } from 'react'
-import { Vector3 } from 'three'
+import { Vector3, Ray } from 'three'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { GROUND_LEVEL_ID } from '../../core/constants'
 import { holdAlt } from '../../core/noSnap'
@@ -16,6 +16,7 @@ import { createGestures, useGroupDrag } from '../../scene/group/gestures'
 import { groundSubscribers } from '../../scene/groundPointer'
 import { addWallPoint } from '../../scene/placing/addPoint'
 import { snapColumnPoint } from '../columns/columnRules'
+import { FloorTool } from '../floors/FloorTool'
 import { landNode } from '../floors/shape'
 import { snapWithTurn } from '../furniture/furniturePlace'
 import { snapAlongRun, runOf } from '../openings/alongRun'
@@ -25,8 +26,13 @@ import { moveWhole } from '../railings/railingDrag'
 import { railingSnap } from '../railings/railingSnap'
 import { edgeBulgeUnder, shapeBendStep } from '../roofs/handles'
 import { snapInHouse } from '../roofs/draft'
+import { RoofTool } from '../roofs/RoofTool'
+import { useRoofDraft } from '../roofs/roofDraft'
+import { knifeClick, knifePoint, resetKnife, useKnife } from '../shapes/knife/knifeStore'
+import { useShapeTool } from '../shapes/shapeToolStore'
 import { wallPresetShape, wallSnapBox } from '../shapes/wallSnap'
 import { fitAt, snapStairFoot } from '../stairs/stairRules'
+import { VoidTool } from '../voids/VoidTool'
 import { bulgeUnder } from '../walls/bend'
 import { DrawTool } from '../walls/DrawTool'
 import { landOn } from '../walls/landing'
@@ -45,15 +51,15 @@ const TOOLS: Record<string, string> = {
   'src/features/walls/JunctionHandles.tsx': 'a corner of walls: snapPlanPoint',
   'src/features/walls/BendHandle.tsx': 'the bend of a wall: bulgeUnder to the centimetre, no smooth bend taking hold',
   'src/features/walls/WallArrows.tsx': 'sizes: the fine step',
-  'src/features/floors/FloorTool.tsx': 'the points of a floor: snapPlanPoint',
+  'src/features/floors/FloorTool.tsx': 'the points of a floor: snapPlanPoint, closed within 8 px',
   'src/features/floors/useNodeDrag.ts': 'a point of a floor: snapPlanPoint',
   'src/features/floors/useEdgeBend.ts': 'the bend of an edge of a floor or an opening in one: edgeBulgeUnder',
   'src/features/floors/FloorArrows.tsx': 'sizes: the fine step',
   'src/features/floors/PullArrows.tsx': 'sizes: the fine step',
   'src/features/floors/RoomFloorTool.tsx': 'a click names a room; nothing is put at the pointer',
-  'src/features/voids/VoidTool.tsx': 'the points of an opening in a floor, a circle too: snapPlanPoint',
+  'src/features/voids/VoidTool.tsx': 'the points of an opening in a floor, a circle too: snapPlanPoint, closed within 8 px',
   'src/features/voids/useVoidDrag.ts': 'a point of an opening in a floor: snapPlanPoint',
-  'src/features/roofs/RoofTool.tsx': 'the points of a roof: snapInHouse; in Room mode a click names a room',
+  'src/features/roofs/RoofTool.tsx': 'the points of a roof: snapInHouse, closed within 8 px; in Room mode a click names a room',
   'src/features/roofs/RoofHandles.tsx': 'a point of a roof: snapInHouse; the bend of its edge: edgeBulgeUnder; sizes: the fine step',
   'src/features/roofs/RoofHandle.tsx': 'the handle RoofHandles gives its drags to',
   'src/features/railings/RailingTool.tsx': 'the points of a railing: railingSnap, and no edge lights up',
@@ -142,12 +148,14 @@ beforeEach(() => {
   useHouse.getState().load(house())
   useUI.setState({ tool: 'select', editing: false, activeLevelId: GROUND_LEVEL_ID, selection: null, selected: [], toasts: [], objectSnap: true, gridSizes: { wall: 1, shape: 0.5 }, viewing: null, cutaway: 'up', pointerWorld: new Vector3() })
   useWallSettings.setState({ curve: false })
+  resetKnife()
 })
 afterEach(async () => {
   holdAlt(false)
   await rig?.unmount()
   rig = null
   groundSubscribers.clear()
+  useRoofDraft.getState().setNodes([])
   vi.unstubAllGlobals()
 })
 
@@ -338,5 +346,46 @@ describe('what moves by steps (SPEC v56 rule 12)', () => {
     gestures.move(at(233, 41))
     expect(useGroupDrag.getState().drag?.placement.offset).toEqual({ x: 0.33, z: 0.41 })
     gestures.cancel()
+  })
+})
+
+describe('closing an outline with Alt held (SPEC v56 rule 14)', () => {
+  // The rig's screen is 100 pixels: from this high above the plane a pixel is 1.5 cm there, and 8 of them 12 cm.
+  const [NEAR, FAR]: [number, number] = [0.1, 0.17]
+  async function outline(tool: ReactNode, y: number, back: number) {
+    const scene = await mounted(tool)
+    scene.camera().position.set(0, y + 1, 0)
+    scene.camera().updateMatrixWorld()
+    for (const [x, z] of [[-0.5, -0.5], [0.5, -0.5], [0.5, 0.5], [-0.5 + back, -0.5]]) await scene.click([x, y, z])
+  }
+  const outlines: Record<string, { tool: ReactNode; y: () => number; level?: string; made: () => number }> = {
+    'a floor': { tool: <FloorTool />, y: () => 0, made: () => Object.keys(doc().floors).length - 1 },
+    'an opening in a floor': { tool: <VoidTool />, y: () => doc().levels[0].height + 0.2, level: 'up', made: () => Object.keys(doc().voids).length },
+    'a roof': { tool: <RoofTool />, y: () => doc().levels[0].height, made: () => Object.keys(doc().roofs).length },
+  }
+  beforeEach(() => useUI.setState({ objectSnap: false, roofPreset: null, roofStyle: 'flat' } as never))
+
+  it.each(Object.entries(outlines))('%s: within 8 px of its first point, and no further', async (_, { tool, y, level, made }) => {
+    if (level) useUI.setState({ activeLevelId: level })
+    await alt(true)
+    await outline(tool, y(), FAR)
+    expect(made()).toBe(0)
+    await rig!.unmount()
+    useRoofDraft.getState().setNodes([])
+    await outline(tool, y(), NEAR)
+    expect(made()).toBe(1)
+  })
+
+  it('the knife: within reach of its first point, once it may close', () => {
+    useShapeTool.setState({ kind: 'knife', draw: 'points' } as never)
+    const onWall = (along: number, y: number) => ({ hit: { wallId: 'a', along, y, side: 'left', point: { x: along, z: 0 } }, ray: new Ray(new Vector3(along, y, -5), new Vector3(0, 0, 1)), reachAt: () => 0.05 }) as Parameters<typeof knifeClick>[0]
+    holdAlt(true)
+    for (const [x, y] of [[0.313, 1.127], [0.713, 1.127], [0.713, 1.527]]) knifeClick(onWall(x, y))
+    const [first] = useKnife.getState().outline!.points
+    expect(Math.abs(first.z)).toBeCloseTo(1.13, 9)
+    expect(knifePoint(onWall(0.38, 1.13))!.at).not.toEqual(first)
+    expect(knifePoint(onWall(0.33, 1.15))!.at).toEqual(first)
+    knifeClick(onWall(0.33, 1.15))
+    expect(useKnife.getState().outline).toMatchObject({ closed: true, points: { length: 3 } })
   })
 })

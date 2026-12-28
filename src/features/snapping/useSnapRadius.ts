@@ -2,7 +2,12 @@
 import { useThree } from '@react-three/fiber'
 import { useCallback } from 'react'
 import { PerspectiveCamera, Vector3 } from 'three'
+import { SNAP_RADIUS } from '../../core/constants'
+import { snapsOff } from '../../core/noSnap'
 import { metresPerPixel, SNAP_PIXELS } from './objectSnap'
+
+/** v56 (SPEC v56 rule 14): this near its first point, on screen, a click closes an outline with Alt held */
+const CLOSE_PIXELS = 8
 
 const at = new Vector3()
 
@@ -20,6 +25,12 @@ export function useSnapRadius(): (x: number, y: number, z: number) => number {
     },
     [camera, height],
   )
+}
+
+/** How near its first point, on the plane of height y, a click closes an outline, metres. Read it inside pointer handlers too. */
+export function useClosingReach(): (first: { x: number; z: number } | undefined, y: number) => number {
+  const radiusAt = useSnapRadius()
+  return useCallback((first, y) => (first && snapsOff() ? (radiusAt(first.x, y, first.z) * CLOSE_PIXELS) / SNAP_PIXELS : SNAP_RADIUS), [radiusAt])
 }
 
 /**

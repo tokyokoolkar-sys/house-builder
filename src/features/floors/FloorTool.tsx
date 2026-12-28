@@ -13,7 +13,7 @@ import { distance } from '../../core/geometry'
 import type { Vec2 } from '../../core/types'
 import { useUI } from '../../core/ui'
 import { useGroundPointer } from '../../scene/groundPointer'
-import { clearSnapMark, useSnapRadius } from '../snapping'
+import { clearSnapMark, useClosingReach, useSnapRadius } from '../snapping'
 import { SizeBox } from '../sizes/SizeBox'
 import { clearTypedSize, currentTypedSize, sizeKey, useTypedSize } from '../sizes/sizeStore'
 import { pointAlong, shortenToLot } from '../sizes/typedSize'
@@ -71,6 +71,7 @@ export function FloorTool() {
 
   const { base } = useActiveLevel()
   const radiusAt = useSnapRadius()
+  const reachAt = useClosingReach()
   // Ctrl turns object snapping off; the frame loop has no event, so it reads the last move's.
   const ctrl = useRef(false)
   const snap = (point: Vec2, ctrlKey: boolean) => {
@@ -112,7 +113,7 @@ export function FloorTool() {
   const placeSized = (length: number) => {
     const last = nodes[nodes.length - 1]
     const at = shortenToLot(useHouse.getState().doc, last, pointAlong(last, cursor ?? last, length))
-    if (closesShape(nodes, at)) close()
+    if (closesShape(nodes, at, reachAt(nodes[0], base))) close()
     else setNodes(addNode(nodes, at))
     clearTypedSize()
   }
@@ -127,7 +128,8 @@ export function FloorTool() {
       ctrl.current = event.nativeEvent.ctrlKey
       // The raw point decides closing: a click within the radius of the first node closes, snapped or not.
       const snapped = snap(point, event.nativeEvent.ctrlKey)
-      if (closesShape(nodes, point) || closesShape(nodes, snapped)) close()
+      const reach = reachAt(nodes[0], base)
+      if (closesShape(nodes, point, reach) || closesShape(nodes, snapped, reach)) close()
       else setNodes(addNode(nodes, snapped))
     },
   })
