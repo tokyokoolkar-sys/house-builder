@@ -41,6 +41,8 @@ export function followLine(follower: Follower, group: string, option: string): b
   const { id, pair, source } = follower
   const now = () => doc().followers?.[id]
   const becomes = (patch: Record<string, unknown>) => expect(now()).toEqual(JSON.parse(JSON.stringify({ ...follower, ...patch })))
+  // Where what is made can be followed itself, the list has the lines of what that made as well: a floor over the floor along a wall.
+  if (group.startsWith('Follows: ') && group.slice('Follows: '.length).toLowerCase() !== PAIRS[pair].source) return false
   if (group.startsWith('Follows: ')) {
     const part = partsOf(doc(), follower)[0]
     pressIn(more(), group, option)

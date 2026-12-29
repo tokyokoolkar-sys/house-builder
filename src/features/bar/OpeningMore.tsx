@@ -1,11 +1,10 @@
 // v57 (SPEC v57 rule 19): what More has of doors and windows: what fills them, their shape, their glass and where they stand in the
 // wall. Their sizes are at their handles, their colours in the bar.
 import { OPENING_FILLS, OPENING_SHAPES, PANES_ACROSS_MAX, PANES_DOWN_MAX, STEP_UP, WINDOW_STYLES } from '../../core/constants'
-import { shared, type Shared } from '../../core/editEach'
+import { shared } from '../../core/editEach'
 import { glassFixed, openingShape } from '../../core/openingShape'
 import { useHouse } from '../../core/store'
 import type { HouseDoc, Opening, OpeningDepth, OpeningFill, OpeningShape, OpeningSpec, WindowStyle } from '../../core/types'
-import { OptionButton, OptionGroup } from '../../hud/controls'
 import { differing } from '../glass/differing'
 import { GlassControls } from '../glass/GlassControls'
 import { glassOfItem } from '../glass/glassModel'
@@ -20,39 +19,14 @@ import { DOORS_ARE_RECT_OR_ARCH } from '../openings/placement'
 import { panelDepth } from '../openings/slidingDoor'
 import { arcOf, bendsWithWall } from '../walls'
 import { opposite, outsideSide } from '../walls/thickness'
+import { Choices } from './Choices'
 import { everyOf, type Which } from './kinds/record'
-import { MIXED } from './mixed'
 
 const FILLS: Record<OpeningFill, string> = { none: 'Hole', door: 'Door', doubleDoor: 'Double door', glass: 'Glass' }
 const SHAPES: Record<OpeningShape, string> = { rect: 'Straight', arch: 'Arched', round: 'Round' }
 const STYLES: Record<WindowStyle, string> = { classic: 'Classic', modern: 'Thin' }
 /** The title of a pane button the window is too narrow or short for (SPEC v21 rule P1). */
 const TOO_NARROW = 'Too narrow for more panes'
-
-interface ChoicesProps<Value> {
-  label: string
-  /** `never`: why it cannot be picked */
-  choices: readonly { value: Value; name: string; never?: string }[]
-  now: Shared<Value>
-  onPick: (value: Value) => void
-  /** counts, side by side in short buttons */
-  counts?: true
-}
-
-/** One of a few, none of them lit where several differ. */
-function Choices<Value extends string | number>({ label, choices, now, onPick, counts }: ChoicesProps<Value>) {
-  const buttons = choices.map(({ value, name, never }) => (
-    <OptionButton key={value} selected={!now.mixed && now.value === value} disabled={never !== undefined} title={never} onClick={() => onPick(value)}>
-      {name}
-    </OptionButton>
-  ))
-  return (
-    <OptionGroup label={label}>
-      {counts ? <div className="opening-counts">{buttons}</div> : buttons}
-      {now.mixed ? <span>{MIXED}</span> : null}
-    </OptionGroup>
-  )
-}
 
 const named = <Value extends string>(values: readonly Value[], names: Record<Value, string>) => values.map((value) => ({ value, name: names[value] }))
 const isDoor = ({ fill }: Pick<OpeningSpec, 'fill'>) => fill === 'door' || fill === 'doubleDoor'

@@ -240,7 +240,7 @@ export function testCards<Item extends object>({ houses, of, now, open, again, s
 }
 
 /** What a kind that had its bar in v56 says otherwise now. */
-const SAID: Record<string, string> = { 'Sizes and the rest': 'More', Add: 'Add to selection', '(colours)': 'Forest', 'Custom colour <color>': 'Custom colour', 'Handrail: By itself': 'By itself' }
+const SAID: Record<string, string> = { 'Sizes and the rest': 'More', Add: 'Add to selection', '(colours)': 'Forest', 'Custom colour <color>': 'Custom colour', 'Scale <text>': 'Scale', 'Handrail: By itself': 'By itself' }
 
 /** Every name the bar and its colours have, with each of the thing's pictures; every one of the strip, and of More. `also`: of what these open, or of the thing changed. */
 export function testNames(view: string, open: () => void, also: Partial<Record<'bar' | 'more', () => string>> = {}): void {

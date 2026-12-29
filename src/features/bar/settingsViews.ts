@@ -54,19 +54,25 @@ export const VIEWS = {
     'projects',
     'reference image',
   ],
+  floors: [
+    'wall, made by Follow: Floor',
+    'wall under a pitched roof, made by Follow: Floor',
+    'wall, curved, made by Follow: Floor',
+    'wall, edit mode, made by Follow: Floor',
+    'drawn floor',
+    'drawn floor, made by Follow: Floor above',
+    'drawn floor upstairs',
+    'opening in a floor',
+  ],
   garden: ['in the hand: site', 'in the hand: site, with a street', "a challenge's brief"],
 } as const satisfies Record<string, readonly string[]>
 
 /** Those whose own piece of v57 has yet to come; none at its end. */
 export const STILL_TO_COME: readonly string[] = [
   // what a wall has made by Follow, its own kinds'
-  'wall, made by Follow: Floor',
   'wall, made by Follow: Roof',
-  'wall under a pitched roof, made by Follow: Floor',
   'wall under a pitched roof, made by Follow: Roof',
-  'wall, curved, made by Follow: Floor',
   'wall, curved, made by Follow: Roof',
-  'wall, edit mode, made by Follow: Floor',
   'wall, edit mode, made by Follow: Roof',
   // roofs and what is on them
   'roof, gable',
@@ -79,13 +85,9 @@ export const STILL_TO_COME: readonly string[] = [
   'in the hand: roof',
   'roof that does not follow its room',
   'window in a roof',
-  // floors and the openings in them
-  'drawn floor',
-  'drawn floor, made by Follow: Floor above',
+  // what a floor has made by Follow, and Floor in the hand
   'drawn floor, made by Follow: Roof',
-  'drawn floor upstairs',
   'drawn floor upstairs, made by Follow: Roof',
-  'opening in a floor',
   'in the hand: floor',
   'in the hand upstairs: floor',
   // furniture and plants

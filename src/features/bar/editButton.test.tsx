@@ -5,7 +5,9 @@ import type { HouseDoc, Selection } from '../../core/types'
 import { useUI } from '../../core/ui'
 import { SelectionBar } from './SelectionBar'
 import { shown } from './settingsButtons'
-import { barHouse, open } from './testBar'
+import { madeBy } from './settingsFollow'
+import { POINTS_FOLLOW } from './kinds/floor'
+import { barHouse, followedHouse, open } from './testBar'
 
 vi.mock('@react-three/drei', () => ({ Html: () => null, Line: () => null, Edges: () => null }))
 vi.mock('react', async (real) => (await import('./settingsHooks')).watchedReact(await real()))
@@ -16,7 +18,10 @@ const bar = () => shown(createElement(SelectionBar))
 const button = (name: string) => new RegExp(`<button[^>]*>${name}</button>`).exec(bar().html())?.[0]
 const lit = (name: string) => button(name)?.includes('aria-pressed="true"')
 
-const ONE: [what: string, name: string, house: HouseDoc, of: Selection][] = [['an opening in a floor', 'Points', barHouse(), { kind: 'void', id: 'v' }]]
+const ONE: [what: string, name: string, house: HouseDoc, of: Selection][] = [
+  ['an opening in a floor', 'Points', barHouse(), { kind: 'void', id: 'v' }],
+  ['a drawn floor', 'Points', followedHouse(), { kind: 'floor', id: 'f' }],
+]
 
 describe.each(ONE)('%s', (_what, name, house, of) => {
   beforeEach(() => open(structuredClone(house), of))
@@ -42,6 +47,18 @@ it('of several there is none, for Edit mode shows nothing of them', () => {
   open(house, { kind: 'void', id: 'v' }, { kind: 'void', id: 'w' })
   useUI.getState().setEditing(true)
   expect(button('Points')).toBeUndefined()
+  expect(bar().html()).toContain(LEAVE)
+})
+
+it('one that follows another part has none to show: its button is grey and says why, and the line how to leave Edit mode', () => {
+  const house = followedHouse()
+  house.levels.push({ id: 'higher', height: 3 })
+  const made = madeBy(house, 'floor-floor', 'f')
+  open(made, { kind: 'floor', id: Object.keys(made.floors).at(-1)! })
+  useUI.getState().setEditing(true)
+  expect(button('Points')).toContain('disabled')
+  expect(button('Points')).toContain(`title="${POINTS_FOLLOW}"`)
+  expect(lit('Points')).toBe(false)
   expect(bar().html()).toContain(LEAVE)
 })
 

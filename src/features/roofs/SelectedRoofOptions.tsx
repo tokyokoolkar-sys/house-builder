@@ -105,7 +105,7 @@ function Card({ roof }: { roof: RoofShape }) {
       )}
       <FinishPicker key={roof.id} parts={finishParts(roof)} />
       {/* v15: a flat roof's free edges take a railing; a pitched roof has no edge to stand on. */}
-      {roof.style === 'flat' ? <RailingOnFreeEdges kind="roof" id={roof.id} /> : null}
+      {roof.style === 'flat' ? <RailingOnFreeEdges kind="roof" ids={[roof.id]} /> : null}
       {/* v17: the ceiling and beams, the mansard's break and the dormers (SPEC v17 rules 5–12). */}
       <RoofCeilingOptions roof={roof} />
       <MansardOptions roof={roof} />

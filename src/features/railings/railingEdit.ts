@@ -120,15 +120,29 @@ function edgeSettings(): RailingSettings {
   return kindOfLook(settings.look) === 'screen' ? FIRST_RAILING : settings
 }
 
-/** "Railing on free edges": one commit for every free run of the floor or flat roof; a toast when there is none. */
-export function addFreeEdgeRailings(source: { kind: 'floor' | 'roof'; id: Id } | { kind: 'slab'; levelId: Id }): boolean {
-  const { doc, commit } = useHouse.getState()
+export type FreeEdgeSource = { kind: 'floor' | 'roof'; id: Id } | { kind: 'slab'; levelId: Id }
+
+/** "Railing on free edges": one for every free run of these, each asked of the house with those before it in; or why there is none. */
+export function railingsForFreeEdges(doc: HouseDoc, sources: readonly FreeEdgeSource[]): Railing[] | string {
   const settings = edgeSettings()
-  const railings = freeEdgeRailings(doc, source, () => crypto.randomUUID()).flatMap(({ id, levelId, base = 0, nodes }) => newRailing(id, { levelId, base }, nodes, settings) ?? [])
-  if (railings.length === 0) {
-    // Free edges that drop too little get the drop's reason; none free at all gets the old one.
-    const free = freeEdgeRailings(doc, source, () => crypto.randomUUID(), { dropMin: -Infinity }).length > 0
-    useUI.getState().toast(free ? NO_DROP : NO_FREE_EDGE)
+  let now = doc
+  const made: Railing[] = []
+  for (const source of sources) {
+    const own = freeEdgeRailings(now, source, () => crypto.randomUUID()).flatMap(({ id, levelId, base = 0, nodes }) => newRailing(id, { levelId, base }, nodes, settings) ?? [])
+    made.push(...own)
+    if (sources.length > 1) now = { ...now, railings: { ...now.railings, ...Object.fromEntries(own.map((railing) => [railing.id, railing])) } }
+  }
+  if (made.length > 0) return made
+  // Free edges that drop too little get the drop's reason; none free at all gets the old one.
+  return sources.some((source) => freeEdgeRailings(doc, source, () => crypto.randomUUID(), { dropMin: -Infinity }).length > 0) ? NO_DROP : NO_FREE_EDGE
+}
+
+/** The same in one commit; a toast when there is none. */
+export function addFreeEdgeRailings(...sources: FreeEdgeSource[]): boolean {
+  const { doc, commit } = useHouse.getState()
+  const railings = railingsForFreeEdges(doc, sources)
+  if (typeof railings === 'string') {
+    useUI.getState().toast(railings)
     return false
   }
   commit('Railing on free edges', (draft) => {

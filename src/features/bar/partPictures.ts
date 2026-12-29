@@ -89,6 +89,12 @@ export const FLOOR_PICTURES = pictures<FloorLook>('floor', [
   { look: 'opening:corners', name: 'Opening, by corners' },
 ])
 
+/** Under "Change this floor": all it can wear, the grounds too, whose pictures are Garden's (SPEC v57 rule 9). */
+export const FLOOR_FINISH_PICTURES: readonly PartPicture<FloorFinishKind>[] = [
+  ...pictures<FloorFinishKind>('floor', [...FLOOR_FINISH_KINDS, ...GLASS_FLOOR_KINDS].map((kind) => ({ look: kind, name: kindLabel(kind) }))),
+  ...pictures<FloorFinishKind>('garden-ground', GROUND_FINISH_KINDS.map((kind) => ({ look: kind, name: kindLabel(kind) }))),
+]
+
 const ROOFS: readonly RoofStyle[] = ['gable', 'hip', 'flat', 'shed', 'mansard', 'butterfly', 'cone']
 export const ROOF_PICTURES = pictures<RoofStyle>('roof', ROOFS.map((style) => ({ look: style, name: kindLabel(style) })))
 
