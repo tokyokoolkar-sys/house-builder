@@ -66,7 +66,7 @@ export function withDormer(roof: RoofShape, dormer: Dormer, faces?: readonly Edg
 }
 
 /** The faces of the walls a stored roof stands on, as the house is now (SPEC R2 rule P2). */
-const facesNow = (roof: RoofShape): EdgeFace[] => pitchedEdgeFaces(useHouse.getState().doc, roof)
+export const facesNow = (roof: RoofShape): EdgeFace[] => pitchedEdgeFaces(useHouse.getState().doc, roof)
 
 /** Commits the roof with the dormer changed or added, or says why not. True when it went in. */
 export function commitDormer(label: string, roof: RoofShape, dormer: Dormer): boolean {

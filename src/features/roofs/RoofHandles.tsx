@@ -23,6 +23,7 @@ import { clearSnapMark, eventSnapRadius, objectSnapAllowed, useSnapMark } from '
 import { curveLength, curvePointAt } from '../walls'
 import { snapInHouse, snapRoofBend } from './draft'
 import { commitRoof } from './edit'
+import { useHeldDormer } from './heldDormer'
 import { eaveSupports, roofFacesOf } from './roofEdges'
 import {
   aboveArrow,
@@ -182,7 +183,7 @@ interface RoofArrowProps {
 }
 
 /** One arrow of the roof, started clear of the roof: previews through the roof draft while held, one commit on release. */
-function RoofArrow({ roof, name, shape, crowd, rank, spec, value, rule, format, label, apply, valueAt, onUse, gapPx = HANDLE_GAP_PX, number }: RoofArrowProps) {
+export function RoofArrow({ roof, name, shape, crowd, rank, spec, value, rule, format, label, apply, valueAt, onUse, gapPx = HANDLE_GAP_PX, number }: RoofArrowProps) {
   const handle = `arrow:${name}`
   // The roof as the drag began: the draft's source while one is held, else the roof itself.
   const began = (): RoofShape => {
@@ -536,7 +537,9 @@ export function RoofHandles() {
   const roof = useHouse((s) => (selectedId ? s.doc.roofs[selectedId] : undefined))
   const pair = useHouse((s) => (roof?.follower ? s.doc.followers?.[roof.follower]?.pair : undefined))
   const shut = useIsShut('roof', roof)
-  if (!roof || shut) return null
+  // v57 (SPEC v57 rule 18): the roof's own wait while one of its dormers is held.
+  const dormer = useHeldDormer((s) => s.held !== null)
+  if (!roof || shut || dormer) return null
   // v48 (rule 6): any other follower's part has no handles at all.
   const linked: Linked = pair === 'room-roof' ? 'room' : pair === 'floor-roof' ? 'floor' : null
   if (isFollowing(roof) && !linked) return null

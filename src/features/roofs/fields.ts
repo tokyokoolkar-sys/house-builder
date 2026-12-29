@@ -1,6 +1,10 @@
 // The values of a roof as card fields and arrows: which a style has, their ranges and labels, and
 // what changing one does to the roof. Pure.
 import {
+  DORMER_FRONT_MAX,
+  DORMER_FRONT_MIN,
+  DORMER_WIDTH_MAX,
+  DORMER_WIDTH_MIN,
   MANSARD_OVERHANG_MAX,
   ROOF_BASE_OFFSET_MAX,
   ROOF_OVERHANG_MAX,
@@ -20,6 +24,8 @@ const OVERHANG_RULE: ValueRule = { min: 0, max: ROOF_OVERHANG_MAX, ...METRE_STEP
 export const BASE_RULE: ValueRule = { min: -ROOF_BASE_OFFSET_MAX, max: ROOF_BASE_OFFSET_MAX, ...METRE_STEPS }
 export const THICKNESS_RULE: ValueRule = { min: ROOF_SLAB_MIN, max: ROOF_SLAB_MAX, ...METRE_STEPS }
 export const PITCH_RULE: ValueRule = { min: ROOF_PITCH_MIN, max: ROOF_PITCH_MAX, ...DEGREE_STEPS }
+export const DORMER_WIDTH_RULE: ValueRule = { min: DORMER_WIDTH_MIN, max: DORMER_WIDTH_MAX, ...METRE_STEPS }
+export const DORMER_FRONT_RULE: ValueRule = { min: DORMER_FRONT_MIN, max: DORMER_FRONT_MAX, ...METRE_STEPS }
 const MANSARD_OVERHANG_RULE: ValueRule = { min: 0, max: MANSARD_OVERHANG_MAX, ...METRE_STEPS }
 /**
  * v17: a mansard's overhang stays small, so the steep slope stays under the break (SPEC v17 rule 11). The card and the arrow both ask

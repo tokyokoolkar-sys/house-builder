@@ -13,6 +13,7 @@ import { isEditing, useUI } from '../../core/ui'
 import { addHeld } from '../../core/stickyKeys'
 import { roomSelectionAt } from '../../features/rooms/roomFinish'
 import { followingNote } from '../../features/follow/group'
+import { heldDormer } from '../../features/roofs/heldDormer'
 import { boxSelection, type Project } from './boxSelect'
 import { nearPath, rectOf, ringOf, snapOffset, turnAngle, turnDegrees, type Rect, type Ring, type Screen } from './math'
 import { recordsOf } from '../../core/collections'
@@ -118,6 +119,8 @@ let ringCache: { doc: HouseDoc; selected: Selection[]; ring: Ring | null } | nul
 export function turningRing(): Ring | null {
   const { tool, viewing, selected } = useUI.getState()
   if (tool !== 'select' || viewing || selected.length === 0 || usePlacing.getState().placing) return null
+  // While a dormer is held the ring of its roof waits (SPEC v57 rule 18).
+  if (heldDormer()) return null
   // A column looks the same however it is turned, or takes quarter turns that change nothing; among others it goes round with them.
   if (selected.length === 1 && selected[0].kind === 'column') return null
   const { doc } = useHouse.getState()

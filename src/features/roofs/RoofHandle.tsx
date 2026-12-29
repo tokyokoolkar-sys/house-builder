@@ -2,14 +2,19 @@
 // one commit on release. The wall bend handle's behaviour, for any roof change.
 import { useFrame, type ThreeEvent } from '@react-three/fiber'
 import { useEffect, useRef, useState } from 'react'
-import { Mesh, Vector3, type Intersection, type Raycaster } from 'three'
+import { Vector3, type Mesh } from 'three'
 import { useHouse } from '../../core/store'
 import { useToolKey } from '../../core/toolKeys'
 import type { RoofShape } from '../../core/types'
 import type { Point3 } from '../../scene/arrowMath'
+import { useInCrowd, type HandleCrowd } from '../../scene/handleCrowd'
 import { handleColor, pixelsPerMetre } from '../../scene/handleLook'
+import { HandleNumber } from '../../scene/HandleNumber'
 import { HandleRim } from '../../scene/HandleRim'
+import { keepClick } from '../../scene/handleSession'
+import { raycastFirst } from '../../scene/pickFirst'
 import { usePressedTwice } from '../../scene/pressedTwice'
+import { shownPlace } from '../../scene/shownPlace'
 import { SmoothRing } from '../../scene/SmoothRing'
 import { commitRoof } from './edit'
 import { useRoofDraft } from './roofDraft'
@@ -19,19 +24,9 @@ import { clickSlop, doubleTap, fromFinger, tappedNode, touchScale } from '../../
 const HANDLE_MIN_PX = 16
 
 const seen = new Vector3()
-const centre = new Vector3()
-
-/**
- * Handles are drawn over everything, so they are picked before everything. Among
- * themselves, the one whose centre the pointer is closest to wins.
- */
-function raycastFirst(this: Mesh, raycaster: Raycaster, intersects: Intersection[]): void {
-  const own: Intersection[] = []
-  Mesh.prototype.raycast.call(this, raycaster, own)
-  if (!own.length) return
-  const miss = raycaster.ray.distanceToPoint(this.getWorldPosition(centre))
-  intersects.push({ ...own[0], distance: miss / 1000 })
-}
+const UP = { x: 0, y: 1, z: 0 }
+/** v57: how far from its middle a handle reaches on screen, its rim with it: other numbers stand clear of that */
+const HANDLE_REACH_PX = 11
 
 interface Session {
   /** commit: true when the button was released, false when the drag is abandoned */
@@ -58,13 +53,19 @@ interface RoofHandleProps {
   lit?: boolean
   /** v46: a Smooth point's handle wears a ring (SPEC v46 rule 11) */
   ring?: boolean
+  /** v57: a click on it that dragged nothing */
+  onPick?: () => void
+  /** v57: the handles it stands among, and its rank there (SPEC v55 rule 32) */
+  crowd?: HandleCrowd
+  rank?: number
 }
 
-export function RoofHandle({ roof, name, position, radius, label, drag, onDoubleClick, onHover, onTap, lit = false, ring = false }: RoofHandleProps) {
+export function RoofHandle({ roof, name, position, radius, label, drag, onDoubleClick, onHover, onTap, lit = false, ring = false, onPick, crowd, rank = 0 }: RoofHandleProps) {
   const mesh = useRef<Mesh>(null)
   const session = useRef<Session | null>(null)
   const [hovered, setHovered] = useState(false)
   const held = useRoofDraft((s) => s.edit?.handle === name)
+  useInCrowd(crowd, rank, mesh, mesh, held)
 
   // The scale is the mesh's own, so what can be picked grows with what is drawn.
   useFrame(({ camera, size }) => {
@@ -83,11 +84,16 @@ export function RoofHandle({ roof, name, position, radius, label, drag, onDouble
   })
   useEffect(() => () => session.current?.end(false), [])
   useEffect(() => () => hover.current?.(false), [])
-  useToolKey('Escape', () => {
-    if (!session.current) return false
-    session.current.end(false)
-    return true
-  })
+  // v57: asked first, so that Select does not drop the selection with the drag.
+  useToolKey(
+    'Escape',
+    () => {
+      if (!session.current) return false
+      session.current.end(false)
+      return true
+    },
+    true,
+  )
 
   // v57: a double-click counts only when both its presses were here: the first may have been the click that selected the roof.
   const pressed = usePressedTwice()
@@ -108,8 +114,10 @@ export function RoofHandle({ roof, name, position, radius, label, drag, onDouble
     const pressedOn = useHouse.getState().doc
 
     const end = (commit: boolean) => {
-      if (!session.current) return
+      const finished = session.current
+      if (!finished) return
       session.current = null
+      if (!commit || finished.moved) keepClick(event)
       window.removeEventListener('pointerup', released)
       window.removeEventListener('pointercancel', cancelled)
       target.releasePointerCapture(event.pointerId)
@@ -144,40 +152,44 @@ export function RoofHandle({ roof, name, position, radius, label, drag, onDouble
   }
 
   return (
-    <mesh
-      ref={mesh}
-      name={`roof-handle:${name}`}
-      position={[position.x, position.y, position.z]}
-      renderOrder={10}
-      raycast={raycastFirst}
-      onPointerDown={onPointerDown}
-      onPointerMove={onPointerMove}
-      onPointerOver={(event) => {
-        event.stopPropagation()
-        setHovered(true)
-        onHover?.(true)
-      }}
-      onPointerOut={() => {
-        setHovered(false)
-        onHover?.(false)
-      }}
-      // Otherwise the ground behind hears the click and drops the selection. A finger's double-tap is its double-click
-      // (v20 rule 1).
-      onClick={(event) => {
-        event.stopPropagation()
-        if (tappedNode(event)) onTap?.()
-        if (doubleTap(event)) twice()
-      }}
-      onDoubleClick={(event) => {
-        event.stopPropagation()
-        // A finger's double-tap was taken by its second tap, above.
-        if (!fromFinger(event)) twice()
-      }}
-    >
-      <sphereGeometry args={[radius, 20, 14]} />
-      <meshBasicMaterial color={handleColor(hovered || held || lit)} transparent depthTest={false} depthWrite={false} />
-      <HandleRim shape="sphere" radius={radius} renderOrder={10} />
-      {ring ? <SmoothRing radius={radius} color={handleColor(hovered || held || lit)} renderOrder={10} horizontal /> : null}
-    </mesh>
+    <>
+      <mesh
+        ref={mesh}
+        name={`roof-handle:${name}`}
+        position={[position.x, position.y, position.z]}
+        renderOrder={10}
+        raycast={raycastFirst}
+        onPointerDown={onPointerDown}
+        onPointerMove={onPointerMove}
+        onPointerOver={(event) => {
+          event.stopPropagation()
+          setHovered(true)
+          onHover?.(true)
+        }}
+        onPointerOut={() => {
+          setHovered(false)
+          onHover?.(false)
+        }}
+        // Otherwise the ground behind hears the click and drops the selection. A finger's double-tap is its double-click
+        // (v20 rule 1).
+        onClick={(event) => {
+          event.stopPropagation()
+          if (event.delta <= clickSlop()) onPick?.()
+          if (tappedNode(event)) onTap?.()
+          if (doubleTap(event)) twice()
+        }}
+        onDoubleClick={(event) => {
+          event.stopPropagation()
+          // A finger's double-tap was taken by its second tap, above.
+          if (!fromFinger(event)) twice()
+        }}
+      >
+        <sphereGeometry args={[radius, 20, 14]} />
+        <meshBasicMaterial color={handleColor(hovered || held || lit)} transparent depthTest={false} depthWrite={false} />
+        <HandleRim shape="sphere" radius={radius} renderOrder={10} />
+        {ring ? <SmoothRing radius={radius} color={handleColor(hovered || held || lit)} renderOrder={10} horizontal /> : null}
+      </mesh>
+      <HandleNumber name={name} word={label} at={() => shownPlace(mesh.current)} out={UP} value={() => null} reachPx={HANDLE_REACH_PX * touchScale()} held={held} />
+    </>
   )
 }
