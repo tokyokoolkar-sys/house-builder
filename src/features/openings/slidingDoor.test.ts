@@ -134,6 +134,11 @@ describe('drawnParts', () => {
     }
   })
 
+  it('a panel too narrow for a bar has none', () => {
+    const bars = (width: number) => barsOf(drawnParts(spec(width, 2.1, 9), false, true, siteOf(0.15))).length
+    expect([bars(0.78), bars(1.8)]).toEqual([0, 4])
+  })
+
   it('panes down are bars in every panel, and none stands upright', () => {
     const frames = (down: number) => drawnParts({ ...spec(1.8, 2.1, 2), panes: { across: 2, down } }, false, true, siteOf(0.15)).filter((p) => p.material === 'frame')
     const plain = new Set(frames(1).map((p) => key([...p.size, ...p.position])))

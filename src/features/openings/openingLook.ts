@@ -32,7 +32,8 @@ const WIDE = Math.sqrt(WINDOW_SPECS.small.width * WINDOW_SPECS.wide.width)
 
 /**
  * The picture of any opening a house can hold. A door is what one goes through: a leaf, a way through from the floor, and glass
- * from the floor that slides and does not reach `top`, the highest its wall allows. Everything else is a window, by its shape and then
+ * from the floor that slides and does not reach `top`, its wall's own (a wall up to the roof has more over it, and a glass wall there
+ * ends at its own top too). Everything else is a window, by its shape and then
  * by whether it is tall for its width, and how wide.
  */
 /** v57 (SPEC v57 rule 39): glass on the floor slides from this size up, a sliding door being at least this high and this wide. */
@@ -48,9 +49,7 @@ export function lookOf(opening: Seen, top: number): OpeningLook {
   if (shape === 'round') return 'window:round'
   const standing = sill <= TOUCHES
   const wholeWall = fill === 'glass' && standing && sill + height >= top - TOUCHES
-  // An arch keeps its own rule (not fixed); a rectangle of glass is a door only when it can slide. A doorway is standing.
-  const glassDoor = shape === 'arch' ? !glassFixed(opening) : canSlide(opening)
-  const isDoor = fill === 'door' || fill === 'doubleDoor' || (standing && !wholeWall && (fill === 'none' || (fill === 'glass' && glassDoor)))
+  const isDoor = fill === 'door' || fill === 'doubleDoor' || (standing && !wholeWall && (fill === 'none' || (fill === 'glass' && canSlide(opening))))
   if (shape === 'arch') return isDoor ? 'door:arch' : 'window:arch'
   if (isDoor) return fill === 'none' ? 'door:open' : fill === 'glass' ? 'door:glass' : fill === 'doubleDoor' ? 'door:double' : 'door:door'
   if (wholeWall) return 'window:glassWall'

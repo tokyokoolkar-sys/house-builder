@@ -24,6 +24,8 @@ const TRACK_APART = 0.006
 const STILE_MAX = 0.08
 const STILE_SHARE = 0.18
 const PANEL_DEPTH_MAX = 0.045
+/** a panel's upright narrower than this has no room for a bar to pull by, which is 1.6 cm thick */
+const PULL_STILE_MIN = 0.02
 /** a pull bar stands this high above the floor, and reaches this far above its middle */
 const PULL_HEIGHT = 1
 const PULL_TOP = 0.168
@@ -35,6 +37,9 @@ export interface Panel {
   moves: boolean
   pull: -1 | 0 | 1
 }
+
+/** How deep a panel is in a frame this deep: two of them stand one behind the other. Its glass unit is drawn to fit it. */
+export const panelDepth = (frameDepth: number): number => Math.min(PANEL_DEPTH_MAX, (frameDepth - 0.01) / 2)
 
 /** Whether the panel `i` of `count` moves: one moves; two, the one on the side of `hand`; an odd number, the two at the ends; an even one, the two in the middle. */
 function movesAt(i: number, count: number, hand: 1 | -1): boolean {
@@ -92,7 +97,7 @@ function slidingParts(spec: OpeningSpec, flip: boolean, site: OpeningSite, unit?
   const across = site.frameZ
   const face = flip ? 1 : -1
   const hand: 1 | -1 = flip ? -1 : 1
-  const d = Math.min(PANEL_DEPTH_MAX, (depth - 0.01) / 2)
+  const d = panelDepth(depth)
   const kind = unit?.kind ?? 'thin'
   const parts: OpeningPart[] = []
   const frame = (size: Vec3Tuple, position: Vec3Tuple) => parts.push({ material: 'frame', size, position, castShadow: true })
@@ -132,7 +137,7 @@ function slidingParts(spec: OpeningSpec, flip: boolean, site: OpeningSite, unit?
     }
     // A moving panel's bar: on both of its faces, its middle a metre up, on the upright its pull says.
     const y = -h / 2 + PULL_HEIGHT
-    if (!moves || pull === 0 || y + PULL_TOP > top) return
+    if (!moves || pull === 0 || y + PULL_TOP > top || stile < PULL_STILE_MIN) return
     const x = pull === -1 ? x0 + stile / 2 : x1 - stile / 2
     for (const side of [1, -1] as const) {
       const mesh = barMesh(side)
