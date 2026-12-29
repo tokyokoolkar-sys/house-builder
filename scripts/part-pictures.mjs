@@ -359,6 +359,8 @@ async function makeHouses(walls) {
 
 /** Waits for the game and clears the lot and the sky out of the picture; says what colour the ground has instead. */
 async function prepare(clear) {
+  // Which renderer draws is settled first, as main.tsx does: a module that reads it sooner takes WebGL's lines, and WebGPU then draws nothing at all.
+  await (await import('/src/scene/renderer.ts')).settleRendererChoice()
   // The page's own copies of its libraries, by the addresses its modules were given.
   const source = await (await fetch('/src/scene/EffectsGPU.tsx')).text()
   const library = (name) => import(source.match(new RegExp(`"([^"]*/${name}\\.js[^"]*)"`))[1])
