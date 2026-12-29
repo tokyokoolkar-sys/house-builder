@@ -73,6 +73,17 @@ describe('probeLayout', () => {
       for (const bounds of [new Box3(), box([-4, 0, -3], [4, 3, 3]), box([-2, 0, -2], [2, 3, 2]), box([0, 0, 0], [6, 3, 4])]) expect(fromSeam(probeLayout(bounds, MAX_PROBES, lot), lot)).toBeGreaterThan(0.0005)
   })
 
+  it('has none there for a house of any size, to the centimetre: moved aside, a grid is looked at again', () => {
+    const onSeam: string[] = []
+    for (let x = 3; x <= 6; x += 0.01)
+      for (const [near, far] of [[4, 4], [3, 4], [2.5, 3.5]]) {
+        const { origin, spacing, counts } = probeLayout(box([-near, 0, -far], [x, 3, far]))
+        for (let i = 0; i < counts[0]; i++)
+          for (let k = 0; k < counts[2]; k++) if (Math.abs(origin.x + i * spacing.x + origin.z + k * spacing.z) < 5e-5) onSeam.push(`${near} ${x.toFixed(2)} ${far}`)
+      }
+    expect(onSeam).toEqual([])
+  })
+
   it('leaves a grid that has none there where it is', () => {
     expect(probeLayout(box([-4.1, 0, -3], [4, 3, 3])).origin.toArray()).toEqual([-5.1, 0, -4])
   })

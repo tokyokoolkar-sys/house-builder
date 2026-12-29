@@ -167,9 +167,10 @@ function flatPieces(faces: readonly Upright[]): { pieces: PlanFace[]; pieceOf: M
 
 /**
  * Lays a texture on a box in metres, from the shape's own size: each face is mapped by its two
- * dimensions, the longer one along u, so a grain runs along every board and rail and is never stretched.
+ * dimensions, the longer one along u, so a grain runs along every board and rail and is never stretched. v57: with `up` it
+ * runs up all four sides, however wide they are.
  */
-export function metricUVs(geometry: BufferGeometry): BufferGeometry {
+export function metricUVs(geometry: BufferGeometry, up = false): BufferGeometry {
   const position = geometry.getAttribute('position')
   const normal = geometry.getAttribute('normal')
   const uv = geometry.getAttribute('uv')
@@ -179,10 +180,11 @@ export function metricUVs(geometry: BufferGeometry): BufferGeometry {
     const [nx, ny, nz] = [Math.abs(normal.getX(i)), Math.abs(normal.getY(i)), Math.abs(normal.getZ(i))]
     const [x, y, z] = [position.getX(i), position.getY(i), position.getZ(i)]
     // The two axes that run across this face, and their extent.
+    const lies = ny >= nx && ny >= nz
     const across: [number, number, number, number] =
-      ny >= nx && ny >= nz ? [x, z, size.x, size.z] : nx >= nz ? [z, y, size.z, size.y] : [x, y, size.x, size.y]
+      lies ? [x, z, size.x, size.z] : nx >= nz ? [z, y, size.z, size.y] : [x, y, size.x, size.y]
     const [p, q, sp, sq] = across
-    if (sp >= sq) uv.setXY(i, p, q)
+    if (sp >= sq && (lies || !up)) uv.setXY(i, p, q)
     else uv.setXY(i, q, p)
   }
   uv.needsUpdate = true

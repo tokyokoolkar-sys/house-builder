@@ -1,7 +1,11 @@
 // SPEC v57 rules 40 to 42: the sliding door's panels, rails and bars, and what it is handed down as.
 import { describe, expect, it } from 'vitest'
-import { OPENING_PRESETS } from '../../core/constants'
-import type { GlassUnit, OpeningSpec } from '../../core/types'
+import { FLOOR_Y, OPENING_PRESETS } from '../../core/constants'
+import { DEFAULT_FINISH } from '../../core/finishes'
+import { extractGroup, insertClip } from '../../core/group'
+import type { GlassUnit, HouseDoc, OpeningSpec } from '../../core/types'
+import { arcLength } from '../walls/arc'
+import { docWith } from '../walls/testDocs'
 import { openingParts, openingSite, type OpeningPart } from './openingModel'
 import { drawnParts, panelsOf } from './slidingDoor'
 
@@ -120,18 +124,43 @@ describe('drawnParts', () => {
     expect(bars.filter((b) => b.side === 1).map((b) => b.position[0])).toEqual(want.map((x) => expect.closeTo(x, 9)))
   })
 
-  it('a thin rail for each track lies on a flat sill, under its panels', () => {
+  it('a thin rail for each track lies on a flat sill, under its panels, and both stand clear of a drawn floor', () => {
     const site = siteOf(0.15)
     const parts = drawnParts(spec(3, 2.6, 3), false, true, site)
     const sill = parts.find((p) => p.material === 'frame' && Math.abs(p.position[1] - p.size[1] / 2 + 1.3) < 1e-9 && p.size[0] > 2)!
-    expect(sill.size[1]).toBeCloseTo(0.012, 9)
+    expect(sill.size[1]).toBeCloseTo(0.024, 9)
+    // Level with it, the two would flicker where the floor comes in under the door.
+    expect(sill.size[1]).toBeGreaterThan(FLOOR_Y + 0.002)
     const rails = railsOf(parts)
     const tracks = [...new Set(parts.filter((p) => p.material === 'glass').map((p) => p.position[2]))]
     expect(rails.map((p) => p.position[2]).sort()).toEqual(tracks.sort())
     for (const rail of rails) {
-      expect(rail.position[1] - rail.size[1] / 2).toBeCloseTo(-1.3 + 0.012, 9)
-      expect(rail.size).toEqual([sill.size[0], 0.008, 0.006])
+      expect(rail.position[1] - rail.size[1] / 2).toBeCloseTo(-1.3 + 0.024, 9)
+      expect(rail.size).toEqual([sill.size[0], 0.006, 0.006])
     }
+  })
+
+  it.each([1, 2, 3, 4])('mirrored with its wall, %i panels have their bars and still ones where a mirror shows them', (across) => {
+    for (const flip of [false, true])
+      for (const mirror of ['x', 'z'] as const) {
+        const doc = docWith({ w: [0, 0, 5, 0] })
+        doc.openings.o = { id: 'o', wallId: 'w', offset: 1.7, flip, frame: DEFAULT_FINISH.frame('modern'), leaf: DEFAULT_FINISH.leaf(), ...spec(across, 2.1, across) }
+        const placed = insertClip(doc, extractGroup(doc, [{ kind: 'wall', id: 'w' }]).clip, { centre: { x: 0, z: 0 }, mirror }, { replace: true })
+        if ('error' in placed) throw new Error(placed.error)
+        // Where along the world's x its bars and its panes stand.
+        const xs = (house: HouseDoc) => {
+          const [[own], wall] = [Object.values(house.openings), house.walls.w]
+          const parts = drawnParts(own, own.flip, true, siteOf(0.15))
+          const ahead = (wall.b.x - wall.a.x) / arcLength(wall)
+          const of = (list: OpeningPart[]) => list.map(({ position }) => wall.a.x + ahead * (own.offset + position[0]))
+          return [of(barsOf(parts)), of(parts.filter(({ material }) => material === 'glass'))]
+        }
+        const seen = (list: number[]) => list.map((x) => (mirror === 'x' ? -x : x)).sort((a, b) => a - b).map((x) => expect.closeTo(x, 6))
+        const [bars, panes] = xs(doc)
+        const [mirroredBars, mirroredPanes] = xs(placed.doc)
+        expect(mirroredBars.sort((a, b) => a - b), `flip ${flip}, across ${mirror}`).toEqual(seen(bars))
+        expect(mirroredPanes.sort((a, b) => a - b)).toEqual(seen(panes))
+      }
   })
 
   it('a panel too narrow for a bar has none', () => {

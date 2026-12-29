@@ -4,7 +4,7 @@ import type { OpeningSpec, Wall } from '../../core/types'
 import type { CornerCut } from './corner'
 import { DEFAULT_SITE, type OpeningPart, type OpeningSite, type PartMaterial } from './openingModel'
 import { drawnParts } from './slidingDoor'
-import { alongLonger, profileMesh } from './profileMesh'
+import { layGrain, profileMesh } from './profileMesh'
 import { wallLine, type Line } from './runLine'
 import type { GlassUnitData } from '../../scene/gi/glass/unitData'
 
@@ -13,7 +13,7 @@ export interface BentPart {
   material: PartMaterial
   positions: number[]
   normals: number[]
-  /** metres along the wall and up; on what is taller than wide, up and along (alongLonger) */
+  /** metres along the wall and up, or up and along where the grain runs up (layGrain) */
   uvs: number[]
   indices: number[]
   castShadow: boolean
@@ -60,8 +60,8 @@ function sweep(line: Line, part: OpeningPart, offset: number): BentPart {
     return { s, at, slant, toRight: [-n.x, 0, -n.z] as Vec3, toLeft: [n.x, 0, n.z] as Vec3, ahead: [t.x, 0, t.z] as Vec3 }
   })
 
-  // As on a straight wall's box, the grain runs along the longer side of each face.
-  const [layFace, layEnd] = [alongLonger(material, size[0], size[1]), alongLonger(material, size[2], size[1])]
+  // As on a straight wall's box, the grain runs along the longer side of each face, and up a leaf; glass keeps its pattern upright.
+  const [layFace, layEnd] = [size[0], size[2]].map((wide) => layGrain(material === 'leaf' || (material !== 'glass' && size[1] > wide)))
   // One quad, its triangles wound to face the way its normals point.
   const quad = (corners: [Vec3, Vec3, Vec3, Vec3], normals: [Vec3, Vec3, Vec3, Vec3], coords: [number, number][]) => {
     const base = out.positions.length / 3

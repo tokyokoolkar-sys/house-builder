@@ -12,6 +12,7 @@ import { heldLift } from '../features/shapes/shapeRules'
 import { HOUSE_CAP_TEXT, HOUSE_COPY_MAX, houseCopies } from '../features/repeat/caps'
 import { stairProblem } from '../features/stairs/stairRules'
 import { heldToEnds } from '../features/openings/cornerEnd'
+import { panesShown } from '../features/openings/panesShown'
 import { arcLength } from '../features/walls/arc'
 import { edited } from '../features/walls/graph'
 import { healJoints, placeWall } from '../features/walls/place'
@@ -318,6 +319,12 @@ export function placeStair(stair: Stair, placement: Placement): Stair {
 }
 
 /**
+ * v57: a mirror changes hands, and which of a sliding door's panels moves goes with its flip: of one or two panels the other one does.
+ * Three or more look the same from either hand, and a hinged door's flip says its face too, which it keeps.
+ */
+const mirroredOpening = (o: Opening): Opening => (o.fill === 'glass' && panesShown(o).across < 3 ? { ...o, flip: !o.flip } : o)
+
+/**
  * A wall, its openings and its attached shapes in their new place. A mirrored wall is stored the other way round
  * (SPEC v8 Q14).
  */
@@ -347,7 +354,7 @@ function placeWallShape(
   }
   return {
     wall: placed,
-    openings: held(placed, openings.map((o) => ({ ...o, offset: length - o.offset }))),
+    openings: held(placed, openings.map((o) => mirroredOpening({ ...o, offset: length - o.offset }))),
     shapes: shapes.map((s) => mirroredOnWall(s, length)),
   }
 }
