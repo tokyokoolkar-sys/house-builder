@@ -1,7 +1,8 @@
 import { Box3, Vector3 } from 'three'
 import { describe, expect, it } from 'vitest'
+import type { Lot } from '../../core/types'
 import { MAX_PROBES } from './ddgiKernels'
-import { probeLayout, sameLayout } from './probeLayout'
+import { probeLayout, sameLayout, type ProbeLayout } from './probeLayout'
 
 const box = (min: [number, number, number], max: [number, number, number]) => new Box3(new Vector3(...min), new Vector3(...max))
 const total = ({ counts }: { counts: [number, number, number] }) => counts[0] * counts[1] * counts[2]
@@ -9,14 +10,15 @@ const total = ({ counts }: { counts: [number, number, number] }) => counts[0] * 
 describe('probeLayout', () => {
   it('puts a small house in a 0.5 m grid with a metre round it, from the ground to half a metre over the top', () => {
     const layout = probeLayout(box([-4, 0, -3], [4, 3, 3]))
-    expect(layout.origin.toArray()).toEqual([-5, 0, -4])
+    expect(layout.origin.x).toBeCloseTo(-5, 2)
+    expect([layout.origin.y, layout.origin.z]).toEqual([0, -4])
     // 10 x 3.5 x 8 m
     expect(layout.counts).toEqual([21, 8, 17])
     expect(layout.spacing.x).toBeCloseTo(0.5)
     expect(layout.spacing.y).toBeCloseTo(0.5)
     expect(layout.spacing.z).toBeCloseTo(0.5)
     const last = layout.origin.clone().add(new Vector3(20 * layout.spacing.x, 7 * layout.spacing.y, 16 * layout.spacing.z))
-    expect(last.x).toBeCloseTo(5)
+    expect(last.x).toBeCloseTo(5, 2)
     expect(last.y).toBeCloseTo(3.5)
     expect(last.z).toBeCloseTo(4)
   })
@@ -54,8 +56,25 @@ describe('probeLayout', () => {
 
   it('gives an empty lot a small grid round the centre', () => {
     const layout = probeLayout(new Box3())
-    expect(layout.origin.toArray()).toEqual([-1, 0, -1])
+    expect(layout.origin.x).toBeCloseTo(-1, 2)
+    expect(layout.origin.z).toBe(-1)
     expect(layout.counts).toEqual([5, 8, 5])
+  })
+
+  it('has no probe on the edge between the two triangles of the lawn, where a ray slips through to the soil', () => {
+    // From the lot's corner on the left in front to the one on the right behind.
+    const fromSeam = ({ origin, spacing, counts }: ProbeLayout, { w, d }: Lot) => {
+      let least = Infinity
+      for (let i = 0; i < counts[0]; i++)
+        for (let k = 0; k < counts[2]; k++) least = Math.min(least, Math.abs((origin.x + i * spacing.x) * d + (origin.z + k * spacing.z) * w) / Math.hypot(w, d))
+      return least
+    }
+    for (const lot of [{ w: 24, d: 24 }, { w: 40, d: 20 }, { w: 16, d: 24 }])
+      for (const bounds of [new Box3(), box([-4, 0, -3], [4, 3, 3]), box([-2, 0, -2], [2, 3, 2]), box([0, 0, 0], [6, 3, 4])]) expect(fromSeam(probeLayout(bounds, MAX_PROBES, lot), lot)).toBeGreaterThan(0.0005)
+  })
+
+  it('leaves a grid that has none there where it is', () => {
+    expect(probeLayout(box([-4.1, 0, -3], [4, 3, 3])).origin.toArray()).toEqual([-5.1, 0, -4])
   })
 
   it('tells the same layout from a moved one', () => {

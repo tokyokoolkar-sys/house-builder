@@ -2,6 +2,8 @@
 // the ground to half a metre above the top, half a metre apart (v35, the user's choice; v29: a metre), capped so the
 // atlases and the rays stay bounded: a bigger house's grid grows in 1.25 steps until it fits.
 import { Box3, Vector3 } from 'three'
+import { DEFAULT_LOT } from '../../core/lot'
+import type { Lot } from '../../core/types'
 import { MAX_PROBES } from './ddgiKernels'
 
 export interface ProbeLayout {
@@ -25,12 +27,30 @@ const MIN_PER_AXIS = 2
 /** An empty lot still gets a small grid: a box round the centre, as the sun's shadow fit uses. */
 const EMPTY = new Box3(new Vector3(0, 0, 0), new Vector3(0, 3, 0))
 
+/** how far a grid moves aside that has a probe on the lawn's seam (metres), and how near counts as on it */
+const ASIDE = 0.002
+const ON_SEAM = 1e-4
+
+/**
+ * v57: whether a probe stands on the edge between the two triangles of the lawn, from the lot's corner on the left in front to the one on
+ * the right behind. The lowest probes stand at the lawn's own height, and there a ray may count as beside both triangles: it slips through
+ * and brings the soil's colour back, a brown spot in the grass at every such probe.
+ */
+function onSeam(min: Vector3, spacing: Vector3, [across, , deep]: readonly [number, number, number], { w, d }: Lot): boolean {
+  for (let i = 0; i < across; i++) {
+    const seam = (-(min.x + i * spacing.x) * d) / w
+    const k = Math.round((seam - min.z) / spacing.z)
+    if (k >= 0 && k < deep && Math.abs(min.z + k * spacing.z - seam) < ON_SEAM) return true
+  }
+  return false
+}
+
 /**
  * The probe grid for these bounds. The spacing starts at a metre and grows by GROWTH, the same on every axis, until
  * the grid has at most maxProbes; each axis then spreads its probes evenly from end to end, so the first and last
  * probes stand on the grown bounds and the spacing on an axis is never more than the grown step.
  */
-export function probeLayout(bounds: Box3, maxProbes = MAX_PROBES): ProbeLayout {
+export function probeLayout(bounds: Box3, maxProbes = MAX_PROBES, lot: Lot = DEFAULT_LOT): ProbeLayout {
   const box = bounds.isEmpty() ? EMPTY : bounds
   const min = new Vector3(box.min.x - PROBE_MARGIN, 0, box.min.z - PROBE_MARGIN)
   const max = new Vector3(box.max.x + PROBE_MARGIN, Math.max(box.max.y, 0) + PROBE_HEADROOM, box.max.z + PROBE_MARGIN)
@@ -44,6 +64,7 @@ export function probeLayout(bounds: Box3, maxProbes = MAX_PROBES): ProbeLayout {
     counts = [along(extent.x, step), along(extent.y, step), along(extent.z, step)]
   }
   const spacing = new Vector3(extent.x / (counts[0] - 1), extent.y / (counts[1] - 1), extent.z / (counts[2] - 1))
+  if (onSeam(min, spacing, counts, lot)) min.x += ASIDE
   return { origin: min, spacing, counts }
 }
 

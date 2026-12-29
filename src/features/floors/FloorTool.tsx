@@ -21,7 +21,6 @@ import { clearTypedSize, currentTypedSize, sizeKey, useTypedSize } from '../size
 import { pointAlong, shortenToLot } from '../sizes/typedSize'
 import { formatMetres, LABEL_LIFT, labelStyle } from '../walls/label'
 import { useBar } from '../bar/barState'
-import { finishesThatFit } from '../catalog/catalogRules'
 import { openAt } from '../follow/roomTargets'
 import { useFloorDraft } from './floorDraft'
 import { floorPlaces, floorTake, floorTakeAt, layTake, type FloorReach, type FloorTake } from './floorReach'
@@ -121,8 +120,7 @@ export function FloorTool() {
     }
     const id = crypto.randomUUID()
     const outline = corners.map(({ x, z }) => ({ x, z }))
-    const { height, sideFinish } = useUI.getState().floorSettings
-    const { sides } = finishesThatFit(useHouse.getState().doc, { sides: sideFinish })
+    const { height, sideFinish } = floorChoices().settings
     useHouse.getState().commit('Add floor', (draft) => {
       draft.floors[id] = {
         id,
@@ -130,7 +128,7 @@ export function FloorTool() {
         nodes: outline,
         ...(round ? { smooth: outline.map(() => true) } : {}),
         finish: DEFAULT_FINISH.floor(material),
-        sideFinish: structuredClone(sides),
+        sideFinish: structuredClone(sideFinish),
         height: heightHere(currentLevel().id, height),
       }
     })
@@ -189,7 +187,7 @@ export function FloorTool() {
       if (name) {
         took.current = true
         const now = useHouse.getState().doc
-        const taken = floorTake(now, levelId, now === doc ? places : floorPlaces(now, levelId), name, floorChoices())
+        const taken = floorTake(now, levelId, now === doc ? places : floorPlaces(now, levelId), name, name.startsWith('below') ? floorChoices() : { material, settings })
         const refused = taken && layTake(levelId, taken, material)
         if (refused) useUI.getState().toast(refused)
         return

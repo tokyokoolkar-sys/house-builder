@@ -51,6 +51,15 @@ const FIELDS: Record<FieldKey, FieldSpec> = {
   pitchDegB: { label: 'Pitch B', rule: PITCH_RULE, format: degrees },
 }
 
+/** The range of each, whatever the style. */
+export const FIELD_RULES: Record<FieldKey, ValueRule> = {
+  overhang: OVERHANG_RULE,
+  baseOffset: BASE_RULE,
+  slabThickness: THICKNESS_RULE,
+  pitchDeg: PITCH_RULE,
+  pitchDegB: PITCH_RULE,
+}
+
 /** The fields a style's card shows, in order; a gable's two pitches are A and B, and so are a butterfly's. */
 export function fieldsFor(style: RoofStyle): (FieldSpec & { key: FieldKey })[] {
   const keys: FieldKey[] =

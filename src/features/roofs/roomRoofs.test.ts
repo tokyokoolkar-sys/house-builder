@@ -18,8 +18,12 @@ import { at, docWith, wall, type Ends } from '../walls/testDocs'
 import { roomsFor } from '../walls/useRooms'
 import { newDormer, withDormer } from './dormerEdit'
 import { newRoof, roofOutlineOfRoom } from './room'
-import { ALL_ROOFED, ALREADY_ROOFED, commitLinked, followRoomFor, NO_ROOMS, roofForFloor, roofForRoom, wholeLevelRoofs, type Linked } from './roomRoofs'
+import { ALREADY_ROOFED, commitLinked, followRoomFor, roofForFloor, roofForRoom, roofGroups, roofsOver, type Linked } from './roomRoofs'
 import { toolChoices } from './toolChoices'
+import type { NewRoofChoices } from './room'
+
+/** A roof over every group of the storey, which one click each makes since v57. */
+const wholeLevelRoofs = (doc: HouseDoc, choices: NewRoofChoices) => roofsOver(doc, roofGroups(doc, choices.levelId), choices)
 
 const choices = (style: RoofStyle = 'flat', levelId = 'ground') => ({ ...toolChoices(), levelId, style })
 /** A room's four walls, drawn anticlockwise and named by `tag`. */
@@ -222,7 +226,7 @@ describe('Whole level (round 2 Q4, round 3 Q1)', () => {
     expect(sits(linked.roofs[0], BOTH)).toBe(true)
     const follower = linked.followers[0] as Extract<Follower, { pair: 'room-roof' }>
     expect(follower.room.map((w) => w.id)).toEqual(['n', 'n2', 's', 's2', 'e2', 'w'].sort())
-    const after = committed(doc, linked, 'Roof whole level')
+    const after = committed(doc, linked, 'Roof house')
     const open = step(after, (draft) => {
       const ends = [draft.walls.p.a, draft.walls.p.b]
       delete draft.walls.p
@@ -234,12 +238,12 @@ describe('Whole level (round 2 Q4, round 3 Q1)', () => {
 
   it('a second press roofs only a room added outside since, and leaves the first roof as it was', () => {
     const doc = pair()
-    const first = committed(doc, made(wholeLevelRoofs(doc, choices())), 'Roof whole level')
+    const first = committed(doc, made(wholeLevelRoofs(doc, choices())), 'Roof house')
     const grown = { ...first, walls: { ...first.walls, ...docWith(box(12, 0, 15, 3, 'x')).walls } }
     const again = made(wholeLevelRoofs(grown, choices()))
     expect(again.roofs).toHaveLength(1)
     expect(sits(again.roofs[0], [at(12, 0), at(15, 0), at(15, 3), at(12, 3)])).toBe(true)
-    expect(committed(grown, again, 'Roof whole level').roofs).toMatchObject(first.roofs)
+    expect(committed(grown, again, 'Roof house').roofs).toMatchObject(first.roofs)
   })
 
   it('one roof per group of touching rooms, one over a U of rooms, one over a room in a room', () => {
@@ -303,10 +307,10 @@ describe('Whole level (round 2 Q4, round 3 Q1)', () => {
     expect(made(wholeLevelRoofs(L, choices('hip'))).note).toBeUndefined()
   })
 
-  it('says why when there is nothing to roof', () => {
-    expect(wholeLevelRoofs(docWith({ a: [0, 0, 4, 0] }), choices())).toBe(NO_ROOMS)
+  it('leaves nothing where there is no room and where all have a roof', () => {
+    expect(roofGroups(docWith({ a: [0, 0, 4, 0] }), 'ground')).toEqual([])
     const doc = pair()
-    const once = committed(doc, made(wholeLevelRoofs(doc, choices())), 'Roof whole level')
-    expect(wholeLevelRoofs(once, choices())).toBe(ALL_ROOFED)
+    const once = committed(doc, made(wholeLevelRoofs(doc, choices())), 'Roof house')
+    expect(roofGroups(once, 'ground')).toEqual([])
   })
 })

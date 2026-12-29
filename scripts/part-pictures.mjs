@@ -210,7 +210,8 @@ async function makeHouses(walls) {
   const addRailing = (doc, nodes, settings) => (doc.railings.part = game.newRailing('part', { levelId: ground(doc).id, base: 0 }, nodes, settings))
   /** the roof one click of the Roof tool lays over the whole house */
   const addRoof = (doc, style) => {
-    const made = game.wholeLevelRoofs(doc, { ...game.toolChoices(), levelId: ground(doc).id, style })
+    const { id: levelId } = ground(doc)
+    const made = game.roofsOver(doc, game.roofGroups(doc, levelId), { ...game.toolChoices(), levelId, style })
     if (typeof made === 'string') throw new Error(made)
     for (const roof of made.roofs) doc.roofs[roof.id] = roof
     doc.followers = Object.fromEntries(made.followers.map((follower) => [follower.id, follower]))
@@ -359,6 +360,8 @@ async function makeHouses(walls) {
 
 /** Waits for the game and clears the lot and the sky out of the picture; says what colour the ground has instead. */
 async function prepare(clear) {
+  // Which renderer draws is settled first, as main.tsx does: a module that reads it sooner takes WebGL's lines, and WebGPU then draws nothing at all.
+  await (await import('/src/scene/renderer.ts')).settleRendererChoice()
   // The page's own copies of its libraries, by the addresses its modules were given.
   const source = await (await fetch('/src/scene/EffectsGPU.tsx')).text()
   const library = (name) => import(source.match(new RegExp(`"([^"]*/${name}\\.js[^"]*)"`))[1])

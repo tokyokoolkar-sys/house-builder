@@ -4,9 +4,6 @@ import { useHouse } from '../../core/store'
 import type { Id, RoofShape, Vec2 } from '../../core/types'
 import { useUI } from '../../core/ui'
 
-/** The roof tool places corners by hand, or takes a room's outline. */
-export type RoofMode = 'points' | 'room'
-
 /** A change to a roof being made with a handle or an arrow, shown but not yet committed. */
 export interface RoofEdit {
   /** the roof as it was when the change began */
@@ -24,7 +21,6 @@ export const draftOf = (edit: RoofEdit | null, id: Id): RoofShape | null =>
   edit === null ? null : edit.from.id === id ? edit.roof : (edit.also?.find(({ from }) => from.id === id)?.roof ?? null)
 
 export interface RoofDraftState {
-  mode: RoofMode
   /** the outline the roof tool is placing */
   nodes: Vec2[]
   /** where the roof tool's pointer would place the next node, snapped; null off the lot */
@@ -35,8 +31,6 @@ export interface RoofDraftState {
    * edge's (edge 0 until one is used). Dropped whenever the selection changes.
    */
   selectedEdge: { roofId: Id; index: number } | null
-  /** Drops any half-drawn outline. */
-  setMode: (mode: RoofMode) => void
   setNodes: (nodes: Vec2[]) => void
   setCursor: (cursor: Vec2 | null) => void
   setEdit: (edit: RoofEdit | null) => void
@@ -44,12 +38,10 @@ export interface RoofDraftState {
 }
 
 export const useRoofDraft = create<RoofDraftState>()((set) => ({
-  mode: 'points',
   nodes: [],
   cursor: null,
   edit: null,
   selectedEdge: null,
-  setMode: (mode) => set({ mode, nodes: [], cursor: null }),
   setNodes: (nodes) => set({ nodes }),
   setCursor: (cursor) => set({ cursor }),
   setEdit: (edit) => set({ edit }),

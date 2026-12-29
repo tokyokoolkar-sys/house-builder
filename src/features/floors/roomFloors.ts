@@ -7,6 +7,8 @@ import { levelBase, levelBelow, levelTop } from '../../core/levels'
 import { useHouse } from '../../core/store'
 import type { FloorFinishKind, FloorShape, Follower, HouseDoc, Id, Level, RoomWall } from '../../core/types'
 import { useUI, type FloorSettings } from '../../core/ui'
+import { sayCapOnce } from '../catalog/capSaid'
+import { finishesThatFit } from '../catalog/catalogRules'
 import { newFollower } from '../follow/pairs'
 import { linkOutline, linkTo } from '../follow/roomLink'
 import { isCovered, levelAboveOver, openAbove, roomGroups } from '../follow/roomTargets'
@@ -107,7 +109,9 @@ export function wholeLevelFloors(doc: HouseDoc, levelId: Id, choices: NewFloorCh
 /** The tool's choices as they stand. */
 export const floorChoices = (): NewFloorChoices => {
   const { floorMaterial, floorSettings } = useUI.getState()
-  return { material: floorMaterial, settings: floorSettings }
+  const { sides } = finishesThatFit(useHouse.getState().doc, { sides: floorSettings.sideFinish })
+  if (sides !== floorSettings.sideFinish) sayCapOnce()
+  return { material: floorMaterial, settings: { ...floorSettings, sideFinish: sides } }
 }
 
 /** One commit adding what a press made. */

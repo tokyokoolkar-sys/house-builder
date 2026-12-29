@@ -1,11 +1,12 @@
 // SPEC v57 rule 36 for roofs, the dormers on them and the canopies along walls: every setting their cards of v56 had can still be reached
 // (settingsKit). The old card offered all seven styles, so its list has the lines of each.
 import { act } from 'react'
-import { afterEach, beforeEach, expect, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { patched } from '../../core/editEach'
 import { DEFAULT_FINISH } from '../../core/finishes'
 import { useHouse } from '../../core/store'
 import type { Dormer, FollowPair, HouseDoc, Id, RoofShape, RoofStyle } from '../../core/types'
+import { subscribeToolKey } from '../../core/toolKeys'
 import { useUI } from '../../core/ui'
 import { numberOf } from '../../scene/arrowTestKit'
 import { derive } from '../follow/derive'
@@ -15,6 +16,11 @@ import { newDormer } from '../roofs/dormerEdit'
 import { letGoDormer, takeDormer } from '../roofs/heldDormer'
 import { asMansard } from '../roofs/mansard'
 import { restyled } from '../roofs/restyle'
+import { useRoofDraft } from '../roofs/roofDraft'
+import { pickRoof } from '../roofs/roofHand'
+import type { RoofReach } from '../roofs/roofReach'
+import { newRoof } from '../roofs/room'
+import { toolChoices } from '../roofs/toolChoices'
 import { RoofsLayer } from '../roofs/RoofsLayer'
 import { at, docWith } from '../walls/testDocs'
 import { mountScene, type Rig } from '../walls/testRig'
@@ -23,10 +29,12 @@ import { SelectionBar } from './SelectionBar'
 import { press, shown } from './settingsButtons'
 import { pickColour, pickFinish, pickTexture, pressTexture, swatch, textured, typeScale, withColour, withFinish, withTexture } from './settingsColours'
 import { followerIn, madeBy, more } from './settingsFollow'
-import { allViewsOf, FIRST_ROWS, pressIn, testCards, typeIn, type Loose, type Setting } from './settingsKit'
-import { toggleChange } from './barStore'
+import { allViewsOf, FIRST_ROWS, LISTS, pressIn, testCards, typeIn, type Loose, type Setting } from './settingsKit'
+import { takePart, toggleChange } from './barStore'
+import { choose, useBar } from './barState'
+import { ROOF_PICTURES } from './partPictures'
 import { Strip } from './Strip'
-import { open } from './testBar'
+import { markup, names, open } from './testBar'
 
 vi.mock('@react-three/drei', () => ({ Html: () => null, Line: () => null, Edges: () => null }))
 vi.mock('../../hud/controls', async (real) => (await import('./settingsControls')).watched(await real<typeof import('../../hud/controls')>()))
@@ -480,7 +488,9 @@ afterEach(async () => {
   vi.unstubAllGlobals()
 })
 
-allViewsOf('roofs', Object.keys(HOUSES))
+const IN_THE_HAND = 'in the hand: roof'
+
+allViewsOf('roofs', [...Object.keys(HOUSES), IN_THE_HAND])
 
 testCards({
   houses: HOUSES,
@@ -492,4 +502,79 @@ testCards({
     open(made, { kind: 'roof', id: mine(made).id })
     useUI.setState({ activeLevelId: mine(made).levelId, editing: view.includes('edit mode') })
   },
+})
+
+describe('a roof in the hand', () => {
+  const list = LISTS[IN_THE_HAND] as Record<string, readonly string[]>
+  const ui = () => useUI.getState()
+  const press = (name: string) => shown(<Strip />).press(name)
+  const REACHES: Record<string, string> = { Points: 'By corners', Room: 'One room', 'Whole level': 'Whole house' }
+  const VALUES: Record<string, RoofReach> = { Points: 'corners', Room: 'room', 'Whole level': 'house' }
+  const edited = (change: Partial<RoofShape>) => useHouse.getState().commit('Edit roof', (draft) => void Object.assign(Object.values(draft.roofs)[0], change))
+  /** One that stands, its number changed by its handle or in More: the next takes after it (rule 12). */
+  const taken = (change: Partial<RoofShape>, next: object) => () => {
+    edited(change)
+    expect(newRoof('n', { nodes: [at(0, 0), at(3, 0), at(3, 3)], bulges: [0, 0, 0] }, toolChoices())).toMatchObject(next)
+  }
+  const reach = (option: string) => {
+    press(REACHES[option])
+    expect(useBar.getState().choice).toBe(VALUES[option])
+  }
+
+  /** By the name of the row it was in. */
+  const ROWS: Record<string, (option: string) => void> = {
+    'card: Mode': reach,
+    'card: Rooms': reach,
+    'card: Style'(option) {
+      press(option)
+      expect(ui().roofStyle).toBe(option.toLowerCase())
+    },
+    'card: Points'(option) {
+      open(house('flat'))
+      edited({ smooth: option === 'Smooth' ? undefined : [true, true, true, true] })
+      edited({ smooth: option === 'Smooth' ? [true, true, true, true] : undefined })
+      expect(ui().roofDrawSmooth).toBe(option === 'Smooth')
+    },
+    'card: Overhang': taken({ overhangs: [0.7, 0.7, 0.7, 0.7] }, { overhangs: [0.7, 0.7, 0.7] }),
+    'card: Above walls': taken({ baseOffset: 0.4 }, { baseOffset: 0.4 }),
+    'card: Thickness': taken({ slabThickness: 0.35 }, { slabThickness: 0.35 }),
+    'card: Pitch': taken({ pitchDeg: 48 }, { pitchDeg: 48 }),
+    'card: Pitch A': taken({ pitchDeg: 48 }, { pitchDeg: 48 }),
+    'card: Pitch B': taken({ pitchDegB: 22 }, { pitchDegB: 22 }),
+    card(option) {
+      const key = ({ Done: 'Enter', Back: 'Backspace', Cancel: 'Escape', Turn: 'R' } as const)[option as 'Done']
+      const heard = vi.fn(() => true)
+      const off = subscribeToolKey(key, heard)
+      useRoofDraft.setState({ nodes: [at(0, 0)] })
+      press(option)
+      off()
+      useRoofDraft.setState({ nodes: [] })
+      expect(heard).toHaveBeenCalledOnce()
+    },
+  }
+
+  beforeEach(() => {
+    const { roofStyle, roofPitchDeg, roofPitchDegB, roofSettings, roofDrawSmooth } = useUI.getInitialState()
+    useUI.setState({ roofStyle, roofPitchDeg, roofPitchDegB, roofSettings, roofDrawSmooth })
+    open(house('gable'))
+    takePart('roof')
+  })
+
+  it.each(Object.entries(list).flatMap(([row, options]) => options.map((option) => [row, option] as const)))('%s, %s', (row, option) => ROWS[row](option))
+
+  it('a picture is grey where the corners that are set can carry no roof of it, and says why', () => {
+    const grey = () => [...markup(<Strip />).matchAll(/data-look="([^"]+)"[^>]*aria-disabled="true"/g)].map(([, look]) => look)
+    expect(grey()).toEqual([])
+    choose('corners')
+    expect([grey(), markup(<Strip />)]).toEqual([['cone'], expect.stringContaining('needs a round room')])
+    useRoofDraft.setState({ nodes: [at(0, 0), at(4, 0), at(4, 4), at(2, 6), at(0, 4)] })
+    expect(grey().sort()).toEqual(['butterfly', 'cone', 'gable', 'shed'])
+    expect(markup(<Strip />)).toContain('needs 4 points in a rectangle')
+    useRoofDraft.setState({ nodes: [] })
+  })
+
+  it('Turn stands there for a ridge, and for no other', () => {
+    const turns = () => names(markup(<Strip />)).includes('Turn')
+    expect(ROOF_PICTURES.filter(({ look }) => (pickRoof(look), turns())).map(({ look }) => look).sort()).toEqual(['butterfly', 'gable'])
+  })
 })

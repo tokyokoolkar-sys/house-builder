@@ -1,4 +1,4 @@
-// v57 (SPEC v57 rule 8): the walls, columns, doors, windows, floors, openings in floors and pieces of a group that waits to be placed, each as itself out of its own data.
+// v57 (SPEC v57 rule 8): the walls, columns, doors, windows, floors, openings in floors, roofs and pieces of a group that waits to be placed, each as itself out of its own data.
 // They are built once, where they were when they were copied, and the whole of them is moved and turned: a slide builds nothing. Only the
 // pieces of furniture are put down one by one, for each stands on what is under it, and a floor that grows together with the floors it
 // lands beside.
@@ -24,6 +24,7 @@ import type { OpeningPart, PartMaterial } from '../../features/openings/openingM
 import { centreHeight } from '../../features/openings/placement'
 import { openingLine } from '../../features/openings/runLine'
 import { PLANT_MATERIAL } from '../../features/plants/plantGeometry'
+import { HeldRoof } from '../../features/roofs/HeldRoof'
 import { openingPlacement } from '../../features/walls'
 import { WallBody } from '../../features/walls/WallBody'
 import { wallEnds } from '../../features/walls/wallShape'
@@ -137,6 +138,9 @@ export function HeldBodies({ clip, placement, levels, invalid, landed }: HeldBod
           <mesh key={column.id} name="held-column" position={[column.at.x, at(column.levelId).base + bottomOf(column) + column.height / 2, column.at.z]} material={trimLook(column.finish, invalid)} raycast={noRaycast}>
             <ColumnGeometry section={column.section} width={column.width} height={column.height} />
           </mesh>
+        ))}
+        {clip.roofs.map((roof) => (
+          <HeldRoof key={roof.id} roof={roof} top={at(roof.levelId).base + at(roof.levelId).height} house={own} invalid={invalid} />
         ))}
         {clip.voids.map((shape) => (
           <group key={shape.id} position-y={at(shape.levelId).base}>

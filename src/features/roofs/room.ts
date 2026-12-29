@@ -17,17 +17,11 @@ export function roomAt(point: Vec2, rooms: readonly Room[]): Room | null {
   return under[0] ?? null
 }
 
-/**
- * v42 (SPEC v42 R7): what Room mode roofs at a point: the room under it; else a floor or platform of the level under it
- * (where floors overlap, the smallest), its own outline with its bends, as a roof can take it. `key` names which.
- */
-export function roofTargetAt(point: Vec2, rooms: readonly Room[], floors: readonly FloorShape[]): { key: string; outline: Room['outline'] } | null {
-  const room = roomAt(point, rooms)
-  if (room) return { key: `room:${room.id}`, outline: roofOutlineOfRoom(room.outline) }
+/** v42 (SPEC v42 R7): the floor or platform under the point; where they overlap, the smallest. */
+export function floorAt(point: Vec2, floors: readonly FloorShape[]): FloorShape | null {
   const under = floors.filter((f) => pointInPolygon(point, floorOutline(f)))
   under.sort((p, q) => Math.abs(signedArea(floorOutline(p))) - Math.abs(signedArea(floorOutline(q))))
-  const floor = under[0]
-  return floor ? { key: `floor:${floor.id}`, outline: floorRoofOutline(floor) } : null
+  return under[0] ?? null
 }
 
 /** v42 (SPEC v42 R7): a floor's outline, bends included, in a form a roof can take; v46, its curves through Smooth points as arcs of their own. */
@@ -51,14 +45,17 @@ export function roofOutlineOfRoom({ nodes, bulges }: Room['outline']): Room['out
   return copy
 }
 
+/** What a roof wears; a flat one's are its top and its edge. */
+export type RoofFinishes = Pick<RoofShape, 'slopes' | 'ends'>
 /**
- * Finishes are not chosen in the tool: a new roof gets the default ones, set later in its card.
- * The tool has one overhang, which every edge of the new roof starts with.
+ * The tool has one overhang, which every edge of the new roof starts with. v57: `finishes` are those used last, of a flat and of a pitched
+ * roof; left out, the default ones.
  */
-export type NewRoofChoices = Omit<RoofShape, 'id' | 'nodes' | 'bulges' | 'slopes' | 'ends' | 'overhangs'> & { overhang: number }
+export type NewRoofChoices = Omit<RoofShape, 'id' | 'nodes' | 'bulges' | 'slopes' | 'ends' | 'overhangs'> & { overhang: number; finishes?: Partial<Record<'flat' | 'pitched', RoofFinishes>> }
 
 export function newRoof(id: Id, outline: { nodes: readonly Vec2[]; bulges: readonly number[] }, choices: NewRoofChoices): RoofShape {
   const { levelId, style, pitchDeg, pitchDegB, ridgeAlongFirstEdge, overhang, baseOffset, slabThickness } = choices
+  const { slopes, ends } = choices.finishes?.[style === 'flat' ? 'flat' : 'pitched'] ?? { slopes: DEFAULT_FINISH.slopes(style === 'flat'), ends: DEFAULT_FINISH.ends(style === 'flat') }
   const roof: RoofShape = {
     id,
     levelId,
@@ -72,8 +69,8 @@ export function newRoof(id: Id, outline: { nodes: readonly Vec2[]; bulges: reado
     overhangs: outline.nodes.map(() => overhang),
     baseOffset,
     slabThickness,
-    slopes: DEFAULT_FINISH.slopes(style === 'flat'),
-    ends: DEFAULT_FINISH.ends(style === 'flat'),
+    slopes: structuredClone(slopes),
+    ends: structuredClone(ends),
   }
   // v17: a new mansard starts at its own pitches and break, its overhangs held small (SPEC v17 rule 11).
   return style === 'mansard' ? asMansard(roof) : roof

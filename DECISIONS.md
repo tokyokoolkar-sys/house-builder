@@ -2023,3 +2023,9 @@ What was agreed on 2026-12-27 (v55 round 1, Q5 to Q8 and Q11 to Q13) and on 2026
     - An arch of glass and a window round a corner stay as they are: neither can slide.
     - Levers stay brass as the small cube was; the bar and the rails of a sliding door are steel.
     - Frame, leaf and handles are each drawn as one mesh from now on instead of one for every box, so that the new parts cost less than the old ones did.
+
+## v57: found while trying all of it together (2026-12-30)
+- **Brown spots in the grass of an empty lot, five in a line, only with Bounced light on; the live version had them too.** The light's lowest probes stand at the lawn's own height, and round an empty lot some stood exactly on the edge between the lawn's two triangles. There a ray may count as beside both, so it slips through and brings the soil's colour back. A grid with a probe on that edge now stands 2 mm aside (`gi/probeLayout.ts`); every other grid stays where it was. Seen before and after at 2560×1440.
+- **Left as it is, live too:** where a wall meets the one a storey up, the line between their light is wavy by one or two pixels, in steps of a probe's distance. For the version of the looks.
+- **Empty pictures of parts:** the picture script loaded parts of the game before the renderer was settled, so tool lines took WebGL's material, which WebGPU cannot draw, and the page drew nothing. It waits now. The game itself always did (`main.tsx`).
+- **The doors in the 40-room house** (12 of its windows made sliding doors, 2560×1440, New look, Bounced light, two rounds in turn): a picture takes 11.1 ms with the walls up and 16.5 ms cut away, as in v56 (11.1 and 16.3 to 16.5), the longest 28 ms in both.

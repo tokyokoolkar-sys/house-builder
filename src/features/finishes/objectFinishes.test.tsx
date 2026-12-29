@@ -13,7 +13,7 @@ import { ColumnsLayer } from '../columns/ColumnsLayer'
 import { FloorsLayer } from '../floors/FloorsLayer'
 import { OpeningsLayer } from '../openings/OpeningsLayer'
 import { RoofsLayer } from '../roofs/RoofsLayer'
-import { ghostRoofMaterials, roofMaterialsFor } from '../roofs/roofMaterials'
+import { roofMaterialsFor } from '../roofs/roofMaterials'
 import { FLOOR_HEADROOM } from './patterns'
 import { StairsLayer } from '../stairs/StairsLayer'
 import { VoidsLayer } from '../voids/VoidsLayer'
@@ -266,7 +266,7 @@ describe('roofs', () => {
     expect(red.slope.color.getHexString()).toBe(COLOR_INVALID.slice(1).toLowerCase())
     expect(red.slope.transparent).toBe(true)
     expect(roofMaterialsFor(finishes).slope).toBe(roofMaterialsFor(finishes).slope)
-    expect(ghostRoofMaterials().slope.opacity).toBe(0.5)
+    expect(roofMaterialsFor(finishes, 'ghost').slope.opacity).toBe(0.7)
   })
 
   it('draws a gable end wall with texture coordinates in metres', async () => {
