@@ -1971,7 +1971,7 @@ What was agreed on 2026-12-27 (v55 round 1, Q5 to Q8 and Q11 to Q13) and on 2026
 - **Q14 Built by** the two Claude Code CLI builders of v55 and v56 (stair-core and stair-look): one lays the shared base, then they split the parts; checked here.
 
 ## v57 part 1: decided while writing the rules (2026-12-29; the user can turn any of it round when trying it)
-- **Asked again, one question:** the plan the user agreed to says the pointer alone decides what a click takes, and it says both "a floor or roof takes the whole room" and "one click covers the house". Without a card there is no place left for one room's roof out of a group, all floors at once, a railing on every free edge. Proposed: small buttons in the strip, the usual one always lit. The three strips (Roof, Floor, Railing) wait for the answer.
+- **Asked again, one question** (Q15, answered below)**:** the plan the user agreed to says the pointer alone decides what a click takes, and it says both "a floor or roof takes the whole room" and "one click covers the house". Without a card there is no place left for one room's roof out of a group, all floors at once, a railing on every free edge. Proposed: small buttons in the strip, the usual one always lit.
 - **Sizes of the new pictures** (Glass and Arch doors, Open doorway, Wide, Round and Arch windows, Low wall 1 m) are in SPEC v57 rule 8. "Change this" by a named size gives that size; by Arch or Round only the shape.
 - **No small picture for furniture and free shapes:** the old card could not turn one into another either.
 - **Hand-made sizes become the next one's** (thickness, slopes, glass), but never what a picture gives.
@@ -1984,3 +1984,6 @@ What was agreed on 2026-12-27 (v55 round 1, Q5 to Q8 and Q11 to Q13) and on 2026
 - **Sizes in More** go where the size stands on the thing; from above, where an upright arrow cannot be seen, its number stands beside the thing.
 - **More** goes on opening on the left when asked for: agreed on 2026-12-16 and used since v55.
 - **The order:** the base first (every kind described in one table, numbers at the handles), shown to be right by the stair, the railing and the opening running on it with their tests of v55 untouched, and by the window end to end. The user sees that before the other parts are built on it.
+
+## v57 round 3 (the user: "Yes, buttons", 2026-12-29)
+- **Q15 What one click takes:** the strips of Roof, Floor and Railing have three small buttons, the first already chosen every time the part is taken: Roof Whole house, One room, By corners; Floor One room, Whole storey, By corners; Railing One edge, All round, By corners. Ctrl held, or a click beside the house, draws by corners without them.

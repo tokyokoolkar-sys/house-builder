@@ -2745,7 +2745,7 @@ Words: a **part** is a name in the row; what is **in the hand** is what the next
     - Floor, in a closed room: the room's own floor gets the finish. Over a room of the storey below where this one has none: a floor that follows it (v49).
     - Railing, near an edge: all along it (SPEC v55 48).
     - Beside all of these, and wherever Ctrl is held, a click sets the first corner. For a floor and a roof a drag is a rectangle, wherever it begins. The two Opening pictures of Floor are drawn as today.
-    What is less or more than that (one room's roof out of a group, every room's floor at once, a railing on every free edge) is chosen by small buttons in the head, the first one lit whenever the part is taken anew: Roof *Whole house, One room, By corners*; Floor *One room, Whole storey, By corners*; Railing *One edge, All round, By corners*. **Asked on 2026-12-29 and not answered yet: whether these buttons are there or the pointer alone decides. The three strips are built last.**
+    What is less or more than that (one room's roof out of a group, every room's floor at once, a railing on every free edge) is chosen by small buttons in the head, the first one lit whenever the part is taken anew: Roof *Whole house, One room, By corners*; Floor *One room, Whole storey, By corners*; Railing *One edge, All round, By corners*. Agreed on 2026-12-29 (DECISIONS "v57 round 3").
 12. **Chosen before placing**, in the head because it cannot be read off the pointer: which side of the drawn line a wall stands on (Middle, Left, Right); whether a shape Adds or Cuts; for Paint its colour, your own texture, "Colour only" and Pick, all that its card holds today; a door or window and a piece can be turned round before it is placed (R, and a button for a finger). Nothing else is asked before placing.
 13. **Garden's street:** with a street in the hand the side of the lot under the pointer lights up; a click puts that street there, and the style is that of every side. A click on a side that has this very street takes it away. While Garden is in the hand the lot's edges carry two arrows with its width and depth.
 
@@ -2822,7 +2822,7 @@ Words: a **part** is a name in the row; what is **in the hand** is what the next
 
 ### Nothing is lost
 
-36. Every setting of v56 can still be reached. The list of all of them was read off the running v56 on 2026-12-29 by pressing through every card (`src/features/bar/settingsOfV56.json`), not from the code and not by whoever takes the cards away. A test goes through it: each with where it is now, changed there, and the house or view that comes of it the same as the old card's.
+36. Every setting of v56 can still be reached. The list of all of them was read off the running v56 on 2026-12-29 by pressing through every card (`src/features/bar/settingsOfV56.json`), not from the code and not by whoever takes the cards away. Not in it yet, and to be read off before their kind is built: a window in a roof's hole, joined shapes, a locked or hidden thing's card, a saved part in the hand, the cell editor's deeper choices, the filled lists of Projects and Saved parts. A test goes through it: each with where it is now, changed there, and the house or view that comes of it the same as the old card's.
 37. A saved house opens as before, pixel for pixel where nothing is selected, and is saved as before: no new field, the version stays 36.
 
 ### The empty lot
