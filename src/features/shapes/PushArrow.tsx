@@ -3,6 +3,7 @@
 import { useEffect, useRef } from 'react'
 import { ArrowHandle, HANDLE_GAP_PX } from '../../scene/ArrowHandle'
 import type { Point3 } from '../../scene/arrowMath'
+import { sizeText } from '../../scene/typedSize'
 import { setCutDragging } from './cut/cutStore'
 import { pushed, pushLabel, pushRule, type CutInto } from './push'
 
@@ -60,6 +61,7 @@ export function PushArrow({ centre, out, rise = 0, value, into, bend, onDrag, on
 
   // On a solid's end, out of the face; a cut's arrow stays on the face.
   const reach = (held ?? value) > 0 ? (held ?? value) + rise : 0
+  const rule = pushRule(into, bend)
   return (
     <ArrowHandle
       name="push"
@@ -67,8 +69,18 @@ export function PushArrow({ centre, out, rise = 0, value, into, bend, onDrag, on
       direction={out}
       gapPx={HANDLE_GAP_PX}
       value={value}
-      rule={pushRule(into, bend)}
-      format={(next) => pushLabel(pushed(next, into, bend))}
+      rule={rule}
+      format={sizeText}
+      number={{
+        word: 'Depth',
+        // What it says is which way too; a typed one is how deep, the way it goes now.
+        text: (next) => pushLabel(pushed(next, into, bend)),
+        of: Math.abs,
+        to: (depth) => (value < 0 ? -depth : depth),
+        rule: { min: 0, max: value < 0 ? -rule.min : rule.max, step: rule.step },
+        // An outline not pushed yet has no depth.
+        onlyHeld: value === 0,
+      }}
       onDrag={(next) => {
         if (!dragging.current) setCutDragging(true)
         dragging.current = true

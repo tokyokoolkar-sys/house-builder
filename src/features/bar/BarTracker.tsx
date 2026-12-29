@@ -3,17 +3,20 @@
 // own, for which the scene is walked, are found again only after a change.
 import { useFrame, useThree } from '@react-three/fiber'
 import { useEffect, useRef } from 'react'
-import { Mesh, Vector3, type Camera, type Material, type Object3D } from 'three'
+import { Vector3, type Camera, type Object3D } from 'three'
 import { unfollowed } from '../follow/group'
-import { clickSlop } from '../../core/pointer'
 import { useHouse } from '../../core/store'
 import type { HouseDoc } from '../../core/types'
 import { isEditing, useUI } from '../../core/ui'
 import { selectionHidden } from '../../core/visibility'
-import { groupClip, useGroupDrag } from '../../scene/group/gestures'
+import { createDragWatch } from '../../scene/dragWatch'
+import { groupClip } from '../../scene/group/gestures'
 import { ringOf } from '../../scene/group/math'
+import { ARROW_REACH } from '../../scene/handleNumbers'
 import { meshesOf } from '../../scene/highlight/pickMeshes'
-import { barElement, giveOutline, layout, setDocked } from './barLayout'
+import { numbersStraightOut } from '../../scene/numberFrame'
+import { toScreen as onScreen, type ViewSize } from '../../scene/screenPoint'
+import { barElement, giveOutline, layout, setBarAt, setDocked } from './barLayout'
 import { barPlace, type BarSpot, type ScreenRect } from './barPlace'
 import { closeStrip, useBar } from './barStore'
 import { barThing } from './barThing'
@@ -24,8 +27,6 @@ import type { ScreenPoint } from './panelPlace'
 
 /** The frames after a change at which the points are found again: meshes and arrows follow the house by a frame or more. */
 const LOOKS: readonly number[] = [1, 2, 4, 8]
-/** Every arrow is this near the middle of what catches the pointer, in pixels: half of ARROW_PX, its head and its rim. */
-const HANDLE_REACH = 28
 const RING_POINTS = 16
 const RING_REACH = 6
 
@@ -69,22 +70,14 @@ function extentOf(scene: Object3D): Extent {
   return extent
 }
 
-type Size = { width: number; height: number; left: number; top: number }
-
 const point = new Vector3()
 const at = new Vector3()
 
-/** Puts a point of the world on screen, in `at`, in CSS pixels; false when it is behind the camera. */
-function toScreen(from: Vector3, camera: Camera, size: Size): boolean {
-  at.copy(from).applyMatrix4(camera.matrixWorldInverse)
-  if (at.z > 0) return false
-  at.applyMatrix4(camera.projectionMatrix)
-  at.set(size.left + ((at.x + 1) / 2) * size.width, size.top + ((1 - at.y) / 2) * size.height, 0)
-  return true
-}
+/** Puts a point of the world on screen, in `at`; false when it is behind the camera. */
+const toScreen = (from: Vector3, camera: Camera, size: ViewSize): boolean => onScreen(from, camera, size, at)
 
 /** The thing with its arrows on screen; null when it is drawn by nothing or reaches behind the camera. */
-function screenRect({ points, handles, ring }: Extent, camera: Camera, size: Size): ScreenRect | null {
+function screenRect({ points, handles, ring }: Extent, camera: Camera, size: ViewSize): ScreenRect | null {
   if (points.length === 0) return null
   const rect = { left: Infinity, top: Infinity, right: -Infinity, bottom: -Infinity }
   const grow = (by: number) => {
@@ -97,32 +90,30 @@ function screenRect({ points, handles, ring }: Extent, camera: Camera, size: Siz
     if (!toScreen(far, camera, size)) return null
     grow(0)
   }
-  for (const handle of handles) if (toScreen(point.setFromMatrixPosition(handle.matrixWorld), camera, size)) grow(HANDLE_REACH)
+  for (const handle of handles) if (toScreen(point.setFromMatrixPosition(handle.matrixWorld), camera, size)) grow(ARROW_REACH)
   for (const step of ring) if (toScreen(step, camera, size)) grow(RING_REACH)
+  // v57 (SPEC v57 rule 15): and with its numbers, where they stand of themselves; it is they that go out of the bar's way.
+  for (const number of numbersStraightOut(camera, size)) {
+    rect.left = Math.min(rect.left, number.left)
+    rect.right = Math.max(rect.right, number.right)
+    rect.top = Math.min(rect.top, number.top)
+    rect.bottom = Math.max(rect.bottom, number.bottom)
+  }
   return rect
 }
 
 /** The same as points, for what must know its shape (panelPlace); the whole view when a part of it is behind the camera. */
-function screenPoints({ points, handles, ring }: Extent, camera: Camera, size: Size): ScreenPoint[] {
+function screenPoints({ points, handles, ring }: Extent, camera: Camera, size: ViewSize): ScreenPoint[] {
   const around = ({ x, y }: ScreenPoint, by: number) => [-by, by].flatMap((dx) => [-by, by].map((dy) => ({ x: x + dx, y: y + dy })))
   const middle = { x: size.left + size.width / 2, y: size.top + size.height / 2 }
   if (points.some((far) => !toScreen(far, camera, size))) return around(middle, Math.max(size.width, size.height) / 2)
   const thing = points.map((far) => (toScreen(far, camera, size), { x: at.x, y: at.y }))
-  const arrows = handles.flatMap((handle) => (toScreen(point.setFromMatrixPosition(handle.matrixWorld), camera, size) ? around(at, HANDLE_REACH) : []))
+  const arrows = handles.flatMap((handle) => (toScreen(point.setFromMatrixPosition(handle.matrixWorld), camera, size) ? around(at, ARROW_REACH) : []))
   return [...thing, ...arrows, ...ring.flatMap((step) => (toScreen(step, camera, size) ? around(at, RING_REACH) : []))]
 }
 
-/** The plane under everything that takes the presses on empty ground (GroundCatcher): unseen, and the scene's own child. */
-const isGround = (object: Object3D) => object.parent?.parent === null && object instanceof Mesh && !(object.material as Material).visible
-
-/** Whether something in the scene but the ground holds the pointer: an arrow, a point, or the thing by its body. */
-function heldIn(captured: ReadonlyMap<number, ReadonlyMap<Object3D, unknown>>): boolean {
-  for (const held of captured.values()) for (const object of held.keys()) if (!isGround(object)) return true
-  return false
-}
-
 export function BarTracker() {
-  const now = useRef({ element: null as HTMLElement | null, extent: null as Extent | null, since: 0, spot: null as BarSpot | null, moved: '', press: null as { x: number; y: number } | null, away: false })
+  const now = useRef({ element: null as HTMLElement | null, extent: null as Extent | null, since: 0, spot: null as BarSpot | null, moved: '', away: false, dragged: createDragWatch() })
 
   useEffect(() => {
     const again = () => void (now.current.since = 0)
@@ -146,10 +137,11 @@ export function BarTracker() {
     [get],
   )
 
-  useFrame(({ scene, camera, size, pointer, internal }) => {
+  useFrame((state) => {
+    const { scene, camera, size } = state
     const own = now.current
     const element = barElement()
-    if (element !== own.element) Object.assign(own, { element, extent: null, since: 0, spot: null, moved: '', press: null, away: false })
+    if (element !== own.element) Object.assign(own, { element, extent: null, since: 0, spot: null, moved: '', away: false })
     const thing = barThing()
     seeSides(useHouse.getState().doc, thing, camera.position)
     if (!element || layout.bar.width === 0 || !thing) return
@@ -159,20 +151,17 @@ export function BarTracker() {
     if (!own.extent || (own.spot === null && own.extent.points.length === 0 && own.since < LOOKS[LOOKS.length - 1])) return
 
     // Out of sight while an arrow or the thing itself is dragged; a press that has not moved yet may still be a click.
-    const held = heldIn(internal.capturedMap)
-    if (!held) own.press = null
-    else own.press ??= { x: pointer.x, y: pointer.y }
-    const travelled = own.press ? Math.hypot(((pointer.x - own.press.x) * size.width) / 2, ((pointer.y - own.press.y) * size.height) / 2) : 0
-    const away = travelled > clickSlop() || (own.away && held) || useGroupDrag.getState().drag !== null
+    const away = own.dragged(state)
     if (away !== own.away) {
       own.away = away
       element.toggleAttribute('data-away', away)
       // A thing dragged is a thing touched (rule 40); a finger's press alone does not close the strip, for it may turn the view.
       if (away && useBar.getState().strip) closeStrip()
     }
-    if (away) return
+    if (away) return setBarAt(null)
 
     const place = barPlace({ ...layout, target: screenRect(own.extent, camera, size), last: own.spot })
+    setBarAt(place)
     const moved = `translate3d(${place.x}px, ${place.y}px, 0)`
     if (moved !== own.moved) element.style.transform = own.moved = moved
     if (place.spot !== own.spot) {

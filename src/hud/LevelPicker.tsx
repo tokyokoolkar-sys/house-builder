@@ -149,7 +149,9 @@ export function LevelPicker() {
     const onDown = (event: PointerEvent) => {
       // A press on the level arrow (over the scene) belongs to the card it adjusts.
       if (useLevelCard.getState().held) return
-      if (!root.current?.contains(event.target as Node)) setLevelPanel(null)
+      const target = event.target as Element
+      // v57: and so does its number, which is typed in.
+      if (!root.current?.contains(target) && !target.closest?.('.handle-numbers')) setLevelPanel(null)
     }
     document.addEventListener('pointerdown', onDown)
     return () => document.removeEventListener('pointerdown', onDown)

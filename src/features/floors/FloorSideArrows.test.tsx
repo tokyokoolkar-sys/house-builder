@@ -9,7 +9,7 @@ import { emitToolKey } from '../../core/toolKeys'
 import type { FloorShape, Selection, ToolId, Vec2 } from '../../core/types'
 import { useUI } from '../../core/ui'
 import { ARROW_PX } from '../../scene/ArrowHandle'
-import { arrowCentre, arrowStart, dragArrow, pixelsApart } from '../../scene/arrowTestKit'
+import { arrowCentre, arrowStart, dragArrow, heldNumbers, pixelsApart } from '../../scene/arrowTestKit'
 import { groundSubscribers } from '../../scene/groundPointer'
 import { house, rect } from '../voids/testDocs'
 import { isMesh, mountScene, worldBox, type Rig, type World } from '../walls/testRig'
@@ -18,9 +18,6 @@ import { FloorSideArrows } from './FloorSideArrows'
 import { useBlendDrag } from './blendDrag'
 import { previewMaterial } from './materials'
 
-vi.mock('@react-three/drei', () => ({
-  Html: ({ children }: { children: unknown }) => <group name="arrow-label" userData={{ text: String(children) }} />,
-}))
 
 let rig: Rig
 
@@ -35,7 +32,6 @@ const arrows = () =>
     .map((o) => o.name.slice('arrow:'.length))
     .sort()
 const ghosts = () => rig.find(isMesh).filter((mesh) => mesh.material === previewMaterial(false))
-const labels = () => rig.find((o): o is Object3D => o.name === 'arrow-label').map((o) => o.userData.text as string)
 
 interface Setup {
   nodes?: Vec2[]
@@ -265,9 +261,9 @@ describe('pulling a side arrow', () => {
     // A hair above the floor's top.
     expect(box.max.y).toBeGreaterThan(FLOOR_Y)
     expect(box.max.y).toBeLessThan(FLOOR_Y + 0.01)
-    // The arrow rides the edge it pulls, and says by how much.
+    // The arrow rides the edge it pulls, and says how far it is across now.
     near(arrowCentre(rig, 'side:0'), [0, FLOOR_Y, -2 - OUT])
-    expect(labels()).toEqual(['+1 m'])
+    expect(heldNumbers()).toEqual(['3.00 m'])
     expect(stored().nodes).toEqual(NODES)
     expect(history()).toEqual([])
     await rig.send('Up', [from[0], from[1], from[2] - 1])

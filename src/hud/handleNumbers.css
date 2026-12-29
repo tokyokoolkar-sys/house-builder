@@ -1,0 +1,117 @@
+/* v57 (SPEC v57 rules 14 and 15): the numbers at the handles. Moved by NumberTracker; out of sight until it has a place for them. */
+.hud > .handle-numbers {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+}
+
+/* The one that is typed in lies over the bar and the panels, with the sizes under it. */
+.hud > .handle-numbers:has([data-open]) {
+  z-index: 3;
+}
+
+.handle-number {
+  position: absolute;
+  top: 0;
+  left: 0;
+  visibility: hidden;
+  will-change: transform;
+  font-size: 16px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  line-height: 20px;
+  white-space: nowrap;
+}
+
+.handle-number[data-shown] {
+  visibility: visible;
+  pointer-events: auto;
+}
+
+.hud .handle-number > button {
+  display: block;
+  min-width: 48px;
+  padding: 5px 10px;
+  border-radius: 10px;
+  background: var(--cream);
+  box-shadow: 0 1px 3px rgb(82 54 30 / 0.3);
+  text-align: center;
+  cursor: text;
+}
+
+@media (hover: hover) {
+  .hud .handle-number > button:hover {
+    background: #fff;
+  }
+}
+
+.handle-number[data-open] {
+  z-index: 1;
+}
+
+.handle-number[data-open] > button {
+  min-width: 96px;
+}
+
+.handle-number input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  padding: 0 32px 0 10px;
+  border: 0;
+  border-radius: 10px;
+  background: #fff;
+  box-shadow: 0 1px 3px rgb(82 54 30 / 0.3);
+  font: inherit;
+  color: inherit;
+  user-select: text;
+}
+
+.handle-number-unit {
+  position: absolute;
+  top: 5px;
+  right: 10px;
+  color: var(--ink-soft);
+  pointer-events: none;
+}
+
+.handle-number-picks {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  display: flex;
+  gap: 4px;
+  padding: 6px;
+  border-radius: 14px;
+  background: var(--cream);
+  box-shadow: var(--shadow);
+}
+
+.hud .handle-number-picks button {
+  min-height: 40px;
+  padding: 0 12px;
+  border-radius: 10px;
+  background: var(--sand);
+}
+
+.hud .handle-number-picks button[aria-pressed='true'] {
+  background: var(--sage);
+}
+
+@media (hover: hover) {
+  .hud .handle-number-picks button:hover:not([aria-pressed='true']) {
+    background: #fff;
+  }
+}
+
+/* A finger needs more to hit. */
+@media (pointer: coarse) {
+  .hud .handle-number > button {
+    padding-block: 12px;
+  }
+
+  .handle-number-unit {
+    top: 12px;
+  }
+}

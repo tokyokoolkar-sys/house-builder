@@ -7,11 +7,11 @@ import { levelBase, levelHeight, levelHeightPlaceProblem, levelHeightProblem, se
 import { useHouse } from '../core/store'
 import type { Id } from '../core/types'
 import { useUI } from '../core/ui'
-import { formatMetres } from '../features/walls/label'
 import { useLevelCard } from '../hud/levelCardStore'
 import { ArrowHandle } from './ArrowHandle'
 import { METRE_STEPS } from './arrowMath'
 import { levelCentre, rayMeets } from './levelArrowMath'
+import { sizeText } from './typedSize'
 
 /**
  * The picker closes its card on a press elsewhere, and a press on this arrow lands on the canvas. This marks the
@@ -52,7 +52,7 @@ function Arrow({ levelId }: { levelId: Id }) {
       direction={{ x: 0, y: 1, z: 0 }}
       value={height}
       rule={{ min: LEVEL_HEIGHT_MIN, max: LEVEL_HEIGHT_MAX, ...METRE_STEPS }}
-      format={formatMetres}
+      format={sizeText}
       onDrag={(value) => {
         const doc = useHouse.getState().doc
         // v13: a level with a base of its own above may not end up inside this one (rule 6).
@@ -65,6 +65,7 @@ function Arrow({ levelId }: { levelId: Id }) {
         if (value !== null) setLevelHeight(levelId, value)
       }}
       label="Change level height"
+      number={{ word: 'Wall height' }}
     />
   )
 }

@@ -10,6 +10,7 @@ import { SelectionBar } from '../features/bar/SelectionBar'
 import { Strip } from '../features/bar/Strip'
 import { ElevationArrows } from './ElevationArrows'
 import './hud.css'
+import { HandleNumbers } from './HandleNumbers'
 import { LevelPicker } from './LevelPicker'
 import { OptionsCard } from './OptionsCard'
 import { Toasts } from './Toasts'
@@ -26,6 +27,7 @@ export function Hud() {
       {viewing ? <SlicePicker /> : <LevelPicker />}
       <BarKeys />
       {viewing ? null : <SelectionBar />}
+      {viewing ? null : <HandleNumbers />}
       {viewing ? null : <OptionsCard />}
       {viewing ? null : <Strip />}
       {viewing ? null : <More />}

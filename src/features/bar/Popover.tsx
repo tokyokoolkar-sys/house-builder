@@ -1,6 +1,6 @@
 // v55 (SPEC v55 rules 36, 44 and 53): a button of the bar with a list or a picker beside it, one open at a time.
 import { useEffect, useLayoutEffect, useRef, type FocusEvent, type KeyboardEvent, type ReactNode, type RefObject } from 'react'
-import { layout, thingOutline } from './barLayout'
+import { layout, measured, thingOutline } from './barLayout'
 import { setMenu, useBar } from './barState'
 import { useLeaving } from './leaving'
 import { besidePlace, panelPlace } from './panelPlace'
@@ -64,6 +64,8 @@ function Panel({ label, width, opener, children }: PanelProps) {
   useLayoutEffect(() => {
     if (panel.current && opener.current) place(panel.current, opener.current)
   }, [opener])
+  // Once it is in its place, which the layout effect above gives it.
+  useEffect(() => measured('pop')(panel.current), [])
   useEffect(() => {
     const element = panel.current
     // A list starts on what is chosen; a picker on itself, so that Tab goes into it.

@@ -1,17 +1,17 @@
 // A handle pulled about on the plan rather than along a line (SPEC v55 rules 26 and 28): a stair's bend, and the swing of its
 // first flight. It reads the pointer on the level plane through itself. Pressed, held and let go as an arrow is.
-import { Html } from '@react-three/drei'
 import { useFrame, type ThreeEvent } from '@react-three/fiber'
 import { useRef, useState } from 'react'
 import { Plane, Vector3, type Group, type Mesh } from 'three'
 import type { Vec2 } from '../core/types'
-import { labelStyle } from '../features/walls/label'
 import { ARROW_PX } from './ArrowHandle'
 import type { Point3 } from './arrowMath'
 import { useInCrowd, type HandleCrowd } from './handleCrowd'
 import { handleColor, pixelsPerMetre } from './handleLook'
+import { HandleNumber } from './HandleNumber'
 import { HandleCatch, HandleDrawing, type HandlePiece } from './HandleParts'
 import { useHandleSession } from './handleSession'
+import { shownPlace } from './shownPlace'
 
 const HALF = Math.PI / 2
 const sides = [1, -1]
@@ -36,6 +36,7 @@ const SWING: HandlePiece[] = [
 ]
 const DRAWINGS = { bend: BEND, swing: SWING }
 
+const UP = { x: 0, y: 1, z: 0 }
 const seen = new Vector3()
 const hit = new Vector3()
 
@@ -58,7 +59,7 @@ interface PlanHandleProps {
   catchSize: number
   crowd: HandleCrowd
   rank: number
-  /** what the label beside it says while held */
+  /** what stands beside it while held: it has no size */
   says: string | null
   /** every move while held: how far the pointer is from where it was pressed, on the plan */
   onPull: (by: Vec2) => void
@@ -104,11 +105,7 @@ export function PlanHandle({ name, shape, at, along, gapPx = 0, catchSize, crowd
       <group position-x={-gapPx / ARROW_PX} renderOrder={10}>
         <HandleDrawing pieces={DRAWINGS[shape]} color={handleColor(hovered || held)} />
         <HandleCatch ref={box} name={name} label={label} height={0} size={[catchSize, catchSize, catchSize]} events={events} onHover={setHovered} />
-        {held && says ? (
-          <Html position={[0, 1.4, 0]} center zIndexRange={[0, 0]} style={labelStyle}>
-            {says}
-          </Html>
-        ) : null}
+        <HandleNumber name={name} word={label} at={() => shownPlace(box.current)} out={UP} value={() => null} text={() => (held ? says : null)} held={held} />
       </group>
     </group>
   )

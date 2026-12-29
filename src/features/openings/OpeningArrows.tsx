@@ -10,7 +10,7 @@ import { useUI } from '../../core/ui'
 import { ArrowHandle } from '../../scene/ArrowHandle'
 import { METRE_STEPS } from '../../scene/arrowMath'
 import { wallSides } from '../../core/wallFaces'
-import { formatMetres } from '../walls/label'
+import { sizeText } from '../../scene/typedSize'
 import { wallLeftNormalAt, wallPointAt } from '../walls'
 import { hasSillArrow, withHead, withSill } from './arrowEdit'
 import { isDragging } from './drag'
@@ -40,6 +40,9 @@ function Arrows({ opening, wall }: { opening: Opening; wall: Wall }) {
   const lift = Math.max(frameCentre(wall, opening) + frameDepth(wall, opening) / 2, wallSides(wall).left) + FACE_GAP
   const at = (y: number) => ({ x: centre.x + normal.x * lift, y: base + y, z: centre.z + normal.z * lift })
 
+  // Seen from above their numbers stand off the wall, on the side the arrows are.
+  const normal3 = { x: normal.x, y: 0, z: normal.z }
+
   /** Shows the spec as dragged, or says why not; the committed opening is the start of every move. */
   const show = (next: OpeningSpec) => {
     const asked = { spec: next, offset: opening.offset }
@@ -62,7 +65,9 @@ function Arrows({ opening, wall }: { opening: Opening; wall: Wall }) {
         value={head}
         // The wall's top may already be below the head (red); the arrow then only goes down.
         rule={{ min: committed.sill + OPENING_MIN_SIZE, max: Math.max(top, head), ...METRE_STEPS }}
-        format={formatMetres}
+        format={sizeText}
+        // The opening's own height, not how high its head is.
+        number={{ word: 'Height', of: (v) => v - committed.sill, to: (height) => height + committed.sill, aside: normal3 }}
         onDrag={(value) => show(withHead(committed, value))}
         onEnd={(value) => end(value, (v) => withHead(committed, v))}
         label="Change opening height"
@@ -76,7 +81,8 @@ function Arrows({ opening, wall }: { opening: Opening; wall: Wall }) {
           // Pointing down: pulling it down lowers the sill.
           valueAt={(along, start) => start - along}
           rule={{ min: 0, max: head - OPENING_MIN_SIZE, ...METRE_STEPS }}
-          format={formatMetres}
+          format={sizeText}
+          number={{ word: 'Above floor', aside: normal3 }}
           onDrag={(value) => show(withSill(committed, value))}
           onEnd={(value) => end(value, (v) => withSill(committed, v))}
           label="Change opening sill"

@@ -10,7 +10,7 @@ import type { Column } from '../../core/types'
 import { useUI } from '../../core/ui'
 import { ArrowHandle } from '../../scene/ArrowHandle'
 import { METRE_STEPS } from '../../scene/arrowMath'
-import { formatMetres } from '../walls/label'
+import { sizeText } from '../../scene/typedSize'
 import { endColumnDrag, useColumnDrag, type ColumnDragKind } from './columnDrag'
 import { visibleHeight, widthAlong } from './columnRules'
 
@@ -40,7 +40,7 @@ function Arrows({ column }: { column: Column }) {
         direction={{ x: 0, y: 1, z: 0 }}
         value={column.height}
         rule={{ min: COLUMN_HEIGHT_MIN, max, ...METRE_STEPS }}
-        format={formatMetres}
+        format={sizeText}
         onDrag={(value) => void preview(column, 'height', { ...column, height: value })}
         onEnd={end}
         label="Change column height"
@@ -52,7 +52,7 @@ function Arrows({ column }: { column: Column }) {
         value={column.width}
         valueAt={(along, start) => widthAlong(start, along)}
         rule={{ min: COLUMN_WIDTH_MIN, max: COLUMN_WIDTH_MAX, ...METRE_STEPS }}
-        format={formatMetres}
+        format={sizeText}
         onDrag={(value) => void preview(column, 'width', { ...column, width: value })}
         onEnd={end}
         label="Change column width"

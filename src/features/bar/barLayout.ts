@@ -1,11 +1,11 @@
 // v55 (SPEC v55 rule 37): the sizes the bar's place depends on. They are measured when one of them changes and only read in the
 // frame loop: reading a size there would have the browser lay the page out again every frame.
 
-import { SIDE_GAP } from './barPlace'
+import { SIDE_GAP, type ScreenRect } from './barPlace'
 import type { ScreenPoint } from './panelPlace'
 
-/** What of the page the bar goes by; the whole overlay is the window. */
-type Part = 'hud' | 'top' | 'levels' | 'tools' | 'strip' | 'more' | 'bar'
+/** What of the page the bar goes by; the whole overlay is the window. v57: the old card, the texture panel and what opens out of the bar are only in the way of the numbers. */
+type Part = 'hud' | 'top' | 'levels' | 'tools' | 'strip' | 'more' | 'bar' | 'card' | 'textures' | 'pop'
 
 export interface BarLayout {
   bar: { width: number; height: number }
@@ -16,9 +16,13 @@ export interface BarLayout {
   ceiling: number
   /** the top of the row of tools, or of the strip over it */
   floor: number
+  /** v57 (SPEC v57 rule 15): the page's panels, which the numbers in the scene keep clear of */
+  panels: ScreenRect[]
+  /** the list or picker that is open, from the bar's corner */
+  pop: ScreenRect | null
 }
 
-export const layout: BarLayout = { bar: { width: 0, height: 0 }, view: { width: 0, height: 0 }, left: 0, ceiling: 0, floor: 0 }
+export const layout: BarLayout = { bar: { width: 0, height: 0 }, view: { width: 0, height: 0 }, left: 0, ceiling: 0, floor: 0, panels: [], pop: null }
 
 /** between things that stand over one another */
 const GAP = 12
@@ -26,8 +30,18 @@ const GAP = 12
 const elements = new Map<Part, HTMLElement>()
 let observer: ResizeObserver | null = null
 let docked = false
+let barAt: { x: number; y: number } | null = null
 
 const right = (element: HTMLElement | undefined) => (element ? element.offsetLeft + element.offsetWidth : 0)
+
+const PANELS = ['top', 'levels', 'tools', 'strip', 'more', 'card', 'textures'] as const
+
+/** An element from the corner of one it lies in; its own offsets, for what grows in is not yet as large on screen as it will be. */
+function rectIn(element: HTMLElement, corner: HTMLElement): ScreenRect {
+  let [left, top] = [0, 0]
+  for (let one: Element | null = element; one instanceof HTMLElement && one !== corner; one = one.offsetParent) [left, top] = [left + one.offsetLeft, top + one.offsetTop]
+  return { left, top, right: left + element.offsetWidth, bottom: top + element.offsetHeight }
+}
 
 function measure(): void {
   const hud = elements.get('hud')
@@ -39,6 +53,10 @@ function measure(): void {
   layout.floor = strip?.offsetTop ?? tools?.offsetTop ?? height
   layout.left = Math.max(right(elements.get('levels')), right(elements.get('more')))
   layout.bar = { width: bar?.offsetWidth ?? 0, height: bar?.offsetHeight ?? 0 }
+  layout.panels = PANELS.flatMap((part) => elements.get(part) ?? []).map((element) => rectIn(element, hud))
+  const pop = elements.get('pop')
+  layout.pop = pop && bar ? rectIn(pop, bar) : null
+  if (!bar) barAt = null
   // What else stands in the middle at the bottom stands over these: the toasts, and More in a window with no room beside them.
   const over = height - layout.floor + GAP + (docked ? layout.bar.height + GAP : 0)
   hud.style.setProperty('--above-bar', `${over}px`)
@@ -75,6 +93,19 @@ export function giveOutline(next: () => readonly ScreenPoint[]): () => void {
 
 /** The bar while there is one, for the tracker to move. */
 export const barElement = (): HTMLElement | null => elements.get('bar') ?? null
+
+/** v57: where the bar stands, by its tracker; null while it is out of sight. */
+export const setBarAt = (at: { x: number; y: number } | null): void => void (barAt = at)
+
+/** v57 (SPEC v57 rule 15): what of the page the numbers in the scene keep clear of, the bar where it stands now. */
+export function inTheWay(): ScreenRect[] {
+  if (!barAt) return layout.panels
+  const { x, y } = barAt
+  const { bar, pop } = layout
+  const rects = [...layout.panels, { left: x, top: y, right: x + bar.width, bottom: y + bar.height }]
+  if (pop) rects.push({ left: x + pop.left, top: y + pop.top, right: x + pop.right, bottom: y + pop.bottom })
+  return rects
+}
 
 /** Whether the bar stands over the row of tools, where the toasts have to clear it. */
 export function setDocked(next: boolean): void {

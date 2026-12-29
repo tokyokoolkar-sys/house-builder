@@ -11,8 +11,8 @@ import { WALL_THICKNESS_MAX, WALL_THICKNESS_MIN, wallSides, wallThickness } from
 import { useUI } from '../../core/ui'
 import { ArrowHandle } from '../../scene/ArrowHandle'
 import { METRE_STEPS } from '../../scene/arrowMath'
-import { formatMetres } from './label'
-import { heightRange, setWallHeight, wallHeightProblem } from './wallHeight'
+import { sizeText, thinText } from '../../scene/typedSize'
+import { heightRange, setWallHeight, stopText, wallHeightProblem } from './wallHeight'
 import { wallLeftNormalAt, wallLength, wallPointAt, wallPolyline } from './wallMath'
 import { outsideSide, setWallThickness, withThickness } from './thickness'
 
@@ -56,9 +56,8 @@ function Ghost({ wall, from, to, thickness = wallThickness(wall), offset = wall.
   )
 }
 
-/** Centimetres, as the thickness arrow's label reads. */
-const centimetres = (metres: number) => `${Math.round(metres * 100)} cm`
-const formatCentimetres = centimetres
+/** v57 (SPEC v57 rule 14): what is offered under the thickness while one types */
+const THICKNESSES = [0.1, 0.15, 0.2, 0.3]
 const THICKNESS_STEPS = { step: 0.01, fineStep: 0.001 } as const
 
 /**
@@ -93,7 +92,8 @@ function ThicknessArrow({ wall }: { wall: Wall }) {
         direction={{ x: normal.x * outward, y: 0, z: normal.z * outward }}
         value={wallThickness(wall)}
         rule={{ min: WALL_THICKNESS_MIN, max: WALL_THICKNESS_MAX, ...THICKNESS_STEPS }}
-        format={formatCentimetres}
+        format={thinText}
+        number={{ picks: THICKNESSES }}
         onDrag={(value) => setDraft(value)}
         onEnd={(value) => {
           setDraft(null)
@@ -116,6 +116,7 @@ function Arrow({ wall }: { wall: Wall }) {
   // A quarter of the way along, not the middle: the bend handle sits on the middle of the top and
   // would take the press (handles are picked by the nearest centre).
   const mid = wallPointAt(wall, wallLength(wall) * ARROW_ALONG)
+  const normal = wallLeftNormalAt(wall, wallLength(wall) * ARROW_ALONG)
   // Handles belong to the active level; the levels below only show.
   if (relation !== 'active') return null
   return (
@@ -127,7 +128,9 @@ function Arrow({ wall }: { wall: Wall }) {
         direction={{ x: 0, y: 1, z: 0 }}
         value={top}
         rule={{ min, max, ...METRE_STEPS }}
-        format={formatMetres}
+        format={sizeText}
+        // On a storey's top it says so, as the card did. Seen from above it stands off the wall.
+        number={{ text: (value) => stopText(doc, wall, value), aside: { x: normal.x, y: 0, z: normal.z } }}
         onDrag={(value) => {
           const problem = wallHeightProblem(useHouse.getState().doc, wall.id, value)
           if (problem) return problem

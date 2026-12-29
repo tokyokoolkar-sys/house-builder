@@ -4,6 +4,7 @@ import { useGroundPointer } from '../scene/groundPointer'
 import { clickSlop, tapAllowed } from '../core/pointer'
 import { BarTracker } from '../features/bar/BarTracker'
 import { LooksAhead } from '../features/bar/LooksAhead'
+import { NumberTracker } from '../scene/NumberTracker'
 
 const clearSelection = () => useUI.getState().setSelection(null)
 
@@ -32,7 +33,11 @@ export function SelectLayer() {
     <>
       <SelectController />
       <BarTracker />
+      <NumberTracker />
       <LooksAhead />
     </>
-  ) : null
+  ) : (
+    // The storey's arrow and the knife's have their number with another tool too.
+    <NumberTracker />
+  )
 }

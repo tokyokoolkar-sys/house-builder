@@ -9,7 +9,7 @@ import { emitToolKey } from '../../core/toolKeys'
 import type { HouseDoc, Stair } from '../../core/types'
 import { useUI } from '../../core/ui'
 import { SelectLayer } from '../../hud/SelectLayer'
-import { arrowCentre, dragArrow, pixelsApart, sideView } from '../../scene/arrowTestKit'
+import { arrowCentre, dragArrow, heldNumbers, pixelsApart, sideView } from '../../scene/arrowTestKit'
 import { groundSubscribers } from '../../scene/groundPointer'
 import { docWith } from '../walls/testDocs'
 import { mountScene, type Rig, type World } from '../walls/testRig'
@@ -17,14 +17,6 @@ import { useStairDrag } from './stairDrag'
 import { StairArrows } from './StairArrows'
 import { STAIR_THROUGH_WALL } from './stairRules'
 import { StairsLayer } from './StairsLayer'
-
-const said = vi.hoisted(() => ({ last: null as unknown }))
-vi.mock('@react-three/drei', () => ({
-  Html: ({ children }: { children: unknown }) => {
-    said.last = children
-    return null
-  },
-}))
 
 let rig: Rig
 const stair = (): Stair => useHouse.getState().doc.stairs.s
@@ -54,7 +46,6 @@ const release = () => act(async () => void window.dispatchEvent(Object.assign(ne
 beforeEach(() => {
   vi.stubGlobal('window', new EventTarget())
   useUI.setState({ activeLevelId: GROUND_LEVEL_ID })
-  said.last = null
 })
 afterEach(async () => {
   await rig?.unmount()
@@ -127,7 +118,7 @@ describe('the width', () => {
   it('stops just short of a wall, and the label says it is the wall', async () => {
     await open({}, 0.65)
     await hold('right', [0, 0, 0.6])
-    expect(said.last).toBe(STAIR_THROUGH_WALL)
+    expect(heldNumbers()).toEqual([STAIR_THROUGH_WALL])
     await release()
     // 1.05 m still clears the wall; the next step would not.
     expect(stair().width).toBe(1.05)
@@ -137,10 +128,10 @@ describe('the width', () => {
   it('goes in steps of 0.05 m, and of 0.01 m with Shift held (rule 31)', async () => {
     await open()
     await hold('right', [0, 0, 0.13])
-    expect(said.last).toBe('1.15 m wide')
+    expect(heldNumbers()).toEqual(['1.15 m wide'])
     const at = arrowCentre(rig, 'right')!
     await rig.send('Move', [at[0], at[1], at[2] - 0.15 + 0.13], 1, false, true)
-    expect(said.last).toBe('1.13 m wide')
+    expect(heldNumbers()).toEqual(['1.13 m wide'])
     await release()
     expect(stair().width).toBe(1.13)
   })
@@ -149,7 +140,7 @@ describe('the width', () => {
     await open({ bends: [{ steps: 9, turn: 'left' }] })
     await hold('head-right', [0.2, 0, 0])
     expect(useStairDrag.getState().drag?.stair.width).toBeCloseTo(1.4)
-    expect(said.last).toBe('1.40 m wide')
+    expect(heldNumbers()).toEqual(['1.40 m wide'])
   })
 })
 
@@ -157,11 +148,11 @@ describe('the bend', () => {
   it('shows and says what it is while held, and commits it as one step', async () => {
     await open()
     await hold('bend:0', [0, 0, 0.6])
-    expect(said.last).toBe('Quarter turn · 9 + 9 steps')
+    expect(heldNumbers()).toEqual(['Quarter turn · 9 + 9 steps'])
     expect(stair().bends).toBeUndefined()
     const from = arrowCentre(rig, 'bend:0')!
     await rig.send('Move', [from[0], from[1], from[2] + 1], 1)
-    expect(said.last).toBe('Half turn · 9 + 9 steps')
+    expect(heldNumbers()).toEqual(['Half turn · 9 + 9 steps'])
     await release()
     expect(stair().bends).toEqual([{ steps: 9, turn: 'right', half: true }])
     expect(commits()).toBe(1)
@@ -235,7 +226,7 @@ describe('the landing, the swing and the climb', () => {
     rig.camera().updateMatrixWorld()
     // The upper flight climbs -z: two steps on are 0.56 m along it and 0.36 m up.
     await hold('landing:0', [0, 0.36, -0.56])
-    expect(said.last).toBe('Quarter turn · 11 + 7 steps')
+    expect(heldNumbers()).toEqual(['Quarter turn · 11 + 7 steps'])
     await release()
     expect(stair().bends).toEqual([{ steps: 11, turn: 'left' }])
   })
@@ -253,7 +244,7 @@ describe('the landing, the swing and the climb', () => {
     await open()
     sideView(rig, [2.4, 1.6, 0])
     await hold('climb', [0, -0.6, 0])
-    expect(said.last).toBe('2.60 m high')
+    expect(heldNumbers()).toEqual(['2.60 m high'])
     await release()
     expect(stair().climb).toBe(2.6)
   })
@@ -293,7 +284,7 @@ describe('arrows that stand close together (rule 32)', () => {
     const climb = arrowCentre(rig, 'climb')!
     await rig.send('Down', climb, 1)
     await rig.send('Move', [climb[0], climb[1], climb[2] + 3], 1)
-    expect(said.last).not.toMatch(/high/)
+    expect(heldNumbers().join()).not.toMatch(/high/)
     await act(async () => void emitToolKey('Escape'))
     // Close by, they all have room.
     rig.camera().position.set(1, 3.2, 0.5)

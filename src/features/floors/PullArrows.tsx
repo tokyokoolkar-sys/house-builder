@@ -1,13 +1,14 @@
 // The side arrows of a drawn floor or void (SPEC v9 Q5), whose edges are all straight: one out from the middle of
 // each edge, pointing out, a gap clear of it. Pulling one moves that edge parallel to itself (`pullOutline`); while
 // it is held the pulled outline shows as a translucent fill, and the release hands it to the owner as one commit.
-import { useRef, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { OFF_LOT, outwardNormal, pullOutline } from '../../core/pullEdge'
 import type { HasLot } from '../../core/lot'
 import { useHouse } from '../../core/store'
 import type { Vec2 } from '../../core/types'
 import { ArrowHandle, HANDLE_GAP_PX } from '../../scene/ArrowHandle'
-import { formatPull, pullRule } from '../../scene/pullArrow'
+import { acrossFrom, pullRule, sideNumber } from '../../scene/pullArrow'
+import { sizeText } from '../../scene/typedSize'
 import { edgeOf, isSimpleOutline, sampleOutline } from '../roofs/outline'
 import { hasSmooth, resolveSmooth } from '../roofs/smoothPoints'
 import { arcLength, pointAt } from '../walls/arc'
@@ -64,6 +65,12 @@ function drawnRing(nodes: Vec2[], bulges: number[], smooth?: readonly boolean[])
   return drawn.bulges.some((b) => b !== 0) ? sampleOutline(drawn.nodes, drawn.bulges) : drawn.nodes
 }
 
+/** The middle of a side; an arc's shares the chord's normal (pullEdge `outwardNormal`). */
+function middleOf(nodes: readonly Vec2[], bulges: readonly number[], index: number): Vec2 {
+  const edge = edgeOf(nodes, bulges, index)
+  return edge.bulge === 0 ? { x: (edge.a.x + edge.b.x) / 2, z: (edge.a.z + edge.b.z) / 2 } : pointAt(edge, arcLength(edge) / 2)
+}
+
 /** Mount it keyed by the shape, so a pull never carries over to another one. */
 export function PullArrows({ nodes, bulges, smooth, y, label, onCommit, onPull, ghost = true }: PullArrowsProps) {
   // The outline as pulled while an arrow is held, and the one it was pulled from: the shape may change under
@@ -74,14 +81,18 @@ export function PullArrows({ nodes, bulges, smooth, y, label, onCommit, onPull, 
   const shown = pulled ?? { nodes, bulges: bends }
   // v19: the lot is the doc's; it never changes while an arrow is held.
   const lot = useHouse((s) => s.doc.lot)
+  // v57: how far it is across from each side, as it is stored: what is pulled is added to that.
+  const across = useMemo(() => {
+    const straight = nodes.map((_, i) => bulges?.[i] ?? 0)
+    const ring = drawnRing([...nodes], straight, smooth)
+    return nodes.map((_, i) => acrossFrom(ring, middleOf(nodes, straight, i), outwardNormal(nodes, straight, i)))
+  }, [nodes, bulges, smooth])
 
   return (
     <>
       {pulled && ghost ? <Ghost nodes={drawnRing(pulled.nodes, pulled.bulges, smooth)} y={y} /> : null}
       {shown.nodes.map((_, i) => {
-        // On an arc's middle, which shares the chord's normal (pullEdge `outwardNormal`).
-        const edge = edgeOf(shown.nodes, shown.bulges, i)
-        const middle = edge.bulge === 0 ? { x: (edge.a.x + edge.b.x) / 2, z: (edge.a.z + edge.b.z) / 2 } : pointAt(edge, arcLength(edge) / 2)
+        const middle = middleOf(shown.nodes, shown.bulges, i)
         const out = outwardNormal(shown.nodes, shown.bulges, i)
         return (
           <ArrowHandle
@@ -92,7 +103,8 @@ export function PullArrows({ nodes, bulges, smooth, y, label, onCommit, onPull, 
             gapPx={HANDLE_GAP_PX}
             value={0}
             rule={pullRule({ lot })}
-            format={formatPull}
+            format={sizeText}
+            number={sideNumber(across[i], nodes.length, { lot })}
             label={label}
             onDrag={(distance) => {
               began.current ??= { nodes, bulges: bends }

@@ -4,6 +4,7 @@ import { useEditing, useUI } from '../core/ui'
 import { CardRow } from './CardRow'
 import { DraftButtons, PlacingCancel, TurnButton } from './DraftButtons'
 import { DRAFT_TOOLS, TURN_TOOLS } from './draftKeys'
+import { measured } from '../features/bar/barLayout'
 import { useBar } from '../features/bar/barStore'
 import { useBarThing } from '../features/bar/barThing'
 import { partRecord } from '../features/bar/kinds'
@@ -23,6 +24,9 @@ const HINTS: Partial<Record<ToolId, string>> = {
   furniture: 'Pick a piece, then click the floor to place it',
   site: 'Set the size of the lot',
 }
+
+/** v57 (SPEC v57 rule 15): the numbers in the scene keep clear of it. */
+const card = measured('card')
 
 /** Says edit mode is on, over whatever the card shows (SPEC v9 Q2). */
 function EditHint() {
@@ -46,7 +50,7 @@ export function OptionsCard() {
   const cancel = placing ? <PlacingCancel /> : null
   if (groupSize > 1 && !followerKind) {
     return (
-      <section className="options-card" aria-label="Group options">
+      <section ref={card} className="options-card" aria-label="Group options">
         <EditHint />
         {cancel}
         <h2>{groupSize} selected</h2>
@@ -60,7 +64,7 @@ export function OptionsCard() {
   const panel = shownKind ? selectionPanel(shownKind) : undefined
   if (panel) {
     return (
-      <section className="options-card" aria-label={`${panel.label} options`}>
+      <section ref={card} className="options-card" aria-label={`${panel.label} options`}>
         <EditHint />
         {cancel}
         <h2>{groupSize > 1 ? `${panel.label} · ${groupSize}` : panel.label}</h2>
@@ -77,7 +81,7 @@ export function OptionsCard() {
   // R turns the tool's draft (v20 20c): with the draft buttons where there are some, else on its own.
   const turns = TURN_TOOLS.includes(tool.id)
   return (
-    <section className="options-card" aria-label={`${tool.label} options`}>
+    <section ref={card} className="options-card" aria-label={`${tool.label} options`}>
       <EditHint />
       {cancel}
       <h2>{tool.label}</h2>

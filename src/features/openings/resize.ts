@@ -56,6 +56,12 @@ function fitShape(before: OpeningSpec, spec: OpeningSpec, edge: Edge): OpeningSp
   return { ...spec, width: diameter, height: diameter, sill }
 }
 
+/** v57 (SPEC v57 rule 14): the opening `width` wide, as typed at one of its sides: that side goes there and the other stays. */
+export function widened({ spec, offset }: Placed, edge: 'start' | 'end', width: number): Placed {
+  const by = ((edge === 'end' ? 1 : -1) * (width - spec.width)) / 2
+  return { spec: fitShape(spec, { ...spec, width }, edge), offset: rounded(offset + by) }
+}
+
 function resizedEdge({ spec, offset }: Placed, edge: Edge, at: number, wallLength?: number): Placed {
   // v16: a side edge near the wall's end lands on it, so a window can reach a corner end (SPEC v16 rule 11).
   const toEnd = wallLength !== undefined && edge === 'end' && Math.abs(at - wallLength) < OPENING_SIZE_STEP / 2
