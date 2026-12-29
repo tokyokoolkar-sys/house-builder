@@ -1,0 +1,52 @@
+// SPEC v57 rule 17: Edit mode has no button of its own; what it shows of the selected thing has one in the thing's bar, and Tab does the same.
+import { createElement } from 'react'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import type { HouseDoc, Selection } from '../../core/types'
+import { useUI } from '../../core/ui'
+import { SelectionBar } from './SelectionBar'
+import { shown } from './settingsButtons'
+import { barHouse, open } from './testBar'
+
+vi.mock('@react-three/drei', () => ({ Html: () => null, Line: () => null, Edges: () => null }))
+vi.mock('react', async (real) => (await import('./settingsHooks')).watchedReact(await real()))
+vi.mock('react/jsx-dev-runtime', async (real) => (await import('./settingsHooks')).watchedElements(await real()))
+
+const LEAVE = 'Edit mode · Tab to leave'
+const bar = () => shown(createElement(SelectionBar))
+const button = (name: string) => new RegExp(`<button[^>]*>${name}</button>`).exec(bar().html())?.[0]
+const lit = (name: string) => button(name)?.includes('aria-pressed="true"')
+
+const ONE: [what: string, name: string, house: HouseDoc, of: Selection][] = [['an opening in a floor', 'Points', barHouse(), { kind: 'void', id: 'v' }]]
+
+describe.each(ONE)('%s', (_what, name, house, of) => {
+  beforeEach(() => open(structuredClone(house), of))
+
+  it('has the button, which turns Edit mode on and off and is lit by it', () => {
+    expect(lit(name)).toBe(false)
+    bar().press(name)
+    expect([useUI.getState().editing, lit(name)]).toEqual([true, true])
+    bar().press(name)
+    expect([useUI.getState().editing, lit(name)]).toEqual([false, false])
+  })
+
+  it('is lit by Tab too, and the line under the bar leaves the saying to it', () => {
+    useUI.getState().setEditing(true)
+    expect(lit(name)).toBe(true)
+    expect(bar().html()).not.toContain(LEAVE)
+  })
+})
+
+it('of several there is none, for Edit mode shows nothing of them', () => {
+  const house = barHouse()
+  house.voids.w = { ...house.voids.v, id: 'w' }
+  open(house, { kind: 'void', id: 'v' }, { kind: 'void', id: 'w' })
+  useUI.getState().setEditing(true)
+  expect(button('Points')).toBeUndefined()
+  expect(bar().html()).toContain(LEAVE)
+})
+
+it('a thing that has no such button says how to leave Edit mode', () => {
+  open(barHouse(), { kind: 'stair', id: 's' })
+  useUI.getState().setEditing(true)
+  expect(bar().html()).toContain(LEAVE)
+})

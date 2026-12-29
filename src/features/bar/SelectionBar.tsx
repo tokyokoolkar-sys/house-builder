@@ -144,6 +144,25 @@ function SmallPicture({ thing }: { thing: BarThing }) {
   )
 }
 
+/** v57 (SPEC v57 rule 17): what Edit mode shows of this one, on and off; null where a button for it says nothing: of several it shows none. */
+function useEditButton(thing: BarThing) {
+  const edit = thing.ids ? undefined : thingRecord(thing.kind)!.edit
+  const never = useHouse((s) => edit?.never?.(s.doc, thing.id) ?? null)
+  const editing = useEditing()
+  return edit ? { ...edit, never, lit: editing && never === null } : null
+}
+
+function EditButton({ thing }: { thing: BarThing }) {
+  const edit = useEditButton(thing)
+  if (!edit) return null
+  const { name, title, never, lit } = edit
+  return (
+    <button type="button" className="bar-button" aria-pressed={lit} disabled={never !== null} title={never ?? `${title} (Tab)`} onClick={() => useUI.getState().setEditing(!lit)}>
+      {name}
+    </button>
+  )
+}
+
 /** What is wrong with it, each thing once. */
 function Problems({ thing }: { thing: BarThing }) {
   const doc = useHouse((s) => s.doc)
@@ -161,10 +180,12 @@ function Problems({ thing }: { thing: BarThing }) {
 /** The line under the bar: what it has to say, and nothing most of the time. */
 function Line({ thing }: { thing: BarThing }) {
   const editing = useEditing()
+  const said = useEditButton(thing)?.lit === true
   const placing = usePlacing((s) => s.placing !== null)
   return (
     <div className="bar-line">
-      {editing ? <p>Edit mode · Tab to leave</p> : null}
+      {/* A lit button above says it already (SPEC v57 rule 5). */}
+      {editing && !said ? <p>Edit mode · Tab to leave</p> : null}
       <Problems thing={thing} />
       {/* A copy being placed is given up here by a finger, as Esc does. */}
       {placing ? (
@@ -209,6 +230,7 @@ function Bar({ thing }: { thing: BarThing }) {
           {held?.remove || deletes ? (
             <div className="bar-icons">{deletes ? <PutBack thing={thing} deletes={deletes} /> : <DeleteButton onClick={() => void removeHeld()} />}</div>
           ) : null}
+          <EditButton thing={thing} />
           {Also ? <Also id={thing.id} ids={thing.ids} /> : null}
           {thing.ids ? <Joins /> : null}
           <Swatches thing={thing} />
