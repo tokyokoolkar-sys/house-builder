@@ -843,7 +843,7 @@ describe('the traced glass in the BVH (v35 P1, design A)', () => {
   })
 
   /** Switched on, built and past the first window, the passes stood in for: a frame's settings read from its uniforms. */
-  async function shown(at: Vector3, corners: [number, number][] = []) {
+  async function shown(at: Vector3, corners: [number, number][] = [], beforeFirst?: (root: Group, build: (glass: boolean) => Promise<void>) => Promise<void>) {
     const { scene, root, system, build } = house()
     for (const [x, z] of corners) {
       const corner = wall(x)
@@ -861,11 +861,12 @@ describe('the traced glass in the BVH (v35 P1, design A)', () => {
     const pass = () => ({ count: 0, dispose() {} })
     s.kernels = { key: s.traceKey(), ready: true, sky: { value: scene.environment }, trace: pass(), blend: pass(), copyIrradiance: pass(), copyDistance: pass() }
     system.setDtOverride(25)
+    await beforeFirst?.(root, build)
     // The first frame after a build keeps nothing of what was.
     system.frame()
     const u = s.uniforms
     const holds = (x: number, y: number, z: number) => new Box3(u.fastMin.value, u.fastMax.value).containsPoint(new Vector3(x, y, z))
-    return { system, s, u, camera, holds }
+    return { system, s, u, camera, holds, root, build }
   }
   const box = (x0: number, x1: number) => new Box3(new Vector3(x0, 0, -1), new Vector3(x1, 2, 1))
 
@@ -994,6 +995,92 @@ describe('the traced glass in the BVH (v35 P1, design A)', () => {
     s.reset()
     system.frame()
     expect(holds(500, 0, 500)).toBe(true)
+    system.dispose()
+  })
+
+  /** The house shown and at rest, a wall's top at 2.2 m (probes 0.45 m apart upward), to be lifted by so many metres. */
+  async function lifted() {
+    const { system, s, u, holds, root, build } = await shown(new Vector3(0, 1.6, 0))
+    s.engaged = true
+    const last = root.children[2]
+    const lift = async (by: number) => {
+      last.position.y += by
+      await build(false)
+    }
+    await lift(0.2)
+    system.frame()
+    s.clock = 10
+    system.frame()
+    /** what the next frame keeps of a probe far from the wall, and whether it has the extra rays there */
+    const far = () => {
+      system.frame()
+      return { keeps: u.hysteresis.value, extra: holds(500, 0, 500) }
+    }
+    return { system, s, u, lift, far }
+  }
+
+  it('a grid moved by less than a probe can tell keeps their light: only what changed is lit anew', async () => {
+    const { system, s, u, lift, far } = await lifted()
+    const counts = u.probeCounts.value.toArray()
+    const spacing = u.probeSpacing.value.y
+    const maps = system.resets
+    await lift(0.01)
+    // The probes stand where today's house wants them, not where they stood.
+    expect(u.probeCounts.value.toArray()).toEqual(counts)
+    expect(u.probeSpacing.value.y).toBeCloseTo(spacing + 0.01 / (counts[1] - 1), 9)
+    expect(u.spacing.value.toArray()).toEqual(u.probeSpacing.value.toArray())
+    expect(system.resets).toBe(maps + 1)
+    expect(far()).toEqual({ keeps: Math.exp(-0.025 / system.tauSlow), extra: false })
+    expect(u.fastHysteresis.value).toBeCloseTo(Math.exp(-0.025 / system.tauFast), 9)
+    // How far each has moved is told to the blend, which finds those a surface passed: they settle quickly.
+    expect(u.moved.value.toArray()).toEqual([0, 0, 0])
+    expect(u.movedSpacing.value.x).toBe(0)
+    expect(u.movedSpacing.value.y).toBeCloseTo(0.01 / (counts[1] - 1), 9)
+    expect(u.movedHysteresis.value).toBeCloseTo(Math.exp(-0.025 / 0.045), 9)
+    s.clock += 1
+    system.frame()
+    expect(u.movedSpacing.value.toArray()).toEqual([0, 0, 0])
+    system.dispose()
+  })
+
+  it('a grid moved further, or of another number of probes, is lit anew all over', async () => {
+    for (const by of [0.02, -0.02, 0.4]) {
+      const { system, lift, far } = await lifted()
+      const probes = system.probes
+      await lift(by)
+      expect(system.probes === probes).toBe(by < 0.4)
+      expect(far()).toEqual({ keeps: 0, extra: true })
+      system.dispose()
+    }
+  })
+
+  it('the first build starts from nothing, also when its grid moves a little before the first frame', async () => {
+    for (const by of [0, 0.01]) {
+      const { system, u, holds } = await shown(new Vector3(0, 1.6, 0), [], async (root, build) => {
+        root.children[2].position.y += 0.2
+        await build(false)
+        root.children[2].position.y += by
+        await build(false)
+      })
+      expect([u.hysteresis.value, u.fastHysteresis.value, holds(500, 0, 500)]).toEqual([0, 0, true])
+      system.dispose()
+    }
+  })
+
+  it('small moves one after another count together; after a rest they start from nothing again', async () => {
+    const { system, s, u, lift, far } = await lifted()
+    const kept = async () => {
+      await lift(0.004)
+      return far().keeps > 0
+    }
+    expect([await kept(), await kept(), await kept()]).toEqual([true, true, false])
+    expect(u.movedSpacing.value.toArray()).toEqual([0, 0, 0])
+    s.clock = 20
+    system.frame()
+    expect([await kept(), await kept()]).toEqual([true, true])
+    s.clock = 30
+    system.frame()
+    expect(await kept()).toBe(true)
     system.dispose()
   })
 

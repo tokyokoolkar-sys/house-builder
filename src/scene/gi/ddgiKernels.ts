@@ -82,6 +82,14 @@ export interface VolumeUniforms {
   fastHysteresis: UniformNode<'float', number>
   fastMin: UniformNode<'vec3', Vector3>
   fastMax: UniformNode<'vec3', Vector3>
+  /**
+   * How far the grid has moved under light the probes kept (DDGISystem.carries), axis by axis and never negative: its
+   * first probe, and each spacing on from there. All 0: nothing moved. The probes a surface has passed meanwhile
+   * (ddgi_passedBy) blend with movedHysteresis.
+   */
+  moved: UniformNode<'vec3', Vector3>
+  movedSpacing: UniformNode<'vec3', Vector3>
+  movedHysteresis: UniformNode<'float', number>
   /** how many lamps the lamp buffer holds this frame (0..MAX_LAMPS) */
   lampCount: UniformNode<'uint', number>
   /** the longest distance a distance map keeps */
@@ -142,6 +150,9 @@ export function volumeUniforms(): VolumeUniforms {
     fastHysteresis: uniform(0.97),
     fastMin: uniform(new Vector3()),
     fastMax: uniform(new Vector3()),
+    moved: uniform(new Vector3()),
+    movedSpacing: uniform(new Vector3()),
+    movedHysteresis: uniform(0.97),
     lampCount: uniform(0, 'uint'),
     maxDistance: uniform(2),
     toSun: uniform(new Vector3(0, 1, 0)),
@@ -631,6 +642,7 @@ export function blendKernel(maps: ProbeMaps, rays: StorageBufferAttribute, u: Vo
   const directions = workgroupArray('vec4', MAX_RAYS)
   const quarters = workgroupArray('vec4', BLEND_GROUP)
   const skyQuarters = workgroupArray('float', BLEND_GROUP)
+  const passes = workgroupArray('float', 6)
   const irradianceSlot = slotFn('Irradiance', IRRADIANCE_TEXELS, IRR_TILE, IRRADIANCE_SIZE.width)
   const distanceSlot = slotFn('Distance', DISTANCE_TEXELS, DIST_TILE, DISTANCE_SIZE.width)
   const QUARTERS = BLEND_GROUP / (IRRADIANCE_TEXELS * IRRADIANCE_TEXELS)
@@ -651,14 +663,40 @@ export function blendKernel(maps: ProbeMaps, rays: StorageBufferAttribute, u: Vo
       return 0.0;
     }
   `
-  // The hysteresis of this thread's probe: the fast one inside the edited region.
+  // The hysteresis of this thread's probe: the fast one inside the edited region, a quick one where a surface passed it.
   const probeHysteresis = wgsl`
-    fn ddgi_probeHysteresis( probe: u32, origin: vec3f, spacing: vec3f, countsF: vec3f, hysteresis: f32, fastHysteresis: f32, fastMin: vec3f, fastMax: vec3f ) -> f32 {
+    fn ddgi_probeHysteresis( probe: u32, origin: vec3f, spacing: vec3f, countsF: vec3f, hysteresis: f32, movedHysteresis: f32, fastHysteresis: f32, fastMin: vec3f, fastMax: vec3f ) -> f32 {
       let counts = vec3u( countsF );
       let cell = vec3u( probe % counts.x, ( probe / counts.x ) % counts.y, probe / ( counts.x * counts.y ) );
       let at = origin + vec3f( cell ) * spacing;
       let inside = all( at >= fastMin ) && all( at <= fastMax );
-      return select( hysteresis, fastHysteresis, inside );
+      let passed = ${passes}[ 0 ] + ${passes}[ 1 ] + ${passes}[ 2 ] + ${passes}[ 3 ] + ${passes}[ 4 ] + ${passes}[ 5 ] > 0.0;
+      return select( select( hysteresis, movedHysteresis, passed ), fastHysteresis, inside );
+    }
+  `
+  // The probes keep their light when the grid moves a little, but not one that came out of a slab or went through a
+  // wall: what it holds is from the other side. Such a surface is within the probe's own move of it, before and after,
+  // so its distance map tells (six threads look one way each, before any thread writes to it). Three times the move: a
+  // surface at a slant to the axes is up to that much further along the nearest of them.
+  const passedBy = wgsl`
+    fn ddgi_passedBy( index: u32, countsF: vec3f, moved: vec3f, movedSpacing: vec3f ) -> f32 {
+      let local = index % ${BLEND_GROUP}u;
+      if ( local >= 6u ) {
+        return 0.0;
+      }
+      let axis = local / 2u;
+      let probe = index / ${BLEND_GROUP}u;
+      let counts = vec3u( countsF );
+      let cell = vec3u( probe % counts.x, ( probe / counts.x ) % counts.y, probe / ( counts.x * counts.y ) );
+      let reach = 3.0 * ( moved[ axis ] + f32( cell[ axis ] ) * movedSpacing[ axis ] );
+      var toward = vec3f( 0.0 );
+      toward[ axis ] = select( -1.0, 1.0, local % 2u == 0u );
+      var passed = 0.0;
+      if ( reach > 0.0 && ${distanceReader(distance).sample}( probe, toward ).x < reach ) {
+        passed = 1.0;
+      }
+      ${passes}[ local ] = passed;
+      return passed;
     }
   `
   // A texel that holds a non-finite value is written afresh (with this frame's value, or nothing if no ray reached it):
@@ -758,6 +796,7 @@ export function blendKernel(maps: ProbeMaps, rays: StorageBufferAttribute, u: Vo
       baseRays: u.baseRays,
     }).toVar()
     load({ index: instanceIndex, stride: u.rayCount, rayCount: count, rotation: u.rotation }).toVar()
+    passedBy({ index: instanceIndex, countsF: u.probeCounts, moved: u.moved, movedSpacing: u.movedSpacing }).toVar()
     workgroupBarrier()
     const h = probeHysteresis({
       probe,
@@ -765,6 +804,7 @@ export function blendKernel(maps: ProbeMaps, rays: StorageBufferAttribute, u: Vo
       spacing: u.probeSpacing,
       countsF: u.probeCounts,
       hysteresis: u.hysteresis,
+      movedHysteresis: u.movedHysteresis,
       fastHysteresis: u.fastHysteresis,
       fastMin: u.fastMin,
       fastMax: u.fastMax,

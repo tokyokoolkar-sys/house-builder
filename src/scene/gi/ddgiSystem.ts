@@ -185,6 +185,13 @@ const EXTRA_RAYS_PROBES = 2500
 /** v51: the quick tau (s) of that catch-up, for all probes alike: over TAU_FAST_S by what the rays they go without add in flicker */
 const TAU_CATCH_UP_S = 0.045
 /**
+ * a new grid keeps the probes' light when none of them has moved further than this share of the spacing (see carries).
+ * In the 40-room house (1.5 m apart) the few probes at the edge of a sunny patch are then up to 11 of 255 off for a
+ * second or two where the top rose by 3 cm (0.02), 19 by 5 cm and 28 by 7; starting anew leaves more of them further off,
+ * at random, for as long.
+ */
+const CARRY_SHARE = 0.025
+/**
  * the scene is checked for changes this often (ms): an edit is first seen up to this late, which counts against the
  * one second an edit has to show (a check is about 1.3 ms on the 40-room house)
  */
@@ -1556,7 +1563,7 @@ export class DDGISystem implements GlassHost {
    * window is open widens the region.
    */
   reset(region: Box3 = EVERYWHERE, kind: FastKind = 'edit') {
-    const open = this.clock - this.fastStart < this.fastWindowS()
+    const open = this.fastOpen()
     if (open && !this.fastRegion.isEmpty()) this.fastRegion.union(region)
     else this.fastRegion.copy(region)
     if (!open) this.changed.makeEmpty()
@@ -1573,6 +1580,10 @@ export class DDGISystem implements GlassHost {
    */
   private catchUp() {
     this.reset(EVERYWHERE, 'catchUp')
+  }
+
+  private fastOpen(): boolean {
+    return this.clock - this.fastStart < this.fastWindowS()
   }
 
   /** How long the open fast window lasts (s): an edit's, or a sun drag's catch-up. */
@@ -2008,6 +2019,7 @@ export class DDGISystem implements GlassHost {
     this.uniforms.skyLevel.value = maxLod * SKY_ROUGHNESS * (2 - SKY_ROUGHNESS)
 
     const { rest, edited, fast } = this.blendTimes()
+    if (!fast) this.stillGrid()
     const everywhere = fast && this.fastRegion.containsBox(EVERYWHERE)
     let hysteresis = Math.exp(-dt / (everywhere ? edited : rest))
     let fastHysteresis = Math.exp(-dt / edited)
@@ -2021,6 +2033,7 @@ export class DDGISystem implements GlassHost {
     const u = this.uniforms
     u.hysteresis.value = hysteresis
     u.fastHysteresis.value = fastHysteresis
+    u.movedHysteresis.value = Math.min(hysteresis, Math.exp(-dt / Math.max(edited, TAU_CATCH_UP_S)))
     const extra = fast ? this.extraRays(everywhere) : null
     if (extra && !extra.isEmpty()) {
       u.fastMin.value.copy(extra.min)
@@ -2550,13 +2563,14 @@ export class DDGISystem implements GlassHost {
       this.writeSurfaces(bvh)
       this.goLive(bvh, proxy, panes !== null)
       const relaid = !sameLayout(layout, this.layout)
-      if (relaid) this.applyLayout(layout)
+      const kept = relaid && this.carries(layout)
+      if (relaid) this.applyLayout(layout, kept)
       if (traced) this.markRooms()
       this.lastBvhBlockMs = Math.max(this.lastProxyMs + repaintMs, bvh.longestSlice + (performance.now() - surfacesStart))
       this.bvhBuilds++
       this.lastBvhMs = performance.now() - start
       this.giSignature = moved ? MOVED : giSignature
-      if (region && relaid) this.reset(EVERYWHERE)
+      if (region && relaid && !kept) this.reset(EVERYWHERE)
       else if (region && repainted) this.reset(region.union(repainted))
       else if (region || repainted) this.reset((region ?? repainted) as Box3)
     } catch (error) {
@@ -2731,10 +2745,44 @@ export class DDGISystem implements GlassHost {
     this.maps.rooms.needsUpdate = true
   }
 
-  private applyLayout(layout: ProbeLayout) {
+  /**
+   * Whether the probes keep their light on a new grid: as many of them, and none further from where it stood than
+   * CARRY_SHARE of the spacing. The house's top rising by a centimetre (a stair's rail, pulled) moves every probe by less,
+   * and what each holds is as good there; starting anew lit the whole house again for it, noisily. Moves that follow each
+   * other within a fast window count together, so many small ones carry no light further than one large one would.
+   */
+  private carries(next: ProbeLayout): boolean {
+    const { origin, spacing, counts } = this.layout
+    const { moved, movedSpacing } = this.uniforms
+    const already = this.fastOpen()
+    return [0, 1, 2].every((axis) => {
+      if (next.counts[axis] !== counts[axis]) return false
+      const last = counts[axis] - 1
+      const first = next.origin.getComponent(axis) - origin.getComponent(axis)
+      const step = next.spacing.getComponent(axis) - spacing.getComponent(axis)
+      const before = already ? moved.value.getComponent(axis) + last * movedSpacing.value.getComponent(axis) : 0
+      return before + Math.max(Math.abs(first), Math.abs(first + step * last)) <= CARRY_SHARE * spacing.getComponent(axis)
+    })
+  }
+
+  /** No probe has moved under its light, or those a surface passed have settled. */
+  private stillGrid() {
+    this.uniforms.moved.value.set(0, 0, 0)
+    this.uniforms.movedSpacing.value.set(0, 0, 0)
+  }
+
+  private applyLayout(layout: ProbeLayout, kept = false) {
+    const was = this.layout
     this.layout = layout
     const { origin, spacing, counts } = layout
     const u = this.uniforms
+    // Moves add up while the window of the one before is open: a probe a surface passed then is still settling.
+    if (!kept || !this.fastOpen()) this.stillGrid()
+    if (kept) {
+      const add = (to: Vector3, a: Vector3, b: Vector3) => to.set(to.x + Math.abs(a.x - b.x), to.y + Math.abs(a.y - b.y), to.z + Math.abs(a.z - b.z))
+      add(u.moved.value, origin, was.origin)
+      add(u.movedSpacing.value, spacing, was.spacing)
+    }
     u.origin.value.copy(origin)
     u.spacing.value.copy(spacing)
     u.counts.value.set(counts[0], counts[1], counts[2])
@@ -2743,6 +2791,7 @@ export class DDGISystem implements GlassHost {
     u.probeCounts.value.set(counts[0], counts[1], counts[2])
     u.probeCount.value = this.probes
     u.maxDistance.value = spacing.length() * MAX_DISTANCE_CELLS
+    if (kept) return
     this.fresh = true
     // The probes start again from one frame of data: the materials wait for a whole fast window of blending, as after
     // enabling, before they switch to them.

@@ -97,6 +97,30 @@ describe("the blend of a probe's rays (v54)", () => {
     close(kept([{ light: [1, 1, 1], packed: hitOf(1) }], [1, 1, 1], [3, 5, 7, 2], 0.75), [2.5, 4, 5.5, 1.75])
   })
 
+  it('a probe that kept its light over a move blends quickly where a surface is within the move, and only there', () => {
+    const passes = named(/(\w+)\[ local \] = passed;/)
+    /** whether the probe in this cell of a 2 x 3 x 2 grid blends quickly, seeing a surface so far off in this direction */
+    const quick = (cell: number[], toward: number[], distance: number, moved: number[], movedSpacing: number[]) => {
+      const given: Given = { [passes]: Array<number>(6).fill(0), ddgi_sampleDistance: (_probe: bigint, way: number[]) => (way.every((x, i) => x === toward[i]) ? [distance, 0, 0, 1] : [9, 81, 0, 1]) }
+      const probe = BigInt(cell[0] + 2 * (cell[1] + 3 * cell[2]))
+      const run = runWgsl(wgsl, given)
+      for (let local = 0n; local < 256n; local++) run('ddgi_passedBy', probe * 256n + local, [2, 3, 2], moved, movedSpacing)
+      const none = [1, 1, 1]
+      return run<number>('ddgi_probeHysteresis', probe, [0, 0, 0], [1, 1, 1], [2, 3, 2], 0.9, 0.5, 0.1, none, [-1, -1, -1]) === 0.5
+    }
+    const [up, down, still, by] = [[0, 1, 0], [0, -1, 0], [0, 0, 0], [0, 0.01, 0]]
+    // The top layer moved 0.02 m: a slab that near above it or below it was passed.
+    expect(quick([1, 2, 1], up, 0.02, still, by)).toBe(true)
+    expect(quick([1, 2, 1], down, 0.02, still, by)).toBe(true)
+    expect(quick([1, 2, 1], up, 0.1, still, by)).toBe(false)
+    // Nor one beside it, nor the ground under the lowest layer, which never moved.
+    expect(quick([1, 2, 1], [1, 0, 0], 0.001, still, by)).toBe(false)
+    expect(quick([1, 0, 1], down, 0, still, by)).toBe(false)
+    // The whole grid moved sideways: a wall as near on that side.
+    expect(quick([0, 0, 0], [-1, 0, 0], 0.01, [0.01, 0, 0], still)).toBe(true)
+    expect(quick([0, 0, 0], [-1, 0, 0], 0.01, still, still)).toBe(false)
+  })
+
   it('hands all four numbers of both maps on to the textures the surfaces read', () => {
     for (const [which, name] of [['irradiance', 'Irradiance'], ['distance', 'Distance']] as const) {
       const text = computeWgsl(copyKernel(which, { ...maps, irradianceTexture: new StorageTexture(4, 4), distanceTexture: new StorageTexture(4, 4) } as ProbeMaps, volumeUniforms()))
@@ -112,7 +136,7 @@ describe("the blend of a probe's rays (v54)", () => {
     const given: Given = {
       ...Object.fromEntries([...wgsl.matchAll(/var<storage, \w+> (\w+) :/g)].map((of) => [of[1], { value: of[1] === rooms ? [0, 0, 1, 0] : [] }])),
       object: Object.fromEntries([...wgsl.matchAll(/\t(nodeUniform\d+) : vec3<f32>/g)].map((of) => [of[1], ROOM_SKY])),
-      ...Object.fromEntries(['ddgi_probeRays', 'ddgi_loadRays', 'ddgi_probeHysteresis', 'ddgi_slotDistance', 'ddgi_slotIrradiance', 'ddgi_blendIrradiance', 'workgroupBarrier'].map((name) => [name, () => 0])),
+      ...Object.fromEntries(['ddgi_probeRays', 'ddgi_loadRays', 'ddgi_passedBy', 'ddgi_probeHysteresis', 'ddgi_slotDistance', 'ddgi_slotIrradiance', 'ddgi_blendIrradiance', 'workgroupBarrier'].map((name) => [name, () => 0])),
       ddgi_blendDistance: (...of: number[]) => (asked.push([of.at(-1)!]), 0),
       ddgi_quarterIrradiance: (_index: bigint, _count: bigint, sky: number[]) => (asked.push(sky), 0),
     }
