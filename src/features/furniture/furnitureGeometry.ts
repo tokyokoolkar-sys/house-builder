@@ -30,9 +30,8 @@ export function geometryKey(piece: GeometryInput): string {
   return JSON.stringify([kind, width, depth, height, ...(isPlantKind(kind) ? [plantForm(piece), plantSeed(piece)] : [marks ?? []])])
 }
 
-/** the piece's geometry, made once per set of inputs (least recently used ones are let go) */
-export function furnitureGeometry(piece: GeometryInput): BufferGeometry {
-  const key = geometryKey(piece)
+/** v57: the geometry of that key, if it was made and is still there */
+export function knownGeometry(key: string): BufferGeometry | undefined {
   const recent = memo.get(key)
   if (recent) {
     memo.delete(key)
@@ -40,18 +39,39 @@ export function furnitureGeometry(piece: GeometryInput): BufferGeometry {
     return recent
   }
   // Not put back in the memo: that would push out, and free, another that is in use.
-  const inUse = alive.get(key)?.deref()
-  if (inUse) return inUse
-  const geometry = buildKindGeometry(piece)
+  return alive.get(key)?.deref()
+}
+
+/** the piece's geometry, made once per set of inputs (least recently used ones are let go) */
+export function furnitureGeometry(piece: GeometryInput): BufferGeometry {
+  const key = geometryKey(piece)
+  return knownGeometry(key) ?? keepGeometry(key, buildKindGeometry(piece))
+}
+
+/** v57: keeps what was made for that key, here or in the plants' worker */
+export function keepGeometry(key: string, geometry: BufferGeometry): BufferGeometry {
   alive.set(key, new WeakRef(geometry))
   forget.register(geometry, key)
   memo.set(key, geometry)
   if (memo.size > MEMO_LIMIT) {
     const [oldest, dropped] = memo.entries().next().value!
     memo.delete(oldest)
-    // Off the graphics card too (a tree is up to 2 MB, and a resize makes one at every step). One still in use is sent
-    // there again with its next frame.
-    dropped.dispose()
+    // Off the graphics card too (a tree is up to 2 MB, and a resize makes one at every step), unless a mesh draws it still.
+    if (!held.has(dropped)) dropped.dispose()
   }
   return geometry
+}
+
+/** v57: how many meshes draw a body: one the memo let go was thrown off the graphics card under them, and sent there again */
+const held = new Map<BufferGeometry, number>()
+
+/** Keeps a body on the graphics card while a mesh draws it; returns what lets it go. */
+export function holdGeometry(geometry: BufferGeometry): () => void {
+  held.set(geometry, (held.get(geometry) ?? 0) + 1)
+  return () => {
+    const left = held.get(geometry)! - 1
+    if (left) return void held.set(geometry, left)
+    held.delete(geometry)
+    if (![...memo.values()].includes(geometry)) geometry.dispose()
+  }
 }

@@ -17,6 +17,7 @@ import { refParams } from './refMode'
 import { PageRest } from './PageRest'
 import { GroundCatcher } from './GroundCatcher'
 import { LevelArrows } from './LevelArrows'
+import { LinesAhead } from './lines/LinesAhead'
 import { PointerTracker } from './PointerTracker'
 import { TouchGuard } from './TouchGuard'
 import { Lighting } from './sky/Lighting'
@@ -98,6 +99,7 @@ export function Scene() {
         <>
           <Suspense fallback={null}>
             <EffectsGPU />
+            <LinesAhead />
           </Suspense>
           {/* v29 DDGI, "Bounced light": nothing of it loads unless the setting is On and New is drawn. */}
           <GIMount content={content} />

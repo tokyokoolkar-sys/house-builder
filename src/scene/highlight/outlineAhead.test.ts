@@ -1,6 +1,9 @@
 import { BoxGeometry, Color, InstancedMesh, LineSegments, Matrix4, Mesh, MeshBasicMaterial, PerspectiveCamera, Scene } from 'three'
-import { describe, expect, it } from 'vitest'
-import { drawWithOutline, OUTLINE_SHOWN, outlinesAgain, twoOfEachSort } from './outlineAhead'
+import { describe, expect, it, vi } from 'vitest'
+import { drawingAgain, drawWithOutline, OUTLINE_SHOWN, outlinesAgain, renderDataLost, twoOfEachSort } from './outlineAhead'
+
+const shadowsLost = vi.hoisted(() => vi.fn())
+vi.mock('../sky/shadowKeeper', () => ({ shadowsLost }))
 
 const box = new BoxGeometry()
 const paint = new MeshBasicMaterial()
@@ -89,6 +92,23 @@ describe('drawing an outline unseen', () => {
     expect(whole).toEqual([[true, false], [false, true], [false, false]])
     expect([outlines.soft.whole, outlines.strong.whole]).toEqual([false, false])
     expect(outlines.strong.selectedObjects).toEqual([second])
+  })
+
+  it('v57: leaves the picture after meshes lost their render data to them, then draws each outline and the shadow in one of its own', () => {
+    const outlines = { soft: { selectedObjects: [] as Mesh[], whole: false }, strong: { selectedObjects: [] as Mesh[], whole: false } }
+    const seenBy = view(mesh(), mesh(1))
+    const draw = () => {
+      let drew = ''
+      shadowsLost.mockClear()
+      drawWithOutline(outlines, ...seenBy, () => (drew = [outlines.soft.whole && 'soft', outlines.strong.whole && 'strong', shadowsLost.mock.calls.length && 'shadow'].filter(Boolean).join('+')))
+      return [drew, drawingAgain()]
+    }
+    for (let batch = 0; batch < 2; batch++) {
+      renderDataLost()
+      // Where nothing draws them, nobody waits for it.
+      expect(drawingAgain()).toBe(false)
+      expect([draw(), draw(), draw(), draw(), draw()]).toEqual([['', true], ['soft', true], ['strong', true], ['shadow', false], ['', false]])
+    }
   })
 
   it('gives the outline back as it was when the picture fails', () => {
