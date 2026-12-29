@@ -227,6 +227,13 @@ describe('several of one kind', () => {
       expect(toasts()).toEqual(['1 of 3 stays as it was: that finish is not for it'])
     })
 
+    it('of two that have no such finish the message speaks of both', () => {
+      const part = colour()
+      const [first, second, third] = part.each!
+      setPartKind({ ...part, each: [{ ...first, kinds: ['wood'] }, second, { ...third, kinds: ['wood'] }] }, 'concrete')
+      expect(toasts()).toEqual(['2 of 3 stay as they were: that finish is not for them'])
+    })
+
     it('one that wears a stand-in takes its kind and colour and not its texture, whatever the others wear', () => {
       const part = colour()
       const [first, ...rest] = part.each!

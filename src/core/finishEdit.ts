@@ -75,7 +75,7 @@ export function setPartKind(part: FinishPart, kind: string): boolean {
   // Several may differ in what they offer: only a flat roof has membrane.
   const without = part.each?.filter(({ kinds }) => !kinds.includes(kind)) ?? []
   const changed = apply(part, `${part.title} finish`, (current, one) => (without.includes(one) ? null : withKind(current, kind, natural(one.family))))
-  if (without.length > 0) useUI.getState().toast(refusedText(without.map(() => 'that finish is not for it'), part.each!.length))
+  if (without.length > 0) useUI.getState().toast(refusedText(without.map(() => `that finish is not for ${without.length === 1 ? 'it' : 'them'}`), part.each!.length))
   return changed
 }
 
