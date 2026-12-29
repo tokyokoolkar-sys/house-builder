@@ -4,7 +4,7 @@ import { handleKeyDown } from '../../core/keyboard'
 import { useHouse } from '../../core/store'
 import type { RoomSelection } from '../../core/types'
 import { useUI } from '../../core/ui'
-import { selectionPanel } from '../../hud/tools'
+import { thingRecord } from '../bar/kinds'
 import { docWith } from '../walls/testDocs'
 import { resetRoom, roomPart } from './roomEdit'
 import { roomSelectionAt } from './roomFinish'
@@ -94,6 +94,6 @@ describe('Delete on a room', () => {
 
 describe('the rooms feature', () => {
   it('offers the Room card', () => {
-    expect(selectionPanel('room')?.label).toBe('Room')
+    expect(thingRecord('room')?.deletes).toBeDefined()
   })
 })

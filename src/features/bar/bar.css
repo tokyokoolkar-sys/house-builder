@@ -81,6 +81,19 @@
   font-weight: 700;
 }
 
+/* A room's name, typed there (SPEC v57 rule 19). */
+.hud .bar-field {
+  width: 180px;
+  min-height: 40px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--sand);
+  font: inherit;
+  font-size: 16px;
+  color: var(--ink);
+}
+
 .bar-chevron {
   width: 7px;
   height: 7px;

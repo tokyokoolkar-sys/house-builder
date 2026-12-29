@@ -334,9 +334,10 @@ export const useHouse = create<HouseState>()((set, get) => ({
 if (import.meta.env.MODE === 'test') useHouse.subscribe((state) => sealInTests(state.doc))
 
 // Whatever removed it (delete, undo, a feature's commit), a missing object cannot stay selected.
-useHouse.subscribe((state) => {
+useHouse.subscribe((state, previous) => {
   const { selected, setSelected } = useUI.getState()
-  const kept = selected.filter((one) => exists(state.doc, one))
+  // v57: the house has no record of a room until a colour is set on it, and one without any stays when it is named.
+  const kept = selected.filter((one) => exists(state.doc, one) || (one.kind === 'room' && !exists(previous.doc, one)))
   if (kept.length !== selected.length) setSelected(kept)
   refilterSelection(state.doc)
 })

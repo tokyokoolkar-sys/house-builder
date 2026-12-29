@@ -82,7 +82,7 @@ export function LockIcon() {
   )
 }
 
-/** Actions, not choices: plain buttons in the options' look, with no pressed state. `keepOnly`: a room's card, which neither turns nor duplicates. */
+/** Actions, not choices: plain buttons in the options' look, with no pressed state. `keepOnly`: in the bar's More, whose bar has the others. */
 export function CardRow({ keepOnly = false }: { keepOnly?: boolean }) {
   const doc = useHouse((s) => s.doc)
   const selected = useUI((s) => s.selected)

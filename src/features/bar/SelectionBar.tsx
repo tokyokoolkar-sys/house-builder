@@ -13,7 +13,7 @@ import { setMenu, setMore, toggleChange, useBar } from './barStore'
 import { removeHeld } from './held'
 import { nameOfThing, thisThing, useBarThing, type BarThing } from './barThing'
 import { thingRecord } from './kinds'
-import { everyOf } from './kinds/record'
+import { everyOf, type ThingRecord } from './kinds/record'
 import { useLeaving } from './leaving'
 import { Look } from './Look'
 import { boundThing, thingLook, thingPictures } from './looks'
@@ -39,9 +39,15 @@ function IconButton({ label, keys, pressed, disabled, onClick, children }: IconB
   )
 }
 
-function DeleteButton({ onClick }: { onClick: () => void }) {
+/** Of one that other things make: what was set on it goes. */
+function PutBack({ thing: { id }, deletes: { says, any, run } }: { thing: BarThing; deletes: NonNullable<ThingRecord['deletes']> }) {
+  const some = useHouse((s) => any(s.doc, id))
+  return <DeleteButton says={says} disabled={!some} onClick={() => run(id)} />
+}
+
+function DeleteButton({ says = 'Delete', disabled, onClick }: { says?: string; disabled?: boolean; onClick: () => void }) {
   return (
-    <IconButton label="Delete" keys="Del" onClick={onClick}>
+    <IconButton label={says} keys="Del" disabled={disabled} onClick={onClick}>
       <Icon>
         <path d="M4 6.5h16M9.5 6.5V4h5v2.5M18 6.5l-.9 13.5H6.9L6 6.5M10 10.5v6M14 10.5v6" />
       </Icon>
@@ -174,7 +180,7 @@ function MoreButton() {
 }
 
 function Bar({ thing }: { thing: BarThing }) {
-  const { Also, turns, held, More } = thingRecord(thing.kind)!
+  const { Also, turns, deletes, held, More } = thingRecord(thing.kind)!
   const name = useHouse((s) => nameOfThing(s.doc, thing))
   const label = useHouse((s) => nameOfThing(s.doc, thing.ids ? thing : { ...thing, count: 1 }))
   const place = useRef<HTMLDivElement>(null)
@@ -193,11 +199,9 @@ function Bar({ thing }: { thing: BarThing }) {
           <strong className="bar-name">{name}</strong>
           <SmallPicture thing={thing} />
           {/* What the others do is done with what is selected, which is not this (SPEC v57 rule 18). */}
-          {held ? null : <Actions turns={turns !== false} several={thing.ids !== undefined} />}
-          {held?.remove ? (
-            <div className="bar-icons">
-              <DeleteButton onClick={() => void removeHeld()} />
-            </div>
+          {held || deletes ? null : <Actions turns={turns !== false} several={thing.ids !== undefined} />}
+          {held?.remove || deletes ? (
+            <div className="bar-icons">{deletes ? <PutBack thing={thing} deletes={deletes} /> : <DeleteButton onClick={() => void removeHeld()} />}</div>
           ) : null}
           {Also ? <Also id={thing.id} ids={thing.ids} /> : null}
           <Swatches thing={thing} />

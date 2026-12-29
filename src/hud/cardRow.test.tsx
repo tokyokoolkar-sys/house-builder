@@ -7,6 +7,9 @@ import { cancelPlacing, selectedClip, usePlacing } from '../core/groupActions'
 import { useHouse } from '../core/store'
 import type { Selection, Stair } from '../core/types'
 import { useUI } from '../core/ui'
+import { setMore } from '../features/bar/barStore'
+import { More } from '../features/bar/More'
+import { markup as barMarkup } from '../features/bar/testBar'
 import { newRoof } from '../features/roofs/room'
 import { addOpening, docWith } from '../features/walls/testDocs'
 import { CARD_ACTIONS } from './cardActions'
@@ -146,10 +149,11 @@ describe('the options card', () => {
     expect(markup).toMatch(/<h2>Roof<\/h2><div class="option-row card-row">/)
   })
 
-  it('gives a room no turn, duplicate or delete; only a disabled Repeat that says why, and Save as part (v12)', () => {
+  it('gives a room no turn, duplicate or delete in More; only a disabled Repeat that says why, and Save as part (v12)', () => {
     house().load(docWith({ n: [-2, -2, 2, -2], e: [2, -2, 2, 2], s: [2, 2, -2, 2], w: [-2, 2, -2, -2] }))
     useUI.getState().setSelection({ kind: 'room', id: 'x', levelId: 'ground', at: { x: 0, z: 0 } })
-    const row = buttons(html(<OptionsCard />)).filter((b) => ['↺', '↻', 'Duplicate', 'Delete', 'Repeat', 'Save as part'].includes(b.text))
+    setMore(true)
+    const row = buttons(barMarkup(<More />)).filter((b) => ['↺', '↻', 'Duplicate', 'Delete', 'Repeat', 'Save as part'].includes(b.text))
     expect(row.map((b) => b.text)).toEqual(['Repeat', 'Save as part'])
     expect(row[0].attributes).toContain('disabled')
     expect(row[0].attributes).toContain("title=\"A room can&#x27;t be repeated: repeat its walls\"")

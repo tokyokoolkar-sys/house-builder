@@ -66,8 +66,7 @@ export function OptionsCard() {
         <EditHint />
         {cancel}
         <h2>{groupSize > 1 ? `${panel.label} · ${groupSize}` : panel.label}</h2>
-        {/* A room is drawn by its walls: it cannot be turned or duplicated alone, nor repeated (SPEC v12 rule 1). */}
-        <CardRow keepOnly={selectedKind === 'room'} />
+        <CardRow />
         <panel.Options />
       </section>
     )
