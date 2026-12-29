@@ -1980,6 +1980,7 @@ What was agreed on 2026-12-27 (v55 round 1, Q5 to Q8 and Q11 to Q13) and on 2026
 - **Dragging with several selected** changes each by as much as the first; a typed number makes them equal.
 - **Dormer and street** are held beside the selection and are no new kind of it: delete, undo, repeat and hiding read `doc[kind + 's']` and would fail on them (`core/store.ts`, `core/visibility.ts`, `features/repeat/actions.ts`).
 - **Saved parts** are drawn from above from their own data: nothing to photograph or store, and right for parts saved long ago.
+- **The empty Select card goes, what it alone did stays:** it said that Edit mode is on and held the Cancel of a placement for a finger; both get a line in the strip's place. Its Add is in More of whatever is selected. Its sentence on how to select goes for good.
 - **Names of the storeys:** Ground, Upstairs, Storey 3 and on.
 - **Sizes in More** go where the size stands on the thing; from above, where an upright arrow cannot be seen, its number stands beside the thing.
 - **More** goes on opening on the left when asked for: agreed on 2026-12-16 and used since v55.
