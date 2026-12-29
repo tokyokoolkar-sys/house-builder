@@ -1,6 +1,7 @@
 // The wall's height arrow: there on the selected wall, drags through setWallHeight, refuses like the card.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { GROUND_LEVEL_ID } from '../../core/constants'
+import { wallTop } from '../../core/levels'
 import { useHouse } from '../../core/store'
 import { useUI } from '../../core/ui'
 import { groundSubscribers } from '../../scene/groundPointer'
@@ -74,6 +75,44 @@ describe('WallArrows', () => {
     // The window's head is at 3.2 m: anything lower is refused, so the drag walks down to 3.2 and stops.
     expect(wall().height).toBe(3.2)
     expect(useUI.getState().toasts.filter((t) => t.message.startsWith('An opening reaches'))).toHaveLength(1)
+  })
+})
+
+// v57 (SPEC v57 rule 16): how high the wall stands, by the card's own rules.
+describe('the arrow for where the wall stands', () => {
+  const messages = () => useUI.getState().toasts.map((t) => t.message)
+  /** Pulls it by `up` metres, in steps small enough to be held to the last place that is allowed. */
+  const pullUp = (up: number) => dragArrow(rig, 'stands', Array.from({ length: 10 }, (_, i): [number, number, number] => [0, (up * (i + 1)) / 10, 0]))
+
+  it('is at its foot, three quarters of the way along', async () => {
+    await open()
+    // Its middle is a little over the foot: 26 of its 40 px, a metre here before a frame has sized it.
+    expect(arrowCentre(rig, 'stands')).toEqual([1.5, 0.65, 0])
+  })
+
+  it('lifts the foot in steps of 5 cm and leaves the top, in one undo step', async () => {
+    await open()
+    const top = wallTop(useHouse.getState().doc, wall())
+    await pullUp(1.03)
+    expect(wall().base).toBe(1.05)
+    expect(wallTop(useHouse.getState().doc, wall())).toBe(top)
+    expect(labels()).toEqual(['Stands at'])
+  })
+
+  it('goes no lower than the floor, and commits nothing when it is let go where it began', async () => {
+    await open()
+    await pullUp(-1)
+    await dragArrow(rig, 'stands', [[0, 0.5, 0], [0, 0, 0]])
+    expect(wall().base).toBeUndefined()
+    expect(labels()).toEqual([])
+  })
+
+  it('stops where a window would stick out of the top, and says so once', async () => {
+    await open(addOpening(house(), 'o', 'w', 3, 'windowSmall'))
+    const { sill, height } = useHouse.getState().doc.openings.o
+    await pullUp(2.4)
+    expect(wall().base).toBeCloseTo(3 - sill - height, 6)
+    expect(messages()).toEqual(['A door or window would stick out of the top'])
   })
 })
 

@@ -527,13 +527,13 @@ describe('bend handle', () => {
     await releaseOnWindow()
   }
 
-  // The bend handle is edit mode's (SPEC v9 Q7).
+  // The bend handle is edit mode's (SPEC v9 Q7), v57 and the lone wall's without it.
   beforeEach(() => useUI.setState({ editing: true }))
 
-  it('is not there out of edit mode, where the height arrow is', async () => {
+  it('is there out of edit mode too, beside the height arrow (v57 rule 17)', async () => {
     await select()
     await act(async () => useUI.getState().setEditing(false))
-    expect(handles()).toHaveLength(0)
+    expect(handles()).toHaveLength(1)
     await act(async () => useUI.getState().setEditing(true))
     expect(handles()).toHaveLength(1)
   })

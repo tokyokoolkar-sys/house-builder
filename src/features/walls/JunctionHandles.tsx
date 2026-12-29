@@ -1,21 +1,25 @@
-// The junction dots, in edit mode (SPEC v9 Q12): one at each end of every selected wall. Dragging one
+// The junction dots (SPEC v9 Q12): in edit mode one at each end of every selected wall, v57 without it at the ends of the one
+// that is selected alone (SPEC v57 rule 17). Dragging one
 // moves that point and every wall of the level that ends there; it lands as a moved group does, or the
 // ghost goes red and nothing changes.
 import { Html } from '@react-three/drei'
 import { useFrame, type ThreeEvent } from '@react-three/fiber'
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
-import { Mesh, Plane, Vector3, type Intersection, type Raycaster } from 'three'
+import { Plane, Vector3, type Mesh } from 'three'
 import { clampToLot } from '../../core/lot'
 import { IDENTITY, type Clip } from '../../core/group'
 import { usePlacing } from '../../core/groupActions'
 import { bottomOf, levelBase, useActiveLevel, wallTop } from '../../core/levels'
 import { useHouse } from '../../core/store'
 import { useToolKey } from '../../core/toolKeys'
-import type { HouseDoc, Id, Selection, Vec2 } from '../../core/types'
+import type { HouseDoc, Id, Selection, Vec2, Wall } from '../../core/types'
 import { useEditing, useUI } from '../../core/ui'
 import { GroupGhost } from '../../scene/GroupGhost'
 import { handleColor, pixelsPerMetre } from '../../scene/handleLook'
+import { useInCrowd, type HandleCrowd } from '../../scene/handleCrowd'
 import { HandleRim } from '../../scene/HandleRim'
+import { keepClick } from '../../scene/handleSession'
+import { raycastFirst } from '../../scene/pickFirst'
 import { cutHeight, useCutStore } from './cutStore'
 import { wallGrid } from './drawing'
 import { junctionLabel, movedWalls, moveJunction, selectedJunctions, wallsEndingAt, type Junction } from './junction'
@@ -33,19 +37,6 @@ const DOT_RADIUS = 0.5
 const floor = new Plane(new Vector3(0, 1, 0), 0)
 const hit = new Vector3()
 const seen = new Vector3()
-const centre = new Vector3()
-
-/**
- * Handles are drawn over everything, so they are picked before everything. Among themselves, the
- * one whose centre the pointer is closest to wins.
- */
-function raycastFirst(this: Mesh, raycaster: Raycaster, intersects: Intersection[]): void {
-  const own: Intersection[] = []
-  Mesh.prototype.raycast.call(this, raycaster, own)
-  if (!own.length) return
-  const miss = raycaster.ray.distanceToPoint(this.getWorldPosition(centre))
-  intersects.push({ ...own[0], distance: miss / 1000 })
-}
 
 function subscribeToCuts(changed: () => void): () => void {
   const stops = [useUI.subscribe(changed), useCutStore.subscribe(changed), useHouse.subscribe(changed)]
@@ -62,8 +53,11 @@ function drawnTop(wallId: Id): number {
 }
 const useTop = (wallIds: readonly Id[]): number => useSyncExternalStore(subscribeToCuts, () => Math.max(...wallIds.map(drawnTop)))
 
-/** Moves the junction as one undo step, or says why not, and selects the walls that now carry the point. */
-function applyMove(levelId: Id, from: Vec2, to: Vec2): void {
+/**
+ * Moves the junction as one undo step, or says why not, and selects the walls that now carry the point; v57: `keep`, the wall whose
+ * end was dragged without edit mode, stays the selected one, and so keeps its handles.
+ */
+function applyMove(levelId: Id, from: Vec2, to: Vec2, keep?: Id): void {
   const { doc, commit } = useHouse.getState()
   const result = moveJunction(doc, levelId, from, to)
   if ('error' in result) return useUI.getState().toast(result.error)
@@ -78,6 +72,8 @@ function applyMove(levelId: Id, from: Vec2, to: Vec2): void {
   })
   // A commit that was refused (view mode) leaves the house, and so the selection, as it was.
   if (useHouse.getState().doc === doc) return
+  // A wall that was split or joined where it landed may be there no more.
+  if (keep !== undefined && Object.hasOwn(result.doc.walls, keep)) return
   const carrying = wallsEndingAt(result.doc, levelId, to).map(({ wallId }): Selection => ({ kind: 'wall', id: wallId }))
   useUI.getState().setSelected(carrying)
 }
@@ -129,7 +125,15 @@ interface Session {
   to: Vec2 | null
 }
 
-function JunctionDot({ junction, levelId, base }: { junction: Junction; levelId: Id; base: number }) {
+/** What a dot has when it stands among a wall's other handles. */
+interface Among {
+  /** the wall whose end it is */
+  wallId: Id
+  crowd: HandleCrowd
+  rank: number
+}
+
+function JunctionDot({ junction, levelId, base, among }: { junction: Junction; levelId: Id; base: number; among?: Among }) {
   const { point, wallIds } = junction
   const top = useTop(wallIds)
   // Events can outrun renders, so the handlers read the ref; the state is what is drawn.
@@ -138,6 +142,7 @@ function JunctionDot({ junction, levelId, base }: { junction: Junction; levelId:
   const [hovered, setHovered] = useState(false)
   const [held, setHeld] = useState(false)
   const dot = useRef<Mesh>(null)
+  useInCrowd(among?.crowd, among?.rank ?? 0, dot, dot, held)
   const at = to ?? point
 
   // The scale is the mesh's own, so what can be picked is what is drawn.
@@ -152,11 +157,16 @@ function JunctionDot({ junction, levelId, base }: { junction: Junction; levelId:
 
   // Unmounting (deselect, leaving edit mode, another level) abandons a drag.
   useEffect(() => () => session.current?.end(false), [])
-  useToolKey('Escape', () => {
-    if (!session.current) return false
-    session.current.end(false)
-    return true
-  })
+  // Asked first, so that Select does not drop the selection with the drag.
+  useToolKey(
+    'Escape',
+    () => {
+      if (!session.current) return false
+      session.current.end(false)
+      return true
+    },
+    true,
+  )
 
   const onPointerDown = (event: ThreeEvent<PointerEvent>) => {
     // The other buttons belong to the camera.
@@ -181,7 +191,8 @@ function JunctionDot({ junction, levelId, base }: { junction: Junction; levelId:
       setTo(null)
       setHeld(false)
       target.releasePointerCapture(event.pointerId)
-      if (commit && finished.to && useHouse.getState().doc === finished.doc) applyMove(levelId, point, finished.to)
+      if (!commit || finished.to !== null) keepClick(event)
+      if (commit && finished.to && useHouse.getState().doc === finished.doc) applyMove(levelId, point, finished.to, among?.wallId)
     }
     // On the window, so a release anywhere ends the drag, even above the horizon.
     const released = (up: PointerEvent) => {
@@ -267,6 +278,16 @@ function Dots() {
   )
   return junctions.map((junction) => (
     <JunctionDot key={`${levelId}:${junction.point.x},${junction.point.z}`} junction={junction} levelId={levelId} base={base} />
+  ))
+}
+
+/** v57 (SPEC v57 rules 16 and 17): the two ends of the wall selected alone, among its other handles. */
+export function WallEnds({ wall, crowd, rank }: { wall: Wall; crowd: HandleCrowd; rank: number }) {
+  const { base } = useActiveLevel()
+  const doc = useHouse((s) => s.doc)
+  const among = useMemo(() => ({ wallId: wall.id, crowd, rank }), [wall.id, crowd, rank])
+  return selectedJunctions(doc, wall.levelId, [wall.id]).map((junction) => (
+    <JunctionDot key={`${junction.point.x},${junction.point.z}`} junction={junction} levelId={wall.levelId} base={base} among={among} />
   ))
 }
 

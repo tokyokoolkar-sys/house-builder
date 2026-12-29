@@ -1,16 +1,22 @@
-// The selected wall's height arrow (SPEC v7 Q2): up, from its top a quarter of the way along. While held, the wall's
-// new top shows as a ghost over (or inside) the wall; one commit on release, through its run.
+// The selected wall's handles. The height arrow (SPEC v7 Q2): up, from its top a quarter of the way along. While held, the wall's
+// new top shows as a ghost over (or inside) the wall; one commit on release, through its run. v57 (SPEC v57 rule 16): with it how
+// high the wall stands, its thickness, its bend and its two ends, all in one crowd.
 import { useIsUnhandled } from '../../core/visibility'
 import { useMemo, useState } from 'react'
 import { BoxGeometry, Quaternion, Vector3 } from 'three'
 import { COLOR_POP } from '../../core/constants'
-import { bottomOf, useLevelPlace, wallTop } from '../../core/levels'
+import { usePlacing } from '../../core/groupActions'
+import { bottomOf, useLevelPlace, wallBaseMax, wallTop } from '../../core/levels'
+import { BASE_STEP, baseProblem, setBase } from '../../core/standing'
 import { useHouse } from '../../core/store'
 import type { Wall } from '../../core/types'
 import { WALL_THICKNESS_MAX, WALL_THICKNESS_MIN, wallSides, wallThickness } from '../../core/wallFaces'
 import { useUI } from '../../core/ui'
-import { ArrowHandle } from '../../scene/ArrowHandle'
+import { ArrowHandle, HANDLE_GAP_PX } from '../../scene/ArrowHandle'
 import { METRE_STEPS } from '../../scene/arrowMath'
+import { useHandleCrowd, type HandleCrowd } from '../../scene/handleCrowd'
+import { BendHandle } from './BendHandle'
+import { WallEnds } from './JunctionHandles'
 import { formatMetres } from './label'
 import { heightRange, setWallHeight, wallHeightProblem } from './wallHeight'
 import { wallLeftNormalAt, wallLength, wallPointAt, wallPolyline } from './wallMath'
@@ -19,6 +25,12 @@ import { outsideSide, setWallThickness, withThickness } from './thickness'
 const GHOST_OPACITY = 0.35
 /** where along the wall the height arrow stands, as a share of its length */
 const ARROW_ALONG = 0.25
+/** v57: and the arrow for how high it stands, clear of that one, the bend and the ends seen from above */
+const STANDS_ALONG = 0.75
+/** v57: how far over the wall's foot the middle of that arrow is, on screen */
+const STANDS_GAP_PX = 26
+/** v57: which stay where two come too close, the highest first: what is used most (SPEC v55 rule 32) */
+const RANK = { end: 4, height: 3, bend: 2, thickness: 1, stands: 0 }
 const noRaycast = () => null
 
 /** One box per stretch of the wall, from `from` to `to` metres above its floor. */
@@ -66,12 +78,11 @@ const THICKNESS_STEPS = { step: 0.01, fineStep: 0.001 } as const
  * when neither or both sides have one), halfway along and halfway up. It points into the wall, so dragging it in
  * makes the wall thicker, and the outside face stays where it is (rule 10).
  */
-function ThicknessArrow({ wall }: { wall: Wall }) {
+function ThicknessArrow({ wall, crowd }: { wall: Wall; crowd: HandleCrowd }) {
   const doc = useHouse((s) => s.doc)
-  const { base, relation } = useLevelPlace(wall.levelId)
+  const { base } = useLevelPlace(wall.levelId)
   // The thickness being dragged to, or null while nothing is held.
   const [draft, setDraft] = useState<number | null>(null)
-  if (relation !== 'active') return null
   const length = wallLength(wall)
   const middle = wallPointAt(wall, length / 2)
   const normal = wallLeftNormalAt(wall, length / 2)
@@ -88,6 +99,10 @@ function ThicknessArrow({ wall }: { wall: Wall }) {
       {draft !== null ? <Ghost wall={wall} from={base + bottom} to={base + top} thickness={draft} offset={held?.offset ?? 0} /> : null}
       <ArrowHandle
         name="thickness"
+        crowd={crowd}
+        rank={RANK.thickness}
+        // Clear of the bend, which is right behind it seen from above.
+        gapPx={HANDLE_GAP_PX}
         at={{ x: face.x, y: base + (bottom + top) / 2, z: face.z }}
         // v13 (SPEC rule 19): out of the outside face; pulling out thickens the wall, which still grows inwards.
         direction={{ x: normal.x * outward, y: 0, z: normal.z * outward }}
@@ -105,9 +120,9 @@ function ThicknessArrow({ wall }: { wall: Wall }) {
   )
 }
 
-function Arrow({ wall }: { wall: Wall }) {
+function Arrow({ wall, crowd }: { wall: Wall; crowd: HandleCrowd }) {
   const doc = useHouse((s) => s.doc)
-  const { base, relation } = useLevelPlace(wall.levelId)
+  const { base } = useLevelPlace(wall.levelId)
   // The height being dragged to, or null while nothing is held.
   const [draft, setDraft] = useState<number | null>(null)
   const top = wallTop(doc, wall)
@@ -116,13 +131,13 @@ function Arrow({ wall }: { wall: Wall }) {
   // A quarter of the way along, not the middle: the bend handle sits on the middle of the top and
   // would take the press (handles are picked by the nearest centre).
   const mid = wallPointAt(wall, wallLength(wall) * ARROW_ALONG)
-  // Handles belong to the active level; the levels below only show.
-  if (relation !== 'active') return null
   return (
     <>
       {draft !== null ? <Ghost wall={wall} from={base + top} to={base + draft} /> : null}
       <ArrowHandle
         name="height"
+        crowd={crowd}
+        rank={RANK.height}
         at={{ x: mid.x, y: base + shown, z: mid.z }}
         direction={{ x: 0, y: 1, z: 0 }}
         value={top}
@@ -144,17 +159,69 @@ function Arrow({ wall }: { wall: Wall }) {
 }
 
 /**
- * The arrow of the selected wall, under the select tool and out of edit mode only (SPEC v9 Q4); keyed, so a drag
+ * v57 (SPEC v57 rule 16): how high the wall stands, the card's "Stands at" (SPEC v13 rule 10): an arrow both ways at its foot. Its top
+ * stays, so what goes from the wall, or comes to it, shows as a ghost. By the field's steps with Alt too: a bottom is stored so.
+ */
+function StandsArrow({ wall, crowd }: { wall: Wall; crowd: HandleCrowd }) {
+  const max = useHouse((s) => wallBaseMax(s.doc, wall))
+  const { base } = useLevelPlace(wall.levelId)
+  const [draft, setDraft] = useState<number | null>(null)
+  const bottom = bottomOf(wall)
+  const foot = wallPointAt(wall, wallLength(wall) * STANDS_ALONG)
+  return (
+    <>
+      {draft !== null ? <Ghost wall={wall} from={base + bottom} to={base + draft} /> : null}
+      <ArrowHandle
+        name="stands"
+        shape="double"
+        crowd={crowd}
+        rank={RANK.stands}
+        at={{ x: foot.x, y: base + (draft ?? bottom), z: foot.z }}
+        direction={{ x: 0, y: 1, z: 0 }}
+        gapPx={STANDS_GAP_PX}
+        value={bottom}
+        rule={{ min: 0, max, step: BASE_STEP, fineStep: BASE_STEP }}
+        format={formatMetres}
+        onDrag={(value) => {
+          const problem = baseProblem(useHouse.getState().doc, 'wall', wall.id, value)
+          if (problem) return problem
+          setDraft(value)
+        }}
+        onEnd={(value) => {
+          setDraft(null)
+          if (value !== null) setBase('wall', wall.id, value)
+        }}
+        label="Change where the wall stands"
+      />
+    </>
+  )
+}
+
+function Handles({ wall }: { wall: Wall }) {
+  const crowd = useHandleCrowd()
+  const { relation } = useLevelPlace(wall.levelId)
+  // Handles belong to the active level; the levels below only show.
+  if (relation !== 'active') return null
+  return (
+    <>
+      <WallEnds wall={wall} crowd={crowd} rank={RANK.end} />
+      <Arrow wall={wall} crowd={crowd} />
+      <BendHandle wall={wall} crowd={crowd} rank={RANK.bend} />
+      <ThicknessArrow wall={wall} crowd={crowd} />
+      <StandsArrow wall={wall} crowd={crowd} />
+    </>
+  )
+}
+
+/**
+ * The handles of the wall selected alone, under the select tool and out of edit mode only (SPEC v9 Q4); keyed, so a drag
  * never carries over to another wall.
  */
 export function WallArrows() {
   const id = useUI((s) => (s.tool === 'select' && !s.editing && s.selection?.kind === 'wall' ? s.selection.id : null))
   const wall = useHouse((s) => (id === null ? undefined : s.doc.walls[id]))
   const unhandled = useIsUnhandled('wall', wall)
-  return wall && !unhandled ? (
-    <>
-      <Arrow key={wall.id} wall={wall} />
-      <ThicknessArrow key={`${wall.id}:thickness`} wall={wall} />
-    </>
-  ) : null
+  // A group on its way to being placed has the pointer.
+  const placing = usePlacing((s) => s.placing !== null)
+  return wall && !unhandled && !placing ? <Handles key={wall.id} wall={wall} /> : null
 }

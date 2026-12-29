@@ -105,8 +105,8 @@ const SIDES = (count: number) => Array.from({ length: count }, (_, i) => `arrow:
 
 describe('build mode and edit mode', () => {
   it.each<[string, Selection, string[]]>([
-    // v12: a wall also has its thickness arrow (SPEC v12 rule 9).
-    ['wall', { kind: 'wall', id: 'w' }, ['arrow:height', 'arrow:thickness']],
+    // v12: a wall also has its thickness arrow (SPEC v12 rule 9); v57: and one for how high it stands (SPEC v57 rule 16).
+    ['wall', { kind: 'wall', id: 'w' }, ['arrow:height', 'arrow:stands', 'arrow:thickness']],
     ['floor', { kind: 'floor', id: 'f' }, ['arrow:height', ...SIDES(4)]],
     ['void', { kind: 'void', id: 'v' }, SIDES(4)],
     ['column', { kind: 'column', id: 'c' }, ['arrow:height', 'arrow:width']],
@@ -137,7 +137,8 @@ describe('build mode and edit mode', () => {
     await open([selection])
     // A floor and a void draw their outline in both modes, as a line too.
     const outline = selection.kind === 'floor' || selection.kind === 'void' ? 1 : 0
-    expect(handles()).toEqual({ ...NONE, ring: (shown.ring ?? 0) + outline })
+    // v57: a wall has its bend in both too.
+    expect(handles()).toEqual({ ...NONE, bend: shown.bend ?? 0, ring: (shown.ring ?? 0) + outline })
     await edit(true)
     expect(handles()).toEqual({ ...NONE, ...shown, ring: (shown.ring ?? 0) + outline })
   })

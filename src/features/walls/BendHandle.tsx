@@ -1,8 +1,8 @@
-// The handle that bows the selected wall, in edit mode (SPEC v9 Q7): drag it, or double-click to straighten.
+// The handle that bows the selected wall (SPEC v9 Q7, v57 rule 17: without edit mode too): drag it, or double-click to straighten.
 import { Html } from '@react-three/drei'
 import { useFrame, type ThreeEvent } from '@react-three/fiber'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { Mesh, MeshBasicMaterial, Plane, Vector3, type Intersection, type Raycaster } from 'three'
+import { MeshBasicMaterial, Plane, Vector3, type Mesh } from 'three'
 import { COLOR_INVALID, COLOR_POP, INVALID_OPACITY } from '../../core/constants'
 import { bottomOf, useLevelPlace } from '../../core/levels'
 import { useHouse } from '../../core/store'
@@ -10,7 +10,10 @@ import { useToolKey } from '../../core/toolKeys'
 import type { Id, Wall } from '../../core/types'
 import { useUI } from '../../core/ui'
 import { handleColor, pixelsPerMetre } from '../../scene/handleLook'
+import { useInCrowd, type HandleCrowd } from '../../scene/handleCrowd'
 import { HandleRim } from '../../scene/HandleRim'
+import { keepClick } from '../../scene/handleSession'
+import { raycastFirst } from '../../scene/pickFirst'
 import { bendLabel } from './bend'
 import { useBendStore } from './bendStore'
 import { useWallCutHeight } from './cutStore'
@@ -43,13 +46,6 @@ const invalidLook = new MeshBasicMaterial({
   opacity: INVALID_OPACITY,
   depthWrite: false,
 })
-
-/** The handle is drawn over everything, so it is also picked before everything. */
-function raycastFirst(this: Mesh, raycaster: Raycaster, intersects: Intersection[]): void {
-  const own: Intersection[] = []
-  Mesh.prototype.raycast.call(this, raycaster, own)
-  for (const found of own) intersects.push({ ...found, distance: 0 })
-}
 
 /** A bend that would move, split, join or remove a locked wall is refused "Locked" (SPEC v14 rule 14). */
 function bendOf(doc: HouseDoc, wallId: Id, bulge: number) {
@@ -108,8 +104,8 @@ interface Session {
   from: { x: number; y: number }
 }
 
-/** Mounted for one selected wall; unmounting (deselect, tool switch) abandons a drag. */
-export function BendHandle({ wall }: { wall: Wall }) {
+/** Mounted for one selected wall; unmounting (deselect, tool switch) abandons a drag. `crowd`: the wall's other handles, when it stands among them. */
+export function BendHandle({ wall, crowd, rank = 0 }: { wall: Wall; crowd?: HandleCrowd; rank?: number }) {
   const cutHeight = useWallCutHeight(wall.id)
   // v13: the wall's body starts at its bottom (on a platform), and its cut height counts from there.
   const base = useLevelPlace(wall.levelId).base + bottomOf(wall)
@@ -123,6 +119,7 @@ export function BendHandle({ wall }: { wall: Wall }) {
   const bent = useMemo(() => (bulge === null || bulge === wall.bulge ? null : { ...wall, bulge }), [wall, bulge])
   const middle = wallMidpoint(bent ?? wall)
   const handle = useRef<Mesh>(null)
+  useInCrowd(crowd, rank, handle, handle, held)
 
   // The scale is the mesh's own, so what can be picked grows with what is drawn.
   useFrame(({ camera, size }) => {
@@ -131,7 +128,9 @@ export function BendHandle({ wall }: { wall: Wall }) {
     // How far in front of the camera, and what a metre there covers on screen.
     const depth = -seen.copy(mesh.position).applyMatrix4(camera.matrixWorldInverse).z
     const metre = pixelsPerMetre(camera, size.height, depth)
-    mesh.scale.setScalar(Math.max(1, HANDLE_MIN_PX * touchScale() / 2 / HANDLE_RADIUS / metre))
+    const small = (HANDLE_MIN_PX * touchScale()) / 2 / HANDLE_RADIUS / metre
+    // Among others it does not grow over them from near by.
+    mesh.scale.setScalar(crowd ? small : Math.max(1, small))
   })
 
   useLayoutEffect(() => {
@@ -139,11 +138,16 @@ export function BendHandle({ wall }: { wall: Wall }) {
     return () => useBendStore.setState({ bending: null })
   }, [bent, wall.id])
   useEffect(() => () => session.current?.end(false), [])
-  useToolKey('Escape', () => {
-    if (!session.current) return false
-    session.current.end(false)
-    return true
-  })
+  // Asked first, so that Select does not drop the selection with the drag.
+  useToolKey(
+    'Escape',
+    () => {
+      if (!session.current) return false
+      session.current.end(false)
+      return true
+    },
+    true,
+  )
 
   const onPointerDown = (event: ThreeEvent<PointerEvent>) => {
     // The other buttons belong to the camera.
@@ -165,6 +169,7 @@ export function BendHandle({ wall }: { wall: Wall }) {
       setHeld(false)
       clearSnapMark()
       target.releasePointerCapture(event.pointerId)
+      if (!commit || finished.bulge !== null) keepClick(event)
       if (commit && finished.bulge !== null && useHouse.getState().doc === pressedOn) applyBend(wall.id, finished.bulge)
     }
     // On the window, so a release anywhere ends the drag, even above the horizon.

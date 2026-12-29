@@ -12,6 +12,7 @@ import { useUI } from '../../core/ui'
 import { GroundCatcher } from '../../scene/GroundCatcher'
 import { groundSubscribers } from '../../scene/groundPointer'
 import { createView } from '../../scene/group/view'
+import { enterView, leaveView } from '../view/view'
 import { newShape } from '../shapes/shapeRules'
 import { useCutStore } from './cutStore'
 import { addOpening, docWith } from './testDocs'
@@ -218,7 +219,7 @@ describe('where the dots are', () => {
     expect(dotPoints()).toEqual(['-6,-4', '-6,4', '0,-4', '0,4'])
   })
 
-  it('is edit mode only, under the select tool only', async () => {
+  it('is edit mode only for several walls, under the select tool only', async () => {
     await open(corner(), ['n', 'e'])
     await act(async () => useUI.getState().setEditing(false))
     expect(dots()).toHaveLength(0)
@@ -265,6 +266,100 @@ describe('where the dots are', () => {
     const heights = Object.fromEntries(dots().map((d) => [`${d.position.x},${d.position.z}`, d.position.y]))
     // n rises 6.2 m to the top of level 1: its far end and the corner it shares with the 3 m wall e.
     expect(heights).toEqual({ '-6,-4': 6.2, '0,-4': 6.2, '0,4': WALL_HEIGHT })
+  })
+})
+
+// v57 (SPEC v57 rules 16 and 17): the wall selected alone has its ends without edit mode, among its other handles.
+describe('without edit mode', () => {
+  const bends = () => {
+    let shown = 0
+    store.getState().scene.traverse((o) => void (o.name === 'bend-handle' && o.visible && shown++))
+    return shown
+  }
+
+  beforeEach(() => useUI.setState({ editing: false }))
+
+  it('gives one wall its two ends, and several none', async () => {
+    await open(corner(), ['n'])
+    expect(dotPoints()).toEqual(['-6,-4', '0,-4'])
+    await act(async () => useUI.getState().setSelected(['n', 'e'].map((id) => ({ kind: 'wall', id }))))
+    expect(dots()).toHaveLength(0)
+  })
+
+  it('has none in View mode, under another tool, while a group is placed, or on what is locked or hidden', async () => {
+    await open(corner(), ['n'])
+    await act(async () => startPlacing({ clip: extractGroup(doc(), []).clip, verb: 'Paste', levels: {}, leftOut: 0 }))
+    expect(dots()).toHaveLength(0)
+    await act(async () => cancelPlacing())
+    await act(async () => useUI.setState({ tool: 'wall' }))
+    expect(dots()).toHaveLength(0)
+    await act(async () => useUI.setState({ tool: 'select' }))
+    expect(dots()).toHaveLength(2)
+    for (const flag of ['locked', 'hidden'] as const) {
+      const flagged = corner()
+      flagged.walls.n[flag] = true
+      await act(async () => {
+        useHouse.getState().load(flagged)
+        useUI.setState({ selected: [{ kind: 'wall', id: 'n' }], selection: { kind: 'wall', id: 'n' } })
+      })
+      expect(dots()).toHaveLength(0)
+    }
+    await act(async () => {
+      useHouse.getState().load(corner())
+      useUI.getState().setSelected([{ kind: 'wall', id: 'n' }])
+      enterView()
+    })
+    expect(dots()).toHaveLength(0)
+    await act(async () => leaveView())
+  })
+
+  it('moves the end both walls share in one undo step, and the wall that was selected stays selected', async () => {
+    await open(corner(), ['n'])
+    await pressDot(CORNER)
+    await pull(CORNER, [3, 2])
+    await release()
+    expect(doc().walls.n.b).toEqual({ x: 3, z: -2 })
+    expect(doc().walls.e.a).toEqual({ x: 3, z: -2 })
+    expect(labels()).toEqual(['Move wall point'])
+    expect(selectedIds()).toEqual(['n'])
+    expect(dotPoints()).toContain('3,-2')
+  })
+
+  it('selects every wall of the point in edit mode, as before', async () => {
+    await open(corner(), ['n'])
+    await act(async () => useUI.getState().setEditing(true))
+    await pressDot(CORNER)
+    await pull(CORNER, [3, 2])
+    await release()
+    expect(selectedIds()).toEqual(['e', 'n'])
+  })
+
+  it('keeps what is used most where the handles come too close: the ends before the bend', async () => {
+    // Seen from 20 m a metre is about 5 px here, so all of a 2 m wall is within the crowd's 40 px.
+    await open(docWith({ n: [-1, 0, 1, 0] }), ['n'])
+    await frame()
+    expect(dots().filter((dot) => dot.visible)).toHaveLength(1)
+    expect(bends()).toBe(0)
+    // What waits is not caught either.
+    const waiting = dots().find((dot) => !dot.visible)!
+    const ray = new THREE.Raycaster(new THREE.Vector3(waiting.position.x, 10, 0), new THREE.Vector3(0, -1, 0))
+    expect(ray.intersectObject(waiting)).toEqual([])
+  })
+
+  it('stands alone while it is held, and Escape gives the drag up and keeps the wall selected', async () => {
+    // Long enough that both its ends are there from 20 m up.
+    await open(docWith({ n: [-8, 0, 8, 0] }), ['n'])
+    await frame()
+    expect(dots().filter((dot) => dot.visible)).toHaveLength(2)
+    await pressDot([-8, 0])
+    await pull([-8, 0], [1, 1])
+    await frame()
+    expect([dots().filter((dot) => dot.visible).length, bends()]).toEqual([1, 0])
+    let consumed = false
+    await act(async () => void (consumed = emitToolKey('Escape')))
+    expect(consumed).toBe(true)
+    await release()
+    expect([labels(), selectedIds()]).toEqual([[], ['n']])
   })
 })
 
