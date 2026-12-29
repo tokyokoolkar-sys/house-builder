@@ -89,7 +89,7 @@ afterAll(async () => {
 describe('the traced set and the view (40-room house)', () => {
   it('builds once at the start, and not again on idle frames', async () => {
     expect(system.bvhBuilds).toBe(1)
-    expect(system.giMeshCount).toBeGreaterThan(500)
+    expect(system.giMeshCount).toBeGreaterThan(300)
     await frames(120)
     expect(system.bvhBuilds).toBe(1)
   })

@@ -2,7 +2,8 @@
 // opening's own (openingParts), each box swept along the wall instead of laid on its chord, so the two never disagree.
 import type { OpeningSpec, Wall } from '../../core/types'
 import type { CornerCut } from './corner'
-import { DEFAULT_SITE, openingParts, type OpeningPart, type OpeningSite, type PartMaterial } from './openingModel'
+import { DEFAULT_SITE, type OpeningPart, type OpeningSite, type PartMaterial } from './openingModel'
+import { drawnParts } from './slidingDoor'
 import { profileMesh } from './profileMesh'
 import { wallLine, type Line } from './runLine'
 import type { GlassUnitData } from '../../scene/gi/glass/unitData'
@@ -33,6 +34,7 @@ const lineOf = (along: Wall | Line): Line => ('a' in along ? wallLine(along) : a
  */
 function sweep(line: Line, part: OpeningPart, offset: number): BentPart {
   const { material, size, position, castShadow } = part
+  if (part.mesh) return sweepMesh(line, part, offset)
   if (part.outline) return sweepOutline(line, part, offset)
   const out: BentPart = { material, positions: [], normals: [], uvs: [], indices: [], castShadow }
   const [from, to] = [offset + position[0] - size[0] / 2, offset + position[0] + size[0] / 2]
@@ -110,6 +112,27 @@ function sweep(line: Line, part: OpeningPart, offset: number): BentPart {
   return out
 }
 
+/**
+ * v57: a part that is triangles (a handle), each vertex carried to the wall the same way as the boxes': its place along the line,
+ * then its distance across; its normal turned with the wall at that place.
+ */
+function sweepMesh(line: Line, part: OpeningPart, offset: number): BentPart {
+  const { positions, normals, uvs, indices } = part.mesh!
+  const [px, py, pz] = part.position
+  const out: BentPart = { material: part.material, positions: [], normals: [], uvs: [...uvs], indices: [...indices], castShadow: part.castShadow }
+  for (let i = 0; i < positions.length; i += 3) {
+    const [x, y, z] = [px + positions[i], py + positions[i + 1], pz + positions[i + 2]]
+    const p = line.pointAt(offset + x)
+    const n = line.leftNormalAt(offset + x)
+    const t = line.tangentAt(offset + x)
+    // Local +z points toward the wall's right face, so it is minus the left normal.
+    out.positions.push(p.x - n.x * z, y, p.z - n.z * z)
+    const [nx, ny, nz] = [normals[i], normals[i + 1], normals[i + 2]]
+    out.normals.push(t.x * nx - n.x * nz, ny, t.z * nx - n.z * nz)
+  }
+  return out
+}
+
 /** v16: a part standing on an outline (an arch's head, shaped glass, a leaf under an arch), bent the same way. */
 function sweepOutline(line: Line, part: OpeningPart, offset: number): BentPart {
   const xs = (part.outline ?? []).map(([x]) => x)
@@ -138,9 +161,11 @@ export function bentOpeningParts(
   site: OpeningSite = DEFAULT_SITE,
   flip = false,
   corners: readonly CornerCut[] = [],
+  slides = false,
 ): BentPart[] {
   const line = lineOf(along)
-  return openingParts(spec, flip, site, corners).map((part) => {
+  // v57: a sliding door's panels follow the wall too (SPEC v57 rule 44).
+  return drawnParts(spec, flip, slides, site, corners).map((part) => {
     const bent = sweep(line, part, offset)
     return part.unit ? { ...bent, unit: { ...part.unit, bent: true } } : bent
   })

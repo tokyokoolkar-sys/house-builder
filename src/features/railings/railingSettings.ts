@@ -2,6 +2,7 @@
 // its own key and never in the house file (SPEC v55 rule 49).
 import { create } from 'zustand'
 import { RAILING_HEIGHT } from '../../core/constants'
+import { keep, keptText } from '../../core/kept'
 import type { Railing, RailingKind } from '../../core/types'
 import { clampRailingHeight, heldRailingHeight, RAILING_HEIGHT_STEP, SCREEN_HEIGHT } from './railingKinds'
 import { kindOfLook, lookOf, RAILING_LOOKS, type RailingLook } from './railingLook'
@@ -29,24 +30,9 @@ export function readRailingSettings(text: string | null): RailingSettings {
   return { look, height: heldRailingHeight(height, kindOfLook(look)) }
 }
 
-/** Merely touching localStorage can throw (some browsers block it): then the first railing it is, for this page. */
-function keptText(): string | null {
-  try {
-    return globalThis.localStorage?.getItem(RAILING_KEY) ?? null
-  } catch {
-    return null
-  }
-}
+export const useRailingSettings = create<RailingSettings>()(() => readRailingSettings(keptText(RAILING_KEY)))
 
-export const useRailingSettings = create<RailingSettings>()(() => readRailingSettings(keptText()))
-
-useRailingSettings.subscribe((settings) => {
-  try {
-    globalThis.localStorage?.setItem(RAILING_KEY, JSON.stringify(settings))
-  } catch {
-    // Not kept: the tool still remembers for this page.
-  }
-})
+useRailingSettings.subscribe((settings) => keep(RAILING_KEY, settings))
 
 /**
  * SPEC v55 rule 49: a railing just changed by hand is what the tool lays next, as a changed stair is the Stair tool's. Not one

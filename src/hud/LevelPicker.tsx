@@ -1,6 +1,5 @@
-// The storey stack: top level at the top, "+" above it. A level's button makes it active;
-// the active level's button opens its card (height, where it starts, delete). PageUp/PageDown also switch.
-// v13: under each level above the ground, where it starts ("+1.5 m"), in base order as the list is kept.
+// The storeys (SPEC v57 rule 31): "+ Storey", then their names from the top down. A press on one makes it the one in view; on the lit one it
+// opens its card (height, where it starts, delete). PageUp/PageDown also switch. Where a storey starts is in the card and the tooltip.
 import { useCallback, useEffect, useRef, type KeyboardEvent } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import { LEVEL_HEIGHT_MAX, LEVEL_HEIGHT_MIN, LEVEL_HEIGHT_STEP, MAX_LEVELS } from '../core/constants'
@@ -15,6 +14,7 @@ import {
   levelName,
   setLevelBase,
   setLevelHeight,
+  storeyName,
   useActiveLevel,
 } from '../core/levels'
 import { useHouse } from '../core/store'
@@ -26,11 +26,12 @@ import { SlabEdgeRow } from '../features/floors/SlabEdgeRow'
 import { METRE_STEPS } from '../scene/arrowMath'
 import { NumberField, OptionGroup } from './controls'
 import { setLevelPanel, useLevelCard, type OpenPanel } from './levelCardStore'
+import './topBar.css'
 
 const place = measured('levels')
 
-/** A level's base as the list shows it: "+1.5 m", "+3.2 m". */
-const baseLabel = (base: number): string => `+${Number(base.toFixed(2))} m`
+/** Where a storey starts: "starts at +3.2 m"; the ground has none. */
+const startsAt = (index: number, base: number): string => (index === 0 ? '' : `, starts at +${Number(base.toFixed(2))} m`)
 
 /** "Starts at" (v13 rule 6): the level's base in 0.05 steps, "+1.50 m"; the ground has none. */
 function StartsAt({ id }: { id: Id }) {
@@ -83,7 +84,7 @@ function levelLockedCount(doc: HouseDoc, id: Id): number {
 function LevelCard({ id, onDeleted }: { id: Id; onDeleted: () => void }) {
   const name = useHouse((s) => levelName(s.doc, id))
   const { index, height } = useActiveLevel()
-  // Why "Add level above" is refused here, or null when it can be used (SPEC v14 rule 18).
+  // Why "Add storey above" is refused here, or null when it can be used (SPEC v14 rule 18).
   const addProblem = useHouse((s) => addLevelAboveProblem(s.doc, id))
   const locked = useHouse((s) => levelLockedCount(s.doc, id))
   return (
@@ -105,26 +106,26 @@ function LevelCard({ id, onDeleted }: { id: Id; onDeleted: () => void }) {
         type="button"
         className="option-button level-add-above"
         disabled={addProblem !== null}
-        title={addProblem ?? 'Add a level between this one and the level above'}
+        title={addProblem ?? 'Add a storey between this one and the storey above'}
         onClick={() => {
           setLevelPanel(null)
           addLevelAbove(id)
         }}
       >
-        Add level above
+        Add storey above
       </button>
       <button
         type="button"
         className="option-button level-delete"
         disabled={index === 0}
-        title={index === 0 ? 'The ground level stays' : undefined}
+        title={index === 0 ? 'The ground stays' : undefined}
         onClick={() => {
           deleteLevel(id)
           // Closed for good, so an undo that brings the level back does not bring the card back too.
           onDeleted()
         }}
       >
-        {locked > 0 ? `Delete level · ${locked} locked` : 'Delete level'}
+        {locked > 0 ? `Delete storey · ${locked} locked` : 'Delete storey'}
       </button>
     </section>
   )
@@ -169,39 +170,36 @@ export function LevelPicker() {
 
   return (
     <div className="level-picker" ref={levels} onKeyDown={onKeyDown}>
-      <nav className="level-stack glass" aria-label="Levels">
+      <nav className="level-stack" aria-label="Storeys">
         <button
           type="button"
-          className="icon-button level-button"
-          aria-label="Add level"
+          className="level-button"
           disabled={full}
-          title={full ? `A house has at most ${MAX_LEVELS} levels` : 'Add an empty level on top'}
+          title={full ? `A house has at most ${MAX_LEVELS} storeys` : 'Add an empty storey on top'}
           onClick={() => {
             setLevelPanel(null)
             addLevel()
           }}
         >
-          +
+          + Storey
         </button>
         {ids
           .map((id, index) => {
             const isActive = id === active.id
-            const name = index === 0 ? 'Ground' : `Level ${index}`
+            const name = storeyName(index)
+            const where = startsAt(index, bases[index])
             return (
-              <div key={id} className="level-entry">
-                <button
-                  type="button"
-                  className="icon-button level-button"
-                  aria-label={name}
-                  aria-pressed={isActive}
-                  aria-expanded={isActive ? panel === 'card' : undefined}
-                  title={isActive ? `${name}: click for height, start and delete` : `${name} (PageUp / PageDown)`}
-                  onClick={() => (isActive ? toggle('card') : useUI.getState().setActiveLevel(id))}
-                >
-                  {index === 0 ? 'G' : index}
-                </button>
-                {index > 0 && <span className="level-base">{baseLabel(bases[index])}</span>}
-              </div>
+              <button
+                key={id}
+                type="button"
+                className="level-button"
+                aria-pressed={isActive}
+                aria-expanded={isActive ? panel === 'card' : undefined}
+                title={isActive ? `${name}${where}: press for height, start and delete` : `${name}${where} (PageUp / PageDown)`}
+                onClick={() => (isActive ? toggle('card') : useUI.getState().setActiveLevel(id))}
+              >
+                {name}
+              </button>
             )
           })
           .reverse()}

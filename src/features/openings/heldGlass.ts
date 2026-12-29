@@ -31,7 +31,17 @@ export function heldUnitFor(fill: OpeningSpec['fill']): GlassUnit | null {
   return unit && unitFor === fill ? unit : null
 }
 
-// Leaving the opening tool (Escape included) lets the glass go, so a window placed later starts at the default.
+type Finishes = Pick<Opening, 'frame' | 'leaf'>
+/** By the very spec the tool holds: with that they go aside for the other name, come back, and are gone. */
+const brought = new WeakMap<OpeningSpec, Finishes>()
+
+/** v57: the frame and the leaf of the pasted door or window the tool holds. */
+export const holdFinishes = (own: Finishes): void => void brought.set(useUI.getState().openingSpec, structuredClone(own))
+export const heldFinishes = (): Finishes | null => brought.get(useUI.getState().openingSpec) ?? null
+
+// Leaving the opening tool (Escape included) lets them go, so a window placed later starts at the default.
 useUI.subscribe((state, previous) => {
-  if (previous.tool === 'opening' && state.tool !== 'opening') holdGlass(null)
+  if (previous.tool !== 'opening' || state.tool === 'opening') return
+  holdGlass(null)
+  brought.delete(previous.openingSpec)
 })

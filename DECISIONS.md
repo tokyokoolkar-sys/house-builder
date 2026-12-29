@@ -1997,3 +1997,29 @@ What was agreed on 2026-12-27 (v55 round 1, Q5 to Q8 and Q11 to Q13) and on 2026
 - **"Fixed" makes a glass door a window**, and a sliding glass wall no higher than a door counts as a glass door: a thing is named by what it is.
 - **Undo does not undo what the next one will be like:** a window tinted green and undone leaves green for the next.
 - **Left for the doors and windows version:** near a corner the preview turns red for the last 20 cm where it could slide back to the nearest place that fits; pulling a door and a window together says nothing about the door's height above the floor.
+
+## v57: the user has tried doors and windows (2026-12-29)
+- **"It feels right"**: the other parts are built the same way.
+- **The user's wish:** the glass door lacks detail, such as a handle; perhaps sliding doors as well. Photos of real doors come first, then what to build is asked. Q13 left new door models out of part 1; whether they come in after all is the user's to say. Not decided yet.
+- **Found while looking:** glass that stands on the floor, is not fixed and does not reach the top of its wall already counts as a sliding door (`lookOf`, `glassFixed`, the walker), but it is drawn as a window with one bar. Drawing it as what it is needs no new setting and no new save format; a glass door on hinges needs a new picture.
+
+## v57 walls, columns, rooms and several: decided after a review and playing them (2026-12-30; the user can turn any of it round when trying them)
+- **A storey below the one in view:** its walls and columns keep their handles and numbers, as its stairs and shapes do. The old card gave their sizes there, so nothing may be lost.
+- **Edit mode** takes nothing from what has no Points of its own: a wall, a column, a door or window, a stair and a railing keep their handles and numbers. SPEC v9 Q4 hid them; SPEC v57 rule 14 goes before it.
+- **Metres or centimetres:** a size that always stays under a metre is said in cm (a wall's thickness, a column's width), the others in m. A number typed without a unit is taken in the unit that stands there.
+- **How thick the next wall is** after several were changed together: as the one the number stands on. Redo, like undo, changes nothing about what the next one is like.
+- **A kept texture that would be one too many** for the house is left out of the next column, which has the same finish and colour without it, and says so once.
+- **A wall without a pattern:** its panel opens with the list of patterns open. The word is Pattern everywhere, no longer Facade.
+- **Fences and the street:** a fence picked in Railing's own strip stays Railing's; one that comes into the hand any other way is Garden's. The street is put on a side of the lot by pointing at that side; the four buttons for it go with the old card, so this one thing cannot be done by keyboard alone, as drawing a wall cannot.
+
+## v57: a sliding door and real handles, built now (the user: "Yes to all", 2026-12-30)
+- **Asked and agreed:** (1) the Glass door becomes Sliding and every other door gets a proper handle on both sides, now, beside the new screen; the glass door that swings comes next with a picture of its own, the eight others in the doors and windows version, and doors stay drawn closed. (2) The doors of saved houses change too. (3) One helper at a time builds it.
+- **What was looked at:** photos of real doors and a maker's parts drawing. Read off them: a panel's frame is about 8 cm wide, a lever stands 1 m up on a plate 23 cm long, two panels run on two tracks and overlap where they meet.
+- **Decided while planning (the user can turn any of it round when trying them):**
+    - The number of panels is the number of panes across: a setting there already, and saved glass doors have two or three of them.
+    - At most two panels move, and always such that their handle is free on both faces.
+    - Glass blocks stay a wall of blocks, also when set to sliding: blocks never slide (v25), and a wall of them would change its whole look.
+    - Low or narrow glass on the floor stays a window: under 1.6 m nobody goes through it.
+    - An arch of glass and a window round a corner stay as they are: neither can slide.
+    - Levers stay brass as the small cube was; the bar and the rails of a sliding door are steel.
+    - Frame, leaf and handles are each drawn as one mesh from now on instead of one for every box, so that the new parts cost less than the old ones did.

@@ -3,6 +3,7 @@
 import type { ThreeEvent } from '@react-three/fiber'
 import { create } from 'zustand'
 import { bottomOf } from '../../core/levels'
+import { editEach } from '../../core/editEach'
 import { setBase } from '../../core/standing'
 import { useHouse } from '../../core/store'
 import type { Column, HouseDoc, Id, Vec2 } from '../../core/types'
@@ -24,6 +25,8 @@ export interface ColumnDrag {
   kind: ColumnDragKind
   /** the column as it is drawn right now */
   column: Column
+  /** v57 (SPEC v57 rule 26): the others selected with it, as an arrow has them */
+  also?: readonly Column[]
   /** the press, in client pixels, to tell a click from a drag */
   start: { x: number; y: number }
   /** set for a move only */
@@ -39,6 +42,9 @@ const LABELS: Record<Exclude<ColumnDragKind, 'base'>, string> = {
 }
 
 export const useColumnDrag = create<{ drag: ColumnDrag | null }>()(() => ({ drag: null }))
+
+/** The column as the drag has it, or as it is. */
+export const drawnColumn = (drag: ColumnDrag | null, column: Column): Column => (drag?.id === column.id ? drag.column : (drag?.also?.find(({ id }) => id === column.id) ?? column))
 
 /** The element holding pointer capture for the drag in progress. */
 let captured: { element: Element; pointerId: number } | null = null
@@ -92,22 +98,16 @@ function onCancel(event: Event): void {
 }
 
 /** One commit per drag, and none when nothing changed. */
-function applyDrag({ id, kind, column, doc }: ColumnDrag): void {
+function applyDrag({ id, kind, column, also = [], doc }: ColumnDrag): void {
   const house = useHouse.getState()
   const saved = house.doc.columns[id]
   if (!saved || house.doc !== doc) return
-  // v57: how high it stands is the card's own change, with its limits and its shortening.
-  if (kind === 'base') return void setBase('column', id, bottomOf(column))
-  const unchanged =
-    saved.at.x === column.at.x &&
-    saved.at.z === column.at.z &&
-    saved.width === column.width &&
-    saved.height === column.height
-  if (unchanged) return
-  house.commit(LABELS[kind], (draft) => {
-    const target = draft.columns[id]
-    target.at = { x: column.at.x, z: column.at.z }
-    target.width = column.width
-    target.height = column.height
+  const drawn = new Map([...also, column].map((one) => [one.id, one]))
+  const ids = [...drawn.keys()]
+  // v57: how high it stands has its own limits and its shortening.
+  if (kind === 'base') return void setBase('column', ids, (own) => own + bottomOf(column) - bottomOf(saved))
+  editEach(LABELS[kind], 'column', ids, (own) => {
+    const { at, width, height } = drawn.get(own.id)!
+    return { ...own, at: { x: at.x, z: at.z }, width, height }
   })
 }

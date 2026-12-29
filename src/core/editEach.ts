@@ -24,6 +24,9 @@ export function itemOf<K extends EditKind>(doc: HouseDoc, kind: K, id: Id): Item
   return Object.hasOwn(records, id) ? records[id] : undefined
 }
 
+/** The reason to give of several (SPEC v57 rule 26): that of the one the number stands on, the last, where it is refused; else the first. */
+export const reasonOf = (refused: ReadonlyMap<Id, string>, ids: readonly Id[]): string | undefined => refused.get(ids[ids.length - 1]) ?? [...refused.values()][0]
+
 /** One line for all that stay as they were (SPEC v57 rule 26). Where they have different reasons, `why` is the one to give. */
 export const refusedText = (refused: readonly string[], asked: number, why = refused[0]): string =>
   asked === 1 ? why : `${refused.length} of ${asked} ${refused.length === 1 ? 'stays as it was' : 'stay as they were'}: ${why}`
@@ -39,12 +42,12 @@ export function editEach<K extends EditKind>(label: string, kind: K, ids: Ids, e
   const field = fieldOf(kind)
   let now = doc
   const changed: Item<K>[] = []
-  const refused: string[] = []
+  const refused = new Map<Id, string>()
   for (const id of all) {
     const item = itemOf(now, kind, id)
     if (!item) continue
     const next = edit(item, now)
-    if (typeof next === 'string') refused.push(next)
+    if (typeof next === 'string') refused.set(id, next)
     else if (JSON.stringify(next) !== JSON.stringify(item)) {
       changed.push(next)
       if (all.length > 1) now = { ...now, [field]: { ...now[field], [id]: next } }
@@ -55,7 +58,7 @@ export function editEach<K extends EditKind>(label: string, kind: K, ids: Ids, e
       const records = recordsOf(draft, kind) as Record<Id, Item<K>>
       for (const next of changed) records[next.id] = next
     })
-  if (refused.length > 0) useUI.getState().toast(refusedText(refused, all.length))
+  if (refused.size > 0) useUI.getState().toast(refusedText([...refused.values()], all.length, reasonOf(refused, all)))
   return changed
 }
 

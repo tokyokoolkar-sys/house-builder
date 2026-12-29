@@ -86,6 +86,8 @@ const TOOLS: Record<string, string> = {
   'src/features/openings/OpeningMeshes.tsx': 'snapAlongRun, and no corner takes hold',
   'src/features/openings/ResizeHandles.tsx': 'a side: sizedAlong, and no corner takes hold',
   'src/features/openings/OpeningArrows.tsx': 'sizes: the fine step',
+  'src/features/site/LotArrows.tsx': 'the lot goes by half metres, typed in too: it has no finer step',
+  'src/features/site/StreetTool.tsx': 'a click names a side of the lot; nothing is put at the pointer',
   'src/features/measure/MeasureTool.tsx': 'the points measured: landOn',
   'src/features/repeat/RepeatLayer.tsx': 'how many: a number of copies has no finer step',
   'src/features/refimage/RefImageLayer.tsx': 'two points of a picture: they never snapped',
@@ -111,8 +113,8 @@ describe('the list of tools and drags', () => {
 
   it('none of them reads the grid, a catch or the fine step but where Alt is asked', () => {
     const holders: [RegExp, string[]][] = [
-      // The grid's sizes as set: the steps, the drawn grid and its popover.
-      [/gridSizes\b/, ['src/core/snap.ts', 'src/core/ui.ts', 'src/scene/Grid.tsx', 'src/hud/ActionCluster.tsx']],
+      // The grid's sizes as set: the steps, the drawn grid and its rows in Display.
+      [/gridSizes\b/, ['src/core/snap.ts', 'src/core/ui.ts', 'src/scene/Grid.tsx', 'src/hud/DisplayPanel.tsx']],
       [/OPENING_SNAP_STEP\b/, ['src/core/constants.ts', 'src/features/openings/placement.ts']],
       [/CORNER_SNAP\b/, ['src/core/constants.ts', 'src/features/openings/cornerSnap.ts']],
       [/FURNITURE_SNAP\b/, ['src/core/constants.ts', 'src/features/furniture/furniturePlace.ts']],
@@ -150,7 +152,7 @@ beforeEach(() => {
   vi.stubGlobal('window', page)
   useHouse.getState().load(house())
   useUI.setState({ tool: 'select', editing: false, activeLevelId: GROUND_LEVEL_ID, selection: null, selected: [], toasts: [], objectSnap: true, gridSizes: { wall: 1, shape: 0.5 }, viewing: null, cutaway: 'up', pointerWorld: new Vector3() })
-  useWallSettings.setState({ curve: false })
+  useWallSettings.setState({ look: 'wall' })
   resetKnife()
 })
 afterEach(async () => {
@@ -349,7 +351,7 @@ describe('the wall and the room tool (SPEC v56 rule 11)', () => {
   })
 
   it('a Curve does not leave from a wall it begins beside', async () => {
-    useWallSettings.setState({ curve: true })
+    useWallSettings.setState({ look: 'curve' })
     await alt(true)
     const scene = await draw('wall', [-0.204, 0, 0.1], [-2, 0, 2])
     await scene.send('Up', [-2, 0, 2])

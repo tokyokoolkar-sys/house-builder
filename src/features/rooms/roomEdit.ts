@@ -4,7 +4,8 @@ import { FLOOR_FINISH_KINDS, WALL_FINISH_KINDS } from '../../core/constants'
 import type { FinishPart } from '../../core/finishEdit'
 import { levelIndex } from '../../core/levels'
 import { useHouse } from '../../core/store'
-import type { RoomSelection } from '../../core/types'
+import { listOf, type Ids } from '../../core/editEach'
+import type { HouseDoc, Id, RoomSelection } from '../../core/types'
 import { sameFinish } from '../catalog/catalogRules'
 import { roomEdge } from '../finishes/roomFinishes'
 import { roomsFor } from '../walls/useRooms'
@@ -46,18 +47,26 @@ export function roomPart(selection: RoomSelection, which: RoomPartName): FinishP
   }
 }
 
+/** v57: whether it has more to put back than the edge of its slab. */
+export function canResetRoom(doc: HouseDoc, id: Id): boolean {
+  if (!Object.hasOwn(doc.rooms, id)) return false
+  const { floor, ceiling, edge } = doc.rooms[id]
+  return !(edge && sameFinish(floor, DEFAULT_ROOM.floor) && sameFinish(ceiling, DEFAULT_ROOM.ceiling))
+}
+
 /**
- * Back to oak and chalk: removes the room's finish. Nothing happens when it has none. v56: the edge of its slab is the storey
- * card's to reset, so a paint of its own stays.
+ * Back to oak and chalk: removes the rooms' finishes, in one commit. Nothing happens when they have none. v56: the edge of a slab is
+ * the storey card's to reset, so a paint of its own stays.
  */
-export function resetRoom(selection: RoomSelection): boolean {
+export function resetRooms(ids: Ids): boolean {
   const { doc, commit } = useHouse.getState()
-  if (!Object.hasOwn(doc.rooms, selection.id)) return false
-  const { floor, ceiling, edge } = doc.rooms[selection.id]
-  if (edge && sameFinish(floor, DEFAULT_ROOM.floor) && sameFinish(ceiling, DEFAULT_ROOM.ceiling)) return false
+  const own = listOf(ids).filter((id) => canResetRoom(doc, id))
+  if (own.length === 0) return false
   commit('Reset room', (draft) => {
-    if (edge) Object.assign(draft.rooms[selection.id], structuredClone(DEFAULT_ROOM))
-    else delete draft.rooms[selection.id]
+    for (const id of own) {
+      if (draft.rooms[id].edge) Object.assign(draft.rooms[id], structuredClone(DEFAULT_ROOM))
+      else delete draft.rooms[id]
+    }
   })
   return true
 }

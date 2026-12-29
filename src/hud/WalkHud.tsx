@@ -9,7 +9,7 @@ const KNOB = 18
 export const STAND_HINT = 'Click a floor to stand there'
 /** v20 rule 10: the same words for a finger. A finger on the left half holds the stick (walk), on the right it looks. */
 export const STAND_HINT_TOUCH = 'Tap a floor to stand there'
-export const WALK_HINT_TOUCH = 'Drag on the left to walk, on the right to look · Esc or the View button to leave'
+export const WALK_HINT_TOUCH = 'Drag on the left to walk, on the right to look · Esc or View mode to leave'
 
 export function WalkHud() {
   const walking = useUI((s) => s.cameraMode === 'walk' && s.viewing !== null)
@@ -41,7 +41,7 @@ export function WalkHud() {
             transform: 'translateX(-50%)',
             padding: '8px 14px',
             borderRadius: 12,
-            fontSize: 14,
+            fontSize: 16,
             pointerEvents: 'none',
             whiteSpace: 'nowrap',
           }}

@@ -1,16 +1,7 @@
-/* v22 (SPEC v22 22c): the reference image's popover and its scale field. */
-.hud .refimage-popover {
-  width: 260px;
-}
-
-.refimage-popover .popover-row input[type='number'] {
-  width: 96px;
-  font: inherit;
-}
-
+/* v22 (SPEC v22 22c): the reference picture's note and its scale field. */
 .refimage-hint {
-  margin: 6px 0 0;
-  font-size: 12px;
+  margin: 0;
+  max-width: 340px;
   color: var(--ink-soft);
 }
 
@@ -25,7 +16,7 @@
   background: #fffaf0;
   color: var(--ink);
   box-shadow: 0 2px 8px rgb(0 0 0 / 0.2);
-  font-size: 13px;
+  font-size: 16px;
   white-space: nowrap;
 }
 

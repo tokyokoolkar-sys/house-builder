@@ -5,20 +5,15 @@ import { parseDoc } from '../../core/save'
 import { useHouse } from '../../core/store'
 import type { Wall } from '../../core/types'
 import { useUI } from '../../core/ui'
-import { wallsFeature } from '.'
-import { docWith, type Ends } from './testDocs'
+import { addOpening, docWith, type Ends } from './testDocs'
 import { wallTop } from '../../core/levels'
 import { arcLength, pointAt } from './arc'
-import { heightRange, heightText, setWallHeight, steppedHeight, wallRun } from './wallHeight'
+import { heightRange, setWallHeight, stopText, wallHeightProblem, wallRun } from './wallHeight'
 
 const doc = () => useHouse.getState().doc
 const wall = (id = 'w') => doc().walls[id]
 const labels = () => useHouse.getState().past.map((entry) => entry.label)
 const toasts = () => useUI.getState().toasts.map((toast) => toast.message)
-const text = () => heightText(doc(), wall())
-const press = (direction: 1 | -1, times = 1) => {
-  for (let i = 0; i < times; i++) setWallHeight('w', steppedHeight(doc(), wall(), direction))
-}
 
 /** A 3 m ground with wall `w` along z = 0, under l1 (2.7 m) and l2 (3 m). */
 function house(upper: Record<string, Ends> = {}) {
@@ -41,10 +36,6 @@ beforeEach(() => {
 })
 
 describe("the wall card's heights", () => {
-  it('is offered for a selected wall', () => {
-    expect(wallsFeature.selectionOptions?.wall?.label).toBe('Wall')
-  })
-
   it('runs from LOW_WALL_MIN to the top of the stack', () => {
     // v17: down to LOW_WALL_MIN, as a low wall (SPEC v17 rule 8)
     expect(heightRange(doc(), wall())).toEqual([0.3, 9.1])
@@ -52,53 +43,32 @@ describe("the wall card's heights", () => {
     expect(heightRange(doc(), wall())).toEqual([0.3, 3])
   })
 
-  it('names its own height, each level top, and metres in between', () => {
-    expect(text()).toBe('Level · 3.0 m')
-    // 3.1 and 3.2 would end inside the slab: the first press hops over it
-    press(1)
-    expect(text()).toBe('3.3 m')
+  it('keeps metres in between as they are, and is plain at its own height', () => {
+    setWallHeight('w', 3.3)
     expect(wall()).toMatchObject({ height: 3.3 })
+    expect(wall().heightTo).toBeUndefined()
+    setWallHeight('w', 3)
+    expect(wall().height).toBeUndefined()
     expect(wall().heightTo).toBeUndefined()
   })
 
-  it('lands on a level top exactly, and stores the level it reaches', () => {
-    given({ height: 5.85 })
-    press(1)
-    expect(text()).toBe('Level 1 top · 5.9 m')
+  it.each([5.85, 9.05])('lands on a level top exactly from %s m, and stores the level it reaches', (from) => {
+    given({ height: from })
+    setWallHeight('w', 5.9)
     expect(wall().heightTo).toBe('l1')
     expect(wall().height).toBeUndefined()
-  })
-
-  it('lands on a level top coming down too', () => {
-    given({ height: 5.95 })
-    press(-1)
-    expect(wall().heightTo).toBe('l1')
-  })
-
-  it('steps through a stop in tenths and ends on the top of the stack', () => {
-    press(1, 27)
-    expect(text()).toBe('Level 1 top · 5.9 m')
-    // 6.0 and 6.1 are inside the slab under level 2
-    press(1)
-    expect(text()).toBe('6.2 m')
-    press(1, 29)
-    expect(text()).toBe('Level 2 top · 9.1 m')
+    setWallHeight('w', 9.1)
     expect(wall().heightTo).toBe('l2')
   })
 
-  it('hops back over the slab to its own height, and is plain again there', () => {
-    press(1)
-    press(-1)
-    expect(wall().height).toBeUndefined()
-    expect(wall().heightTo).toBeUndefined()
-    expect(text()).toBe('Level · 3.0 m')
+  it('says which level top a height is, and nothing in between', () => {
+    expect([5.9, 9.1, 3, 6.2].map((height) => stopText(doc(), wall(), height))).toEqual(['Upstairs top, 5.9 m', 'Storey 3 top, 9.1 m', null, null])
   })
 
   it('makes one commit per change, none when nothing changes', () => {
-    // v17: a press down from the level's height now makes a low wall, so "nothing changes" is the same height typed again
     setWallHeight('w', 3)
     expect(labels()).toEqual([])
-    press(1)
+    setWallHeight('w', 3.3)
     expect(labels()).toEqual(['Wall height'])
     useHouse.getState().undo()
     expect(wall().height).toBeUndefined()
@@ -172,16 +142,16 @@ describe('what refuses a height', () => {
     expect([holder.a.x, doc().openings.x.offset]).toEqual([2, 1])
   })
 
-  it('keeps the pieces of a split wall together, press after press, up and down', () => {
+  it('keeps the pieces of a split wall together, time after time, up and down', () => {
     useHouse.getState().load(house({ u: [2, 0, 2, 3] }))
-    press(1, 27)
+    setWallHeight('w', 5.9)
     const tops = () =>
       Object.values(doc().walls)
         .filter((one) => one.levelId === 'ground')
         .map((one) => wallTop(doc(), one))
     expect(tops()).toEqual([5.9, 5.9])
     // v17: past the level's height the pieces go on down together, as low walls (SPEC v17 rule 8)
-    press(-1, 30)
+    setWallHeight('w', 2.7)
     expect(tops()).toEqual([2.7, 2.7])
     setWallHeight('w', 5.9)
     expect(tops()).toEqual([5.9, 5.9])
@@ -278,32 +248,64 @@ describe('stops with a level at a base of its own (v13 rule 9)', () => {
 
   beforeEach(() => useHouse.getState().load(split()))
 
-  it('stops at each level top in height order, the lower top first', () => {
-    given({ height: 6 })
-    press(1)
-    expect(text()).toBe('Level 2 top · 6.1 m')
+  it('stops at each level top, the lower one too', () => {
+    setWallHeight('w', 6.1)
     expect(wall().heightTo).toBe('l2')
-    press(1)
-    expect(text()).toBe('6.2 m')
-    press(1, 10)
-    expect(text()).toBe('Level 1 top · 7.2 m')
+    setWallHeight('w', 7.2)
     expect(wall().heightTo).toBe('l1')
-    press(-1, 11)
-    expect(text()).toBe('Level 2 top · 6.1 m')
-  })
-
-  it("hops over the slab right under a raised level's floor", () => {
-    given({ height: 3.4 })
-    press(1)
-    // up to the underside of l2's slab (3.5), then over the slab (3.5..3.7)
-    expect(text()).toBe('3.5 m')
-    press(1)
-    expect(text()).toBe('3.8 m')
-    press(-1)
-    expect(text()).toBe('3.5 m')
+    expect([6.1, 7.2].map((height) => stopText(doc(), wall(), height))).toEqual(['Storey 3 top, 6.1 m', 'Upstairs top, 7.2 m'])
   })
 
   it("reaches no higher than the stack's top", () => {
     expect(heightRange(doc(), wall())).toEqual([0.3, 7.2])
+  })
+})
+
+// v57 (SPEC v57 rule 26): many walls are raised with the house looked over once; it comes out as when each is raised by itself.
+describe('several walls at once', () => {
+  /** Three side by side, with a door each, under a storey whose walls cross two of them, one close to a door. */
+  function crossed() {
+    const built = docWith({ a: [0, 0, 6, 0], b: [0, 4, 6, 4], c: [0, 8, 6, 8], p: [3, -2, 3, 6], q: [5, 2, 5, 10] })
+    for (const id of ['p', 'q']) built.walls[id].levelId = 'l1'
+    built.levels.push({ id: 'l1', height: 2.7 })
+    for (const [id, on, along] of [['da', 'a', 1.5], ['db', 'b', 4], ['dc', 'c', 2]] as const) addOpening(built, id, on, along)
+    return built
+  }
+  /** Where the walls and doors are, whatever the pieces are called. */
+  const picture = () => {
+    const walls = Object.values(doc().walls).map((one) => JSON.stringify([one.levelId, one.a, one.b, one.height, one.heightTo, one.low]))
+    const doors = Object.values(doc().openings).map((one) => {
+      const { x, z } = pointAt(doc().walls[one.wallId], one.offset)
+      return JSON.stringify([one.id, x.toFixed(6), z.toFixed(6), one.sill, one.height])
+    })
+    return { walls: walls.sort(), doors: doors.sort() }
+  }
+  const madeBy = (change: () => void) => {
+    useHouse.getState().load(crossed())
+    useUI.setState({ toasts: [] })
+    change()
+    return picture()
+  }
+
+  it.each([5.7, 4.2, 2.5, 1])('at %s m come out as one by one, split where a wall upstairs crosses them', (height) => {
+    const ids = ['a', 'b', 'c']
+    const byOne = madeBy(() => ids.forEach((id) => setWallHeight(id, height)))
+    expect(madeBy(() => setWallHeight(ids, height))).toEqual(byOne)
+    expect(labels()).toHaveLength(height === 1 ? 0 : 1)
+    // Upstairs the one wall crosses a and b, the other b and c.
+    expect(byOne.walls).toHaveLength(height > 3 ? 13 : 5)
+    if (height === 1) expect(toasts()).toEqual(['3 of 3 stay as they were: A door reaches 2.1 m; lower it first'])
+  })
+
+  it('a drag is told the last one’s reason where it is refused, else the first’s', () => {
+    const built = crossed()
+    built.openings.db.height = 2.4
+    useHouse.getState().load(built)
+    const [a, b, c] = ['a', 'b', 'c'].map((id) => wallHeightProblem(doc(), id, 1))
+    expect(a).not.toBe(b)
+    expect([a, b, c].every(Boolean)).toBe(true)
+    expect(wallHeightProblem(doc(), ['a', 'c', 'b'], 1)).toBe(b)
+    expect(wallHeightProblem(doc(), ['a', 'b'], (own) => (own.id === 'b' ? 3 : 1))).toBe(a)
+    expect(wallHeightProblem(doc(), ['a', 'b', 'c'], 2.8)).toBeNull()
   })
 })

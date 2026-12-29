@@ -6,7 +6,7 @@ import { facadeLimits } from '../../core/openingShape'
 import { faceLength } from '../facade/wrap/stretch'
 import { DEFAULT_FINISH } from '../../core/finishes'
 import { distance } from '../../core/geometry'
-import { wallRisesInto, wallsOnLevel } from '../../core/levels'
+import { bottomOf, levelHeight, wallRisesInto, wallsOnLevel } from '../../core/levels'
 import { putBase, standingBase } from '../../core/standing'
 import type { HouseDoc, Id, Opening, Vec2, Wall } from '../../core/types'
 import { pullBackFromPlainEnds } from '../openings/cornerEnd'
@@ -189,6 +189,23 @@ export function edited(before: HouseDoc, after: HouseDoc, breaking: Breaking = '
   return { doc: after }
 }
 
+/** How a new wall comes to stand; the tools ask for it. */
+export interface WallHow {
+  /** v13 (SPEC rule 10): on the platform under its middle */
+  stand?: boolean
+  /** v57 (SPEC v57 rule 8): a low wall, this tall over what it stands on; one as high as its level or higher is no low wall */
+  low?: number
+}
+
+/** A wall of the default finish on that line, as the tools lay it. */
+export function newWall(doc: HouseDoc, line: Omit<Wall, 'finish'>, { stand = false, low }: WallHow): Wall {
+  const wall: Wall = { ...line, finish: { left: DEFAULT_FINISH.wall(), right: DEFAULT_FINISH.wall() } }
+  if (stand) putBase(wall, standingBase(doc, wall.levelId, pointAt(wall, arcLength(wall) / 2)))
+  const top = low === undefined ? Infinity : Math.round((bottomOf(wall) + low) * 1e6) / 1e6
+  if (top < levelHeight(doc, wall.levelId)) wall.low = top
+  return wall
+}
+
 /**
  * Inserts the segments on one level, in order, splitting new and existing walls of that
  * level (tall walls rising into it included) wherever they meet and never duplicating a
@@ -200,8 +217,7 @@ export function insertWalls(
   levelId: Id = GROUND_LEVEL_ID,
   /** the thickness and body new walls take; none = a 15 cm wall centred (SPEC v12 rule 11) */
   fields: Pick<Wall, 'thickness' | 'offset'> = {},
-  /** v13 (SPEC rule 10): a drawn wall stands on the platform under its middle; the tools ask for it */
-  { stand = false }: { stand?: boolean } = {},
+  how: WallHow = {},
 ): InsertResult {
   const next = workingCopy(doc)
   let added = false
@@ -223,16 +239,7 @@ export function insertWalls(
       const piece = { a, b, bulge: subBulge(drawn, closestAlong(drawn, a), closestAlong(drawn, b)) }
       if (isCovered(piece, existing)) continue
       const id = crypto.randomUUID()
-      next.walls[id] = {
-        id,
-        levelId,
-        a: { ...a },
-        b: { ...b },
-        bulge: piece.bulge,
-        finish: { left: DEFAULT_FINISH.wall(), right: DEFAULT_FINISH.wall() },
-        ...fields,
-      }
-      if (stand) putBase(next.walls[id], standingBase(doc, levelId, pointAt(next.walls[id], arcLength(next.walls[id]) / 2)))
+      next.walls[id] = newWall(doc, { id, levelId, a: { ...a }, b: { ...b }, bulge: piece.bulge, ...fields }, how)
       added = true
     }
   }
@@ -310,7 +317,15 @@ export function bendWall(doc: HouseDoc, wallId: Id, bulge: number): InsertResult
  * meet, as drawing it there would, so every junction stays a wall end; a junction too sharp, or a
  * split inside an opening, is refused. The given doc is not touched.
  */
-export function raiseWall(doc: HouseDoc, wallId: Id, fields: Pick<Wall, 'height' | 'heightTo' | 'low'>): InsertResult {
+export function raiseWall(doc: HouseDoc, wallId: Id, fields: TallFields): InsertResult {
+  const raised = raisedWall(doc, wallId, fields)
+  return 'doc' in raised ? edited(doc, raised.doc) : raised
+}
+
+type TallFields = Pick<Wall, 'height' | 'heightTo' | 'low'>
+
+/** v57: the same before the house is looked over (edited), which takes longest: raising many walls does that once, after them all. */
+export function raisedWall(doc: HouseDoc, wallId: Id, fields: TallFields): InsertResult {
   const wall = doc.walls[wallId]
   if (!wall) return { unchanged: true }
   const changed: Wall = { ...wall }
@@ -329,5 +344,5 @@ export function raiseWall(doc: HouseDoc, wallId: Id, fields: Pick<Wall, 'height'
   const splits = splitWallsAlong(next, changed, met)
   next.walls[wallId] = changed
   splitWall(next, changed, splits)
-  return edited(doc, next)
+  return { doc: next }
 }

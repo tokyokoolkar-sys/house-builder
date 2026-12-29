@@ -4,7 +4,7 @@ import type { ReactElement } from 'react'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { useHouse } from '../core/store'
 import { useUI } from '../core/ui'
-import { setHidden, setLocked } from '../core/visibility'
+import { listFlagged, setHidden, setLocked } from '../core/visibility'
 import { addOpening, docWith } from '../features/walls/testDocs'
 import { HiddenList } from './HiddenList'
 
@@ -31,7 +31,7 @@ describe('the Hidden and locked list', () => {
   it('lists each hidden or locked object with Show and Unlock, and Show all and Unlock all at the top', () => {
     setHidden([{ kind: 'wall', id: 'a' }], true)
     setLocked([{ kind: 'wall', id: 'b' }], true)
-    const markup = html(<HiddenList onClose={() => {}} />)
+    const markup = html(<HiddenList rows={listFlagged(useHouse.getState().doc)} />)
     expect(markup).toContain('>Show all<')
     expect(markup).toContain('>Unlock all<')
     expect(markup).toContain('aria-label="Show Wall · Ground"')
@@ -41,14 +41,14 @@ describe('the Hidden and locked list', () => {
 
   it('shows nothing for a flag that is not set', () => {
     setLocked([{ kind: 'wall', id: 'b' }], true)
-    const markup = html(<HiddenList onClose={() => {}} />)
+    const markup = html(<HiddenList rows={listFlagged(useHouse.getState().doc)} />)
     expect(markup).not.toContain('aria-label="Show Wall')
     expect(markup).toContain('aria-label="Unlock Wall · Ground"')
   })
 })
 
 import { escapeCloses, outsidePress } from './listDismiss'
-describe('closing the list (SPEC v14 rule 15)', () => {
+describe('closing the panel it is in (SPEC v14 rule 15, v57 rule 27)', () => {
   it('a press outside its anchor closes it; a press inside does not', () => {
     const anchor = { contains: (node: unknown) => node === 'inside' }
     expect(outsidePress(anchor, 'outside')).toBe(true)

@@ -39,7 +39,7 @@ describe("Walk's hint", () => {
     expect(html()).toContain(STAND_HINT_TOUCH)
     useWalk.setState({ walker })
     expect(html()).toContain(WALK_HINT_TOUCH)
-    expect(WALK_HINT_TOUCH).toBe('Drag on the left to walk, on the right to look · Esc or the View button to leave')
+    expect(WALK_HINT_TOUCH).toBe('Drag on the left to walk, on the right to look · Esc or View mode to leave')
   })
 
   it('reads as before for a mouse', () => {

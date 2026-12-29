@@ -1,21 +1,48 @@
 // For the bar's tests: a server render sees each store's first state, so the states as they are now are lent to it.
 import type { ReactElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
+import { useAtmosphereStore } from '../../core/atmosphere'
+import { useBounceStore } from '../../core/bounce'
 import { emptyDoc } from '../../core/doc'
 import { DEFAULT_FINISH } from '../../core/finishes'
 import { usePlacing } from '../../core/groupActions'
+import { useLookStore } from '../../core/look'
+import { usePhotoStore } from '../../core/photo'
+import { useProjects } from '../../core/projects'
 import { useHouse } from '../../core/store'
+import { useStickyKeys } from '../../core/stickyKeys'
+import { useSunSettings } from '../../core/sunSettings'
+import { useTracedGlassStore } from '../../core/tracedGlass'
 import type { HouseDoc, Railing, Selection, Stair, Void } from '../../core/types'
 import { useUI } from '../../core/ui'
+import { useLevelCard } from '../../hud/levelCardStore'
 import { useBar } from './barStore'
+import { useTextureChooser } from '../catalog/textureChooser'
+import { useSavedCells } from '../facade/editor/cellParts'
+import { useEditorView } from '../facade/editor/editorView'
+import { useCellEditor } from '../facade/editorStore'
+import { useBrush } from '../paint/brushStore'
+import { useClearances } from '../furniture/clearancesStore'
+import { useMeasureStore } from '../measure/measureStore'
+import { useRefImage } from '../refimage/refImageStore'
+import { useParts } from '../repeat/parts'
+import { useDimensions } from '../rooms/dimensionsStore'
+import { useSiteDiagram } from '../sitediagram/siteDiagramStore'
 import { useRailingDraft } from '../railings/railingDraft'
 import { useRailingSettings } from '../railings/railingSettings'
 import { newFollower } from '../follow/pairs'
 import { screenFacade } from '../railings/screen/screenFace'
+import { useFloorDraft } from '../floors/floorDraft'
+import { useGarden } from '../site/gardenHand'
+import { useBrief } from '../sitediagram/briefStore'
 import { useStairSettings } from '../stairs/stairSettings'
+import { useWallSettings } from '../walls/wallSettings'
+
+/** What the top bar and the storeys go by. */
+const TOP = [useLookStore, usePhotoStore, useSunSettings, useAtmosphereStore, useBounceStore, useTracedGlassStore, useClearances, useDimensions, useSiteDiagram, useProjects, useRefImage, useLevelCard, useMeasureStore]
 
 export function markup(element: ReactElement): string {
-  const restore = [useHouse, useUI, useBar, usePlacing, useRailingSettings, useStairSettings, useRailingDraft].map((store) => {
+  const restore = [useHouse, useUI, useBar, usePlacing, useRailingSettings, useStairSettings, useRailingDraft, useWallSettings, useGarden, useFloorDraft, useBrief, useStickyKeys, useParts, useTextureChooser, useCellEditor, useEditorView, useSavedCells, useBrush, ...TOP].map((store) => {
     const first = store.getInitialState() as object
     const saved = { ...first }
     Object.assign(first, store.getState())

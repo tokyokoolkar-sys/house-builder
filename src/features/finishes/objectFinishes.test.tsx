@@ -157,7 +157,7 @@ describe('openings', () => {
   it('draws a door\'s frame and leaf in their finishes and its handle brass', async () => {
     await open(house({ kind: 'painted', color: '#111111' }, { kind: 'wood', color: '#222222' }, 'door'), <OpeningsLayer />)
     const colours = meshColours()
-    expect(colours.filter((c) => c === '111111')).toHaveLength(3)
+    expect(colours.filter((c) => c === '111111')).toHaveLength(1)
     expect(colours.filter((c) => c === '222222')).toHaveLength(1)
     expect(colours).toContain('c9a54a')
   })
@@ -165,7 +165,8 @@ describe('openings', () => {
   it('draws a modern window\'s frame in the frame finish, thin and metal', async () => {
     await open(house({ kind: 'metal', color: '#333333' }, { kind: 'wood', color: '#222222' }, 'windowSmall', 'modern'), <OpeningsLayer />)
     const frames = standard().filter((m) => m.material.color.getHexString() === '333333')
-    expect(frames.length).toBeGreaterThan(3)
+    // v57: all of one material is one mesh (OpeningMeshes' solidGroups).
+    expect(frames).toHaveLength(1)
     // v5's steel frames: shinier than a column's metal.
     expect(new Set(frames.map((m) => [m.material.roughness, m.material.metalness].join()))).toEqual(new Set(['0.4,0.6']))
     expect(standard().some((m) => m.material.color.getHexString() === 'cfe6ef' && m.material.transparent)).toBe(true)

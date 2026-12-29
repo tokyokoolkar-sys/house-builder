@@ -10,12 +10,14 @@ import { differing } from '../glass/differing'
 import { GlassControls } from '../glass/GlassControls'
 import { glassOfItem } from '../glass/glassModel'
 import { THIN } from '../glass/glassUnit'
-import { chainFitDepth } from '../openings/corner'
+import { chainFitDepth, chainOf } from '../openings/corner'
 import { editOpeningGlass, editOpeningGlazing, editOpeningUnit, patchOpenings, setOpeningDepth } from '../openings/edit'
 import { GlassUnitControls } from '../openings/GlassUnitControls'
+import { slidesIn } from '../openings/openingLook'
 import { frameDepth } from '../openings/openingModel'
 import { paneLimits } from '../openings/panesShown'
 import { DOORS_ARE_RECT_OR_ARCH } from '../openings/placement'
+import { panelDepth } from '../openings/slidingDoor'
 import { arcOf, bendsWithWall } from '../walls'
 import { opposite, outsideSide } from '../walls/thickness'
 import { everyOf, type Which } from './kinds/record'
@@ -101,8 +103,11 @@ function Thickness({ glass }: { glass: readonly Opening[] }) {
   const last = flat.at(-1)
   if (!last) return null
   const { value, mixed } = shared(flat, ({ unit }) => unit ?? THIN)
+  const wall = doc.walls[last.wallId]
   // v34: the depth it is fitted to: its frame's, or v44 that of the shallowest of a corner window's chain (SPEC v44 F6).
-  const fitDepth = chainFitDepth(doc, last.id) ?? frameDepth(doc.walls[last.wallId], last)
+  const deep = chainFitDepth(doc, last.id) ?? frameDepth(wall, last)
+  // v57: in a sliding door its panel's; one that turns a corner is drawn as a corner window (SPEC v57 rule 39).
+  const fitDepth = slidesIn(doc, wall, last) && chainOf(doc, last.id).length === 1 ? panelDepth(deep) : deep
   return <GlassUnitControls key={last.id} unit={value} mixed={mixed} frameDepth={fitDepth} onPick={(unit) => editOpeningUnit(flat.map(({ id }) => id), unit)} />
 }
 

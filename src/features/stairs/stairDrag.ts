@@ -28,6 +28,8 @@ export interface StairDrag {
   /** v55: set while an arrow is at work: what its label says (SPEC v55 rule 31), and how far to the right of its place a bend's
    * cube has gone with the pointer. The stair's body does not move then */
   arrow?: { says: string; aside: number }
+  /** v57 (SPEC v57 rule 26): the others selected with it, as the arrow has them */
+  also?: readonly Stair[]
   /** the house the drag began on: a release after an undo or any other change commits nothing */
   doc: HouseDoc
 }
@@ -86,14 +88,17 @@ export function dragStairTo(point: Vec2, snap?: StairSnap): void {
 }
 
 /** Shows the stair as an arrow has it, and what the arrow's label says, until endStairDrag(false) drops it. */
-export function previewStair(stair: Stair, says: string, aside = 0): void {
+export function previewStair(stair: Stair, says: string, aside = 0, also: readonly Stair[] = []): void {
   // The arrow commits it itself (saveShaped), so this doc is never compared.
   const { doc } = useHouse.getState()
-  useStairDrag.setState({ drag: { stair, start: { x: 0, y: 0 }, grip: { y: 0, offset: { x: 0, z: 0 } }, arrow: { says, aside }, doc } })
+  useStairDrag.setState({ drag: { stair, start: { x: 0, y: 0 }, grip: { y: 0, offset: { x: 0, z: 0 } }, arrow: { says, aside }, also, doc } })
 }
 
-/** The stair an arrow holds, as it is shown now, or null; one dragged by its body is not (SPEC v55 rule 31). */
-export const useStairHeld = (): Stair | null => useStairDrag((s) => (s.drag?.arrow ? s.drag.stair : null))
+/** The stairs an arrow has hold of, as they are shown now; one dragged by its body is none (SPEC v55 rule 31). */
+export const heldStairs = (drag: StairDrag | null): readonly Stair[] => (drag?.arrow ? [...(drag.also ?? []), drag.stair] : [])
+
+/** The stair as an arrow or a drag of its body has it, or as it is. */
+export const drawnStair = (drag: StairDrag | null, stair: Stair): Stair => (drag?.stair.id === stair.id ? drag.stair : (drag?.also?.find(({ id }) => id === stair.id) ?? stair))
 
 /** Ends the drag in progress. With commit, a moved stair that can stand there is saved; otherwise it reverts. */
 export function endStairDrag(commit: boolean): void {

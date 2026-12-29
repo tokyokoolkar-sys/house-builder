@@ -1,4 +1,4 @@
-// v55 (SPEC v55 rule 45): what More has of a railing: its height, its glass, a screen's pattern and what it follows.
+// v55 (SPEC v55 rule 45): what More has of a railing: its height, its glass and a screen's pattern.
 import { RAILING_MIN } from '../../core/constants'
 import { shared } from '../../core/editEach'
 import { useHouse } from '../../core/store'
@@ -6,7 +6,7 @@ import type { Id } from '../../core/types'
 import { NumberField, OptionGroup } from '../../hud/controls'
 import { FacadeHintLines, FacadePicker, PatternCard } from '../facade/card/PatternCard'
 import { screenHost } from '../facade/card/patternHost'
-import { FollowsGroup } from '../follow/FollowRows'
+import { presetOf } from '../facade/card/presets'
 import { followerOfSelection } from '../follow/group'
 import { differing } from '../glass/differing'
 import { GlassControls } from '../glass/GlassControls'
@@ -15,10 +15,12 @@ import { editRailing, editRailingGlass } from '../railings/railingEdit'
 import { railingMax } from '../railings/railingKinds'
 import { stepRailingHeight } from '../railings/railingSettings'
 import { everyOf, type Which } from './kinds/record'
+import { WideLine } from './WidePanel'
 
-/** v36 (SPEC v36 rule 14): a screen's pattern, with the wall's own pattern card. */
-function ScreenPattern({ id, pattern }: { id: Id; pattern: boolean }) {
+/** v36 (SPEC v36 rule 14): a screen's pattern, with the wall's own pattern card; v57 (SPEC v57 rule 21): in the wide panel. */
+export function ScreenPattern({ id }: { id: Id }) {
   const host = screenHost(id)
+  const pattern = useHouse((s) => s.doc.railings[id]?.facade?.kind === 'pattern')
   return (
     <>
       <FacadePicker host={host} label="Pattern" />
@@ -46,7 +48,6 @@ export function RailingMore(which: Which) {
   const glasses = panes.map(glassOfItem)
   return (
     <>
-      {several ? null : <FollowsGroup kind="railing" id={id} />}
       {free.length === 0 ? null : (
         <OptionGroup label="Height">
           <NumberField
@@ -64,7 +65,7 @@ export function RailingMore(which: Which) {
         <GlassControls key={id} glass={glasses[glasses.length - 1]} mixed={differing(glasses)} onChange={(_glass, to) => editRailingGlass(panes.map((one) => one.id), to)} />
       ) : null}
       {/* Its pattern is one screen's own work, cell by cell. */}
-      {kind === 'screen' && !several ? <ScreenPattern key={id} id={id} pattern={railing.facade?.kind === 'pattern'} /> : null}
+      {kind === 'screen' && !several ? <WideLine label="Pattern" value={railing.facade ? (presetOf(railing.facade)?.name ?? 'Pattern') : 'None'} what="pattern" /> : null}
     </>
   )
 }

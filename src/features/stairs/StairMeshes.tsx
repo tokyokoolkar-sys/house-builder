@@ -10,7 +10,7 @@ import type { Id, Stair } from '../../core/types'
 import { virtualOf } from '../../core/virtual'
 import { StairRailing } from '../voids/RailingMeshes'
 import { useUI } from '../../core/ui'
-import { beginStairDrag, dragStairTo, endStairDrag, pastClickSlop, useStairDrag, useStairHeld } from './stairDrag'
+import { beginStairDrag, dragStairTo, drawnStair, endStairDrag, pastClickSlop, useStairDrag } from './stairDrag'
 import type { OpenSides } from './handrails'
 import { openSides } from './openSides'
 import { StairParts } from './StairParts'
@@ -31,7 +31,7 @@ const hit = new Vector3()
 
 function StairMesh({ stair }: { stair: Stair }) {
   // While the stair is dragged, it is drawn where the drag has it.
-  const drawn = useStairDrag((s) => (s.drag?.stair.id === stair.id ? s.drag.stair : stair))
+  const drawn = useStairDrag((s) => drawnStair(s.drag, stair))
   // v55 (SPEC v55 rule 34): a saved one too, when something has been put or changed round it since. By value: the sentence or
   // null. Asked of the house as stored, as its card, its arrows and the tool ask, so that red never comes without its reason:
   // no copy of a repeat counts, and a copy of a stair is never red itself.
@@ -109,8 +109,7 @@ function HoleRailing({ stair, aboveId }: { stair: Stair; aboveId: Id }) {
 
 function StairRailingMount({ stair: saved }: { stair: Stair }) {
   // v55 (SPEC v55 rule 31): while an arrow holds the stair, the railing goes with it.
-  const held = useStairHeld()
-  const stair = held?.id === saved.id ? held : saved
+  const stair = useStairDrag((s) => (s.drag?.arrow ? drawnStair(s.drag, saved) : saved))
   const aboveId = useHouse((s) => s.doc.levels[levelIndex(s.doc, stair.levelId) + 1]?.id)
   // v13: only a stair whose top reaches the floor above cuts a hole there, so only it has a railing.
   const reaches = useHouse((s) => reachesAbove(s.doc, stair))

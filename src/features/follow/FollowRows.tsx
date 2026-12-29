@@ -1,4 +1,4 @@
-// v48 (SPEC v48 rules 4, 5, 10): the card rows of following. On a source's card, "Follow" (a button per pair, greyed
+// v48 (SPEC v48 rules 4, 5, 10): the card rows of following. On a source's card, "Add along it" (v57; "Follow" before; a button per pair, greyed
 // with its reason when the follower would draw nothing) and "Followed by" (its followers, each a press away; one that
 // draws nothing says why and can be removed). On a follower's part, "Follows: Floor" with its pair's settings,
 // "Select source" and "Unlink".
@@ -42,13 +42,13 @@ const SOURCE_LABEL: Record<SourceKind, string> = { wall: 'Wall', floor: 'Floor',
 
 const metres = (value: number) => `${value.toFixed(2)} m`
 
-/** On a source's card: a button per pair it offers (rule 4). */
+/** Of a source: a button per pair it offers (rule 4). */
 export function FollowRow({ kind, id }: { kind: SourceKind; id: Id }) {
   const doc = useHouse((s) => s.doc)
   const offered = useMemo(() => PAIRS_OF[kind].filter((pair) => BUILT.has(pair)).map((pair) => ({ pair, problem: followProblem(doc, pair, id) })), [doc, id, kind])
   if (offered.length === 0) return null
   return (
-    <OptionGroup label="Follow">
+    <OptionGroup label="Add along it">
       {offered.map(({ pair, problem }) => (
         <OptionButton key={pair} selected={false} disabled={problem !== null} title={problem ?? undefined} onClick={() => follow(pair, id)}>
           {PAIRS[pair].label}

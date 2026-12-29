@@ -55,6 +55,51 @@ it('a doorway without a door has a rim, but none along the floor', () => {
   expect(ghostLook(of({ ...DOOR_SPECS.open, sill: 0.9, height: 1 })).parts).toHaveLength(4)
 })
 
+describe('v57: a door whose handles and bars stand out of a whole wall', () => {
+  const sliding = { ...DOOR_SPECS.glass, height: 2.1 }
+  const levers = (more: Partial<GhostOf>, spec: GhostOf['spec'] = DOOR_SPECS.door) =>
+    ghostLook(of(spec, more)).parts.filter(({ material, side }) => (material === 'brass' || material === 'steel') && side !== undefined)
+  const faceOf = (part: OpeningPart) => part.side
+
+  it.each([['door', DOOR_SPECS.door, {}], ['sliding door', sliding, { slides: true }]] as const)('the %s has its handles on one face only when the wall is whole', (_, spec, more) => {
+    const whole = levers(more, spec)
+    expect(whole.length).toBeGreaterThan(0)
+    expect(new Set(whole.map(faceOf))).toEqual(new Set([-1]))
+    const turned = levers({ ...more, flip: true }, spec)
+    expect(new Set(turned.map(faceOf))).toEqual(new Set([1]))
+  })
+
+  it.each([['door', DOOR_SPECS.door, {}, 'leaf'], ['sliding door', sliding, { slides: true }, 'frame']] as const)('the handle of a %s stands on what the ghost draws of it, outside the wall', (_, spec, more, on) => {
+    for (const flip of [false, true]) {
+      const { parts } = ghostLook(of(spec, { ...more, flip }))
+      const face = Math.max(...parts.filter(({ material }) => material === on).map(to))
+      for (const handle of levers({ ...more, flip }, spec)) expect(handle.position[2]).toBeCloseTo(flip ? face : -face, 9)
+    }
+  })
+
+  it('the sliding door has no rails in a whole wall, and no two parts are the same box', () => {
+    const { parts } = ghostLook(of(sliding, { slides: true }))
+    expect(parts.filter(({ material, side }) => material === 'steel' && side === undefined)).toHaveLength(0)
+  })
+
+  it('no two parts of a sliding door in a whole wall are the same box, to a hundredth of a millimetre', () => {
+    // The two upright sides that lie on each other differ by 1e-16: compared exactly, one box was drawn twice.
+    const apart = (a: OpeningPart, b: OpeningPart) => Math.max(...a.size.map((v, i) => Math.abs(v - b.size[i])), ...a.position.map((v, i) => Math.abs(v - b.position[i])))
+    for (let panels = 1; panels <= 6; panels++)
+      for (let width = 0.6; width <= 4.8 + 1e-9; width += 0.05)
+        for (const flip of [false, true]) {
+          const spec = { ...sliding, width: +width.toFixed(2), panes: { across: panels, down: 1 } }
+          const { parts } = ghostLook(of(spec, { slides: true, flip }))
+          const twice = parts.filter((part, i) => parts.slice(0, i).some((before) => before.material === part.material && apart(part, before) < 1e-5))
+          expect(twice, `${panels} panels, ${width.toFixed(2)} m, flip ${flip}`).toEqual([])
+        }
+  })
+
+  it('with the wall cut both faces have their handles', () => {
+    expect(new Set(levers({ cut: true }).map(faceOf))).toEqual(new Set([-1, 1]))
+  })
+})
+
 it('held by a handle it is drawn as it stands in its hole', () => {
   const { parts } = ghostLook(of(WINDOW_SPECS.wide, { cut: true }))
   for (const part of parts) expect(to(part) - from(part)).toBeLessThan(0.3)

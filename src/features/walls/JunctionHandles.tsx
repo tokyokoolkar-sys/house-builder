@@ -8,7 +8,7 @@ import { Plane, Vector3, type Mesh } from 'three'
 import { clampToLot } from '../../core/lot'
 import { IDENTITY, type Clip } from '../../core/group'
 import { usePlacing } from '../../core/groupActions'
-import { bottomOf, levelBase, useActiveLevel, wallTop } from '../../core/levels'
+import { bottomOf, levelBase, useActiveLevel, useLevelPlace, wallTop } from '../../core/levels'
 import { FREE_STEP } from '../../core/noSnap'
 import { useHouse } from '../../core/store'
 import { useToolKey } from '../../core/toolKeys'
@@ -111,13 +111,13 @@ function Preview({ levelId, from, to }: { levelId: Id; from: Vec2; to: Vec2 }) {
 
 /**
  * v57 (SPEC v57 rules 14 and 16): the number at a dot. At the end of the one wall selected it is that wall's length, and a typed one
- * moves this end along the wall, as a drag there would; while a corner is dragged it tells every wall that goes with it. In edit mode
- * a dot belongs to a point, which has no size, and tells only that.
+ * moves this end along the wall, as a drag there would; while a corner is dragged it tells every wall that goes with it. The dot of a
+ * point of several walls, in edit mode, has no size of its own, and tells only that.
  */
-function DotNumber({ junction, levelId, to, among, dot, pointed, held }: { junction: Junction; levelId: Id; to: Vec2 | null; among?: Among; dot: RefObject<Mesh | null>; pointed: boolean; held: boolean }) {
+function DotNumber({ junction, levelId, to, wallId, dot, pointed, held }: { junction: Junction; levelId: Id; to: Vec2 | null; wallId?: Id; dot: RefObject<Mesh | null>; pointed: boolean; held: boolean }) {
   const doc = useHouse((s) => s.doc)
   const { point } = junction
-  const own = among && doc.walls[among.wallId]
+  const own = wallId === undefined ? undefined : doc.walls[wallId]
   // Its own first, then those that share the corner.
   const moved = useMemo(() => {
     const walls = to ? movedWalls(doc, levelId, point, to) : []
@@ -160,13 +160,12 @@ interface Session {
 
 /** What a dot has when it stands among a wall's other handles. */
 interface Among {
-  /** the wall whose end it is */
-  wallId: Id
   crowd: HandleCrowd
   rank: number
 }
 
-function JunctionDot({ junction, levelId, base, among }: { junction: Junction; levelId: Id; base: number; among?: Among }) {
+/** `wallId`: the one wall selected, whose end it is. */
+function JunctionDot({ junction, levelId, base, wallId, among }: { junction: Junction; levelId: Id; base: number; wallId?: Id; among?: Among }) {
   const { point, wallIds } = junction
   const top = useTop(wallIds)
   // Events can outrun renders, so the handlers read the ref; the state is what is drawn.
@@ -228,7 +227,7 @@ function JunctionDot({ junction, levelId, base, among }: { junction: Junction; l
       setHeld(false)
       target.releasePointerCapture(event.pointerId)
       if (!commit || finished.to !== null) keepClick(event)
-      if (commit && finished.to && useHouse.getState().doc === finished.doc) applyMove(levelId, point, finished.to, among?.wallId)
+      if (commit && finished.to && useHouse.getState().doc === finished.doc) applyMove(levelId, point, finished.to, among && wallId)
     }
     // On the window, so a release anywhere ends the drag, even above the horizon.
     const released = (up: PointerEvent) => {
@@ -279,7 +278,7 @@ function JunctionDot({ junction, levelId, base, among }: { junction: Junction; l
   return (
     <>
       {to ? <Preview levelId={levelId} from={point} to={to} /> : null}
-      <DotNumber junction={junction} levelId={levelId} to={to} among={among} dot={dot} pointed={hovered} held={held} />
+      <DotNumber junction={junction} levelId={levelId} to={to} wallId={wallId} dot={dot} pointed={hovered} held={held} />
       <mesh
         ref={dot}
         name="junction-handle"
@@ -304,27 +303,34 @@ function JunctionDot({ junction, levelId, base, among }: { junction: Junction; l
   )
 }
 
-/** The dots of the selected walls of the active level. Keyed by level and point, so a drag never carries over to another. */
+/**
+ * The dots of the selected walls of the active level, v57 of one selected alone also on a storey below, where its other handles are too.
+ * Keyed by level and point, so a drag never carries over to another.
+ */
 function Dots() {
-  const { id: levelId, base } = useActiveLevel()
+  const active = useActiveLevel()
   const doc = useHouse((s) => s.doc)
   const selected = useUI((s) => s.selected)
+  const [one] = selected
+  const wallId = selected.length === 1 && one.kind === 'wall' && Object.hasOwn(doc.walls, one.id) ? one.id : undefined
+  const place = useLevelPlace(wallId === undefined ? active.id : doc.walls[wallId].levelId)
+  const [levelId, base] = wallId === undefined || place.relation === 'above' ? [active.id, active.base] : [doc.walls[wallId].levelId, place.base]
   const junctions = useMemo(
     () => selectedJunctions(doc, levelId, selected.filter((one) => one.kind === 'wall').map((one) => one.id)),
     [doc, levelId, selected],
   )
   return junctions.map((junction) => (
-    <JunctionDot key={`${levelId}:${junction.point.x},${junction.point.z}`} junction={junction} levelId={levelId} base={base} />
+    <JunctionDot key={`${levelId}:${junction.point.x},${junction.point.z}`} junction={junction} levelId={levelId} base={base} wallId={wallId} />
   ))
 }
 
 /** v57 (SPEC v57 rules 16 and 17): the two ends of the wall selected alone, among its other handles. */
 export function WallEnds({ wall, crowd, rank }: { wall: Wall; crowd: HandleCrowd; rank: number }) {
-  const { base } = useActiveLevel()
+  const { base } = useLevelPlace(wall.levelId)
   const doc = useHouse((s) => s.doc)
-  const among = useMemo(() => ({ wallId: wall.id, crowd, rank }), [wall.id, crowd, rank])
+  const among = useMemo(() => ({ crowd, rank }), [crowd, rank])
   return selectedJunctions(doc, wall.levelId, [wall.id]).map((junction) => (
-    <JunctionDot key={`${junction.point.x},${junction.point.z}`} junction={junction} levelId={wall.levelId} base={base} among={among} />
+    <JunctionDot key={`${junction.point.x},${junction.point.z}`} junction={junction} levelId={wall.levelId} base={base} wallId={wall.id} among={among} />
   ))
 }
 

@@ -81,6 +81,19 @@
   font-weight: 700;
 }
 
+/* A room's name, typed there (SPEC v57 rule 19). */
+.hud .bar-field {
+  width: 180px;
+  min-height: 40px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--sand);
+  font: inherit;
+  font-size: 16px;
+  color: var(--ink);
+}
+
 .bar-chevron {
   width: 7px;
   height: 7px;
@@ -91,7 +104,7 @@
 }
 
 .hud .bar-icon[aria-pressed='true'],
-.hud .bar-button[aria-expanded='true'] {
+.hud .bar-button:is([aria-expanded='true'], [aria-pressed='true']) {
   background: var(--sage);
 }
 
@@ -151,6 +164,18 @@
   width: var(--beside-pop-width);
 }
 
+/* v57: it stands on the strip where there is one, for what the strip has in its head is what one is choosing for. */
+.hud:has(.strip) .texture-panel {
+  bottom: var(--above-bar);
+  height: min(560px, calc(100% - var(--above-bar) - 88px));
+}
+
+.brush-texture-name {
+  overflow: hidden;
+  max-width: 180px;
+  text-overflow: ellipsis;
+}
+
 .bar-choices {
   display: grid;
   gap: 2px;
@@ -199,7 +224,7 @@
   background: var(--sage);
 }
 
-.hud :is(.bar-more, .bar-pop) {
+.hud :is(.bar-more, .bar-wide, .bar-pop) {
   scrollbar-width: thin;
   scrollbar-color: var(--ink-soft) transparent;
 }
@@ -232,8 +257,38 @@
   }
 }
 
-/* The strip stays in the middle while there is room for More beside it, and ends at it where there is not. */
-.hud:has(.bar-more) .strip {
+/* v57 (SPEC v57 rule 21): what no card has room for, at the right, under the top bar; over the row of names where it would run into that. */
+.hud .bar-wide {
+  right: var(--edge);
+  left: auto;
+  bottom: var(--above-toolbar);
+  width: min(400px, calc(100% - 2 * var(--edge)));
+  max-height: calc(100% - var(--above-toolbar) - 96px);
+  outline: none;
+  overflow-anchor: none;
+}
+
+@media (min-width: 1960px) {
+  .hud .bar-wide {
+    bottom: var(--edge);
+    max-height: calc(100% - 96px);
+  }
+}
+
+.hud .bar-wide-line {
+  justify-content: space-between;
+  width: 100%;
+}
+
+.bar-more > .finish-picker + .option-group,
+.bar-wide > * + .option-group,
+.bar-wide > .finish-picker {
+  margin-top: 12px;
+}
+
+/* The strip stays in the middle while there is room for More beside it, and ends at it where there is not; not at one that only
+   fades out any more, for what stands where is measured as More goes (barLayout). */
+.hud:has(.bar-more:not(.bar-leaving)) .strip {
   max-width: calc(100% - 300px - 3 * var(--edge));
   translate: max(-50%, calc(300px + 2 * var(--edge) - 50vw)) 0;
 }
@@ -244,22 +299,22 @@
     max-height: 40%;
   }
 
-  .hud:has(.bar-more) .strip {
+  .hud:has(.bar-more:not(.bar-leaving)) .strip {
     max-width: calc(100% - 2 * var(--edge));
     translate: -50% 0;
   }
 }
 
 /* What the cards share is smaller there (12 px words, 28 px chips): here nothing is under 14 px and 40 px (rule 52). */
-.hud :is(.bar-more, .bar-pop) :is(button, input, select, label, legend, p, span, output) {
+.hud :is(.bar-more, .bar-wide, .bar-pop, .level-card) :is(button, input, select, label, legend, p, span, output) {
   font-size: 14px;
 }
 
-.hud .bar-more :is(button, select, input:not([type='checkbox'])) {
+.hud :is(.bar-more, .bar-wide, .level-card) :is(button, select, input:not([type='checkbox'])) {
   min-height: 40px;
 }
 
-.hud :is(.bar-more, .bar-pop) :is(.option-button, .stepper input, .bar-choice, .texture-current) {
+.hud :is(.bar-more, .bar-wide, .bar-pop, .level-card) :is(.option-button, .stepper input, .bar-choice, .texture-current, .pc-choice, .pc-picker-name) {
   font-size: 16px;
 }
 
@@ -276,6 +331,17 @@
   margin-top: 8px;
 }
 
+/* v57: a row of buttons that follows a kind's own row of them stands off as the lines do. */
+.bar-more > .option-row + .option-row {
+  margin-top: 8px;
+}
+
+/* What a kind says of itself between the lines, and the buttons that stand in none. */
+.hud .bar-more > .bar-said {
+  margin: 12px 0;
+  font-size: 14px;
+}
+
 .bar-more > .bar-problem + .option-group {
   margin-top: 12px;
 }
@@ -288,13 +354,18 @@
   box-shadow: 0 0 0 8px var(--cream);
 }
 
+/* Beside More's scroll bar there is no room for eight. */
+.bar-more .finish-chips {
+  grid-template-columns: repeat(auto-fill, 40px);
+}
+
 .bar-pop .finish-chips {
   grid-template-columns: repeat(7, 40px);
   gap: 4px;
   justify-content: space-between;
 }
 
-.bar-pop .finish-custom {
+:is(.bar-more, .bar-wide, .bar-pop) .finish-custom {
   min-height: 40px;
 }
 
@@ -317,6 +388,19 @@
   width: 60%;
   height: 60%;
   color: var(--ink-soft);
+}
+
+/* v57: a saved part from above. Its lines are as thin however large it is. */
+.look > .part-plan {
+  width: 100%;
+  height: 100%;
+}
+
+.part-plan path {
+  stroke: var(--ink);
+  stroke-width: 1px;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
 }
 
 .hud .bar-look {
@@ -434,7 +518,20 @@
   font-size: 16px;
 }
 
-/* The head never makes the strip wider than its pictures: what it says goes on to a second line first. */
+/* With two or three pictures the strip is wider than they are, so that what it says has room. */
+.strip:has(#strip-says:not(:empty)) {
+  min-width: min(480px, calc(100% - 2 * var(--edge)));
+}
+
+.strip:has(#strip-says:not(:empty)):has(.strip-buttons) {
+  min-width: min(760px, calc(100% - 2 * var(--edge)));
+}
+
+.strip .side-line {
+  justify-content: safe center;
+}
+
+/* Else the head never makes the strip wider than its pictures: what it says goes on to a second line first. */
 .strip-head {
   display: flex;
   align-items: center;
@@ -475,10 +572,18 @@
 }
 
 .hud .strip-button {
+  overflow: hidden;
   min-height: 40px;
+  max-width: 260px;
   padding: 0 12px;
   border-radius: 12px;
   font-size: 16px;
+}
+
+/* "Delete" with the name a person gave. */
+.hud .strip-button:not([aria-pressed]) {
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .hud .strip-button[aria-pressed='true'] {
@@ -545,9 +650,14 @@
   width: 100%;
 }
 
-/* A long one goes on to a second line, and its picture stays level with the others. */
+/* A long one goes on to a second line, and its picture stays level with the others. Saved parts have names people gave them: of any length. */
 .picture-name {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
   line-height: 20px;
+  overflow-wrap: anywhere;
   text-wrap: balance;
 }
 
@@ -657,6 +767,7 @@
 
 .bar[data-spot] .bar-body,
 .bar-more,
+.bar-wide,
 .bar-pop,
 .strip,
 .hand-line {
@@ -693,6 +804,7 @@
 
   .bar[data-spot] .bar-body,
   .bar-more,
+  .bar-wide,
   .bar-pop {
     animation-name: bar-grow;
   }

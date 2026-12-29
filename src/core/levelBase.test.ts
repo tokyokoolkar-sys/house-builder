@@ -122,7 +122,7 @@ describe('setLevelBase', () => {
     house().load(built)
     // l2 must clear the ground's top (4.2), but then l3 would be less than 0.5 m over it
     expect(setLevelBase('l2', 4.2)).toBe(false)
-    expect(toasts()[0]).toMatch(/Level 2 has no room to move/)
+    expect(toasts()[0]).toMatch(/Storey 3 has no room to move/)
     expect(house().canUndo).toBe(false)
   })
 
@@ -150,7 +150,7 @@ describe('setLevelHeight with a level at a base of its own above', () => {
     house().load(built)
     // the ground at 3.1 m would reach the slab of l2 (3.2 - 0.2)
     expect(setLevelHeight('ground', 3.1)).toBe(false)
-    expect(toasts()[0]).toMatch(/Level 2 would be too close/)
+    expect(toasts()[0]).toMatch(/Storey 3 would be too close/)
     expect(setLevelHeight('ground', 2.9)).toBe(true)
   })
 })

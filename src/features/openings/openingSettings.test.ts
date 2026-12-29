@@ -9,6 +9,7 @@ import type { Opening } from '../../core/types'
 import { useUI } from '../../core/ui'
 import { takePart } from '../bar/barStore'
 import { pickNew } from '../bar/looks'
+import { CAP_TOAST } from '../catalog/catalogRules'
 import { docWith } from '../walls/testDocs'
 import { editOpeningGlass, editOpeningGlazing, editOpeningUnit, patchOpenings, pictureOpenings } from './edit'
 import { FIRST_OPENINGS, OPENING_KEY, partInHand, readOpeningSettings, useOpeningSettings } from './openingSettings'
@@ -75,6 +76,31 @@ describe('the next one', () => {
   })
 })
 
+describe('textures the next one takes after (v40 rule 4)', () => {
+  const texture = (id: string) => ({ id, scale: 1, turn: 0 as const })
+  const wearing = (id: string) => ({ kind: 'wood' as const, color: '#336655' as const, texture: texture(id) })
+
+  it.each([
+    ['none, and both come without', 16, [undefined, undefined]],
+    ['one, and the frame has it', 15, [texture('new_frame'), undefined]],
+    ['two', 14, [texture('new_frame'), texture('new_leaf')]],
+  ])('with room for %s', (_what, uses, comes) => {
+    const house = structuredClone(doc())
+    for (let i = 0; i < uses; i++) house.openings[`t${i}`] = opening(`t${i}`, 40 + i, { frame: wearing(`full_${i}`) })
+    useHouse.getState().load(house)
+    useOpeningSettings.setState((all) => ({ door: { ...all.door, used: { ...all.door.used, frame: wearing('new_frame'), leaf: wearing('new_leaf') } } }))
+    takePart('door')
+    const messages = () => ui().toasts.map(({ message }) => message)
+    for (let twice = 0; twice < 2; twice++) {
+      const { frame, leaf } = placed()
+      expect([frame.texture, leaf.texture]).toEqual(comes)
+      expect([frame.color, leaf.color]).toEqual(['#336655', '#336655'])
+      // Once, not at every door.
+      expect(messages()).toEqual(uses > 14 ? [CAP_TOAST] : [])
+    }
+  })
+})
+
 describe('what is changed by hand on one is as the next of its sort has it', () => {
   it('its frame, glass, thickness and frame colour; the other sort keeps its own', () => {
     patchOpenings('win', { style: 'modern' })
@@ -109,6 +135,23 @@ describe('what is changed by hand on one is as the next of its sort has it', () 
     useHouse.getState().undo()
     pickNew('window', 'window:small')
     expect(placed()).toMatchObject({ width: 0.8, panes: { across: 1, down: 1 }, glass: { pattern: 'ribs' }, frame: { color: 'forest' } })
+  })
+
+  const blocks = { pattern: 'blocks', size: 0.2, tint: 'clear', roughness: 0 } as const
+  it('with blocks used last by a Door, the picture Sliding places a door of clear glass (rule 45)', () => {
+    useOpeningSettings.setState((all) => ({ door: { ...all.door, used: { ...all.door.used, glass: blocks, glazing: 'sliding' } } }))
+    pickNew('door', 'door:glass')
+    expect(placed().glass).toBeUndefined()
+    expect(placed().glazing).toBeUndefined()
+  })
+
+  it('a sliding door given glass blocks is a window from then on, and it is the next window that has them', () => {
+    pictureOpenings('door', 'door:glass')
+    editOpeningGlass('door', blocks)
+    pickNew('door', 'door:glass')
+    expect(placed().glass).toBeUndefined()
+    takePart('window')
+    expect(placed().glass).toEqual(blocks)
   })
 
   it('a Glass door slides, whatever the last one did', () => {

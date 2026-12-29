@@ -1,6 +1,6 @@
 // The look (SPEC v21 rule 1): which look a page starts with, what Plan and Elevation draw, and where the choice is kept.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { currentLook, effectiveLook, LOOK_KEY, type Look, onLookChange, otherLook, startingLook, useLookStore } from './look'
+import { currentLook, effectiveLook, LOOK_KEY, type Look, onLookChange, startingLook, useLookStore } from './look'
 import { useUI } from './ui'
 
 describe('startingLook', () => {
@@ -36,11 +36,6 @@ describe('effectiveLook', () => {
     expect(effectiveLook('new', 'orbit')).toBe('new')
     expect(effectiveLook('new', 'walk')).toBe('new')
     expect(effectiveLook('classic', 'orbit')).toBe('classic')
-  })
-
-  it('the switch flips between the two looks', () => {
-    expect(otherLook('classic')).toBe('new')
-    expect(otherLook('new')).toBe('classic')
   })
 })
 

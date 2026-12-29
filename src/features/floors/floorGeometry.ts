@@ -5,12 +5,12 @@ import { pointInPolygon } from '../../core/geometry'
 import { levelAbove, wallsOnLevel } from '../../core/levels'
 import { useHouse } from '../../core/store'
 import { houseView, useView } from '../../core/view'
-import type { FloorShape, HouseDoc, Id, Stair, Vec2 } from '../../core/types'
+import type { FloorShape, HouseDoc, Id, Vec2 } from '../../core/types'
 import { holedFloorGeometry } from './ceilingGeometry'
 import { heldAt } from './besideWindows'
 import { floorCuts, patchSlabs } from './fit'
 import { besideKey, floorsBeside, flushOutline, growing, overWallsBelow } from './flush'
-import { useStairDrag } from '../stairs/stairDrag'
+import { heldStairs, useStairDrag, type StairDrag } from '../stairs/stairDrag'
 import { segmentToPolygon } from '../stairs/stairRules'
 import { freeAtTop } from '../walls/joins'
 import { floorWallBodies, floorWallBodiesKey, nearSides, throughWallBodies } from './besideWalls'
@@ -239,17 +239,18 @@ function touches(outline: readonly Vec2[], hole: readonly Vec2[]): boolean {
 }
 
 /** What is cut out of each level of one house, worked out once for everything drawn on it: its voids do not wait on a held stair. */
-let cutOut: { doc: HouseDoc; voids: Map<Id, OwnedHole[]>; stairs: Map<Id, { held: Stair | null; holes: OwnedHole[] }> } | null = null
+let cutOut: { doc: HouseDoc; voids: Map<Id, OwnedHole[]>; stairs: Map<Id, { held: StairDrag | null; holes: OwnedHole[] }> } | null = null
 
 function levelHoles(levelId: Id, withVoids: boolean): OwnedHole[] {
   const { doc } = useHouse.getState()
   if (cutOut?.doc !== doc) cutOut = { doc, voids: new Map(), stairs: new Map() }
-  // v55 (SPEC v55 rule 31): the stair an arrow holds as it is shown, for the level its hole is in; every other stair as it is.
+  // v55 (SPEC v55 rule 31): the stairs an arrow holds as they are shown, for the level their holes are in; every other stair as it is.
   const { drag } = useStairDrag.getState()
-  const held = drag?.arrow && doc.stairs[drag.stair.id] && levelAbove(doc, drag.stair.levelId)?.id === levelId ? drag.stair : null
+  const shown = heldStairs(drag).filter(({ id }) => doc.stairs[id])
+  const held = shown.some((stair) => levelAbove(doc, stair.levelId)?.id === levelId) ? drag : null
   let stairs = cutOut.stairs.get(levelId)
   if (!stairs || stairs.held !== held) {
-    stairs = { held, holes: ownedStairHoles(held ? { ...doc, stairs: { ...doc.stairs, [held.id]: held } } : doc, levelId) }
+    stairs = { held, holes: ownedStairHoles(held ? { ...doc, stairs: { ...doc.stairs, ...Object.fromEntries(shown.map((stair) => [stair.id, stair])) } } : doc, levelId) }
     cutOut.stairs.set(levelId, stairs)
   }
   if (!withVoids) return stairs.holes

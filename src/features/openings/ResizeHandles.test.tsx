@@ -212,12 +212,10 @@ describe('resize handles', () => {
     expect(colour()).toBe(HANDLE_COLOR)
   })
 
-  it('are not there in edit mode (SPEC v9 Q4)', async () => {
+  it('stay in edit mode (SPEC v57 rule 14, before v9 Q4)', async () => {
     await setUp()
     await mount()
     await act(async () => useUI.getState().setEditing(true))
-    expect(object('resize-end')).toBeUndefined()
-    await act(async () => useUI.getState().setEditing(false))
     expect(object('resize-end')).toBeDefined()
   })
 

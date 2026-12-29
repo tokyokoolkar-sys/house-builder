@@ -27,6 +27,7 @@ import { useLastUnit } from './lastUnit'
 import { openingToPlace, unitToPlace } from './placeOpening'
 import { movedTo } from './drag'
 import { openingLine, type Line } from './runLine'
+import { slidesIn } from './openingLook'
 
 const VALID_OPACITY = 0.4
 const PART_OPACITY = 0.75
@@ -97,8 +98,8 @@ const tintOnly = (tint: string, opacity = PART_OPACITY) => {
 
 /** A first opening's finish: the tint stands in for its colour, and only its grain shows. */
 function partMaterial(material: PartMaterial, style: Opening['style'], tint: string) {
-  // The handles are brass, which takes no finish: they show as the tint alone. v34: a unit's spacers show as the frame.
-  if (material === 'brass') return tintOnly(tint)
+  // The handles are brass and the rails and bars steel, which take no finish: they show as the tint alone. v34: a unit's spacers show as the frame.
+  if (material === 'brass' || material === 'steel') return tintOnly(tint)
   const finish = material === 'leaf' ? DEFAULT_FINISH.leaf() : DEFAULT_FINISH.frame(style)
   return surfaceMaterial('trim', finish, { tint, opacity: PART_OPACITY })
 }
@@ -162,7 +163,8 @@ function Ghost({ opening, ignoreId, unit, cut = false, corners }: Shown & { corn
   // walls under it, as the opening will be drawn. Its glass is no unit there (SPEC v34 rule 1).
   const drawn = openingLine(doc, opening)
   const line = bendsWithWall(opening) && drawn && !drawn.straight ? drawn.line : null
-  const of: GhostOf = { spec, flip, depth, wall: { thickness: wall.thickness, offset: wall.offset }, unit: line ? undefined : unit, corners, cut }
+  // v57: a sliding door's panels, as the opening would be placed (SPEC v57 rule 46); in the text, so that the meshes follow it.
+  const of: GhostOf = { spec, flip, depth, wall: { thickness: wall.thickness, offset: wall.offset }, unit: line ? undefined : unit, corners, cut, slides: slidesIn(doc, wall, opening) }
   // v13: the sill counts from the wall's bottom, which may stand on a platform.
   const base = levelBase(doc, wall.levelId) + bottomOf(wall)
   const { center, rotationY } = openingPlacement(wall, offset, width)

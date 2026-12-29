@@ -6,6 +6,7 @@ import { runOf } from './alongRun'
 import { cornerCuts, type CornerCut } from './corner'
 import { endsAtCorners, SAME } from './cornerEnd'
 import { holePart, openingParts, openingSite, type OpeningPart } from './openingModel'
+import { drawnParts } from './slidingDoor'
 
 /** What a ghost's look goes by, and not where it stands. */
 export interface GhostOf {
@@ -17,6 +18,8 @@ export interface GhostOf {
   corners?: readonly CornerCut[]
   /** the wall has its hole already: a held handle's. Else it is whole, and hides all that does not stand out of its faces */
   cut: boolean
+  /** v57: drawn as a sliding door's panels (slidingDoor.ts) */
+  slides?: boolean
 }
 
 export interface GhostLook {
@@ -26,7 +29,7 @@ export interface GhostLook {
 }
 
 /** How far a part stands out of a wall that is whole: a leaf less than the frame round it. */
-const PROUD = { frame: 0.02, leaf: 0.01, glass: 0.02 }
+const PROUD = { frame: 0.02, leaf: 0.01, glass: 0.02, steel: 0.02 }
 
 /** The part reaching out of both faces of the wall, wherever in it it stands. */
 function throughWall(part: OpeningPart, wall: GhostOf['wall']): OpeningPart {
@@ -44,6 +47,37 @@ function throughWall(part: OpeningPart, wall: GhostOf['wall']): OpeningPart {
   return { ...part, size: [width + end - start, height, to - from], position: [x + (start + end) / 2, y, middle] }
 }
 
+/**
+ * v57 (SPEC v57 rule 43): the parts of a ghost in a wall that is whole. Of the handles only those on the face the door hangs on stay,
+ * each out on the leaf or panel it stands on: its back at the wall's face and out by what that part stands out by. A pull bar is
+ * out of its panel's outer face; the rails are in the floor and are left out. Parts that come out the same box are kept once.
+ */
+function throughWalls(parts: readonly OpeningPart[], wall: GhostOf['wall'], flip: boolean): OpeningPart[] {
+  const face = flip ? 1 : -1
+  const { left, right } = wallSides(wall)
+  const out: OpeningPart[] = []
+  for (const part of parts) {
+    let next: OpeningPart
+    if (part.side !== undefined) {
+      if (part.side !== face) continue
+      const proud = part.material === 'brass' ? PROUD.leaf : PROUD.frame
+      const z = (part.side === 1 ? right : -left) + part.side * proud
+      next = { ...part, position: [part.position[0], part.position[1], z] }
+    } else if (part.material === 'steel') {
+      continue
+    } else {
+      next = throughWall(part, wall)
+    }
+    // Drawn twice, a box that is seen through shows as a darker strip.
+    if (!out.some((part) => sameBox(part, next))) out.push(next)
+  }
+  return out
+}
+
+/** The same box of the same material, to a micrometre: the uprights of two panels that lie on each other differ by a rounding error. */
+const sameBox = (a: OpeningPart, b: OpeningPart): boolean =>
+  a.material === b.material && a.size.every((v, i) => Math.abs(v - b.size[i]) < 1e-6) && a.position.every((v, i) => Math.abs(v - b.position[i]) < 1e-6)
+
 /** A bare hole has no parts: a thin rim shows where it will be, none along the floor. */
 function rimOf(spec: OpeningSpec, flip: boolean, site: ReturnType<typeof openingSite>): OpeningPart[] {
   const rim = openingParts({ ...spec, fill: 'glass', style: 'modern', panes: { across: 1, down: 1 } }, flip, site).filter(({ material }) => material === 'frame')
@@ -51,15 +85,15 @@ function rimOf(spec: OpeningSpec, flip: boolean, site: ReturnType<typeof opening
   return spec.sill > 0 ? rim : rim.filter((part) => !isThreshold(part))
 }
 
-export function ghostLook({ spec, flip, depth, wall, unit, corners, cut }: GhostOf): GhostLook {
+export function ghostLook({ spec, flip, depth, wall, unit, corners, cut, slides = false }: GhostOf): GhostLook {
   const site = openingSite(wall, { depth })
   // v34: with the unit the opening has or will get, so its bars and spacers are as placed (SPEC v34 rules 5, 6, 9).
-  const own = spec.fill === 'none' ? rimOf(spec, flip, site) : openingParts(spec, flip, site, corners, unit).filter(({ material }) => material !== 'glass')
+  const own = spec.fill === 'none' ? rimOf(spec, flip, site) : drawnParts(spec, flip, slides, site, corners, unit).filter(({ material }) => material !== 'glass')
   const plain = holePart(spec, site)
   // At a corner it goes on to the mitre, as the rail over it does.
   const rail = corners?.length ? own.reduce((a, b) => (b.position[1] > a.position[1] ? b : a)) : null
   const hole: OpeningPart = rail ? { ...plain, size: [rail.size[0], plain.size[1], plain.size[2]], position: [rail.position[0], plain.position[1], plain.position[2]], slant: rail.slant } : plain
-  return cut ? { hole, parts: own } : { hole: throughWall(hole, wall), parts: own.map((part) => throughWall(part, wall)) }
+  return cut ? { hole, parts: own } : { hole: throughWall(hole, wall), parts: throughWalls(own, wall, flip) }
 }
 
 const NO_CUTS: ReadonlyMap<Id, CornerCut[]> = new Map()

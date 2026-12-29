@@ -149,13 +149,15 @@ export interface PickerPart {
 
 interface PickerProps {
   parts: readonly PickerPart[]
-  /** told when the user picks another part, e.g. so a lower band knows which side was last chosen */
-  onPart?: (key: string) => void
+  /** what the switch is called; absent = "Part" */
+  name?: string
+  /** the part it begins on; absent = the first */
+  first?: string
 }
 
 /** The part switch (only when there are several parts) and the finish rows of the chosen part, edited in place. */
-export function FinishPicker({ parts, onPart }: PickerProps) {
-  const [chosen, setChosen] = useState(parts[0]?.key)
+export function FinishPicker({ parts, name = 'Part', first }: PickerProps) {
+  const [chosen, setChosen] = useState(first ?? parts[0]?.key)
   const customs = useHouse((s) => s.doc.customColors)
   const active = parts.find((p) => p.key === chosen) ?? parts[0]
   const read = useHouse((s) => (active?.part ? active.part.read(s.doc) : undefined))
@@ -168,15 +170,12 @@ export function FinishPicker({ parts, onPart }: PickerProps) {
   return (
     <div className="finish-picker">
       {parts.length > 1 ? (
-        <OptionGroup label="Part">
+        <OptionGroup label={name}>
           {parts.map((p) => (
             <OptionButton
               key={p.key}
               selected={p.key === active.key}
-              onClick={() => {
-                setChosen(p.key)
-                onPart?.(p.key)
-              }}
+              onClick={() => setChosen(p.key)}
             >
               {p.label}
             </OptionButton>

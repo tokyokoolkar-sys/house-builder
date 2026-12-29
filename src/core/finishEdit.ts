@@ -1,7 +1,7 @@
 // One-commit finish edits. Every card edits a "part" (a wall side, a roof's slopes, a room's ceiling...)
 // through the same two functions, so each change is one undo step for one object and one part (Q15).
 import { BAND_DEFAULT, BAND_MAX, BAND_MIN, BAND_STEP, FLOOR_FINISH_KINDS, ROOF_FINISH_KINDS, STAIR_FINISH_KINDS, TRIM_FINISH_KINDS, WALL_FINISH_KINDS } from './constants'
-import { refusedText } from './editEach'
+import { editEach, given, patched, refusedText, shared, type Given, type Ids } from './editEach'
 import { DEFAULT_FINISH, NATURAL, rememberCustom, withKind, type FinishFamily } from './finishes'
 import { clearOwnSlabPaints, hasOwnSlabPaints, rimKey } from './slabPaint'
 import { STYLE_COLOURS } from './stairStyles'
@@ -39,6 +39,14 @@ export interface FinishPart {
   /** v57 (SPEC v57 rule 25): the parts it stands for, where several things are changed together: each takes a change as if it alone were selected */
   each?: readonly FinishPart[]
 }
+
+/** One part that stands for all of these: it shows the last one's, and a pick is given to each by itself. */
+export const partsAsOne = (parts: readonly FinishPart[]): FinishPart => ({
+  ...parts[parts.length - 1],
+  each: parts,
+  write: (draft, finish) => parts.forEach((one) => one.write(draft, finish)),
+  mixed: (doc) => parts.some((one) => one.mixed?.(doc) === true) || shared(parts, (one) => one.read(doc)).mixed,
+})
 
 const natural = (family: FinishFamily) => NATURAL[family] as Record<string, ColorRef>
 
@@ -449,13 +457,9 @@ export const wallSkinPart = (id: Id, which: WallSkinPart, shown: (doc: HouseDoc,
   standInWhole: true,
 })
 
-/** Back to "Same as outside": removes the wall's own ends or top finish. No commit when it has none. */
-export function resetWallSkin(id: Id, which: WallSkinPart): boolean {
-  const { doc, commit } = useHouse.getState()
-  if (!own(doc.walls, id)?.[which]) return false
-  commit(which === 'ends' ? 'Wall ends reset' : 'Wall top reset', (draft) => void delete draft.walls[id][which])
-  return true
-}
+/** Back to "Same as outside": removes the walls' own ends or top finish. No commit when none has one. */
+export const resetWallSkin = (ids: Ids, which: WallSkinPart): boolean =>
+  editEach(which === 'ends' ? 'Wall ends reset' : 'Wall top reset', 'wall', ids, (wall) => patched(wall, { [which]: undefined })).length > 0
 
 /** The level whose slab can have an edge finish: any but the ground. */
 const upperLevel = (doc: HouseDoc, id: Id) => doc.levels.slice(1).find((level) => level.id === id)
@@ -552,40 +556,31 @@ export function resetSlabEdge(levelId: Id): boolean {
 
 const roundTenth = (value: number) => Math.round(value * 10) / 10
 
-/** Turns a side's lower band on (brick, 1.0 m) or off. No commit when it already is so. */
-export function setBand(wallId: Id, side: Side, on: boolean): boolean {
-  const { doc, commit } = useHouse.getState()
-  const wall = own(doc.walls, wallId)
-  if (!wall || Boolean(wall.band?.[side]) === on) return false
-  commit(`Lower band ${on ? 'on' : 'off'}`, (draft) => {
-    const target = draft.walls[wallId]
-    if (on) {
-      target.band = { ...target.band, [side]: { height: BAND_DEFAULT, finish: { kind: 'brick', color: NATURAL.wall.brick } } }
-      return
-    }
-    delete target.band?.[side]
-    // Both sides gone: the wall has no band at all.
-    if (target.band && !target.band.left && !target.band.right) delete target.band
-  })
-  return true
-}
+/** A side of a wall, or of several each its own ("outside"). */
+export type SideOf = Side | ((id: Id) => Side)
+const sideOf = (side: SideOf, id: Id): Side => (typeof side === 'function' ? side(id) : side)
 
-/** Sets a band's height, held within BAND_MIN..BAND_MAX. No commit when it is already so. */
-export function setBandHeight(wallId: Id, side: Side, value: number): boolean {
-  const { doc, commit } = useHouse.getState()
-  const band = own(doc.walls, wallId)?.band?.[side]
-  if (!band) return false
-  const height = roundTenth(Math.min(BAND_MAX, Math.max(BAND_MIN, value)))
-  if (height === band.height) return false
-  commit('Lower band height', (draft) => {
-    const target = draft.walls[wallId].band?.[side]
-    if (target) target.height = height
-  })
-  return true
-}
+/** Turns a side's lower band on (brick, 1.0 m) or off. No commit when it already is so. */
+export const setBand = (ids: Ids, side: SideOf, on: boolean): boolean =>
+  editEach(`Lower band ${on ? 'on' : 'off'}`, 'wall', ids, (wall) => {
+    const at = sideOf(side, wall.id)
+    if (Boolean(wall.band?.[at]) === on) return wall
+    if (on) return { ...wall, band: { ...wall.band, [at]: { height: BAND_DEFAULT, finish: { kind: 'brick', color: NATURAL.wall.brick } } } }
+    const band = { ...wall.band }
+    delete band[at]
+    // Both sides gone: the wall has no band at all.
+    return patched(wall, { band: band.left || band.right ? band : undefined })
+  }).length > 0
+
+/** Sets a band's height, held within BAND_MIN..BAND_MAX; a wall without one there is left alone. No commit when it is already so. */
+export const setBandHeight = (ids: Ids, side: SideOf, value: Given<number>): boolean =>
+  editEach('Lower band height', 'wall', ids, (wall) => {
+    const at = sideOf(side, wall.id)
+    const band = wall.band?.[at]
+    if (!band) return wall
+    const height = roundTenth(Math.min(BAND_MAX, Math.max(BAND_MIN, given(value, band.height))))
+    return { ...wall, band: { ...wall.band, [at]: { ...band, height } } }
+  }).length > 0
 
 /** One step taller or shorter, within BAND_MIN..BAND_MAX. */
-export function stepBand(wallId: Id, side: Side, direction: 1 | -1): boolean {
-  const band = own(useHouse.getState().doc.walls, wallId)?.band?.[side]
-  return band ? setBandHeight(wallId, side, band.height + direction * BAND_STEP) : false
-}
+export const stepBand = (ids: Ids, side: SideOf, direction: 1 | -1): boolean => setBandHeight(ids, side, (own) => own + direction * BAND_STEP)

@@ -18,6 +18,7 @@ import { SizeBox } from '../sizes/SizeBox'
 import { clearTypedSize, currentTypedSize, sizeKey, useTypedSize } from '../sizes/sizeStore'
 import { pointAlong, shortenToLot } from '../sizes/typedSize'
 import { formatMetres, LABEL_LIFT, labelStyle } from '../walls/label'
+import { useFloorDraft } from './floorDraft'
 import { useFloorGeometry } from './floorGeometry'
 import { previewMaterial } from './materials'
 import { addNode, canClose, closesShape, landNode, refusal, sameSpot } from './shape'
@@ -80,6 +81,11 @@ export function FloorTool() {
   }
   // Leaving the tool (or the level) drops the marker with the half-drawn shape.
   useEffect(() => () => clearSnapMark(), [])
+  const drawing = nodes.length > 0
+  useEffect(() => {
+    useFloorDraft.setState({ drawing })
+    return () => useFloorDraft.setState({ drawing: false })
+  }, [drawing])
   // Closing now would be invalid. Only a shape of three or more nodes can close at all.
   const invalid = nodes.length >= MIN_SHAPE_NODES && closeRefusal(nodes, smooth) !== null
 

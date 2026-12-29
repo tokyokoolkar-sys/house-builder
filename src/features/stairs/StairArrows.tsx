@@ -11,12 +11,13 @@ import { ArrowHandle, HANDLE_GAP_PX } from '../../scene/ArrowHandle'
 import { METRE_STEPS, type Point3 } from '../../scene/arrowMath'
 import { useHandleCrowd } from '../../scene/handleCrowd'
 import { PlanHandle } from '../../scene/PlanHandle'
+import { commonReach, tidied } from '../../scene/handled'
 import { sizeText } from '../../scene/typedSize'
 import { useUI } from '../../core/ui'
 import { flightWays } from './fit'
-import { endStairDrag, previewStair, useStairDrag } from './stairDrag'
-import { editStairClimb, saveShaped } from './stairEdit'
-import { BEND_STEPS_MIN, bending, climbing, highestClimb, shapeWords, sliding, swinging, widening, type Shaped, type StairEnd } from './stairShape'
+import { endStairDrag, heldStairs, previewStair, useStairDrag } from './stairDrag'
+import { editStairClimb, editStairSide, saveShaped } from './stairEdit'
+import { AT_ONCE, BEND_STEPS_MIN, bending, clashOf, climbed, climbing, highestClimb, shapeWords, sliding, swinging, widening, type Shaped, type StairEnd } from './stairShape'
 
 /** Rule 32: which stays where two come too close; the climb goes first. */
 const RANK = { climb: 0, width: 1, bend: 2, landing: 3, swing: 4 }
@@ -28,8 +29,6 @@ const OVER_LANDING = 0.75
 /** the swing lies this far over the floor, and its bow this far in front of the foot on screen */
 const OVER_FLOOR = 0.05
 const SWING_GAP_PX = 26
-/** a typed width is tried itself and none on the way to it: one step, longer than any */
-const AT_ONCE = 1000
 const LANDING_STEPS = { min: -99, max: 99, step: 1, fineStep: 1 }
 
 const run = ({ risers, going }: StairFlight) => (risers - 1) * going
@@ -47,8 +46,19 @@ function pullInHand() {
   }
 }
 
-/** Mounted under the select tool only, keyed by stair so a drag never carries over to another. */
-export function StairArrows({ stair }: { stair: Stair }) {
+type Pull = (size: number, step: number) => Shaped
+const widthOf = ({ width }: Stair) => width
+
+/**
+ * Mounted under the select tool only, keyed by stair so a drag never carries over to another. v57 (SPEC v57 rule 26): they stand on the
+ * last of the stairs selected and change them all, the width and the climb by as much for each. Where a stair turns and lands is its
+ * own shape, so the arrows for that are there for one alone.
+ */
+export function StairArrows({ stairs }: { stairs: readonly Stair[] }) {
+  const stair = stairs[stairs.length - 1]
+  const others = stairs.slice(0, -1)
+  const alone = others.length === 0
+  const ids = stairs.map(({ id }) => id)
   const drag = useStairDrag((s) => (s.drag?.stair.id === stair.id ? s.drag : null))
   const { base, relation } = useLevelPlace(stair.levelId)
   const doc = useHouse((s) => s.doc)
@@ -57,19 +67,42 @@ export function StairArrows({ stair }: { stair: Stair }) {
   // Rule 25: with the stair itself: what stands over the active level is not drawn.
   if (relation === 'above') return null
 
-  const show = ({ stair: next, stopped }: Shaped, says: (next: Stair, rise: number) => string, aside?: number) =>
-    previewStair(next, stopped ?? says(next, stairRise(useHouse.getState().doc, next)), aside)
+  const now = () => useHouse.getState().doc
+  const says = drag?.arrow?.says ?? null
+  // v57 (SPEC v57 rule 14): while one is held its number says what the pull makes of the stair, or what stops it.
+  const said = { text: (_: number, held: boolean) => (held ? says : null) }
+  const show = ({ stair: next, stopped }: Shaped, says: (next: Stair, rise: number) => string, aside?: number, also?: readonly Stair[]) =>
+    previewStair(next, stopped ?? says(next, stairRise(useHouse.getState().doc, next)), aside, also)
+  /** A pull at a size: the held one goes as far as it can, the others by as much, or none any further and it says why (rule 26). */
+  const resize = (name: string, size: (one: Stair) => number, held: () => Pull, along: (one: Stair) => Pull, words: (next: Stair, rise: number) => string) => (asked: number, fine?: true) => {
+    const pulls = pull.of(name, () => ({ held: held(), along: others.map(along) }))
+    const next = pulls.held(asked, stepOf(fine))
+    const by = size(next.stair) - size(stair)
+    const rest = others.map((one, i) => pulls.along[i](tidied(size(one) + by), AT_ONCE))
+    const stopped = rest.find((one) => one.stopped !== null)?.stopped ?? (alone ? null : clashOf(now(), [...rest.map((one) => one.stair), next.stair]))
+    if (stopped) return stopped
+    show(next, words, 0, rest.map((one) => one.stair))
+  }
+  const rise = (one: Stair) => stairRise(doc, one)
+  const widths = { ...commonReach(stairs.map(({ width }) => ({ value: width, min: STAIR_WIDTH_MIN, max: STAIR_WIDTH_MAX }))), ...METRE_STEPS }
+  const widthNumber = (end: StairEnd, side: Side) => ({
+    ...said,
+    word: 'Width',
+    rule: { min: STAIR_WIDTH_MIN, max: STAIR_WIDTH_MAX, step: METRE_STEPS.fineStep },
+    several: !alone,
+    onType: (wide: number) => editStairSide(ids, end, side, wide),
+  })
+  const pullWidth = (name: string, end: StairEnd, side: Side) => {
+    const pulled = (one: Stair) => widening(now(), one, end, side)
+    return resize(name, widthOf, () => pulled(stair), pulled, widthWords)
+  }
   const end = (kept: boolean) => {
     const last = useStairDrag.getState().drag
     pull.drop()
     endStairDrag(false)
-    if (kept && last?.arrow) saveShaped(last.stair)
+    if (kept) saveShaped(...heldStairs(last))
   }
-  const now = () => useHouse.getState().doc
-  const says = drag?.arrow?.says ?? null
   const common = { crowd, catchSize: CATCH }
-  // v57 (SPEC v57 rule 14): while one is held its number says what the pull makes of the stair, or what stops it.
-  const said = { text: (_: number, held: boolean) => (held ? says : null) }
   const arrow = { ...common, format: sizeText, onEnd: (value: number | null) => end(value !== null) }
   /** A typed one goes where a pull to there would; where that is stopped on the way nothing changes, and it says why. */
   const typed = ({ stair: next, stopped }: Shaped) => (stopped ? useUI.getState().toast(stopped) : saveShaped(next))
@@ -169,9 +202,9 @@ export function StairArrows({ stair }: { stair: Stair }) {
         value={stair.width}
         // At the head both sides move, each by half of what the width gains, and the arrow stays under the pointer.
         valueAt={end === 'head' ? (far, start) => start + 2 * far : undefined}
-        rule={{ min: STAIR_WIDTH_MIN, max: STAIR_WIDTH_MAX, ...METRE_STEPS }}
-        number={{ ...said, word: 'Width', onType: (wide) => typed(widening(now(), stair, end, side)(wide, AT_ONCE)) }}
-        onDrag={(wide, fine) => show(pull.of(name, () => widening(now(), stair, end, side))(wide, stepOf(fine)), widthWords)}
+        rule={widths}
+        number={widthNumber(end, side)}
+        onDrag={pullWidth(name, end, side)}
         label={end === 'foot' ? `Change stair ${side} side` : `Change stair ${side} side at the top`}
       />
     )
@@ -189,9 +222,9 @@ export function StairArrows({ stair }: { stair: Stair }) {
         at={moving.at({ f: radius, s: 0 }, moving.plan.rise)}
         direction={{ ...along, y: 0 }}
         value={stair.width}
-        rule={{ min: STAIR_WIDTH_MIN, max: STAIR_WIDTH_MAX, ...METRE_STEPS }}
-        number={{ ...said, word: 'Width', onType: (wide) => typed(widening(now(), stair, 'foot', 'right')(wide, AT_ONCE)) }}
-        onDrag={(wide, fine) => show(pull.of('outer', () => widening(now(), stair, 'foot', 'right'))(wide, stepOf(fine)), widthWords)}
+        rule={widths}
+        number={widthNumber('foot', 'right')}
+        onDrag={pullWidth('outer', 'foot', 'right')}
         label="Change stair width"
       />
     )
@@ -202,7 +235,7 @@ export function StairArrows({ stair }: { stair: Stair }) {
   const head = last ? moving.onFlight(last, run(last)) : arrival[Math.floor(arrival.length / 2)]
   return (
     <>
-      {landings.length > 0 ? (
+      {alone && landings.length > 0 ? (
         <PlanHandle
           {...common}
           name="swing"
@@ -220,8 +253,8 @@ export function StairArrows({ stair }: { stair: Stair }) {
           label="Swing first flight"
         />
       ) : null}
-      {landings.map((_, i) => slide(i))}
-      {flights.map(bend)}
+      {alone ? landings.map((_, i) => slide(i)) : null}
+      {alone ? flights.map(bend) : null}
       {spiral ? outer((moving.plan.spiral ?? spiral).radius) : [width('foot', 'right'), width('foot', 'left')]}
       {landings.length > 0 ? [width('head', 'right'), width('head', 'left')] : null}
       <ArrowHandle
@@ -232,9 +265,15 @@ export function StairArrows({ stair }: { stair: Stair }) {
         direction={{ x: 0, y: 1, z: 0 }}
         gapPx={HANDLE_GAP_PX}
         value={still.rise}
-        rule={{ min: STAIR_CLIMB_MIN, max: highestClimb(doc, stair), ...METRE_STEPS }}
-        number={{ ...said, word: 'Height', onType: (climb) => editStairClimb([stair.id], climb) }}
-        onDrag={(climb, fine) => show(pull.of('climb', () => climbing(now(), stair))(climb, stepOf(fine)), climbWords)}
+        rule={{ ...commonReach(stairs.map((one) => ({ value: rise(one), min: STAIR_CLIMB_MIN, max: highestClimb(doc, one) }))), ...METRE_STEPS }}
+        number={{
+          ...said,
+          word: 'Height',
+          rule: { min: STAIR_CLIMB_MIN, max: highestClimb(doc, stair), step: METRE_STEPS.fineStep },
+          several: !alone,
+          onType: (climb) => editStairClimb(ids, climb),
+        }}
+        onDrag={resize('climb', rise, () => climbing(now(), stair), (one) => (climb) => climbed(now(), one, climb), climbWords)}
         label="Change stair climb"
       />
     </>

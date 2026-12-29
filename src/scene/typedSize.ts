@@ -2,7 +2,7 @@
 
 /** "1.30 m" */
 export const sizeText = (metres: number): string => `${(Math.round(metres * 100) / 100 + 0).toFixed(2)} m`
-/** "15 cm", "12.5 cm": what a thickness is told in */
+/** "15 cm", "12.5 cm": what a size is told in that always stays under a metre, as a thickness */
 export const thinText = (metres: number): string => `${Number((metres * 100).toFixed(1))} cm`
 
 /** What a number reads in; '' is a count. */

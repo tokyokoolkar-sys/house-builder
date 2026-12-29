@@ -100,10 +100,10 @@ describe('a stroke with a texture on the brush', () => {
   })
 
   it('says by the pointer when a part takes no texture', () => {
-    expect(partLabel(doc(), wall('n', 'facadeB'), textured)).toBe('Facade · Side B · no texture')
-    expect(partLabel(doc(), wall('n', 'facadeA'), textured)).toBe('Facade · Side A · no texture')
+    expect(partLabel(doc(), wall('n', 'facadeB'), textured)).toBe('Pattern · Side B · no texture')
+    expect(partLabel(doc(), wall('n', 'facadeA'), textured)).toBe('Pattern · Side A · no texture')
     expect(partLabel(doc(), wall('e', 'sideA'), textured)).toBe('Wall · Side A')
-    expect(partLabel(doc(), wall('n', 'facadeB'), plain)).toBe('Facade · Side B')
+    expect(partLabel(doc(), wall('n', 'facadeB'), plain)).toBe('Pattern · Side B')
   })
 })
 
@@ -114,7 +114,7 @@ describe('a drag over a part that takes no texture (review)', () => {
     addToStroke(wall('n', 'facadeB'))
     const { stroke, skipping } = useBrush.getState()
     expect(stroke.map((one) => one.key)).toEqual([wall('e', 'sideA').key])
-    expect(skipping && partLabel(doc(), skipping, textured)).toBe('Facade · Side B · no texture')
+    expect(skipping && partLabel(doc(), skipping, textured)).toBe('Pattern · Side B · no texture')
     addToStroke(wall('s', 'sideA'))
     expect(useBrush.getState().skipping).toBeNull()
     addToStroke(wall('n', 'facadeB'))

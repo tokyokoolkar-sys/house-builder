@@ -3,10 +3,10 @@ import { BoxGeometry, BufferGeometry, Float32BufferAttribute } from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { metricUVs } from '../finishes/uv'
 import type { BentPart } from './bentOpening'
-import type { OpeningPart, Vec3Tuple } from './openingModel'
+import type { OpeningPart, PartMesh, Vec3Tuple } from './openingModel'
 import { profileMesh } from './profileMesh'
 
-export function bentGeometry({ positions, normals, uvs, indices }: BentPart): BufferGeometry {
+export function bentGeometry({ positions, normals, uvs, indices }: PartMesh): BufferGeometry {
   const geometry = new BufferGeometry()
   geometry.setAttribute('position', new Float32BufferAttribute(positions, 3))
   geometry.setAttribute('normal', new Float32BufferAttribute(normals, 3))
@@ -15,8 +15,27 @@ export function bentGeometry({ positions, normals, uvs, indices }: BentPart): Bu
   return geometry
 }
 
-/** A flat part's geometry: a box with its texture in metres, or (v16) the part's outline, stood up, or (v34) a ring. */
+/** v57: one geometry of several bent parts, as they stand in the world: the same triangles as each on its own. */
+export function mergedBentGeometry(parts: readonly BentPart[]): BufferGeometry {
+  const pieces = parts.map(bentGeometry)
+  const merged = mergeGeometries(pieces)
+  pieces.forEach((piece) => piece.dispose())
+  if (!merged) throw new Error('Parts of one material differ in their attributes')
+  return merged
+}
+
+/** v57: one geometry of several flat parts, each where it stands (partPosition): the same triangles as each on its own. */
+export function mergedGeometry(parts: readonly OpeningPart[]): BufferGeometry {
+  const pieces = parts.map((part) => partGeometry(part).translate(...partPosition(part)))
+  const merged = mergeGeometries(pieces)
+  pieces.forEach((piece) => piece.dispose())
+  if (!merged) throw new Error('Parts of one material differ in their attributes')
+  return merged
+}
+
+/** A flat part's geometry: a box with its texture in metres, or (v16) the part's outline, stood up, or (v34) a ring, or (v57) its triangles. */
 export function partGeometry(part: OpeningPart): BufferGeometry {
+  if (part.mesh) return bentGeometry(part.mesh)
   if (part.outline) return bentGeometry(profileMesh(part))
   if (part.ring !== undefined) return ringGeometry(part.size, part.ring)
   const [x, y, z] = part.size

@@ -16,6 +16,10 @@ export interface BarPlaceInput {
   view: { width: number; height: number }
   /** the right end of what stands at the left: the storeys, and More while it is open */
   left: number
+  /** the left end of what stands at the right: the wide panel while it is open, or the window's edge */
+  right: number
+  /** v57: the left end and the bottom of what stands in the corner under the top bar: a challenge's brief */
+  corner?: { left: number; bottom: number } | null
   /** the bottom of the top bar */
   ceiling: number
   /** the top of the row of tools, or of the open strip over it */
@@ -40,6 +44,8 @@ export const SIDE_GAP = 16
 export const NARROW = 1024
 /** a thing wider or higher than this share of the view fills it */
 const FILLS = 0.8
+/** over this much height under what stands in the corner the bar comes back to its place: it slides, it does not jump */
+const SLIDE = 96
 /** how much room another place must have to spare before the bar goes there */
 export const STAY_PX = 24
 
@@ -50,10 +56,12 @@ const clamp = (value: number, low: number, high: number) => Math.max(low, Math.m
  * place as soon as it has no room there, and goes to a better one only with STAY_PX to spare: so no place is taken and
  * left again by a camera that trembles.
  */
-export function barPlace({ target, bar, view, left, ceiling, floor, last }: BarPlaceInput): BarPlace {
+export function barPlace({ target, bar, view, left, right, corner = null, ceiling, floor, last }: BarPlaceInput): BarPlace {
   const [low, high] = [ceiling + EDGE_GAP, floor - EDGE_GAP - bar.height]
-  const across = (middle: number) => Math.round(clamp(middle - bar.width / 2, left + SIDE_GAP, view.width - bar.width - SIDE_GAP))
-  const docked: BarPlace = { x: across(view.width / 2), y: Math.round(high), spot: 'docked' }
+  /** its right end at this height: left of the corner's card, and of the window's edge once it is well under it */
+  const end = (y: number) => (corner ? corner.left + (right - corner.left) * clamp((y - corner.bottom - EDGE_GAP) / SLIDE, 0, 1) : right)
+  const place = (middle: number, y: number, spot: BarSpot): BarPlace => ({ x: Math.round(clamp(middle - bar.width / 2, left + SIDE_GAP, end(y) - bar.width - SIDE_GAP)), y: Math.round(y), spot })
+  const docked = place(view.width / 2, high, 'docked')
   if (!target || view.width < NARROW) return docked
 
   const spare = (spot: BarSpot) => (last === null || last === spot ? 0 : STAY_PX)
@@ -63,10 +71,10 @@ export function barPlace({ target, bar, view, left, ceiling, floor, last }: BarP
   const fits = target.right - target.left <= view.width * FILLS - away && target.bottom - target.top <= view.height * FILLS - away
   if (!seen || !fits) return docked
 
-  const x = across((target.left + target.right) / 2)
+  const middle = (target.left + target.right) / 2
   const above = target.top - CLEAR - bar.height
-  if (above - low >= spare('above')) return { x, y: Math.round(Math.min(above, high)), spot: 'above' }
+  if (above - low >= spare('above')) return place(middle, Math.min(above, high), 'above')
   const below = target.bottom + CLEAR
-  if (high - below >= spare('below')) return { x, y: Math.round(Math.max(below, low)), spot: 'below' }
+  if (high - below >= spare('below')) return place(middle, Math.max(below, low), 'below')
   return docked
 }

@@ -2,6 +2,7 @@
 import { distance } from '../../core/geometry'
 import { clampToLot, lotHalf, onLot as onTheLot, type HasLot } from '../../core/lot'
 import { movedBy, snapToGrid, wallStep } from '../../core/snap'
+import { listOf, refusedText, type Ids } from '../../core/editEach'
 import { useHouse } from '../../core/store'
 import type { HouseDoc, Id, Vec2, Wall } from '../../core/types'
 import { useUI } from '../../core/ui'
@@ -218,6 +219,12 @@ export function freeEndAt(doc: HouseDoc, levelId: Id, at: Vec2, radius: number):
   return best
 }
 
+/** v57 (SPEC v57 rule 8): whether a curve has any end on the level to carry on from. */
+export function hasFreeEnd(doc: HouseDoc, levelId: Id): boolean {
+  const walls = Object.values(doc.walls).filter((wall) => wall.levelId === levelId)
+  return walls.some((wall) => !samePoint(wall.a, wall.b) && !(meetsOther(wall.a, wall, walls) && meetsOther(wall.b, wall, walls)))
+}
+
 /**
  * The walls a Curve drag lays (SPEC v19 rule 2): one arc leaving `start` along `tangent`, or null when that arc would
  * turn more than 180°. A drag that ends where it starts lays nothing.
@@ -300,18 +307,27 @@ const SAME_BEND = 0.001
  * "Make smooth" (SPEC v11 rule 7): the wall, and the roof edges on it, take their smoothest bend as one undo
  * step. Says why it cannot; changes nothing when the wall is smooth already.
  */
-export function makeSmooth(wallId: Id): void {
-  const result = smoothWall(useHouse.getState().doc, wallId)
-  if ('error' in result) return useUI.getState().toast(result.error)
-  if (!('doc' in result)) return
-  useHouse.getState().commit('Make smooth', (draft) => {
-    draft.walls = result.doc.walls
-    draft.openings = result.doc.openings
-    draft.shapes = result.doc.shapes
-    // A member wall split or joined stays in its repeat (SPEC v13 rule 15).
-    draft.repeats = result.doc.repeats
-    draft.roofs = result.doc.roofs
-  })
+export function makeSmooth(ids: Ids): void {
+  const { doc, commit } = useHouse.getState()
+  const all = listOf(ids)
+  let next = doc
+  const refused: string[] = []
+  // v57: of several each as those before it left its corners.
+  for (const id of all) {
+    const result = smoothWall(next, id)
+    if ('error' in result) refused.push(result.error)
+    else if ('doc' in result) next = result.doc
+  }
+  if (next !== doc)
+    commit('Make smooth', (draft) => {
+      draft.walls = next.walls
+      draft.openings = next.openings
+      draft.shapes = next.shapes
+      // A member wall split or joined stays in its repeat (SPEC v13 rule 15).
+      draft.repeats = next.repeats
+      draft.roofs = next.roofs
+    })
+  if (refused.length > 0) useUI.getState().toast(refusedText(refused, all.length))
 }
 
 /** Whether "Make smooth" can change this wall: a smooth bend to take, and not already on it. */

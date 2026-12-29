@@ -1,0 +1,30 @@
+/* v57 (SPEC v57 rule 19): under the top bar at the right, where neither the storeys nor More of the street stand. */
+.challenge-brief {
+  position: absolute;
+  top: calc(var(--edge) + 72px);
+  right: var(--edge);
+  width: min(360px, calc(100% - 2 * var(--edge)));
+  padding: 10px 16px 16px;
+  border-radius: 20px;
+  background: var(--cream);
+  box-shadow: var(--shadow);
+  font-size: 16px;
+}
+
+.challenge-brief-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-right: -6px;
+}
+
+.challenge-brief h2 {
+  margin: 0;
+  font-size: 16px;
+}
+
+.challenge-brief p {
+  margin: 6px 0 0;
+  line-height: 1.4;
+  text-wrap: pretty;
+}

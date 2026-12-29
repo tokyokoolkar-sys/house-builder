@@ -1,4 +1,4 @@
-// v55 (SPEC v55 rules 36, 44 and 53): a button of the bar with a list or a picker beside it, one open at a time.
+// v55 (SPEC v55 rules 36, 44 and 53): a button of the bar, v57: or of the strip's head (SPEC v57 rule 12), with a list or a picker beside it, one open at a time.
 import { useEffect, useLayoutEffect, useRef, type FocusEvent, type KeyboardEvent, type ReactNode, type RefObject } from 'react'
 import { layout, measured, thingOutline } from './barLayout'
 import { setMenu, useBar } from './barState'
@@ -17,14 +17,14 @@ function place(panel: HTMLElement, button: HTMLElement): void {
   // As high as it would like to be, and not as it is while it grows in.
   style.maxHeight = ''
   const size = { width: panel.offsetWidth, height: panel.offsetHeight }
-  const { width, height } = layout.view
+  const { height } = layout.view
   const own = button.getBoundingClientRect()
   const thing = thingOutline()
   const { left, top, bottom, up } = panelPlace({
     button: own,
-    bar: (button.closest('.bar') ?? button).getBoundingClientRect(),
+    bar: (button.closest('.bar, .strip') ?? button).getBoundingClientRect(),
     panel: size,
-    free: { left: layout.left, top: layout.ceiling, right: width, bottom: Math.min(layout.floor, height) },
+    free: { left: layout.left, top: layout.ceiling, right: layout.right, bottom: Math.min(layout.floor, height) },
     thing,
   })
   // It goes along with the bar, held by the edge it grows from: what it holds may change its height.
@@ -39,7 +39,7 @@ function place(panel: HTMLElement, button: HTMLElement): void {
   const beside = besidePlace({
     picker: { left, right: left + size.width },
     from: layout.left,
-    to: width,
+    to: layout.right,
     panel: { width: TEXTURE.width, top: floor - Math.min(TEXTURE.height, height - TEXTURE.clear), bottom: floor },
     thing,
   })

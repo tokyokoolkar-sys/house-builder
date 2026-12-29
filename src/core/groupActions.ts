@@ -10,6 +10,7 @@ import { levelIndex, stairRise } from './levels'
 import { withRiders } from './standing'
 import { stairFootprint } from './stairs'
 import { useHouse } from './store'
+import { subscribeToolKey } from './toolKeys'
 import type { HouseDoc, Id, Selection, Stair, Vec2 } from './types'
 import { useUI } from './ui'
 
@@ -126,13 +127,17 @@ export function canTurn(doc: HouseDoc, selected: readonly Selection[]): boolean 
   return !isEmptyClip(extractGroup(doc, unfollowed(doc, selected)).clip)
 }
 
+export const WITH_THEIR_WALL = 'Doors and windows go with their wall'
+/** Several doors and windows alone: there is nothing of them to copy, mirror or keep. */
+export const goWithWalls = (selected: readonly Selection[]) => selected.length > 1 && selected.every(({ kind }) => kind === 'opening')
+
 export const canTurnSelection = () => canTurn(useHouse.getState().doc, useUI.getState().selected)
 
 /**
  * A quarter turn of the selection, seen from above. With +x to the right, +z runs down the screen, so a
- * positive angle (+x toward +z) turns clockwise: right.
+ * positive angle (+x toward +z) turns clockwise: right. While a copy waits it is that which turns, not the one it was made of.
  */
-export const turnSelection = (way: 'left' | 'right') => rotateGroup(way === 'right' ? Math.PI / 2 : -Math.PI / 2)
+export const turnSelection = (way: 'left' | 'right') => turnPlacing(way) || rotateGroup(way === 'right' ? Math.PI / 2 : -Math.PI / 2)
 
 /** 'x' mirrors left↔right (across the line along z), 'z' front↔back. A lone platform mirrors with what stands on it (v14 rule 3). */
 export function mirrorGroup(mirror: 'x' | 'z'): boolean {
@@ -154,9 +159,29 @@ export interface Placing {
   levels: Record<Id, Id>
   /** openings left out because their wall was not in the group */
   leftOut: number
+  /** v57 (SPEC v57 rule 12): quarter turns to the right, 0 to 3 */
+  turns?: number
+  /** v57: the saved part it is, for one that is */
+  part?: Id
 }
 
-export const usePlacing = create<{ placing: Placing | null }>()(() => ({ placing: null }))
+/** `opening`: the saved part whose door or window the opening tool holds, for that waits on a wall and not as a group. */
+export const usePlacing = create<{ placing: Placing | null; opening: Id | null }>()(() => ({ placing: null, opening: null }))
 
-export const startPlacing = (placing: Placing) => usePlacing.setState({ placing })
+export const startPlacing = (placing: Placing) => usePlacing.setState({ placing, opening: null })
 export const cancelPlacing = () => usePlacing.setState({ placing: null })
+
+/** Turns what waits a quarter; false where nothing does. */
+export function turnPlacing(way: 'left' | 'right'): boolean {
+  const { placing } = usePlacing.getState()
+  if (placing) usePlacing.setState({ placing: { ...placing, turns: ((placing.turns ?? 0) + (way === 'right' ? 1 : 3)) % 4 } })
+  return placing !== null
+}
+
+// The buttons a finger has for R and Esc.
+subscribeToolKey('R', () => turnPlacing('right'))
+subscribeToolKey('Escape', () => {
+  if (!usePlacing.getState().placing) return false
+  cancelPlacing()
+  return true
+})

@@ -5,7 +5,7 @@ import { canTurnSelection, cancelPlacing, turnSelection, usePlacing } from './gr
 import { stepActiveLevel } from './levels'
 import { watchAlt } from './noSnap'
 import { useHouse } from './store'
-import { resetRoom } from '../features/rooms/roomEdit'
+import { resetRooms } from '../features/rooms/roomEdit'
 import { emitToolKey, emitTypedKey } from './toolKeys'
 import { emptyHand, takePart, useBar } from '../features/bar/barStore'
 import { enterBar } from '../features/bar/enterBar'
@@ -28,11 +28,8 @@ type KeyPress = Pick<
 function handKey(key: string, inHand = useBar.getState().part): boolean {
   const part = partForKey(key, inHand)
   if (part) takePart(part)
-  else if (key === '1') {
-    // A copy that waits to be placed is in the hand too.
-    cancelPlacing()
-    emptyHand()
-  } else return false
+  else if (key === '1') emptyHand()
+  else return false
   return true
 }
 
@@ -49,14 +46,14 @@ const escapesInput = (event: KeyPress) => event.key === 'Escape' && UNTYPED.incl
 function deleteTarget(): void {
   const { hoveredNode, pickedNode } = useUI.getState()
   const house = useHouse.getState()
-  const { selection } = useUI.getState()
+  const { selected } = useUI.getState()
   // v20 rule 5: a finger has no hover, so the node it tapped stands in for it.
   const node = hoveredNode ?? (isEditing(useUI.getState()) ? pickedNode : null)
   if (node) house.deleteShapeNode(node.kind, node.id, node.index)
   // A dormer goes and its roof stays (SPEC v57 rule 18).
   else if (removeHeld()) return
-  // A room is derived and cannot be removed: Delete puts it back to oak and chalk, or does nothing.
-  else if (selection?.kind === 'room') resetRoom(selection)
+  // A room is derived and cannot be removed: Delete puts it back to oak and chalk, or does nothing; v57: and several alike.
+  else if (selected.length > 0 && selected.every((one) => one.kind === 'room')) resetRooms(selected.map(({ id }) => id))
   else house.deleteSelection()
 }
 
@@ -156,18 +153,12 @@ function onThePage(target: EventTarget | null): boolean {
 }
 
 /**
- * Whether a Tab pressed here is edit mode's: on the page, or on the Edit button itself, so that a click on it does not take
- * Tab away. On any other control of the HUD, Tab is the browser's, to move the focus on.
- */
-const tabIsEditMode = (target: EventTarget | null) => onThePage(target) || asElement(target)?.dataset?.editModeSwitch !== undefined
-
-/**
  * Tab switches edit mode under the select tool (SPEC v9 Q2, Q14), except while a group is being placed or
- * the focus is on a HUD control other than the Edit button. Anywhere else Tab is the browser's, to move the focus.
+ * the focus is on a control of the HUD. There Tab is the browser's, to move the focus on.
  */
 function tabKey(event: KeyPress): void {
   const ui = useUI.getState()
-  if (ui.tool !== 'select' || usePlacing.getState().placing || !tabIsEditMode(event.target)) return
+  if (ui.tool !== 'select' || usePlacing.getState().placing || !onThePage(event.target)) return
   event.preventDefault()
   // Held down, it stays where the first press put it.
   if (!event.repeat) ui.setEditing(!ui.editing)
@@ -178,9 +169,9 @@ function editEscape(): void {
   if (!emitToolKey('Escape')) useUI.getState().setEditing(false)
 }
 
-/** R turns the selection right a quarter, Shift+R left (SPEC v9 Q8); nothing when it cannot turn. */
+/** R turns the selection right a quarter, Shift+R left (SPEC v9 Q8); nothing when it cannot turn. v57: what waits to be placed goes before it. */
 function turnKey(shift: boolean): void {
-  if (usePlacing.getState().placing || !canTurnSelection()) return
+  if (!usePlacing.getState().placing && !canTurnSelection()) return
   turnSelection(shift ? 'left' : 'right')
 }
 
@@ -283,7 +274,7 @@ export function handleKeyDown(event: KeyPress): void {
       break
     case 'r':
       // The select tool's R is its own; the other tools hear theirs (the opening tool's flip, the roof tool's ridge).
-      if (ui.tool === 'select' && ui.selected.length > 0) turnKey(event.shiftKey)
+      if (ui.tool === 'select' && (ui.selected.length > 0 || usePlacing.getState().placing)) turnKey(event.shiftKey)
       else emitToolKey('R')
       break
     case 'Backspace':

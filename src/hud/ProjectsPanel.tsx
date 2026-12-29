@@ -1,9 +1,13 @@
-// The Projects menu the top bar's Projects button opens (SPEC v22 P4): New, then each project with its last change,
-// and Open, Rename, Duplicate and Delete. The open project is marked.
-import { useRef, useState } from 'react'
+// The Projects panel of the top bar (SPEC v22 P4, v57 rule 30): a new project or challenge, then each project with its last change, and Open,
+// Rename, Duplicate and Delete, the open one marked; then the house as a file, and Clear the lot.
+import { useRef, useState, type ChangeEvent } from 'react'
+import { isLotEmpty } from '../core/bulldoze'
 import { changedLabel, deleteQuestion, useProjects, type ProjectRow } from '../core/projects'
-import { deleteOne, duplicateOne, newChallenge, newProject, openProject, renameOne } from '../core/save'
+import { deleteOne, duplicateOne, exportDoc, importFile, newChallenge, newProject, openProject, renameOne } from '../core/save'
+import { useHouse } from '../core/store'
+import { startOnEmptyLot } from '../features/bar/firstRoom'
 import { renameHandlers } from './renameField'
+import { TopPanel } from './TopPanel'
 
 function RenameField({ row, onDone }: { row: ProjectRow; onDone: () => void }) {
   const cancelled = useRef(false)
@@ -22,6 +26,45 @@ function RenameField({ row, onDone }: { row: ProjectRow; onDone: () => void }) {
   )
 }
 
+const CLEAR_QUESTION = 'Clear the lot? Everything on every storey goes. Undo brings it back.'
+
+function FileRow({ onClose }: { onClose: () => void }) {
+  const lotEmpty = useHouse((s) => isLotEmpty(s.doc))
+  const picker = useRef<HTMLInputElement>(null)
+  const onPick = (event: ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0]
+    // Cleared so that picking the same file again fires another change.
+    event.target.value = ''
+    if (!file) return
+    void importFile(file).then(startOnEmptyLot)
+    onClose()
+  }
+  return (
+    <div className="option-row top-file">
+      <button type="button" className="option-button" title="Keep this house as a file, house.json" onClick={exportDoc}>
+        Export
+      </button>
+      <button type="button" className="option-button" title="Open a house file, as a new project" onClick={() => picker.current?.click()}>
+        Import
+      </button>
+      <button
+        type="button"
+        className="option-button"
+        disabled={lotEmpty}
+        title={lotEmpty ? 'The lot is empty' : undefined}
+        onClick={() => {
+          if (!window.confirm(CLEAR_QUESTION) || !useHouse.getState().clearLot()) return
+          startOnEmptyLot()
+          onClose()
+        }}
+      >
+        Clear the lot
+      </button>
+      <input ref={picker} type="file" accept=".json,application/json" onChange={onPick} hidden />
+    </div>
+  )
+}
+
 export function ProjectsPanel({ onClose }: { onClose: () => void }) {
   const projects = useProjects((s) => s.projects)
   const openId = useProjects((s) => s.openId)
@@ -29,24 +72,28 @@ export function ProjectsPanel({ onClose }: { onClose: () => void }) {
   // "changed" is read against the time the menu opened.
   const [now] = useState(() => Date.now())
   return (
-    <section className="blur-popover projects-popover level-card" aria-label="Projects" onKeyDown={(event) => event.key === 'Escape' && onClose()}>
+    <TopPanel label="Projects">
       <div className="option-row">
         <button
           type="button"
           className="option-button"
           title="A new project on an empty lot"
           onClick={() => {
-            if (newProject()) onClose()
+            if (!newProject()) return
+            startOnEmptyLot()
+            onClose()
           }}
         >
-          New
+          New project
         </button>
         <button
           type="button"
           className="option-button"
           title="A new challenge: an empty lot with a street, a wind and a brief"
           onClick={() => {
-            if (newChallenge()) onClose()
+            if (!newChallenge()) return
+            startOnEmptyLot()
+            onClose()
           }}
         >
           New challenge
@@ -74,7 +121,9 @@ export function ProjectsPanel({ onClose }: { onClose: () => void }) {
                 aria-pressed={open}
                 disabled={open}
                 onClick={() => {
-                  if (openProject(row.id)) onClose()
+                  if (!openProject(row.id)) return
+                  startOnEmptyLot()
+                  onClose()
                 }}
               >
                 Open
@@ -92,7 +141,8 @@ export function ProjectsPanel({ onClose }: { onClose: () => void }) {
                 title={projects.length <= 1 ? 'The last project cannot be deleted' : undefined}
                 disabled={projects.length <= 1}
                 onClick={() => {
-                  if (window.confirm(deleteQuestion(row.name))) deleteOne(row.id, row.name)
+                  // Deleting the open one opens another.
+                  if (window.confirm(deleteQuestion(row.name)) && deleteOne(row.id, row.name) && open) startOnEmptyLot()
                 }}
               >
                 Delete
@@ -101,6 +151,7 @@ export function ProjectsPanel({ onClose }: { onClose: () => void }) {
           </div>
         )
       })}
-    </section>
+      <FileRow onClose={onClose} />
+    </TopPanel>
   )
 }

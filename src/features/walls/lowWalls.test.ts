@@ -11,7 +11,7 @@ import { wallPrisms } from './footprint'
 import { wallBands, type Band } from './joins'
 import { addOpening, at, docWith, type Ends } from './testDocs'
 import { roomsFor } from './useRooms'
-import { heightText, setWallHeight } from './wallHeight'
+import { setWallHeight } from './wallHeight'
 
 /** A ground level 2.7 m high with these walls; `low` gives some of them a low top. */
 function house(walls: Record<Id, Ends>, low: Record<Id, number> = {}): HouseDoc {
@@ -43,7 +43,6 @@ describe('the Height control below the level (rule 8)', () => {
     expect(doc().walls.w.height).toBeUndefined()
     expect(doc().walls.w.heightTo).toBeUndefined()
     expect(wallTop(doc(), doc().walls.w)).toBe(1.1)
-    expect(heightText(doc(), doc().walls.w)).toBe('Low · 1.1 m')
     setWallHeight('w', 2.7)
     expect(doc().walls.w.low).toBeUndefined()
     expect(wallTop(doc(), doc().walls.w)).toBe(2.7)

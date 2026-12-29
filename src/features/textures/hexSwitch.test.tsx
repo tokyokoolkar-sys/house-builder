@@ -6,7 +6,11 @@ import list from '../catalog/catalog.json'
 import type { CatalogEntry } from '../catalog/catalogList'
 import type { TextureTarget } from '../catalog/textureChooser'
 import { TextureControls } from '../catalog/TextureRow'
-import { StreetRows } from '../site/SiteOptions'
+import { StreetMore } from '../bar/StreetMore'
+import { useHouse } from '../../core/store'
+import { putStreet, setStreetHex } from '../site/streetEdit'
+import { emptyDoc } from '../../core/doc'
+import { markup } from '../bar/testBar'
 import type { CatalogTexture } from '../../core/types'
 
 const held = vi.hoisted(() => ({ list: null as ReadonlyMap<string, unknown> | null }))
@@ -54,16 +58,13 @@ describe('the texture card and the brush card: Hex tiling Off | On (SPEC v47 rul
   })
 })
 
-describe('the Site card: Hex tiling for the street (SPEC v47 rule 14)', () => {
-  it('on by default, after Street style; off once set false', () => {
-    const on = renderToStaticMarkup(<StreetRows context={{ streets: ['top'], seed: 1, wind: 225 }} />)
-    expect(pressed(on)).toBe('On')
-    expect(on.indexOf('Street style')).toBeLessThan(on.indexOf('Hex tiling'))
-    expect(on.indexOf('Hex tiling')).toBeLessThan(on.indexOf('Neighbours'))
-    expect(pressed(renderToStaticMarkup(<StreetRows context={{ streets: ['top'], seed: 1, wind: 225, hex: false }} />))).toBe('Off')
-  })
-
-  it('no row without a street', () => {
-    expect(pressed(renderToStaticMarkup(<StreetRows context={undefined} />))).toBeNull()
+describe('More of the street: Hex tiling (SPEC v47 rule 14)', () => {
+  it('on by default; off once set so; nothing without a street', () => {
+    useHouse.getState().load(emptyDoc())
+    expect(pressed(markup(<StreetMore />))).toBeNull()
+    putStreet('top', 'suburb')
+    expect(pressed(markup(<StreetMore />))).toBe('On')
+    setStreetHex(false)
+    expect(pressed(markup(<StreetMore />))).toBe('Off')
   })
 })

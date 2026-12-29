@@ -8,18 +8,43 @@ import { glassUnitData, unitPlaceKey, type GlassUnitData } from '../../scene/gi/
 import type { CornerCut } from './corner'
 import { wallSides, wallThickness } from '../../core/wallFaces'
 import { panesShown } from './panesShown'
+import { LEVER_PLATE_TOP, leverMesh } from './handles'
 
-/** frame and leaf take the opening's own finishes; the handles are brass and the glass clear; v34: a glass unit's spacers are dark grey */
-export type PartMaterial = 'frame' | 'leaf' | 'brass' | 'glass' | 'spacer'
+/** frame and leaf take the opening's own finishes; the handles are brass, a sliding door's rails and bars steel, and the glass clear; v34: a glass unit's spacers are dark grey */
+export type PartMaterial = 'frame' | 'leaf' | 'brass' | 'steel' | 'glass' | 'spacer'
 export type Vec3Tuple = [number, number, number]
+
+/** v57: a part's triangles, relative to its position (OpeningPart.mesh) */
+export interface PartMesh {
+  positions: number[]
+  normals: number[]
+  uvs: number[]
+  indices: number[]
+}
+
+/** v57: a handle's triangles, made once and shared by all the doors of its size */
+export interface HandleMesh extends PartMesh {
+  /** says which triangles they are, so that two parts can be told apart without reading them */
+  id: string
+  /** the box round them */
+  size: Vec3Tuple
+}
 
 export interface OpeningPart {
   material: PartMaterial
-  /** a box's size; for a part with an `outline`, the box round it */
+  /** a box's size; for a part with an `outline`, the box round it; for a `mesh`, the box round its triangles */
   size: Vec3Tuple
-  /** relative to the opening's centre: x along the wall, y up, z across it; for an `outline`, the middle of its box */
+  /**
+   * relative to the opening's centre: x along the wall, y up, z across it; for an `outline`, the middle of its box. For a `mesh`
+   * it is the origin the triangles are relative to: a lever's axis on its leaf's face, a bar's middle on its panel's face (the
+   * lever's mesh is not centred on it, so that its axis stays where the 1 m height puts it).
+   */
   position: Vec3Tuple
   castShadow: boolean
+  /** v57: a part that is neither a box nor an outline (a handle): triangles relative to `position` */
+  mesh?: HandleMesh
+  /** v57: which face of the door a handle stands on, 1 the wall's right */
+  side?: 1 | -1
   /**
    * v16: a box whose ends are cut on a slant, for a corner window's mitre: each end (at -x, then at +x) moves this
    * many metres along x for each metre across (z) from the box's middle. Missing, both ends are square.
@@ -59,24 +84,26 @@ const LEAF_GAP = 0.005
 const LEAF_THICKNESS = 0.04
 /** A leaf's centre sits this far inside the face it hangs on, so it stays inside the frame. */
 const LEAF_FROM_FACE = LEAF_THICKNESS / 2 + 0.01
-const HANDLE_SIZE: Vec3Tuple = [0.05, 0.05, 0.04]
-const HANDLE_HEIGHT = 1.0
-/** single door: handle this far in from the leaf's free edge */
-const HANDLE_EDGE_INSET = 0.1
-/** double door: both handles sit near the meeting edge, this far from the centre line */
-const HANDLE_CENTRE_OFFSET = 0.06
+/** v57 (SPEC v57 rule 43): a lever's axis stands this high above the sill, at most 1 m */
+const handleHeight = (h: number) => Math.min(1, 0.6 * h)
+/** v57: a lever's size is the leaf's, up to this: 0.4 m wide and 0.8 m high */
+const leverSize = (leafWidth: number, leafHeight: number) => Math.min(1, leafWidth / 0.4, leafHeight / 0.8)
+/** v57: a lever's axis is this far in from the leaf's free edge */
+const LEVER_INSET = 0.065
+/** v57: a double door's levers sit this far from the centre line */
+const LEVER_CENTRE = 0.06
 const LEDGE_HEIGHT = 0.03
 /** the sill ledge overhangs each face of the wall by this much */
 const LEDGE_OVERHANG = 0.05
-const MULLION_HEIGHT = 0.04
+export const MULLION_HEIGHT = 0.04
 const MULLION_DEPTH = 0.03
 /** v34 (SPEC v34 rule 6): a bar across the glass stands this much deeper than the drawn unit, so it shows on both faces */
 const BAR_PAST_UNIT = 0.01
 /** v34 (SPEC v34 rule 5): a spacer's width in the pane's plane */
 export const SPACER_WIDTH = 0.01
 /** a modern window's thin frame and glazing bars */
-const STEEL_FRAME_WIDTH = 0.03
-const STEEL_BAR_WIDTH = 0.02
+export const STEEL_FRAME_WIDTH = 0.03
+export const STEEL_BAR_WIDTH = 0.02
 
 /**
  * Where an opening's frame, leaves and ledge stand across its wall, in the opening's own frame: z runs across the
@@ -178,27 +205,26 @@ export function openingParts(spec: OpeningSpec, flip: boolean, site: OpeningSite
   // Face side of the leaves and handles: -1 is the wall's left face, +1 its right.
   const face = flip ? 1 : -1
   const leafZ = flip ? site.leafZ.right : site.leafZ.left
-  const handleZ = leafZ + face * (LEAF_THICKNESS / 2 + HANDLE_SIZE[2] / 2)
   const leafTop = h / 2 - FRAME_WIDTH
   const leafBottom = -h / 2 + LEAF_GAP
   const leafHeight = leafTop - leafBottom
   const leafY = (leafTop + leafBottom) / 2
-  const handleY = -h / 2 + HANDLE_HEIGHT
+  const handleY = -h / 2 + handleHeight(h)
 
   if (fill === 'door') {
     const leafWidth = w - 2 * FRAME_WIDTH - 2 * LEAF_GAP
     parts.push({ material: 'leaf', size: [leafWidth, leafHeight, LEAF_THICKNESS], position: [0, leafY, leafZ], castShadow: true })
-    // flip mirrors the hand too: the handle moves to the other free edge.
-    const hand = flip ? -1 : 1
-    const handleX = hand * (leafWidth / 2 - HANDLE_EDGE_INSET)
-    parts.push({ material: 'brass', size: HANDLE_SIZE, position: [handleX, handleY, handleZ], castShadow: true })
+    // flip mirrors the hand too: the levers move to the other free edge, and point to the hinges on the same side as it.
+    const size = leverSize(leafWidth, leafHeight)
+    parts.push(...leversOf(-face * (leafWidth / 2 - LEVER_INSET * size), handleY, leafZ, face, face, size))
   } else if (fill === 'doubleDoor') {
     const leafWidth = (w - 2 * FRAME_WIDTH - 2 * LEAF_GAP - LEAF_GAP) / 2
-    for (const side of [-1, 1]) {
+    for (const side of [-1, 1] as const) {
       const x = side * (leafWidth / 2 + LEAF_GAP / 2)
       parts.push({ material: 'leaf', size: [leafWidth, leafHeight, LEAF_THICKNESS], position: [x, leafY, leafZ], castShadow: true })
-      const handleX = side * HANDLE_CENTRE_OFFSET
-      parts.push({ material: 'brass', size: HANDLE_SIZE, position: [handleX, handleY, handleZ], castShadow: true })
+      // each leaf's levers point to its own hinges, at the centre line.
+      const size = leverSize(leafWidth, leafHeight)
+      parts.push(...leversOf(side * LEVER_CENTRE * size, handleY, leafZ, face, side, size))
     }
   } else {
     // Windows: a bottom rail and, on a classic one, a sill ledge that overhangs both faces.
@@ -235,15 +261,37 @@ export function openingParts(spec: OpeningSpec, flip: boolean, site: OpeningSite
 
 /**
  * v35 (SPEC v35 rule 4): the unit data of the pane `pane` of the unit `drawn` standing on `across`: its z from the
- * unit's centre, the unit's depth and its glass (the panes' depths added up).
+ * unit's centre, the unit's depth and its glass (the panes' depths added up). `place` is the start of its key.
  */
-function paneUnit(kind: GlassUnitKind, drawn: DrawnUnit, across: number, pane: DrawnLayer): GlassUnitData {
+export function paneUnit(kind: GlassUnitKind, drawn: DrawnUnit, across: number, pane: DrawnLayer, place = unitPlaceKey(across)): GlassUnitData {
   const glass = drawn.panes.reduce((sum, p) => sum + p.depth, 0)
-  return glassUnitData(unitPlaceKey(across), kind, pane.z, drawn.depth, glass)
+  return glassUnitData(place, kind, pane.z, drawn.depth, glass)
 }
 
 /** v34 (SPEC v34 rule 6): a bar across the glass is at least the drawn unit's depth and 1 cm deep, else as before. */
-const barDepthFor = (drawn: DrawnUnit) => Math.max(MULLION_DEPTH, drawn.depth + BAR_PAST_UNIT)
+export const barDepthFor = (drawn: DrawnUnit) => Math.max(MULLION_DEPTH, drawn.depth + BAR_PAST_UNIT)
+
+/**
+ * v57 (SPEC v57 rule 43): a brass lever on each face of a leaf, the one on `face` first, each standing on its own face with its
+ * back on the leaf. Both point to `towards`, the hinges.
+ */
+function leversOf(x: number, y: number, leafZ: number, face: 1 | -1, towards: 1 | -1, size: number): OpeningPart[] {
+  const sides: (1 | -1)[] = [face, face === 1 ? -1 : 1]
+  return sides.map((side): OpeningPart => {
+    const mesh = leverMesh(towards, side, size)
+    return { material: 'brass', size: mesh.size, position: [x, y, leafZ + (side * LEAF_THICKNESS) / 2], castShadow: true, mesh, side }
+  })
+}
+
+/** v57: how far from the middle a convex outline reaches at the height `y` (0 where it does not reach). */
+function halfWidthAt(outline: readonly Point2[], y: number): number {
+  const xs = outline.flatMap(([x0, y0], i) => {
+    const [x1, y1] = outline[(i + 1) % outline.length]
+    if (y0 === y1 || (y0 - y) * (y1 - y) > 0) return []
+    return [x0 + ((x1 - x0) * (y - y0)) / (y1 - y0)]
+  })
+  return xs.length ? (Math.max(...xs) - Math.min(...xs)) / 2 : 0
+}
 
 // v16: arched and round openings (SPEC v16 rule 6). Their frames, glass and leaves follow the hole's outline.
 
@@ -377,9 +425,9 @@ function shapedParts(spec: OpeningSpec, flip: boolean, site: OpeningSite, drawn:
 
   const face = flip ? 1 : -1
   const leafZ = flip ? site.leafZ.right : site.leafZ.left
-  const handleZ = leafZ + face * (LEAF_THICKNESS / 2 + HANDLE_SIZE[2] / 2)
   const leafBottom = -h / 2 + LEAF_GAP
-  const handleY = -h / 2 + HANDLE_HEIGHT
+  const leafHeight = h / 2 - FRAME_WIDTH - leafBottom
+  const handleY = -h / 2 + handleHeight(h)
 
   if (isDoor) {
     // Each leaf is its share of the doorway, its head cut to the arch inside the frame.
@@ -391,14 +439,17 @@ function shapedParts(spec: OpeningSpec, flip: boolean, site: OpeningSite, drawn:
     if (fill === 'door') {
       const leafWidth = w - 2 * FRAME_WIDTH - 2 * LEAF_GAP
       leaf(-leafWidth / 2, leafWidth / 2)
-      const hand = flip ? -1 : 1
-      parts.push({ material: 'brass', size: HANDLE_SIZE, position: [hand * (leafWidth / 2 - HANDLE_EDGE_INSET), handleY, handleZ], castShadow: true })
+      // v57: under the arch a lever stays inside the leaf's outline at the top of its plate (SPEC v57 rule 43).
+      const size = leverSize(leafWidth, leafHeight)
+      const edge = Math.min(leafWidth / 2, halfWidthAt(under, handleY + LEVER_PLATE_TOP * size))
+      parts.push(...leversOf(-face * (edge - LEVER_INSET * size), handleY, leafZ, face, face, size))
     } else {
       const leafWidth = (w - 2 * FRAME_WIDTH - 2 * LEAF_GAP - LEAF_GAP) / 2
-      for (const side of [-1, 1]) {
+      for (const side of [-1, 1] as const) {
         const x = side * (leafWidth / 2 + LEAF_GAP / 2)
         leaf(x - leafWidth / 2, x + leafWidth / 2)
-        parts.push({ material: 'brass', size: HANDLE_SIZE, position: [side * HANDLE_CENTRE_OFFSET, handleY, handleZ], castShadow: true })
+        const size = leverSize(leafWidth, leafHeight)
+        parts.push(...leversOf(side * LEVER_CENTRE * size, handleY, leafZ, face, side, size))
       }
     }
     return parts

@@ -31,7 +31,7 @@ const pictures = <Look extends string>(part: string, all: readonly Omit<PartPict
   all.map((one) => ({ ...one, file: `${part}-${one.look.replaceAll(':', '-')}` }))
 
 export type WallLook = 'wall' | 'low' | 'curve'
-/** a low wall's top above its floor, metres */
+/** how tall a low wall is over what it stands on, metres */
 export const LOW_WALL_HEIGHT = 1
 
 export const WALL_PICTURES = pictures<WallLook>('wall', [
@@ -46,7 +46,7 @@ export type WindowLook = 'small' | 'tall' | 'wide' | 'round' | 'arch' | 'glassWa
 export const DOOR_PICTURES = pictures<DoorLook>('door', [
   { look: 'door', name: 'Door' },
   { look: 'double', name: 'Double' },
-  { look: 'glass', name: 'Glass' },
+  { look: 'glass', name: 'Sliding' },
   { look: 'arch', name: 'Arch' },
   { look: 'open', name: 'Open doorway' },
 ])

@@ -9,6 +9,7 @@ import { partInHand, pickOpening, takeOpening, useLookInHand } from '../../openi
 import { standingProblem } from '../../openings/stand'
 import { OpeningMore } from '../OpeningMore'
 import type { Colour, KindFile, Nouns, PartRecord } from './record'
+import { refusals } from './refusals'
 
 const NOUNS: Record<OpeningPart, Nouns> = { door: { one: 'door', many: 'doors' }, window: { one: 'window', many: 'windows' } }
 const EITHER: Nouns = { one: 'opening', many: 'doors and windows' }
@@ -18,18 +19,10 @@ const partOf = (doc: HouseDoc, id: Id): OpeningPart | null => {
   return look && partOfLook(look)
 }
 
-/** Those it cannot be where it stands, and why; each reason says of which, where they have different ones. */
-function refusedLooks(doc: HouseDoc, id: Id): { looks: readonly string[]; says: string } | null {
+/** Those it cannot be where it stands, and why. */
+function refusedLooks(doc: HouseDoc, id: Id) {
   const now = lookOfOpening(doc, id)
-  if (!now) return null
-  const reasons = new Map<string, { look: OpeningLook; name: string }[]>()
-  for (const { look, name } of picturesFor(partOfLook(now))) {
-    const reason = look === now ? undefined : openingsAs(doc, [id], (own) => pictured(doc, own, look)).refused.get(id)
-    if (reason) reasons.set(reason, [...(reasons.get(reason) ?? []), { look, name }])
-  }
-  if (reasons.size === 0) return null
-  const says = [...reasons].map(([reason, those]) => (reasons.size === 1 ? reason : `${those.map(({ name }) => name).join(', ')}: ${reason}`))
-  return { looks: [...reasons.values()].flat().map(({ look }) => look), says: says.join('. ') }
+  return now && refusals(picturesFor(partOfLook(now)), (look) => (look === now ? null : openingsAs(doc, [id], (own) => pictured(doc, own, look)).refused.get(id)))
 }
 
 const HOW = 'Click a wall where it goes. R turns it round.'

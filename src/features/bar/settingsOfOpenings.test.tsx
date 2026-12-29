@@ -1,14 +1,12 @@
 // SPEC v57 rule 36 for doors and windows: every setting their cards of v56 had can still be reached (settingsKit).
 import { act } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { GLASS_UNIT_KINDS, OPENING_PRESETS, PALETTE_COLORS } from '../../core/constants'
+import { GLASS_UNIT_KINDS, OPENING_PRESETS } from '../../core/constants'
 import { patched } from '../../core/editEach'
-import { openingFramePart, openingLeafPart, setPartColor, setPartKind, type FinishPart } from '../../core/finishEdit'
 import { DEFAULT_FINISH } from '../../core/finishes'
 import { useHouse } from '../../core/store'
 import type { Glass, HouseDoc, Opening, OpeningPreset, OpeningSpec } from '../../core/types'
 import { useUI } from '../../core/ui'
-import { FinishPicker } from '../../hud/FinishPicker'
 import { rectangularOf } from '../glass/blockChoice'
 import { glassOfItem } from '../glass/glassModel'
 import { OpeningArrows } from '../openings/OpeningArrows'
@@ -26,13 +24,15 @@ import { barThingOf } from './barThing'
 import { coloursOf } from './colours'
 import { pickChange, pickNew, thingPictures } from './looks'
 import { OpeningMore } from './OpeningMore'
-import { drawn } from './settingsControls'
+import { pickColour, pickFinish, pickTexture, pressTexture, swatch, textured, typeScale, withColour, withFinish, withTexture } from './settingsColours'
 import { allViewsOf, expectLoose, FIRST_ROWS, groupOf, LISTS, pressIn, testCards, typeIn, type Loose, type Setting as Kit } from './settingsKit'
 import { Strip } from './Strip'
 import { markup, open } from './testBar'
 
 vi.mock('@react-three/drei', () => ({ Html: () => null, Line: () => null, Edges: () => null }))
 vi.mock('../../hud/controls', async (real) => (await import('./settingsControls')).watched(await real<typeof import('../../hud/controls')>()))
+vi.mock('react', async (real) => (await import('./settingsHooks')).watchedReact(await real()))
+vi.mock('react/jsx-dev-runtime', async (real) => (await import('./settingsHooks')).watchedElements(await real()))
 
 const doc = () => useHouse.getState().doc
 const opening = () => doc().openings.o
@@ -75,28 +75,19 @@ const glassOf = (patch: Partial<Glass>): Setting['old'] => (own) => {
   return JSON.stringify(now) === JSON.stringify(next) ? own : { ...own, glass: next }
 }
 
-/** The colour picker is the one the card had, for the same part of the opening. */
-const colour = (what: string, set: (part: FinishPart, option: string) => void): Setting => ({
+/** The bar's first colour is of what the card began with: the leaf of a door, else the frame. */
+const colour = (what: string, set: (swatch: string, option: string) => void | Promise<void>, change: (finish: Opening['frame'], option: string) => Opening['frame'], wears = false): Setting => ({
   place: `the bar's colours, ${what}`,
   // A bare hole had them once it was filled.
-  ready: ({ fill }) => (fill === 'none' ? GLASS : {}),
-  set: (option) => {
-    const [{ part }] = coloursOf(doc(), { kind: 'opening', id: 'o' }, {})
-    set(part, option)
+  ready: (own) => {
+    const filled = own.fill === 'none' ? { ...own, ...GLASS } : own
+    return { fill: filled.fill, ...(wears && { [painted(filled)]: textured(filled[painted(filled)]) }) }
   },
-  old: (own, option) => {
-    const before = doc()
-    set(isDoor(own) ? openingLeafPart('o') : openingFramePart('o'), option)
-    const made = opening()
-    useHouse.getState().load(before)
-    return made
-  },
+  set: (option) => set(SWATCH(), option),
+  old: (own, option) => ({ ...own, [painted(own)]: change(own[painted(own)], option) }),
 })
-const picker = () => {
-  drawn.fields.clear()
-  const [{ part }] = coloursOf(doc(), { kind: 'opening', id: 'o' }, {})
-  return markup(<FinishPicker parts={[{ key: 'x', label: 'x', part }]} />)
-}
+const painted = (own: Opening) => (isDoor(own) ? 'leaf' : 'frame')
+const SWATCH = () => coloursOf(doc(), { kind: 'opening', id: 'o' }, {})[0].label
 
 const PICTURES: Record<string, [name: string, preset: OpeningPreset]> = {
   Door: ['Door', 'door'],
@@ -105,7 +96,7 @@ const PICTURES: Record<string, [name: string, preset: OpeningPreset]> = {
   'Tall window': ['Tall window', 'windowTall'],
   'Glass wall': ['Glass wall', 'glassWall'],
 }
-const withTexture: Partial<Opening> = { fill: 'glass', frame: { ...DEFAULT_FINISH.frame('classic'), texture: { id: 'aerial_asphalt_01', scale: 1, turn: 0 } } }
+const wearing: Partial<Opening> = { fill: 'glass', frame: textured(DEFAULT_FINISH.frame('classic')) }
 
 const OPENING: Record<string, Setting> = {
   Preset: {
@@ -167,32 +158,42 @@ const OPENING: Record<string, Setting> = {
   Part: {
     place: 'the bar, a colour each',
     ready: { fill: 'door', sill: 0, height: 2.1, shape: undefined },
-    set: (option) => {
-      const { part } = coloursOf(doc(), { kind: 'opening', id: 'o' }, {}).find(({ label }) => label === option)!
-      setPartColor(part, 'forest')
-    },
+    set: (option) => pickColour(option, '(colours)'),
     old: (own, option) => (option === 'Door' ? { ...own, leaf: { ...own.leaf, color: 'forest' } } : { ...own, frame: { ...own.frame, color: 'forest' } }),
   },
-  Finish: colour('Finish', (part, option) => {
-    expect(picker()).toContain(`<span>${option}</span>`)
-    setPartKind(part, lower(option))
-  }),
-  Colour: colour('Colour', (part) => {
-    const html = picker()
-    expect(html.match(/class="finish-chip"/g)!.length).toBeGreaterThanOrEqual(PALETTE_COLORS.length)
-    expect(html).toContain('aria-label="Custom colour"')
-    setPartColor(part, '#123456')
-  }),
-  Texture: colour('Texture', () => expect(picker()).toContain('Choose…')),
-  // Shown once the list of textures is there (TextureRow): the same row of the same picker, whose other lines are looked at above.
-  'Hex tiling': { ...colour('Texture', () => expect(picker()).toContain('Choose another texture')), ready: withTexture },
-  Scale: { ...colour('Texture, Scale', () => expect((picker(), drawn.fields.has('Scale'))).toBe(true)), ready: withTexture },
+  Finish: colour('Finish', pickFinish, (finish, option) => withFinish(finish, 'trim', option)),
+  Colour: colour('Colour', pickColour, withColour),
+  Texture: colour('Texture', pickTexture, withTexture),
+  'Hex tiling': colour(
+    'Texture',
+    async (swatch, option) => {
+      if (option === 'On') await pressTexture(swatch, 'Off')
+      await pressTexture(swatch, option)
+    },
+    (finish, option) => textured(finish, { hex: option === 'On' }),
+    true,
+  ),
+  Scale: colour('Texture, Scale', (swatch) => typeScale(swatch, 2), (finish) => textured(finish, { scale: 2 }), true),
 }
 /** Its first rows, and the two buttons of a texture. */
 const LOOSE: Record<string, Loose<Opening>> = {
   ...FIRST_ROWS,
-  'Turn 90°': { place: picker, ready: withTexture },
-  Remove: { place: picker, ready: withTexture },
+  'Turn 90°': {
+    place: () => swatch(SWATCH()).html(),
+    ready: wearing,
+    press: () => {
+      swatch(SWATCH()).press('Turn 90°')
+      expect(opening().frame).toEqual(textured(DEFAULT_FINISH.frame('classic'), { turn: 1 }))
+    },
+  },
+  Remove: {
+    place: () => swatch(SWATCH()).html(),
+    ready: wearing,
+    press: () => {
+      swatch(SWATCH()).press('Remove')
+      expect(opening().frame).toEqual(DEFAULT_FINISH.frame('classic'))
+    },
+  },
 }
 
 /** A room, so that its walls have an outside, or a wall by itself. */

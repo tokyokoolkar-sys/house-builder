@@ -15,7 +15,10 @@ import { railingOf } from '../railings/railingPlace'
 import { editOpeningUnit } from './edit'
 import { holdGlass, useHeldGlass } from './heldGlass'
 import { FIRST_UNIT, rememberUnit, useLastUnit } from './lastUnit'
+import { slidesIn } from './openingLook'
+import { openingSite } from './openingModel'
 import { placeOpeningAt } from './placeOpening'
+import { drawnParts } from './slidingDoor'
 
 const wall = (id: string, a: Vec2, b: Vec2): Wall => ({
   id,
@@ -116,6 +119,22 @@ describe('the Thickness group (SPEC v34 rule 8)', () => {
     expect(html(<OpeningMore id="x" />)).not.toContain('to fit the frame')
     open(house({ unit: { kind: 'block' } }))
     expect(html(<OpeningMore id="x" />)).not.toContain('to fit the frame')
+  })
+
+  it('on a sliding door it is what its panel holds, as drawn, and not what the whole frame would (v57)', () => {
+    const size = { width: 1.8, height: 2.1, sill: 0, panes: { across: 2, down: 1 } }
+    for (const kind of ['double', 'triple', 'block'] as const) {
+      for (const depth of [undefined, 'left'] as const) {
+        const doc = house({ ...size, unit: { kind }, depth })
+        open(doc)
+        const { w } = doc.walls
+        const panes = drawnParts(doc.openings.x, false, slidesIn(doc, w, doc.openings.x), openingSite(w, doc.openings.x), [], { kind }).filter((part) => part.unit)
+        const drawn = Math.round(panes[0].unit!.depth * 1000)
+        const note = `Drawn ${drawn} mm to fit the frame`
+        if (drawn < { double: 24, triple: 44, block: 80 }[kind]) expect(html(<OpeningMore id="x" />), `${kind} ${depth}`).toContain(note)
+        else expect(html(<OpeningMore id="x" />), `${kind} ${depth}`).not.toContain('to fit the frame')
+      }
+    }
   })
 
   it('is not on an opening bent along a curved wall: nothing is drawn there (rule 1)', () => {

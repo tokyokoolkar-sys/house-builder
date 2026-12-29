@@ -1,12 +1,12 @@
-// An "up to roof" wall as drawn in the scene (SPEC v15 rules 17, 20), and its card.
-import { renderToStaticMarkup } from 'react-dom/server'
+// An "up to roof" wall as drawn in the scene (SPEC v15 rules 17, 20), and its button in the bar.
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { WALL_HEIGHT } from '../../core/constants'
 import { useHouse } from '../../core/store'
 import type { HouseDoc } from '../../core/types'
 import { useUI } from '../../core/ui'
+import { SelectionBar } from '../bar/SelectionBar'
+import { markup } from '../bar/testBar'
 import { roofSurfaceAt } from '../roofs/surface'
-import { SelectedWallOptions } from './WallOptions'
 import { at, docWith } from './testDocs'
 import { isMesh, mountScene, worldBox, type Rig } from './testRig'
 import { WallsLayer } from './WallsLayer'
@@ -34,18 +34,7 @@ function house(): HouseDoc {
   return doc
 }
 
-/** A server render reads each store's first state, so the current one is poured into it (as WallOptions.test does). */
-function html(): string {
-  const restore = [useUI, useHouse].map((store) => {
-    const first = store.getInitialState() as object
-    const saved = { ...first }
-    Object.assign(first, store.getState())
-    return () => Object.assign(first, saved)
-  })
-  const markup = renderToStaticMarkup(<SelectedWallOptions />)
-  restore.forEach((undo) => undo())
-  return markup
-}
+const html = () => markup(<SelectionBar />)
 
 let rig: Rig | null = null
 afterEach(async () => {
@@ -73,15 +62,15 @@ describe('an "up to roof" wall in the scene', () => {
   })
 })
 
-describe('the wall card’s "Up to roof"', () => {
+describe('the wall’s "Up to roof" in the bar (SPEC v57 rule 19)', () => {
   it('shows under a pitched roof, pressed while on', () => {
     const doc = house()
     useHouse.getState().load(doc)
-    useUI.setState({ tool: 'select', selection: { kind: 'wall', id: 'e' } } as never)
+    useUI.getState().setSelection({ kind: 'wall', id: 'e' })
     expect(html()).toMatch(/aria-pressed="false"[^>]*>Up to roof</)
     doc.walls.e.toRoof = true
     useHouse.getState().load(doc)
-    useUI.setState({ selection: { kind: 'wall', id: 'e' } } as never)
+    useUI.getState().setSelection({ kind: 'wall', id: 'e' })
     expect(html()).toMatch(/aria-pressed="true"[^>]*>Up to roof</)
   })
 
@@ -89,7 +78,7 @@ describe('the wall card’s "Up to roof"', () => {
     const doc = house()
     delete doc.roofs.r
     useHouse.getState().load(doc)
-    useUI.setState({ tool: 'select', selection: { kind: 'wall', id: 'e' } } as never)
+    useUI.getState().setSelection({ kind: 'wall', id: 'e' })
     expect(html()).not.toContain('Up to roof')
   })
 })

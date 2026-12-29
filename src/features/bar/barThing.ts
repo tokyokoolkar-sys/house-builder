@@ -1,4 +1,4 @@
-// v55 (SPEC v55 rule 36): what the bar belongs to: one thing, or (SPEC v57 rule 24) several of one kind.
+// v55 (SPEC v55 rule 36): what the bar belongs to: one thing, or (SPEC v57 rule 24) several.
 import { useMemo } from 'react'
 import { useHouse } from '../../core/store'
 import type { HouseDoc, Selection } from '../../core/types'
@@ -15,7 +15,7 @@ export interface BarThing extends Which {
   count: number
 }
 
-/** One of a kind with a record, several of one, or a follower's parts together; null for anything else, which keeps its card. */
+/** One of a kind with a record, a follower's parts together, or several of whatever kinds; null for one alone without a record, which keeps its card. */
 export function barThingOf(doc: HouseDoc, selection: Selection | null, selected: readonly Selection[]): BarThing | null {
   if (selection) return thingRecord(selection.kind) ? { kind: selection.kind, id: selection.id, count: 1 } : null
   if (selected.length < 2) return null
@@ -23,7 +23,8 @@ export function barThingOf(doc: HouseDoc, selection: Selection | null, selected:
   const follower = followerGroup(doc, selected)
   if (follower) return thingRecord(follower) ? { kind: follower, id: selected[0].id, count } : null
   const { kind, id } = selected[count - 1]
-  return thingRecord(kind) && selected.every((one) => one.kind === kind) ? { kind, id, count, ids: selected.map((one) => one.id) } : null
+  const alike = thingRecord(kind) !== undefined && selected.every((one) => one.kind === kind)
+  return { kind: alike ? kind : 'several', id, count, ids: selected.map((one) => one.id) }
 }
 
 const nounsOf = (doc: HouseDoc, thing: BarThing): Nouns => thingRecord(thing.kind)!.nouns(doc, everyOf(thing))

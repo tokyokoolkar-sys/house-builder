@@ -10,8 +10,11 @@ import type { Point3 } from '../../../scene/arrowMath'
 import type { Picture, Pictures } from '../pictures'
 import type { PartId } from './row'
 
-/** A dormer and a side of the street have a bar without ever being a Selection: each is held in a place of its own (HeldRecord). */
-export type ThingKind = SelectionKind | 'dormer' | 'street'
+/**
+ * A dormer and a side of the street have a bar without ever being a Selection: each is held in a place of its own (HeldRecord).
+ * 'several': things of more than one kind, or of one that has no bar of its own yet.
+ */
+export type ThingKind = SelectionKind | 'dormer' | 'street' | 'several'
 
 /** Which of the kind: `id` alone, or all of `ids`, several selected at once, whose last `id` is. */
 export interface Which {
@@ -34,6 +37,21 @@ export interface Colour {
   /** what wears it */
   label: string
   part: FinishPart
+  /** for one that has it on both sides (a wall): `part` is that of the side one sees, and its picker has the two */
+  sides?: readonly [ColourSide, ColourSide]
+}
+
+/** v57 (SPEC v57 rule 19): one of the two; it is called the same whatever side of it one stands on, where the thing has an outside. */
+export interface ColourSide {
+  label: string
+  part: FinishPart
+  seen: boolean
+}
+
+/** A panel wide enough for a pattern and its rules, at the right (SPEC v57 rule 21), for one thing alone. `what` is the kind's own name for what it is open on. */
+export interface WideRecord {
+  title: (doc: HouseDoc, id: Id, what: string, seen: string | undefined) => string
+  Body: FC<{ id: Id; what: string }>
 }
 
 /** What the shaders are made ahead of while its pictures are open (LooksAhead). */
@@ -101,8 +119,11 @@ export interface ThingRecord {
   problem?: (doc: HouseDoc, id: Id) => string | null
   /** what More has of it, over what it has of everything */
   More?: FC<Which>
+  wide?: WideRecord
   /** false: it can never be turned by itself, and has no buttons for it */
   turns?: false
+  /** For one that other things make (a room, by its walls): of the six icons its bar has Delete alone, which takes away what was set on it, as the key does. */
+  deletes?: { says: string; any: (doc: HouseDoc, id: Id) => boolean; run: (ids: readonly Id[]) => void }
   /** points of it that no mesh shows, which the bar keeps clear of too */
   outline?: (doc: HouseDoc, id: Id) => { x: number; y: number; z: number }[]
 }
@@ -137,23 +158,33 @@ export interface PartRecord {
   strip?: {
     /** "New ..." */
     noun: string
+    /** what it is called instead, for a part that places nothing */
+    title?: string
     /** how to place one, in a sentence */
     how: string
+    /** a hook: that sentence, where it goes by the picture and by what there is */
+    useHow?: () => string
     pictures: Pictures
     /** draws each from its own data, where they are no files */
     Drawn?: FC<{ look: string }>
+    /** what it says once the hand is empty and it still stands there; left out, that a press places another */
+    idle?: string
     /** what it says instead of `how` while there are none */
     none?: string
     /** a button in the head that takes the framed one away (SPEC v57 rule 8, Saved) */
     remove?: (look: string) => void
     /** a hook: the one in the hand; null for none */
     useLook: () => string | null
+    /** a hook: those that cannot be placed as the house is now, and the line that says why */
+    useRefused?: () => { looks: readonly string[]; says: string } | null
     /** puts it in the hand, where the part is by then; its tool too, for a part with several */
     pick: (look: string) => void
     /** the small buttons; the first is lit whenever the part is taken anew */
     choices?: readonly Choice[]
     /** what else is chosen before placing, in the head while the part is in the hand (SPEC v57 rule 12): its own, which it keeps itself */
     Before?: FC
+    /** the names of the pickers that opens */
+    menus?: readonly string[]
   }
   /** a hook, for a part without pictures: the line in the strip's place; null while there is nothing to say (SPEC v57 rule 6) */
   useLine?: () => string | null
