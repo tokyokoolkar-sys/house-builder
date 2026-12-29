@@ -16,6 +16,7 @@ import { useTracedGlassStore } from '../../core/tracedGlass'
 import type { HouseDoc, Selection } from '../../core/types'
 import { useUI } from '../../core/ui'
 import { setHidden, setLocked } from '../../core/visibility'
+import { ElevationArrows } from '../../hud/ElevationArrows'
 import { useLevelCard } from '../../hud/levelCardStore'
 import { LevelPicker } from '../../hud/LevelPicker'
 import { TopBar } from '../../hud/TopBar'
@@ -270,8 +271,15 @@ const GROUPS: Record<string, (option: string) => void> = {
     expect(ui().gridSizes.shape).toBe(parseFloat(option))
   },
   'top: Sun': (option) => SUN[option](),
-  // Elevation's, at the screen's sides (view.test).
-  'other:hud': () => {},
+  // Elevation's, at the screen's sides.
+  'other:hud'(option) {
+    chooseCameraMode('elevation')
+    const { elevationSide } = ui()
+    press(<ElevationArrows />, option)
+    expect(ui().elevationSide).not.toBe(elevationSide)
+    press(<ElevationArrows />, option === 'Turn left' ? 'Turn right' : 'Turn left')
+    expect(ui().elevationSide).toBe(elevationSide)
+  },
   top: (option) => TOP[option](),
 }
 
@@ -425,6 +433,7 @@ describe('the storeys', () => {
     async 'Turn 90°'() {
       await STOREYS['Choose…']('l1', '')
       card('l1').press('Turn 90°')
+      // in quarter turns
       expect(edge()!.texture!.turn).toBe(1)
     },
     async Remove() {

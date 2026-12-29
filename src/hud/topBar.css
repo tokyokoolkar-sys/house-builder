@@ -261,6 +261,14 @@
   }
 }
 
+/* Beside the storeys it would reach the top bar: it stands under that. */
+@media (max-width: 1439.98px) {
+  .hud .level-picker .level-card {
+    margin-top: 68px;
+    max-height: calc(100vh - 2 * var(--edge) - 68px - var(--above-toolbar));
+  }
+}
+
 @media (max-width: 1919.98px) {
   .top-bar,
   .level-stack {

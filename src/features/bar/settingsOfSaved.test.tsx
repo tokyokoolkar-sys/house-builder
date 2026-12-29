@@ -293,6 +293,40 @@ describe('saved parts', () => {
     expect(useOpeningSettings.getState().door).toEqual(used.door)
   })
 
+  it.each([
+    ['pasted', (text: string) => pasteText(text)],
+    ['saved', (text: string) => {
+      useParts.setState({ parts: [part('x', 'Shop window', text)] })
+      pressName('saved', 1)
+    }],
+  ])('a window that is %s keeps its colours, its glass, its glazing and its unit, and the next new one is as the one before (v57)', (_how, hold) => {
+    const doc = docWith({ w: [0, 0, 4, 0] })
+    addOpening(doc, 'd', 'w', 2, 'windowSmall')
+    const own = {
+      frame: { kind: 'metal', color: 'ink' },
+      leaf: { kind: 'painted', color: 'forest' },
+      glass: { pattern: 'ribs', size: 0.05, tint: 'bronze', roughness: 0.3 },
+      glazing: 'fixed',
+      unit: { kind: 'triple' },
+    }
+    Object.assign(doc.openings.d, own)
+    const { text } = copyText(doc, [DOOR])!
+    const placed = (offset: number) => {
+      placeOpeningAt('w', offset)
+      const { frame, leaf, glass, glazing, unit } = Object.values(useHouse.getState().doc.openings).at(-1)!
+      return { frame, leaf, glass, glazing, unit }
+    }
+    open(docWith({ w: [0, 0, 16, 0] }))
+    takePart('window')
+    const before = placed(2)
+    for (const [value, held] of Object.entries(own)) expect(before[value as keyof typeof own], value).not.toEqual(held)
+    hold(text)
+    expect(placed(6)).toEqual(own)
+    key('Escape')
+    takePart('window')
+    expect(placed(10)).toEqual(before)
+  })
+
   it('a door by itself waits on a wall under its own tool, and is Saved’s until another name is pressed', () => {
     useParts.setState({ parts: [part('a', 'Front', wallText()), part('d', 'Blue door', copyText(house(), [DOOR])!.text)] })
     pressName('saved', 1)
