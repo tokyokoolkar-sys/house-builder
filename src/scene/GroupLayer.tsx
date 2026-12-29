@@ -11,6 +11,7 @@ import { useToolKey } from '../core/toolKeys'
 import { useUI } from '../core/ui'
 import { useColumnDrag } from '../features/columns/columnDrag'
 import { useFurnitureDrag } from '../features/furniture/furnitureDrag'
+import { useFurnitureSizing } from '../features/furniture/furnitureSizing'
 import { normalDeg } from '../features/furniture/furnitureKinds'
 import { useHeldDormer } from '../features/roofs/heldDormer'
 import { useStairDrag } from '../features/stairs/stairDrag'
@@ -140,7 +141,8 @@ export function GroupLayer() {
   const column = useColumnDrag(({ drag }) => drag !== null && (!drag.grip || isAway(drag.column, drag.doc.columns[drag.id])))
   const stair = useStairDrag(({ drag }) => drag !== null && (!!drag.arrow || isAway(drag.stair, drag.doc.stairs[drag.stair.id])))
   const furniture = useFurnitureDrag(({ drag }) => drag !== null && isAway(drag.piece, drag.doc.furniture[drag.id]))
-  const carried = column || stair || furniture
+  const sized = useFurnitureSizing((s) => s.sized !== null)
+  const carried = column || stair || furniture || sized
   // While the group slides, the ring goes along with the ghost.
   const offset = drag?.placement.offset
   const shown = ring && offset ? { ...ring, centre: { x: ring.centre.x + offset.x, z: ring.centre.z + offset.z } } : ring

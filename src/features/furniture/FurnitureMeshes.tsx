@@ -21,6 +21,7 @@ import { isPlant } from './plants'
 import { defaultFurnitureFinish, isLightKind } from './furnitureKinds'
 import { LIGHT_MATERIAL } from './lights'
 import { drawnHeight, furnitureLift, furnitureYaw } from './furniturePose'
+import { useFurnitureSizing } from './furnitureSizing'
 import { clickSlop } from '../../core/pointer'
 
 const noRaycast = () => null
@@ -29,8 +30,9 @@ const gripPlane = new Plane(new Vector3(0, 1, 0), 0)
 const hit = new Vector3()
 
 function FurnitureMesh({ piece }: { piece: Furniture }) {
-  // While the piece is dragged, it is drawn where the drag has it.
-  const drawn = useFurnitureDrag((s) => (s.drag?.id === piece.id ? s.drag.piece : piece))
+  // While the piece is dragged, or pulled larger, it is drawn as the drag has it.
+  const sized = useFurnitureSizing((s) => s.sized?.[piece.id])
+  const drawn = useFurnitureDrag((s) => (s.drag?.id === piece.id ? s.drag.piece : (sized ?? piece)))
   const place = useLevelPlace(piece.levelId)
   // The platform under its centre, as the house is shown (a platform's copy holds a piece's copy).
   const lift = useView((view) => furnitureLift(view, drawn))
