@@ -2769,7 +2769,7 @@ Words: a **part** is a name in the row; what is **in the hand** is what the next
 | Shape | its sizes, lift |
 | Whatever turns | its ring, with the angle |
 
-17. **Edit mode has no button.** What only it showed is there on the selected thing: a wall's bend and ends, the turning ring. Floor, roof, drawn opening and shape have "Points" in their bar, which shows the points as Edit mode does, lit while they show. Tab goes on doing it. Where handles come too close, the crowd rule of v55 (32) decides which wait.
+17. **Edit mode has no button.** What only it showed is there on the selected thing: a wall's bend and ends, the turning ring. Floor, roof and drawn opening have "Points" in their bar, which shows the points as Edit mode does, lit while they show. A shape has no points: what Edit mode shows of it are the rings that lean it over, so its button says "Tilt"; the flat ring is there without it. Tab goes on doing both. In Elevation there is no turning ring: it is seen from its edge. Where handles come too close, the crowd rule of v55 (32) decides which wait.
 18. **A dormer has a bar of its own:** a click on one of a selected roof takes it, Esc goes back to the roof, Delete removes it and not the roof. It is held beside the selection and is no new kind of selected thing: its roof stays the selected thing, and whatever else can be done with a selection is done with the roof.
 
 ### The bar and More
@@ -2789,7 +2789,7 @@ Words: a **part** is a name in the row; what is **in the hand** is what the next
 | Column | Square, Round | colour | |
 | Furniture | | colour | |
 | Plant | its shapes | | grow another |
-| Shape | | Adds or cuts; Points; colour | detach, how it leans, the glass of a hole in a roof |
+| Shape | | Adds or cuts; Tilt; colour | detach, how it leans, the glass of a hole in a roof |
 | Room | | its name, typed there; colours of floor and ceiling | |
 | Repeat | | | direction, spacing, count, grid, edit original, break apart |
 | Street | the four | Shuffle | neighbours in colour or clay, hex tiling, wind, the challenge's brief |
