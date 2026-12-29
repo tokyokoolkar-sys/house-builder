@@ -10,6 +10,7 @@ import { EyeOffIcon, LockIcon } from '../../hud/CardRow'
 import { Icon } from '../../hud/Icon'
 import { measured } from './barLayout'
 import { setMenu, setMore, toggleChange, useBar } from './barStore'
+import { removeHeld } from './held'
 import { nameOfThing, thisThing, useBarThing, type BarThing } from './barThing'
 import { thingRecord } from './kinds'
 import { everyOf } from './kinds/record'
@@ -35,6 +36,16 @@ function IconButton({ label, keys, pressed, disabled, onClick, children }: IconB
     <button type="button" className="bar-icon" aria-label={label} title={keys ? `${label} (${keys})` : label} aria-pressed={pressed} disabled={disabled} onClick={onClick}>
       {children}
     </button>
+  )
+}
+
+function DeleteButton({ onClick }: { onClick: () => void }) {
+  return (
+    <IconButton label="Delete" keys="Del" onClick={onClick}>
+      <Icon>
+        <path d="M4 6.5h16M9.5 6.5V4h5v2.5M18 6.5l-.9 13.5H6.9L6 6.5M10 10.5v6M14 10.5v6" />
+      </Icon>
+    </IconButton>
   )
 }
 
@@ -82,11 +93,7 @@ function Actions({ turns, several }: { turns: boolean; several: boolean }) {
           <path d="M5.5 15h-1A1.5 1.5 0 0 1 3 13.5v-9A1.5 1.5 0 0 1 4.5 3h9A1.5 1.5 0 0 1 15 4.5v1" />
         </Icon>
       </IconButton>
-      <IconButton label="Delete" keys="Del" onClick={() => useHouse.getState().deleteSelection()}>
-        <Icon>
-          <path d="M4 6.5h16M9.5 6.5V4h5v2.5M18 6.5l-.9 13.5H6.9L6 6.5M10 10.5v6M14 10.5v6" />
-        </Icon>
-      </IconButton>
+      <DeleteButton onClick={() => useHouse.getState().deleteSelection()} />
       <IconButton label="Hide" keys="H" pressed={hidden} onClick={() => toggleHidden()}>
         <EyeOffIcon />
       </IconButton>
@@ -167,7 +174,7 @@ function MoreButton() {
 }
 
 function Bar({ thing }: { thing: BarThing }) {
-  const { Also, turns } = thingRecord(thing.kind)!
+  const { Also, turns, held } = thingRecord(thing.kind)!
   const name = useHouse((s) => nameOfThing(s.doc, thing))
   const label = useHouse((s) => nameOfThing(s.doc, thing.ids ? thing : { ...thing, count: 1 }))
   const place = useRef<HTMLDivElement>(null)
@@ -185,7 +192,13 @@ function Bar({ thing }: { thing: BarThing }) {
         <div className="bar-row">
           <strong className="bar-name">{name}</strong>
           <SmallPicture thing={thing} />
-          <Actions turns={turns !== false} several={thing.ids !== undefined} />
+          {/* What the others do is done with what is selected, which is not this (SPEC v57 rule 18). */}
+          {held ? null : <Actions turns={turns !== false} several={thing.ids !== undefined} />}
+          {held?.remove ? (
+            <div className="bar-icons">
+              <DeleteButton onClick={() => void removeHeld()} />
+            </div>
+          ) : null}
           {Also ? <Also id={thing.id} ids={thing.ids} /> : null}
           <Swatches thing={thing} />
           <MoreButton />

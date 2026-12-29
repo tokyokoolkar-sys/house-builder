@@ -6,10 +6,11 @@ import type { ToolKey } from '../../../core/toolKeys'
 import type { Look } from '../../../core/look'
 import type { HouseDoc, Id, SelectionKind, ToolId } from '../../../core/types'
 import type { FinishPart } from '../../../core/finishEdit'
-import type { Picture } from '../pictures'
+import type { Point3 } from '../../../scene/arrowMath'
+import type { Picture, Pictures } from '../pictures'
 import type { PartId } from './row'
 
-/** A dormer and a side of the street have a bar without ever being a Selection: they are held beside it (core/ui). */
+/** A dormer and a side of the street have a bar without ever being a Selection: each is held in a place of its own (HeldRecord). */
 export type ThingKind = SelectionKind | 'dormer' | 'street'
 
 /** Which of the kind: `id` alone, or all of `ids`, several selected at once, whose last `id` is. */
@@ -53,10 +54,26 @@ export interface LateLook {
   sorts: (newOrClassic: Look) => Object3D
 }
 
-/** A kind of thing that can be selected. */
+/**
+ * Where a thing that is no Selection is held (SPEC v57 rules 18 and 22). Its bar goes before that of what is selected, which stays
+ * selected. It takes hold after it has selected what it belongs to, for whatever is selected anew lets it go.
+ */
+export interface HeldRecord {
+  /** the one held now, by a name of the kind's own making that tells it from every other in the house; null for none, and once the house has it no more */
+  now: () => Id | null
+  subscribe: (heard: () => void) => () => void
+  /** asked by Esc, and when something is selected, a part is taken, View mode begins, another house is loaded or another is held */
+  letGo: () => void
+  /** what Delete does, the key too; left out: nothing, not even to what is selected */
+  remove?: () => void
+}
+
+/** A kind of thing that has a bar. */
 export interface ThingRecord {
   kind: ThingKind
   nouns: (doc: HouseDoc, ids: readonly Id[]) => Nouns
+  /** for a kind that is never selected; of the six icons its bar has Delete alone, and its `outline` says where it is */
+  held?: HeldRecord
   /** the pictures under "Change this ...", those of one group beside each other; none: it has no small picture */
   pictures?: {
     all: (doc: HouseDoc, id: Id) => readonly Picture<string>[]
@@ -70,7 +87,13 @@ export interface ThingRecord {
     refused?: (doc: HouseDoc, id: Id) => { looks: readonly string[]; says: string } | null
     ahead?: AheadRecord
   }
-  colours?: (doc: HouseDoc, id: Id) => Colour[]
+  /** `side`: what `sideOf` said of it last; undefined until the first frame has asked */
+  colours?: (doc: HouseDoc, id: Id, side?: string) => Colour[]
+  /**
+   * Which side of it one sees from there, for one whose colours go by that (a wall): asked every frame, so no more than a sum. `last` is
+   * what it said before: near the line between two sides that has to stay, or a camera that trembles would draw the bar over and over.
+   */
+  sideOf?: (doc: HouseDoc, id: Id, eye: Point3, last: string | undefined) => string
   /** what else stands in its bar, and the names of the lists that opens */
   Also?: FC<Which>
   menus?: readonly string[]
@@ -114,13 +137,21 @@ export interface PartRecord {
     noun: string
     /** how to place one, in a sentence */
     how: string
-    pictures: readonly Picture<string>[]
-    /** a hook: the one in the hand */
-    useLook: () => string
+    pictures: Pictures
+    /** draws each from its own data, where they are no files */
+    Drawn?: FC<{ look: string }>
+    /** what it says instead of `how` while there are none */
+    none?: string
+    /** a button in the head that takes the framed one away (SPEC v57 rule 8, Saved) */
+    remove?: (look: string) => void
+    /** a hook: the one in the hand; null for none */
+    useLook: () => string | null
     /** puts it in the hand */
     pick: (look: string) => void
     /** the small buttons; the first is lit whenever the part is taken anew */
     choices?: readonly Choice[]
+    /** what else is chosen before placing, in the head while the part is in the hand (SPEC v57 rule 12): its own, which it keeps itself */
+    Before?: FC
   }
   /** a hook, for a part without pictures: the line in the strip's place; null while there is nothing to say (SPEC v57 rule 6) */
   useLine?: () => string | null

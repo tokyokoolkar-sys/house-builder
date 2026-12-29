@@ -1,6 +1,6 @@
 // v55 (SPEC v55 rules 38 to 42): what the strip offers for a new or a selected thing, which picture is framed, and what picking one
 // does.
-import { useMemo } from 'react'
+import { useMemo, useSyncExternalStore } from 'react'
 import { shared, type Shared } from '../../core/editEach'
 import { useHouse } from '../../core/store'
 import type { HouseDoc } from '../../core/types'
@@ -9,7 +9,7 @@ import type { BarThing } from './barThing'
 import { partRecord, thingRecord } from './kinds'
 import { everyOf } from './kinds/record'
 import type { PartId } from './kinds/row'
-import type { Picture } from './pictures'
+import { picturesNow, type Picture, type Pictures } from './pictures'
 
 export { STAYS_SCREEN } from '../railings/railingEdit'
 
@@ -32,7 +32,24 @@ export function pickNew(id: PartId, look: AnyLook): void {
   if (!strip) return
   strip.pick(look)
   takePart(id)
-  say(`${nameOfLook(strip.pictures, look)} in the hand`)
+  say(`${nameOfLook(picturesNow(strip.pictures), look)} in the hand`)
+}
+
+const never = () => () => {}
+
+/** Those under "New ...", also where they come and go. */
+export function usePictures(pictures: Pictures): readonly Picture<AnyLook>[] {
+  const now = () => picturesNow(pictures)
+  return useSyncExternalStore('subscribe' in pictures ? pictures.subscribe : never, now, now)
+}
+
+/** The framed one is taken away; a screen reader hears which. */
+export function removeNew(id: PartId, look: AnyLook): void {
+  const strip = partRecord(id)?.strip
+  if (!strip?.remove) return
+  const name = nameOfLook(picturesNow(strip.pictures), look)
+  strip.remove(look)
+  say(`${name} deleted`)
 }
 
 /** Why no picture can change it, when that is so of every one of them. */

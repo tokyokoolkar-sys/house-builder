@@ -13,7 +13,7 @@ import './bar.css'
 const moreButton = () => document.querySelector<HTMLElement>('.bar .bar-more-button')
 
 function Card({ thing }: { thing: BarThing }) {
-  const { More: Own } = thingRecord(thing.kind)!
+  const { More: Own, held } = thingRecord(thing.kind)!
   // The parts that follow one thing are set as one here.
   const name = useHouse((s) => nameOfThing(s.doc, thing.ids ? thing : { ...thing, count: 1 }))
   const what = useHouse((s) => thisThing(s.doc, thing))
@@ -39,7 +39,7 @@ function Card({ thing }: { thing: BarThing }) {
         </button>
       </div>
       {Own ? <Own id={thing.id} ids={thing.ids} /> : null}
-      <CardRow keepOnly />
+      {held ? null : <CardRow keepOnly />}
     </section>
   )
 }

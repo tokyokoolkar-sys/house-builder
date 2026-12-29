@@ -250,7 +250,7 @@ describe('a colour picked by hand (rule 15)', () => {
     for (const look of ['plain', 'classic', 'spiral', 'glass'] as const) pickChange(barThing()!, look)
     expect(house().doc.stairs.s.frame).toEqual(red)
     pickChange(barThing()!, 'plain')
-    expect(coloursOf(house().doc, barThing()!)).toHaveLength(1)
+    expect(coloursOf(house().doc, barThing()!, {})).toHaveLength(1)
   })
 
   it('so is a handrail’s, of a railing through every Plain kind and of an opening', () => {

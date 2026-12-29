@@ -6,6 +6,7 @@ import { useHouse } from '../../core/store'
 import { FinishPicker } from '../../hud/FinishPicker'
 import { thumbUrl } from '../catalog/catalogList'
 import { finishThumbnail, makeThumbnailsAhead } from '../finishes/thumbnails'
+import { useBar } from './barState'
 import type { BarThing } from './barThing'
 import { coloursOf, type SharedColour } from './colours'
 import { MIXED } from './mixed'
@@ -50,7 +51,8 @@ function ColourButton({ colour: { menu, label, part, parts } }: { colour: Shared
 
 export function Swatches({ thing }: { thing: BarThing }) {
   const doc = useHouse((s) => s.doc)
-  const colours = useMemo(() => coloursOf(doc, thing), [doc, thing])
+  const sides = useBar((s) => s.sides)
+  const colours = useMemo(() => coloursOf(doc, thing, sides), [doc, thing, sides])
   // The tiles of the pickers these open, made while one looks at the bar.
   useEffect(() => makeThumbnailsAhead(colours.flatMap(({ part: { family, kinds } }) => kinds.map((finish) => [family, finish] as const))), [colours])
   if (colours.length === 0) return null

@@ -4,6 +4,7 @@ import { useHouse } from '../../core/store'
 import type { HouseDoc, Selection } from '../../core/types'
 import { useUI } from '../../core/ui'
 import { followerGroup } from '../follow/group'
+import { heldNow, useHeld, type Held } from './held'
 import { thingRecord } from './kinds'
 import { everyOf, type Nouns, type ThingKind, type Which } from './kinds/record'
 
@@ -41,10 +42,13 @@ export function thisThing(doc: HouseDoc, thing: BarThing): string {
   return thing.ids ? `these ${thing.count} ${many}` : `this ${one}`
 }
 
-/** What has the bar now: something selected, under the select tool, outside View mode. */
+/** What is held goes before what is selected (HeldRecord). */
+const ofHeld = (held: Held | null): BarThing | null => held && { ...held, count: 1 }
+
+/** What has the bar now: something held or selected, under the select tool, outside View mode. */
 export function barThing(): BarThing | null {
   const { tool, viewing, selection, selected } = useUI.getState()
-  return tool === 'select' && !viewing ? barThingOf(useHouse.getState().doc, selection, selected) : null
+  return tool === 'select' && !viewing ? (ofHeld(heldNow()) ?? barThingOf(useHouse.getState().doc, selection, selected)) : null
 }
 
 /** The same, for a component. */
@@ -53,5 +57,6 @@ export function useBarThing(): BarThing | null {
   const on = useUI((s) => s.tool === 'select' && s.viewing === null)
   const selection = useUI((s) => s.selection)
   const selected = useUI((s) => s.selected)
-  return useMemo(() => (on ? barThingOf(doc, selection, selected) : null), [doc, on, selection, selected])
+  const held = useHeld()
+  return useMemo(() => (on ? (ofHeld(held) ?? barThingOf(doc, selection, selected)) : null), [doc, on, held, selection, selected])
 }

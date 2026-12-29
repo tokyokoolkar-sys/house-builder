@@ -42,7 +42,7 @@ const RAILINGS = all('railing', 'r', 'r2', 'r3')
 
 describe('the table of kinds', () => {
   it('no file of the bar itself names a kind', () => {
-    const own = ['barState', 'barStore', 'barThing', 'BarTracker', 'colours', 'enterBar', 'LooksAhead', 'looks', 'More', 'Popover', 'scenePress', 'SelectionBar', 'Strip', 'Swatches']
+    const own = ['barState', 'barStore', 'barThing', 'BarTracker', 'colours', 'enterBar', 'held', 'LooksAhead', 'looks', 'More', 'Popover', 'scenePress', 'SelectionBar', 'sides', 'Strip', 'Swatches']
     const files = readdirSync('src/features/bar').filter((name) => own.includes(name.replace(/\.tsx?$/, '')))
     expect(files).toHaveLength(own.length)
     const kind = /'(stair|railing|void|opening|wall|roof|floor|room|column|furniture|shape|plant|slab|door|window|dormer|street)'/
@@ -171,7 +171,7 @@ describe('several of one kind', () => {
     doc.railings.r2.finish = { kind: 'steel', color: 'black' } as never
     doc.railings.r3 = { ...doc.railings.r3, kind: 'screen', facade: screenFacade() }
     open(doc, ...RAILINGS)
-    const [colour] = coloursOf(house().doc, barThing()!)
+    const [colour] = coloursOf(house().doc, barThing()!, {})
     expect(colour.part.mixed?.(house().doc)).toBe(true)
     expect(names(markup(<SelectionBar />))).toContain('Colour: Railing, mixed')
     const screen = house().doc.railings.r3

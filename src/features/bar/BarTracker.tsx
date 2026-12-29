@@ -19,6 +19,7 @@ import { closeStrip, useBar } from './barStore'
 import { barThing } from './barThing'
 import { thingRecord } from './kinds'
 import { outermost } from './outermost'
+import { seeSides } from './sides'
 import type { ScreenPoint } from './panelPlace'
 
 /** The frames after a change at which the points are found again: meshes and arrows follow the house by a frame or more. */
@@ -53,8 +54,11 @@ function ringPoints(doc: HouseDoc): Vector3[] {
 
 function extentOf(scene: Object3D): Extent {
   const { doc } = useHouse.getState()
-  const { selected } = useUI.getState()
-  const extent: Extent = { points: outermost(meshesOf(scene, doc, selected)), handles: [], ring: ringPoints(doc) }
+  const thing = barThing()
+  const held = thingRecord(thing?.kind)?.held
+  const selected = held ? [] : useUI.getState().selected
+  const extent: Extent = { points: outermost(meshesOf(scene, doc, selected)), handles: [], ring: held ? [] : ringPoints(doc) }
+  if (held) for (const { x, y, z } of thingRecord(thing!.kind)?.outline?.(doc, thing!.id) ?? []) extent.points.push(new Vector3(x, y, z))
   // What no mesh shows counts too: the outline of an opening.
   for (const one of selected) {
     const outline = thingRecord(one.kind)?.outline
@@ -146,7 +150,9 @@ export function BarTracker() {
     const own = now.current
     const element = barElement()
     if (element !== own.element) Object.assign(own, { element, extent: null, since: 0, spot: null, moved: '', press: null, away: false })
-    if (!element || layout.bar.width === 0 || !barThing()) return
+    const thing = barThing()
+    seeSides(useHouse.getState().doc, thing, camera.position)
+    if (!element || layout.bar.width === 0 || !thing) return
     own.since += 1
     if (LOOKS.includes(own.since)) own.extent = extentOf(scene)
     // A thing placed this moment is not drawn yet: the bar waits for it rather than show in the wrong place first.

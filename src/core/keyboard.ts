@@ -9,6 +9,7 @@ import { resetRoom } from '../features/rooms/roomEdit'
 import { emitToolKey, emitTypedKey } from './toolKeys'
 import { emptyHand, takePart, useBar } from '../features/bar/barStore'
 import { enterBar } from '../features/bar/enterBar'
+import { removeHeld } from '../features/bar/held'
 import { partForKey } from '../features/bar/kinds/row'
 import { scenePressed } from '../features/bar/scenePress'
 import { isTypingTarget } from './typing'
@@ -49,6 +50,8 @@ function deleteTarget(): void {
   // v20 rule 5: a finger has no hover, so the node it tapped stands in for it.
   const node = hoveredNode ?? (isEditing(useUI.getState()) ? pickedNode : null)
   if (node) house.deleteShapeNode(node.kind, node.id, node.index)
+  // A dormer goes and its roof stays (SPEC v57 rule 18).
+  else if (removeHeld()) return
   // A room is derived and cannot be removed: Delete puts it back to oak and chalk, or does nothing.
   else if (selection?.kind === 'room') resetRoom(selection)
   else house.deleteSelection()

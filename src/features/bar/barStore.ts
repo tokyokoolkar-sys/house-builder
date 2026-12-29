@@ -7,6 +7,7 @@ import { useUI } from '../../core/ui'
 import { closeStrip, setMenu, setMore, useBar } from './barState'
 import { barThing, barThingOf } from './barThing'
 import { coloursOf } from './colours'
+import { heldNow, letGoHeld, subscribeHeld } from './held'
 import { partRecord, thingRecord } from './kinds'
 import type { ThingKind } from './kinds/record'
 import { nameOf, namesOfTool, type PartId } from './kinds/row'
@@ -85,6 +86,8 @@ const sameThings = (a: readonly Selection[], b: readonly Selection[]) => a === b
 // or another thing selected closes it.
 useUI.subscribe((state, last) => {
   const part = partOf(state.tool)
+  // Before anything else hears of it: what is held stands beside a selection, under an empty hand.
+  if ((state.viewing && !last.viewing) || state.tool !== last.tool || !sameThings(state.selected, last.selected)) letGoHeld()
   if (state.viewing && !last.viewing) {
     useBar.setState({ part })
     return closeAll()
@@ -101,6 +104,7 @@ useUI.subscribe((state, last) => {
 
 /** Whether what is selected was one thing before the house changed and is several now, or the other way round: parts let go, or followed again. */
 function partedSince(doc: HouseDoc): boolean {
+  if (heldNow()) return false
   const { selection, selected } = useUI.getState()
   return (barThingOf(doc, selection, selected)?.ids === undefined) !== (barThing()?.ids === undefined)
 }
@@ -112,22 +116,38 @@ function settle(before?: HouseDoc): void {
   if (!menu && !more && strip?.mode !== 'change') return
   const thing = barThing()
   if (!thing || (before && partedSince(before))) useBar.setState({ menu: null, more: false, strip: strip?.mode === 'new' ? strip : null })
-  else if (menu && !thingRecord(thing.kind)?.menus?.includes(menu) && !coloursOf(useHouse.getState().doc, thing).some((colour) => colour.menu === menu)) setMenu(null)
+  else if (menu && !thingRecord(thing.kind)?.menus?.includes(menu) && !coloursOf(useHouse.getState().doc, thing, useBar.getState().sides).some((colour) => colour.menu === menu)) setMenu(null)
 }
 useUI.subscribe(() => settle())
+
+// Another thing held, or none any more, is another thing in the bar: what was open belonged to the one before.
+let held = heldNow()
+function heldMoved(): void {
+  const now = heldNow()
+  if (now === held) return
+  held = now
+  const { strip } = useBar.getState()
+  useBar.setState({ menu: null, more: false, strip: strip?.mode === 'new' ? strip : null })
+}
+/** Hears the kinds of the list that are held; what it gives back ends that. */
+export const watchHeld = (): (() => void) => subscribeHeld(heldMoved)
+watchHeld()
 
 useHouse.subscribe((state, last) => {
   if (state.doc === last.doc) return
   // Another house was loaded: only that leaves nothing to undo and nothing to do again. Nothing in it was just placed.
   if (state.past.length === 0 && state.future.length === 0) {
     before = new Map()
+    letGoHeld()
     closeAll()
   } else settle(last.doc)
+  // It may have gone with the house's last change.
+  heldMoved()
 })
 
 /**
  * Esc closes one thing at a time (rules 40 and 51): a list or picker, More, then with a tool in the hand what is begun, which is the
- * tool's own, or the hand is emptied; then the strip. False when it is for others to use: the selection's, a part's that has no
+ * tool's own, or the hand is emptied; then the strip, and what is held. False when it is for others to use: the selection's, a part's that has no
  * strip (keyboard.ts empties the hand then), or, while the scene is pressed, whatever that press began.
  */
 export function pressEscape(scenePressed: boolean): boolean {
@@ -140,6 +160,8 @@ export function pressEscape(scenePressed: boolean): boolean {
     if (record.begun?.()) return false
     emptyHand()
   } else if (strip) closeStrip()
+  // Back to what is selected (SPEC v57 rule 18).
+  else if (heldNow()) letGoHeld()
   else return false
   return true
 }

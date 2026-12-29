@@ -1,7 +1,7 @@
 // v55 (SPEC v55 rule 44): the colours a thing has, for the bar's round swatches; (SPEC v57 rule 25) several have them together.
 import { shared } from '../../core/editEach'
 import type { FinishPart } from '../../core/finishEdit'
-import type { HouseDoc } from '../../core/types'
+import type { HouseDoc, Id } from '../../core/types'
 import type { BarThing } from './barThing'
 import { thingRecord } from './kinds'
 import type { Colour } from './kinds/record'
@@ -24,10 +24,11 @@ export interface SharedColour extends Colour {
   parts?: readonly FinishPart[]
 }
 
-export function coloursOf(doc: HouseDoc, { kind, id, ids }: Pick<BarThing, 'kind' | 'id' | 'ids'>): SharedColour[] {
+/** `sides`: the side one sees of each, for a kind whose colours go by that (sides.ts). */
+export function coloursOf(doc: HouseDoc, { kind, id, ids }: Pick<BarThing, 'kind' | 'id' | 'ids'>, sides: Readonly<Record<Id, string>>): SharedColour[] {
   const colours = thingRecord(kind)?.colours
   if (!colours) return []
-  if (!ids) return colours(doc, id)
-  const all = ids.flatMap((one) => colours(doc, one))
+  if (!ids) return colours(doc, id, sides[id])
+  const all = ids.flatMap((one) => colours(doc, one, sides[one]))
   return [...new Set(all.map(({ menu }) => menu))].map((menu) => together(all.filter((colour) => colour.menu === menu)))
 }
