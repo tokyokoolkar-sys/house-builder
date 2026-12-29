@@ -117,11 +117,14 @@ export function EffectsGPU() {
     // (blending in sRGB gives a different picture: the glow and the grain come out brighter or darker).
     // v51: only what is marked as giving light glows (atmosphere/glow.ts).
     const shine = atmosphere ? bloom(vec4(drawn.rgb.min(GLOW_MOST).mul(drawn.a.sub(1).clamp(0, 1)), 1), GLOW.strength, GLOW.radius) : null
-    const bright = shine ? vec4((sharp as Node<'vec4'>).rgb.add(shine.rgb), 1) : sharp
+    // The marks end here: renderOutput divides by the alpha, and what has none would come out black.
+    const seen = (sharp as Node<'vec4'>).rgb
+    const bright = vec4(shine ? seen.add(shine.rgb) : seen, 1)
     const toned = renderOutput(bright, NeutralToneMapping, LinearSRGBColorSpace)
     const edge = (node: OutlineNode, visible: string, hidden: string, strength: Node<'float'>) =>
       node.visibleEdge.mul(uniform(new Color(visible))).add(node.hiddenEdge.mul(uniform(new Color(hidden)))).mul(strength)
-    const glow = edge(outlines.soft, HOVER_COLOR, HIDDEN_HOVER_COLOR, OUTLINE_SHOWN.soft).add(edge(outlines.strong, SELECTED_COLOR, HIDDEN_COLOR, OUTLINE_SHOWN.strong)).clamp(0, 1)
+    // v57: behind the handles, which mark their rims (NO_OUTLINE): they stand on the very edges that are outlined.
+    const glow = edge(outlines.soft, HOVER_COLOR, HIDDEN_HOVER_COLOR, OUTLINE_SHOWN.soft).add(edge(outlines.strong, SELECTED_COLOR, HIDDEN_COLOR, OUTLINE_SHOWN.strong)).clamp(0, 1).mul(drawn.a.min(1))
     // Screen blending, as the WebGL outlines use: a + b - a * b.
     const lit = toned.rgb.add(glow).sub(toned.rgb.mul(glow))
     // The grain is postprocessing's soft-light Noise, then the one encoding to sRGB.

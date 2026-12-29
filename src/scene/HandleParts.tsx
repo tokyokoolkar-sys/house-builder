@@ -3,7 +3,7 @@ import type { ThreeEvent } from '@react-three/fiber'
 import type { Ref } from 'react'
 import { BoxGeometry, ConeGeometry, CylinderGeometry, Euler, Quaternion, TorusGeometry, type BufferGeometry, type Mesh } from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
-import { HANDLE_RIM_COLOR, HANDLE_RIM_OPACITY } from './handleLook'
+import { HANDLE_RIM } from './handleLook'
 import type { HandleEvents } from './handleSession'
 import { raycastFirst } from './pickFirst'
 
@@ -12,7 +12,9 @@ type Triple = [x: number, y: number, z: number]
 /** One solid of a drawing, in the handle's own units (1 = ARROW_PX on screen); rods and cones lie along +y until turned. */
 export type HandlePiece = { at: Triple; turn?: Triple } & (
   | { solid: 'box'; size: Triple }
-  | { solid: 'rod' | 'cone'; radius: number; length: number }
+  /** v57: `open`: nothing of the drawing covers its ends, so the rim goes round them too */
+  | { solid: 'rod'; radius: number; length: number; open?: boolean }
+  | { solid: 'cone'; radius: number; length: number }
   /** a bent rod, a part of a ring round +z, `sweep` radians from +x on */
   | { solid: 'arc'; radius: number; tube: number; sweep: number }
 )
@@ -23,7 +25,7 @@ const RIM = 0.06
 function solid(piece: HandlePiece, grow: number): BufferGeometry {
   if (piece.solid === 'box') return new BoxGeometry(piece.size[0] + 2 * grow, piece.size[1] + 2 * grow, piece.size[2] + 2 * grow)
   if (piece.solid === 'arc') return new TorusGeometry(piece.radius, piece.tube + grow, 10, 28, piece.sweep)
-  if (piece.solid === 'rod') return new CylinderGeometry(piece.radius + grow, piece.radius + grow, piece.length, 12)
+  if (piece.solid === 'rod') return new CylinderGeometry(piece.radius + grow, piece.radius + grow, piece.length + (piece.open ? 2 * grow : 0), 12)
   return new ConeGeometry(piece.radius + grow * 1.5, piece.length + grow * 2.5, 16)
 }
 
@@ -51,7 +53,7 @@ export function HandleDrawing({ pieces, color }: { pieces: readonly HandlePiece[
   return (
     <>
       <mesh geometry={rim} renderOrder={10} raycast={() => null}>
-        <meshBasicMaterial color={HANDLE_RIM_COLOR} transparent opacity={HANDLE_RIM_OPACITY} depthTest={false} depthWrite={false} />
+        <meshBasicMaterial {...HANDLE_RIM} />
       </mesh>
       <mesh geometry={face} renderOrder={11} raycast={() => null}>
         <meshBasicMaterial color={color} transparent depthTest={false} depthWrite={false} />

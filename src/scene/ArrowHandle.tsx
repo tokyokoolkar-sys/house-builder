@@ -7,7 +7,7 @@ import { Group, Matrix4, Mesh, Quaternion, Shape, Vector2, Vector3 } from 'three
 import { fineHeld } from '../core/noSnap'
 import { useUI } from '../core/ui'
 import { alongLine, snapValue, type Point3, type ValueRule } from './arrowMath'
-import { handleColor, HANDLE_RIM_COLOR, HANDLE_RIM_OPACITY, pixelsPerMetre } from './handleLook'
+import { handleColor, HANDLE_RIM, pixelsPerMetre } from './handleLook'
 import { useInCrowd, type HandleCrowd } from './handleCrowd'
 import { HandleNumber } from './HandleNumber'
 import type { NumberProps, TypedRule } from './handleNumbers'
@@ -48,7 +48,7 @@ const HIT_WIDTH = 0.8
 const BALL_RADIUS = 0.28
 const BALL_HIT = 0.8
 const ARROW: HandlePiece[] = [
-  { solid: 'rod', radius: SHAFT_RADIUS, length: SHAFT_LENGTH, at: [0, SHAFT_LENGTH / 2, 0] },
+  { solid: 'rod', radius: SHAFT_RADIUS, length: SHAFT_LENGTH, open: true, at: [0, SHAFT_LENGTH / 2, 0] },
   { solid: 'cone', radius: HEAD_RADIUS, length: HEAD_LENGTH, at: [0, SHAFT_LENGTH + HEAD_LENGTH / 2, 0] },
 ]
 /** v55 (SPEC v55 rule 27): an arrow with a head at both ends, centred on `at` as the ball is. */
@@ -250,7 +250,7 @@ export function ArrowHandle(props: ArrowHandleProps) {
             {/* The rim first, as the arrow's is: a larger dark ball behind, so a white ball reads on pale plaster. */}
             <mesh renderOrder={10} raycast={() => null}>
               <sphereGeometry args={[BALL_RADIUS + RIM, 20, 14]} />
-              <meshBasicMaterial color={HANDLE_RIM_COLOR} transparent opacity={HANDLE_RIM_OPACITY} depthTest={false} depthWrite={false} />
+              <meshBasicMaterial {...HANDLE_RIM} />
             </mesh>
             <mesh renderOrder={11} raycast={() => null}>
               <sphereGeometry args={[BALL_RADIUS, 20, 14]} />
@@ -264,7 +264,7 @@ export function ArrowHandle(props: ArrowHandleProps) {
             {/* The rim first, as the arrow's is: a larger dark prism, so a white wedge reads on pale plaster. */}
             <mesh position-z={-WEDGE_THICKNESS / 2} renderOrder={10} raycast={() => null}>
               <extrudeGeometry args={[WEDGE_OUTLINE, WEDGE_RIM]} />
-              <meshBasicMaterial color={HANDLE_RIM_COLOR} transparent opacity={HANDLE_RIM_OPACITY} depthTest={false} depthWrite={false} />
+              <meshBasicMaterial {...HANDLE_RIM} />
             </mesh>
             <mesh position-z={-WEDGE_THICKNESS / 2} renderOrder={11} raycast={() => null}>
               <extrudeGeometry args={[WEDGE_OUTLINE, WEDGE_SOLID]} />

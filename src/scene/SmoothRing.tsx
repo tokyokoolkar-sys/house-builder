@@ -1,7 +1,7 @@
-// v46 (SPEC v46 rule 11): the ring a Smooth point's handle wears, in the handle's colour, over a soft dark rim so it
+// v46 (SPEC v46 rule 11): the ring a Smooth point's handle wears, in the handle's colour, over a dark rim so it
 // reads on any ground. A child of the handle's own mesh, so it scales and moves with it; never picked.
 import { DoubleSide } from 'three'
-import { HANDLE_RIM_COLOR, HANDLE_RIM_OPACITY } from './handleLook'
+import { HANDLE_RIM } from './handleLook'
 
 const noRaycast = () => null
 /** the ring's inner and outer edge, and its rim's, as a share of the handle's radius */
@@ -18,7 +18,7 @@ export function SmoothRing({ radius, color, renderOrder, horizontal = false }: {
     <group rotation-x={horizontal ? -Math.PI / 2 : 0}>
       <mesh renderOrder={renderOrder - 1} raycast={noRaycast}>
         <ringGeometry args={[radius * (INNER - RIM), radius * (OUTER + RIM), 32]} />
-        <meshBasicMaterial color={HANDLE_RIM_COLOR} transparent opacity={HANDLE_RIM_OPACITY} depthTest={false} depthWrite={false} side={DoubleSide} />
+        <meshBasicMaterial {...HANDLE_RIM} side={DoubleSide} />
       </mesh>
       <mesh renderOrder={renderOrder} raycast={noRaycast}>
         <ringGeometry args={[radius * INNER, radius * OUTER, 32]} />

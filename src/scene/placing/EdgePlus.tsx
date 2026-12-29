@@ -4,12 +4,12 @@
 // button is held (a drag), and for a finger, which has no pointer to follow.
 import { useFrame, type ThreeEvent } from '@react-three/fiber'
 import { useEffect, useMemo, useRef } from 'react'
-import { Group, Matrix4, Plane, Ray, Shape, ShapeGeometry, Vector2, Vector3, type Intersection, type Object3D, type Raycaster } from 'three'
+import { Group, Matrix4, Plane, Ray, Shape, ShapeGeometry, Vector2, Vector3, type Intersection, type MeshBasicMaterialParameters, type Object3D, type Raycaster } from 'three'
 import { clickSlop, isTouch } from '../../core/pointer'
 import { useHouse } from '../../core/store'
 import type { Id } from '../../core/types'
 import { useUI } from '../../core/ui'
-import { HANDLE_RIM_COLOR, HANDLE_RIM_OPACITY, handleColor, pixelsPerMetre } from '../handleLook'
+import { HANDLE_RIM, handleColor, pixelsPerMetre } from '../handleLook'
 import { addShapePoint, edgePointAt, type EdgePoint } from './addPoint'
 import { bendHovered } from './bendHover'
 
@@ -51,12 +51,12 @@ function cross(grow: number): ShapeGeometry {
   return new ShapeGeometry(new Shape(corners.map(([x, z]) => new Vector2(x, z))))
 }
 
-function Cross({ grow, color, opacity, renderOrder }: { grow: number; color: string; opacity: number; renderOrder: number }) {
+function Cross({ grow, look, renderOrder }: { grow: number; look: MeshBasicMaterialParameters; renderOrder: number }) {
   const geometry = useMemo(() => cross(grow), [grow])
   useEffect(() => () => geometry.dispose(), [geometry])
   return (
     <mesh geometry={geometry} renderOrder={renderOrder} raycast={noRaycast}>
-      <meshBasicMaterial color={color} transparent opacity={opacity} depthTest={false} depthWrite={false} />
+      <meshBasicMaterial {...look} transparent depthTest={false} depthWrite={false} />
     </mesh>
   )
 }
@@ -145,8 +145,8 @@ export function EdgePlus({ kind, id, y }: { kind: 'floor' | 'roof'; id: Id; y: n
       {/* Its own material never draws (an empty mesh would ask the renderer for points it has none of). */}
       <meshBasicMaterial visible={false} />
       <group ref={mark} visible={false} rotation-x={-Math.PI / 2}>
-        <Cross grow={RIM} color={HANDLE_RIM_COLOR} opacity={HANDLE_RIM_OPACITY} renderOrder={10} />
-        <Cross grow={0} color={handleColor(false)} opacity={1} renderOrder={11} />
+        <Cross grow={RIM} look={HANDLE_RIM} renderOrder={10} />
+        <Cross grow={0} look={{ color: handleColor(false) }} renderOrder={11} />
       </group>
     </mesh>
   )

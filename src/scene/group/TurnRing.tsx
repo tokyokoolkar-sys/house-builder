@@ -6,7 +6,7 @@ import { Line } from '../lines/Line'
 import { useMemo, useState } from 'react'
 import { Quaternion, Vector3, type Camera } from 'three'
 import type { Point3 } from '../arrowMath'
-import { handleColor, HANDLE_RIM_COLOR, HANDLE_RIM_OPACITY } from '../handleLook'
+import { handleColor, HANDLE_RIM } from '../handleLook'
 import { HandleNumber } from '../HandleNumber'
 import type { Ring } from './math'
 
@@ -16,6 +16,8 @@ const WIDTH = 4
 const THIN_WIDTH = 1.5
 /** its dark rim, a line this many times as wide behind it */
 const RIM = 1.75
+/** v57: and this much of it at least on either side: half a pixel of dark, as the thin one had, cannot be seen on a pale sky */
+const LEAST_RIM = 1
 const STEPS = 96
 /** off the floor, so its far side is not lost in it where something else draws with depth */
 const LIFT = 0.03
@@ -85,13 +87,9 @@ export function TurnRing({ ring, lit, degrees, angle, axis, thin = false }: Turn
   return (
     <group position={[ring.centre.x, ring.y + (axis ? 0 : LIFT), ring.centre.z]} quaternion={turn}>
       <Line
+        {...HANDLE_RIM}
         points={points}
-        color={HANDLE_RIM_COLOR}
-        lineWidth={width * RIM}
-        transparent
-        opacity={HANDLE_RIM_OPACITY}
-        depthTest={false}
-        depthWrite={false}
+        lineWidth={Math.max(width * RIM, width + 2 * LEAST_RIM)}
         renderOrder={9}
         raycast={noRaycast}
       />

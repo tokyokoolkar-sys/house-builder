@@ -239,6 +239,17 @@ describe('ArrowHandle as a wedge', () => {
     expect((hit() as unknown as Mesh).position.y).toBeCloseTo(0.35, 6)
   })
 
+  it('is an arrow with its rim all round it, its tail too, and nothing of what is behind comes through that (v57)', async () => {
+    await open()
+    const [face, rim] = [worldBox(faces()[0]), worldBox(rims()[0])]
+    // Lying along +x: its tail is at its least x.
+    for (const axis of ['x', 'y', 'z'] as const) {
+      expect(rim.min[axis]).toBeLessThan(face.min[axis] - 0.05)
+      expect(rim.max[axis]).toBeGreaterThan(face.max[axis] + 0.05)
+    }
+    expect((rims()[0].material as MeshBasicMaterial).opacity).toBe(1)
+  })
+
   it('keeps the arrow one face, one rim and a whole arrow long to grab', async () => {
     await open()
     expect(faces()).toHaveLength(1)
