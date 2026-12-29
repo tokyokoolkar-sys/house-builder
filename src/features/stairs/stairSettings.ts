@@ -3,6 +3,7 @@
 import { create } from 'zustand'
 import { STAIR_GOING_MAX, STAIR_GOING_MIN, STAIR_TREAD, STAIR_WIDTH_DEFAULT, STAIR_WIDTH_MAX, STAIR_WIDTH_MIN } from '../../core/constants'
 import { DEFAULT_FINISH } from '../../core/finishes'
+import { keep, keptText } from '../../core/kept'
 import { stairRise } from '../../core/levels'
 import { isBent, STAIR_SPLIT_MIN, stairBends } from '../../core/stairs'
 import { STYLE_COLOURS, styledStair } from '../../core/stairStyles'
@@ -49,24 +50,9 @@ export function readStairSettings(text: string | null): StairSettings {
   }
 }
 
-/** Merely touching localStorage can throw (some browsers block it): then the first stair it is, for this page. */
-function keptText(): string | null {
-  try {
-    return globalThis.localStorage?.getItem(STAIR_KEY) ?? null
-  } catch {
-    return null
-  }
-}
+export const useStairSettings = create<StairSettings>()(() => readStairSettings(keptText(STAIR_KEY)))
 
-export const useStairSettings = create<StairSettings>()(() => readStairSettings(keptText()))
-
-useStairSettings.subscribe((settings) => {
-  try {
-    globalThis.localStorage?.setItem(STAIR_KEY, JSON.stringify(settings))
-  } catch {
-    // Not kept: the tool still remembers for this page.
-  }
-})
+useStairSettings.subscribe((settings) => keep(STAIR_KEY, settings))
 
 /** The next stair takes after this one, but for its handrail and railing: one switched off by hand is not carried on. */
 export function rememberStair({ style, width, kind, turn, split, bends, going }: Stair): void {

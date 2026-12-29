@@ -1,21 +1,19 @@
-// The column tool: a translucent ghost follows the pointer at the snapped spot, and a click places a column.
-// Mounted only while the tool is active.
+// The column tool: the column a click places follows the pointer at the snapped spot, see-through, and a click places it.
+// Mounted only while the tool is active. v57: it is drawn from its own data, and not over the one just placed until the pointer has left that.
 import { useFrame } from '@react-three/fiber'
 import { useEffect, useRef, useState } from 'react'
-import { COLOR_POP } from '../../core/constants'
-import { currentLevel, useActiveLevel } from '../../core/levels'
-import { putBase } from '../../core/standing'
+import { bottomOf, currentLevel, useActiveLevel } from '../../core/levels'
 import { useHouse } from '../../core/store'
-import type { Column, Vec2 } from '../../core/types'
+import type { Id, Vec2 } from '../../core/types'
 import { useUI } from '../../core/ui'
 import { useGroundPointer } from '../../scene/groundPointer'
+import { surfaceMaterial } from '../finishes/materials'
 import { clearSnapMark, useSnapRadius } from '../snapping'
 import { ColumnGeometry } from './ColumnMeshes'
-import { placedColumn, snapColumnPoint, visibleHeight } from './columnRules'
-import { DEFAULT_FINISH } from '../../core/finishes'
+import { columnToPlace, snapColumnPoint, visibleHeight } from './columnRules'
 import { clickSlop, tapAllowed } from '../../core/pointer'
 
-const GHOST_OPACITY = 0.45
+const GHOST_OPACITY = 0.7
 const noRaycast = () => null
 
 export function ColumnTool() {
@@ -24,6 +22,15 @@ export function ColumnTool() {
   // The snapped spot the ghost is drawn at; null while the pointer is off the lot.
   const [cursor, setCursor] = useState<Vec2 | null>(null)
   const shown = useRef<Vec2 | null>(null)
+  /** the one just placed, while the pointer is still at it */
+  const placed = useRef<Id | null>(null)
+  /** Whether a column there would stand in the one just placed; once it would not, that one is as any other. */
+  const atPlaced = (spot: Vec2) => {
+    const column = placed.current === null ? undefined : useHouse.getState().doc.columns[placed.current]
+    if (column && Math.hypot(spot.x - column.at.x, spot.z - column.at.z) < column.width) return true
+    placed.current = null
+    return false
+  }
   // Columns stand on the active level: its floor is the plane the tool works on.
   const active = useActiveLevel()
   const radiusAt = useSnapRadius()
@@ -37,21 +44,20 @@ export function ColumnTool() {
     onClick: (point, event) => {
       // v20 rule 2: a touch a second finger joined was the camera's.
       if (event.delta > clickSlop() || !tapAllowed(event)) return
-      const { section, width, height } = useUI.getState().columnSettings
+      const { columnSettings } = useUI.getState()
       const id = crypto.randomUUID()
       const levelId = currentLevel().id
       const { doc } = useHouse.getState()
-      const at = snapColumnPoint(point, doc, levelId, width, {
+      const at = snapColumnPoint(point, doc, levelId, columnSettings.width, {
         radius: radiusAt(point.x, active.base, point.z),
         y: active.base,
         ctrlKey: event.nativeEvent.ctrlKey,
       })
-      const fitted = placedColumn(doc, levelId, at, height)
-      useHouse.getState().commit('Place column', (draft) => {
-        const column: Column = { id, levelId, at, section, width, height: fitted.height, finish: DEFAULT_FINISH.steel() }
-        putBase(column, fitted.base)
-        draft.columns[id] = column
-      })
+      // The second click of a double one: the first has placed it.
+      if (atPlaced(at)) return
+      const column = columnToPlace(doc, levelId, at, columnSettings, id)
+      useHouse.getState().commit('Place column', (draft) => void (draft.columns[id] = column))
+      placed.current = id
       clearSnapMark()
     },
   })
@@ -64,7 +70,7 @@ export function ColumnTool() {
   useFrame(() => {
     const point = pointer.current
     const inCanvas = useUI.getState().pointerWorld !== null
-    const next =
+    const spot =
       inCanvas && point
         ? snapColumnPoint(point, useHouse.getState().doc, currentLevel().id, useUI.getState().columnSettings.width, {
             radius: radiusAt(point.x, active.base, point.z),
@@ -72,6 +78,7 @@ export function ColumnTool() {
             ctrlKey: ctrlKey.current,
           })
         : null
+    const next = spot && !atPlaced(spot) ? spot : null
     if (next === null) clearSnapMark()
     const last = shown.current
     if (next === null ? last === null : last !== null && last.x === next.x && last.z === next.z) return
@@ -81,12 +88,16 @@ export function ColumnTool() {
 
   if (!cursor) return null
   // The ghost stands where the column would: on the platform under it, as tall as it could be there.
-  const fitted = placedColumn(useHouse.getState().doc, active.id, cursor, settings.height)
-  const height = visibleHeight(fitted.height, cutaway, true)
+  const column = columnToPlace(useHouse.getState().doc, active.id, cursor, settings, 'ghost')
+  const height = visibleHeight(column.height, cutaway, true)
   return (
-    <mesh position={[cursor.x, active.base + fitted.base + height / 2, cursor.z]} raycast={noRaycast}>
-      <ColumnGeometry section={settings.section} width={settings.width} height={height} />
-      <meshStandardMaterial color={COLOR_POP} transparent opacity={GHOST_OPACITY} depthWrite={false} />
+    <mesh
+      name="column-ghost"
+      position={[cursor.x, active.base + bottomOf(column) + height / 2, cursor.z]}
+      material={surfaceMaterial('trim', column.finish, { opacity: GHOST_OPACITY })}
+      raycast={noRaycast}
+    >
+      <ColumnGeometry section={column.section} width={column.width} height={height} />
     </mesh>
   )
 }

@@ -20,6 +20,7 @@ import {
   WALL_GRID_STEP,
   WALL_HEIGHT,
 } from './constants'
+import { DEFAULT_FINISH } from './finishes'
 import type {
   CameraMode,
   CutawayMode,
@@ -54,7 +55,7 @@ export interface Toast {
 
 /** What a new roof gets besides its style and pitch; `overhang` goes on every edge of it. */
 export type RoofSettings = { overhang: number } & Pick<RoofShape, 'baseOffset' | 'slabThickness'>
-export type ColumnSettings = Pick<Column, 'section' | 'width' | 'height'>
+export type ColumnSettings = Pick<Column, 'section' | 'width' | 'height' | 'finish'>
 export type FloorSettings = Pick<FloorShape, 'height' | 'sideFinish'>
 export interface GridSizes {
   wall: (typeof WALL_GRID_SIZES)[number]
@@ -269,6 +270,7 @@ export const useUI = create<UIState>()((set) => ({
     section: 'square',
     width: COLUMN_WIDTH_DEFAULT,
     height: WALL_HEIGHT,
+    finish: DEFAULT_FINISH.steel(),
   },
 
   toasts: [],

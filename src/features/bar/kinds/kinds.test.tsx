@@ -74,7 +74,7 @@ describe('the table of kinds', () => {
     afterEach(() => void KINDS.splice(KINDS.indexOf(column), 1))
 
     it('has its bar, its strip and its More from its line in the list, and no card', () => {
-      KINDS.push(column)
+      KINDS.unshift(column)
       open(barHouse(), { kind: 'column', id: 'c' })
       expect(names(markup(<SelectionBar />))).toEqual(expect.arrayContaining(['Steel. Change this column', 'Turn left', 'Delete', 'More']))
       expect(markup(<OptionsCard />)).toBe('')
@@ -87,7 +87,7 @@ describe('the table of kinds', () => {
     })
 
     it('and several of it have them together', () => {
-      KINDS.push(column)
+      KINDS.unshift(column)
       open(barHouse(), ...all('column', 'c', 'c2'))
       const html = markup(<SelectionBar />)
       expect(html).toContain('2 columns')
@@ -98,7 +98,7 @@ describe('the table of kinds', () => {
     })
 
     it('and a picture is grey only when none of them can take it', () => {
-      KINDS.push(column)
+      KINDS.unshift(column)
       const grey = (...ids: string[]) => {
         open(barHouse(), ...all('column', ...ids))
         toggleChange('column')
@@ -111,11 +111,12 @@ describe('the table of kinds', () => {
     })
 
     it('without its line it has its card', () => {
-      KINDS.push(column)
-      KINDS.pop()
+      const at = KINDS.findIndex(({ thing }) => thing?.kind === 'column')
+      const [own] = KINDS.splice(at, 1)
       open(barHouse(), { kind: 'column', id: 'c' })
       expect(barThing()).toBeNull()
-      KINDS.push(column)
+      KINDS.splice(at, 0, own)
+      KINDS.unshift(column)
     })
   })
 })

@@ -2,11 +2,9 @@
 // frame and leaf as they were used last, kept in this browser under a key of their own and never in the house file.
 import { create } from 'zustand'
 import { GROUND_LEVEL_ID } from '../../core/constants'
-import { emptyDoc } from '../../core/doc'
 import { DEFAULT_FINISH } from '../../core/finishes'
+import { asInHouse, keep, keptText, keptValue, onHandChange } from '../../core/kept'
 import { currentLevel } from '../../core/levels'
-import { parseDoc } from '../../core/save'
-import { useHouse } from '../../core/store'
 import type { Opening, OpeningPreset, OpeningSpec } from '../../core/types'
 import { useUI } from '../../core/ui'
 import { DOOR_PICTURES, WINDOW_PICTURES } from '../bar/partPictures'
@@ -45,18 +43,15 @@ function readField<Field extends keyof UsedLast>(field: Field, value: unknown): 
   const plaster = { kind: 'plaster', color: 'chalk' }
   const wall = { id: 'w', levelId: GROUND_LEVEL_ID, a: { x: 0, z: 0 }, b: { x: 4, z: 0 }, bulge: 0, finish: { left: plaster, right: plaster } }
   const opening = { ...specOfLook('window:small'), id: 'o', wallId: 'w', offset: 2, flip: false, frame: DEFAULT_FINISH.frame('classic'), leaf: DEFAULT_FINISH.leaf(), [field]: value }
-  const doc = parseDoc(JSON.stringify({ ...emptyDoc(), walls: { w: wall }, openings: { o: opening } }))
-  return doc instanceof Error ? undefined : (doc.openings.o[field] as UsedLast[Field])
+  return asInHouse(
+    (doc) => Object.assign(doc, { walls: { w: wall }, openings: { o: opening } }),
+    (doc) => doc.openings.o[field] as UsedLast[Field],
+  )
 }
 
 /** What was kept, field by field: one that says nothing sensible is left out. */
 export function readOpeningSettings(text: string | null): Pick<OpeningSettings, OpeningPart> {
-  let kept: Partial<Record<OpeningPart, { look?: unknown; used?: Record<string, unknown> }>> | null
-  try {
-    kept = JSON.parse(text ?? 'null')
-  } catch {
-    kept = null
-  }
+  const kept = keptValue(text) as Partial<Record<OpeningPart, { look?: unknown; used?: Record<string, unknown> }>> | null
   const read = (part: OpeningPart): PartSettings => {
     const own = kept?.[part]
     const look = (part === 'door' ? DOOR_PICTURES : WINDOW_PICTURES).map((picture) => `${part}:${picture.look}` as OpeningLook).find((one) => one === own?.look)
@@ -71,24 +66,10 @@ export function readOpeningSettings(text: string | null): Pick<OpeningSettings, 
   return { door: read('door'), window: read('window') }
 }
 
-/** Merely touching localStorage can throw (some browsers block it): then the first ones it is, for this page. */
-function keptText(): string | null {
-  try {
-    return globalThis.localStorage?.getItem(OPENING_KEY) ?? null
-  } catch {
-    return null
-  }
-}
-
-export const useOpeningSettings = create<OpeningSettings>()(() => ({ ...readOpeningSettings(keptText()), hand: null }))
+export const useOpeningSettings = create<OpeningSettings>()(() => ({ ...readOpeningSettings(keptText(OPENING_KEY)), hand: null }))
 
 useOpeningSettings.subscribe(({ door, window }, last) => {
-  if (door === last.door && window === last.window) return
-  try {
-    globalThis.localStorage?.setItem(OPENING_KEY, JSON.stringify({ door, window }))
-  } catch {
-    // Not kept: the tool still remembers for this page.
-  }
+  if (door !== last.door || window !== last.window) keep(OPENING_KEY, { door, window })
 })
 
 /** Whether the tool holds what its name put there, and not a pasted one. */
@@ -180,15 +161,13 @@ function usedOf(opening: Opening, field: keyof UsedLast): UsedLast {
   return { [field]: opening[field] }
 }
 
-// Whatever changed it, a card, the brush or a handle: only an undo and another house are nobody's hand on it.
-useHouse.subscribe((state, last) => {
-  if (state.doc === last.doc || state.past.length === 0 || state.past.length < last.past.length) return
+onHandChange((doc, last) => {
   const heard: Partial<Record<OpeningPart, UsedLast>> = {}
-  for (const opening of Object.values(state.doc.openings)) {
-    const was = last.doc.openings[opening.id]
+  for (const opening of Object.values(doc.openings)) {
+    const was = last.openings[opening.id]
     if (!was || was === opening) continue
     const changed = FIELDS.filter((field) => !same(was[field], opening[field]))
-    const look = changed.length > 0 ? lookOfOpening(state.doc, opening.id) : null
+    const look = changed.length > 0 ? lookOfOpening(doc, opening.id) : null
     if (look) heard[partOfLook(look)] = Object.assign(heard[partOfLook(look)] ?? {}, ...changed.map((field) => usedOf(opening, field)))
   }
   for (const [part, used] of Object.entries(heard) as [OpeningPart, UsedLast][]) {
