@@ -10,7 +10,9 @@
    "Repeat",
    "Save as part",
    "Add",
-   "Facade · Side B: None"
+   "Facade · Side B: None",
+   "Turn 90°",
+   "Remove"
   ],
   "card: Thickness": [
    "10 cm",
@@ -45,7 +47,8 @@
    "Custom colour <color>"
   ],
   "card: Texture": [
-   "Choose…"
+   "Choose…",
+   "Asbestos Sheet"
   ],
   "card: Follow": [
    "Floor",
@@ -62,6 +65,224 @@
   ],
   "card: Top": [
    "Same as outside"
+  ],
+  "card: Scale": [
+   "Scale <text>"
+  ],
+  "card: Hex tiling": [
+   "Off",
+   "On"
+  ]
+ },
+ "wall, made by Follow: Floor": {
+  "card: Follows: Wall": [
+   "Select source",
+   "Unlink"
+  ],
+  "card: Side": [
+   "Side A",
+   "Side B"
+  ],
+  "card: Along": [
+   "This wall",
+   "Whole run"
+  ],
+  "card: Width": [
+   "Width <text>"
+  ],
+  "card: Finish": [
+   "Oak",
+   "Tile",
+   "Carpet",
+   "Herringbone",
+   "Lawn",
+   "Gravel",
+   "Paving",
+   "Deck",
+   "Water",
+   "Glass"
+  ],
+  "card": [
+   "Railing on free edges"
+  ],
+  "card: Follow": [
+   "Floor above"
+  ],
+  "card: Points": [
+   "All points smooth",
+   "All points sharp"
+  ],
+  "card: Smooth blend": [
+   "Off",
+   "On"
+  ],
+  "card: Follows: Floor": [
+   "Select source",
+   "Unlink"
+  ],
+  "card: Inset": [
+   "Inset <text>"
+  ],
+  "card: Roundness": [
+   "Roundness <text>"
+  ]
+ },
+ "wall, made by Follow: Roof": {
+  "card: Style": [
+   "Flat",
+   "Shed"
+  ],
+  "card: Depth": [
+   "Depth <text>"
+  ],
+  "card: Part": [
+   "Slopes"
+  ],
+  "card: Finish": [
+   "Shingle",
+   "Metal",
+   "Clay tile",
+   "Membrane"
+  ],
+  "card: Pitch": [
+   "Pitch <text>"
+  ],
+  "card: Ceiling": [
+   "Open",
+   "Flat"
+  ],
+  "card: Beams": [
+   "Beams"
+  ],
+  "card: Dormers": [
+   "Add dormer"
+  ],
+  "card: Size": [
+   "Size <text>"
+  ]
+ },
+ "wall, made by Follow: Columns": {
+  "card: Set out": [
+   "Set out <text>"
+  ],
+  "card: Spacing": [
+   "Spacing <text>"
+  ],
+  "card: Section": [
+   "Square",
+   "Round"
+  ],
+  "card: Finish": [
+   "Painted"
+  ]
+ },
+ "wall, made by Follow: Facade": {
+  "bar": [
+   "Screen. It follows another part, so it stays a Screen",
+   "Turn left",
+   "Turn right",
+   "Duplicate",
+   "Delete",
+   "Hide",
+   "Lock",
+   "Sizes and the rest",
+   "Screen. Change this railing"
+  ],
+  "more": [
+   "Close",
+   "Pattern: Slats",
+   "Repeat",
+   "Save as part",
+   "Add",
+   "Sawtooth",
+   "Wave",
+   "Hit-and-miss",
+   "Stack",
+   "Fins",
+   "Slats",
+   "Terracotta rods",
+   "Perforated",
+   "Mesh",
+   "Diamond tiles",
+   "Sawtooth tiles",
+   "Glass blocks"
+  ],
+  "more: Follows: Wall": [
+   "Select source",
+   "Unlink"
+  ],
+  "more: Side": [
+   "Side A",
+   "Side B"
+  ],
+  "more: Along": [
+   "This wall",
+   "Whole run"
+  ],
+  "more: Set out": [
+   "Set out <text>"
+  ],
+  "more: Edit cell": [
+   "Edit cell",
+   "Fixed size",
+   "Stretch to fit",
+   "Count",
+   "Across <text>",
+   "Up <text>",
+   "Row offset 0",
+   "Row offset ¼",
+   "Row offset ½",
+   "Row offset <text>",
+   "Column offset 0",
+   "Column offset ¼",
+   "Column offset ½",
+   "Column offset <text>",
+   "Whole face",
+   "Band",
+   "Add rule ▾",
+   "From <text>",
+   "To <text>",
+   "Bottom <text>",
+   "Top <text>",
+   "Push",
+   "Turn",
+   "Tilt",
+   "Size",
+   "Omit",
+   "Shade",
+   "Open"
+  ],
+  "more: Height": [
+   "Height <text>"
+  ],
+  "cell editor": [
+   "Done",
+   "Move",
+   "Turn",
+   "Size",
+   "Snap",
+   "Repeat"
+  ],
+  "card: Cell": [
+   "Cell width <text>",
+   "Cell height <text>",
+   "Cell depth <text>"
+  ],
+  "card: Add a part": [
+   "Box",
+   "Wedge",
+   "Cylinder",
+   "Prism",
+   "Panel",
+   "Mesh"
+  ],
+  "card: Parts · 1 of 24": [
+   "Box 1",
+   "Delete Box 1"
+  ],
+  "card: Saved cells": [
+   "Save cell",
+   "Place cell"
   ]
  },
  "wall under a pitched roof": {
@@ -75,7 +296,9 @@
    "Repeat",
    "Save as part",
    "Add",
-   "Facade · Side B: None"
+   "Facade · Side B: None",
+   "Turn 90°",
+   "Remove"
   ],
   "card: Thickness": [
    "10 cm",
@@ -113,71 +336,14 @@
    "Custom colour <color>"
   ],
   "card: Texture": [
-   "Choose…"
+   "Choose…",
+   "Asbestos Sheet"
   ],
   "card: Follow": [
    "Floor",
    "Roof",
    "Columns",
    "Facade"
-  ],
-  "bar": [
-   "Screen. It follows another part, so it stays a Screen",
-   "Turn left",
-   "Turn right",
-   "Duplicate",
-   "Delete",
-   "Hide",
-   "Lock",
-   "Sizes and the rest"
-  ],
-  "more": [
-   "Close",
-   "Pattern: Slats",
-   "Repeat",
-   "Save as part",
-   "Add"
-  ],
-  "more: Follows: Wall": [
-   "Select source",
-   "Unlink"
-  ],
-  "more: Side": [
-   "Side A",
-   "Side B"
-  ],
-  "more: Along": [
-   "This wall",
-   "Whole run"
-  ],
-  "more: Set out": [
-   "Set out <text>"
-  ],
-  "more: Edit cell": [
-   "Edit cell 1 part · 0.075 × 3.000 m",
-   "Fixed size",
-   "Stretch to fit",
-   "Count",
-   "Across <text>",
-   "Up <text>",
-   "Row offset 0",
-   "Row offset ¼",
-   "Row offset ½",
-   "Row offset <text>",
-   "Column offset 0",
-   "Column offset ¼",
-   "Column offset ½",
-   "Column offset <text>",
-   "Whole face",
-   "Band",
-   "Add rule ▾",
-   "Push",
-   "Turn",
-   "Tilt",
-   "Size",
-   "Omit",
-   "Shade",
-   "Open"
   ],
   "card: Lower band · Side B": [
    "On",
@@ -188,6 +354,108 @@
   ],
   "card: Top": [
    "Same as outside"
+  ],
+  "card: Scale": [
+   "Scale <text>"
+  ],
+  "card: Hex tiling": [
+   "Off",
+   "On"
+  ]
+ },
+ "wall under a pitched roof, made by Follow: Floor": {
+  "card: Follows: Wall": [
+   "Select source",
+   "Unlink"
+  ],
+  "card: Side": [
+   "Side A",
+   "Side B"
+  ],
+  "card: Along": [
+   "This wall",
+   "Whole run"
+  ],
+  "card: Width": [
+   "Width <text>"
+  ],
+  "card: Finish": [
+   "Oak",
+   "Tile",
+   "Carpet",
+   "Herringbone",
+   "Lawn",
+   "Gravel",
+   "Paving",
+   "Deck",
+   "Water",
+   "Glass"
+  ],
+  "card": [
+   "Railing on free edges"
+  ],
+  "card: Follow": [
+   "Floor above"
+  ],
+  "card: Points": [
+   "All points smooth",
+   "All points sharp"
+  ],
+  "card: Smooth blend": [
+   "Off",
+   "On"
+  ],
+  "card: Roundness": [
+   "Roundness <text>"
+  ]
+ },
+ "wall under a pitched roof, made by Follow: Roof": {
+  "card: Style": [
+   "Flat",
+   "Shed"
+  ],
+  "card: Depth": [
+   "Depth <text>"
+  ],
+  "card: Part": [
+   "Slopes"
+  ],
+  "card: Finish": [
+   "Shingle",
+   "Metal",
+   "Clay tile",
+   "Membrane"
+  ],
+  "card: Pitch": [
+   "Pitch <text>"
+  ],
+  "card: Ceiling": [
+   "Open",
+   "Flat"
+  ],
+  "card: Beams": [
+   "Beams"
+  ],
+  "card: Dormers": [
+   "Add dormer"
+  ],
+  "card: Size": [
+   "Size <text>"
+  ]
+ },
+ "wall under a pitched roof, made by Follow: Columns": {
+  "card: Set out": [
+   "Set out <text>"
+  ],
+  "card: Spacing": [
+   "Spacing <text>"
+  ],
+  "card: Section": [
+   "Square",
+   "Round"
+  ],
+  "card: Finish": [
+   "Painted"
   ]
  },
  "wall, curved": {
@@ -201,7 +469,9 @@
    "Repeat",
    "Save as part",
    "Add",
-   "Facade · Side B: None"
+   "Facade · Side B: None",
+   "Turn 90°",
+   "Remove"
   ],
   "card: Thickness": [
    "10 cm",
@@ -236,7 +506,8 @@
    "Custom colour <color>"
   ],
   "card: Texture": [
-   "Choose…"
+   "Choose…",
+   "Asbestos Sheet"
   ],
   "card: Follow": [
    "Floor",
@@ -253,62 +524,102 @@
   ],
   "card: Top": [
    "Same as outside"
+  ],
+  "card: Scale": [
+   "Scale <text>"
+  ],
+  "card: Hex tiling": [
+   "Off",
+   "On"
   ]
  },
- "wall, edit mode": {
-  "card": [
-   "Rotate left",
-   "Rotate right",
-   "Duplicate",
-   "Delete",
-   "Hide",
-   "Lock",
-   "Repeat",
-   "Save as part",
-   "Add",
-   "Facade · Side B: None"
+ "wall, curved, made by Follow: Floor": {
+  "card: Follows: Wall": [
+   "Select source",
+   "Unlink"
   ],
-  "card: Thickness": [
-   "10 cm",
-   "15 cm",
-   "20 cm",
-   "30 cm",
-   "Thickness <text>"
-  ],
-  "card: Height": [
-   "Height <text>"
-  ],
-  "card: Stands at": [
-   "Stands at <text>"
-  ],
-  "card: Part": [
+  "card: Side": [
    "Side A",
-   "Side B",
-   "Lower band",
-   "Facade",
-   "Ends",
-   "Top"
+   "Side B"
+  ],
+  "card: Along": [
+   "This wall",
+   "Whole run"
+  ],
+  "card: Width": [
+   "Width <text>"
   ],
   "card: Finish": [
-   "Plaster",
-   "Brick",
-   "Wood",
-   "Stone",
-   "Concrete"
+   "Oak",
+   "Tile",
+   "Carpet",
+   "Herringbone",
+   "Lawn",
+   "Gravel",
+   "Paving",
+   "Deck",
+   "Water",
+   "Glass"
   ],
-  "card: Colour": [
-   "(colours)",
-   "Custom colour <color>"
-  ],
-  "card: Texture": [
-   "Choose…"
+  "card": [
+   "Railing on free edges"
   ],
   "card: Follow": [
-   "Floor",
-   "Roof",
-   "Columns",
-   "Facade"
+   "Floor above"
   ],
+  "card: Points": [
+   "All points smooth",
+   "All points sharp"
+  ],
+  "card: Smooth blend": [
+   "Off",
+   "On"
+  ],
+  "card: Follows: Floor": [
+   "Select source",
+   "Unlink"
+  ],
+  "card: Inset": [
+   "Inset <text>"
+  ],
+  "card: Roundness": [
+   "Roundness <text>"
+  ]
+ },
+ "wall, curved, made by Follow: Roof": {
+  "card: Style": [
+   "Flat",
+   "Shed"
+  ],
+  "card: Depth": [
+   "Depth <text>"
+  ],
+  "card: Part": [
+   "Slopes"
+  ],
+  "card: Finish": [
+   "Shingle",
+   "Metal",
+   "Clay tile",
+   "Membrane"
+  ]
+ },
+ "wall, curved, made by Follow: Columns": {
+  "card: Set out": [
+   "Set out <text>"
+  ],
+  "card: Spacing": [
+   "Spacing <text>"
+  ],
+  "card: Section": [
+   "Square",
+   "Round"
+  ],
+  "card: Finish": [
+   "Painted"
+  ]
+ },
+ "wall, curved, made by Follow: Facade": {
   "bar": [
    "Screen. It follows another part, so it stays a Screen",
    "Turn left",
@@ -317,14 +628,27 @@
    "Delete",
    "Hide",
    "Lock",
-   "Sizes and the rest"
+   "Sizes and the rest",
+   "Screen. Change this railing"
   ],
   "more": [
    "Close",
    "Pattern: Slats",
    "Repeat",
    "Save as part",
-   "Add"
+   "Add",
+   "Sawtooth",
+   "Wave",
+   "Hit-and-miss",
+   "Stack",
+   "Fins",
+   "Slats",
+   "Terracotta rods",
+   "Perforated",
+   "Mesh",
+   "Diamond tiles",
+   "Sawtooth tiles",
+   "Glass blocks"
   ],
   "more: Follows: Wall": [
    "Select source",
@@ -342,7 +666,7 @@
    "Set out <text>"
   ],
   "more: Edit cell": [
-   "Edit cell 1 part · 0.075 × 3.000 m",
+   "Edit cell",
    "Fixed size",
    "Stretch to fit",
    "Count",
@@ -359,6 +683,10 @@
    "Whole face",
    "Band",
    "Add rule ▾",
+   "From <text>",
+   "To <text>",
+   "Bottom <text>",
+   "Top <text>",
    "Push",
    "Turn",
    "Tilt",
@@ -366,6 +694,96 @@
    "Omit",
    "Shade",
    "Open"
+  ],
+  "more: Height": [
+   "Height <text>"
+  ],
+  "cell editor": [
+   "Done",
+   "Move",
+   "Turn",
+   "Size",
+   "Snap",
+   "Repeat"
+  ],
+  "card: Cell": [
+   "Cell width <text>",
+   "Cell height <text>",
+   "Cell depth <text>"
+  ],
+  "card: Add a part": [
+   "Box",
+   "Wedge",
+   "Cylinder",
+   "Prism",
+   "Panel",
+   "Mesh"
+  ],
+  "card: Parts · 1 of 24": [
+   "Box 1",
+   "Delete Box 1"
+  ],
+  "card: Saved cells": [
+   "Save cell",
+   "Place cell"
+  ]
+ },
+ "wall, edit mode": {
+  "card": [
+   "Rotate left",
+   "Rotate right",
+   "Duplicate",
+   "Delete",
+   "Hide",
+   "Lock",
+   "Repeat",
+   "Save as part",
+   "Add",
+   "Facade · Side B: None",
+   "Turn 90°",
+   "Remove"
+  ],
+  "card: Thickness": [
+   "10 cm",
+   "15 cm",
+   "20 cm",
+   "30 cm",
+   "Thickness <text>"
+  ],
+  "card: Height": [
+   "Height <text>"
+  ],
+  "card: Stands at": [
+   "Stands at <text>"
+  ],
+  "card: Part": [
+   "Side A",
+   "Side B",
+   "Lower band",
+   "Facade",
+   "Ends",
+   "Top"
+  ],
+  "card: Finish": [
+   "Plaster",
+   "Brick",
+   "Wood",
+   "Stone",
+   "Concrete"
+  ],
+  "card: Colour": [
+   "(colours)",
+   "Custom colour <color>"
+  ],
+  "card: Texture": [
+   "Choose…",
+   "Asbestos Sheet"
+  ],
+  "card: Follow": [
+   "Floor",
+   "Roof",
+   "Columns",
+   "Facade"
   ],
   "card: Lower band · Side B": [
    "On",
@@ -376,6 +794,115 @@
   ],
   "card: Top": [
    "Same as outside"
+  ],
+  "card: Scale": [
+   "Scale <text>"
+  ],
+  "card: Hex tiling": [
+   "Off",
+   "On"
+  ]
+ },
+ "wall, edit mode, made by Follow: Floor": {
+  "card: Follows: Wall": [
+   "Select source",
+   "Unlink"
+  ],
+  "card: Side": [
+   "Side A",
+   "Side B"
+  ],
+  "card: Along": [
+   "This wall",
+   "Whole run"
+  ],
+  "card: Width": [
+   "Width <text>"
+  ],
+  "card: Finish": [
+   "Oak",
+   "Tile",
+   "Carpet",
+   "Herringbone",
+   "Lawn",
+   "Gravel",
+   "Paving",
+   "Deck",
+   "Water",
+   "Glass"
+  ],
+  "card": [
+   "Railing on free edges"
+  ],
+  "card: Follow": [
+   "Floor above"
+  ],
+  "card: Points": [
+   "All points smooth",
+   "All points sharp"
+  ],
+  "card: Smooth blend": [
+   "Off",
+   "On"
+  ],
+  "card: Follows: Floor": [
+   "Select source",
+   "Unlink"
+  ],
+  "card: Inset": [
+   "Inset <text>"
+  ],
+  "card: Roundness": [
+   "Roundness <text>"
+  ]
+ },
+ "wall, edit mode, made by Follow: Roof": {
+  "card: Style": [
+   "Flat",
+   "Shed"
+  ],
+  "card: Depth": [
+   "Depth <text>"
+  ],
+  "card: Part": [
+   "Slopes"
+  ],
+  "card: Finish": [
+   "Shingle",
+   "Metal",
+   "Clay tile",
+   "Membrane"
+  ],
+  "card: Pitch": [
+   "Pitch <text>"
+  ],
+  "card: Ceiling": [
+   "Open",
+   "Flat"
+  ],
+  "card: Beams": [
+   "Beams"
+  ],
+  "card: Dormers": [
+   "Add dormer"
+  ],
+  "card: Size": [
+   "Size <text>"
+  ]
+ },
+ "wall, edit mode, made by Follow: Columns": {
+  "card: Set out": [
+   "Set out <text>"
+  ],
+  "card: Spacing": [
+   "Spacing <text>"
+  ],
+  "card: Section": [
+   "Square",
+   "Round"
+  ],
+  "card: Finish": [
+   "Painted"
   ]
  },
  "column": {
@@ -533,6 +1060,16 @@
   ],
   "card: Rise": [
    "Rise <text>"
+  ],
+  "card: Size": [
+   "Size <text>"
+  ],
+  "card: Block": [
+   "Square",
+   "Rectangular"
+  ],
+  "card: Joint": [
+   "Joint <text>"
   ]
  },
  "double door": {
@@ -652,6 +1189,16 @@
   ],
   "card: Rise": [
    "Rise <text>"
+  ],
+  "card: Size": [
+   "Size <text>"
+  ],
+  "card: Block": [
+   "Square",
+   "Rectangular"
+  ],
+  "card: Joint": [
+   "Joint <text>"
   ]
  },
  "bare hole": {
@@ -664,7 +1211,9 @@
    "Lock",
    "Repeat",
    "Save as part",
-   "Add"
+   "Add",
+   "Turn 90°",
+   "Remove"
   ],
   "card: Preset": [
    "Door",
@@ -712,7 +1261,8 @@
    "Custom colour <color>"
   ],
   "card: Texture": [
-   "Choose…"
+   "Choose…",
+   "Aerial Asphalt 01"
   ],
   "card: Style": [
    "Classic",
@@ -774,6 +1324,23 @@
   ],
   "card: Diameter": [
    "Diameter <text>"
+  ],
+  "card: Size": [
+   "Size <text>"
+  ],
+  "card: Block": [
+   "Square",
+   "Rectangular"
+  ],
+  "card: Scale": [
+   "Scale <text>"
+  ],
+  "card: Hex tiling": [
+   "Off",
+   "On"
+  ],
+  "card: Joint": [
+   "Joint <text>"
   ]
  },
  "window": {
@@ -786,7 +1353,9 @@
    "Lock",
    "Repeat",
    "Save as part",
-   "Add"
+   "Add",
+   "Turn 90°",
+   "Remove"
   ],
   "card: Preset": [
    "Door",
@@ -881,7 +1450,8 @@
    "Custom colour <color>"
   ],
   "card: Texture": [
-   "Choose…"
+   "Choose…",
+   "Aerial Asphalt 01"
   ],
   "card: Part": [
    "Door",
@@ -903,6 +1473,16 @@
   "card: Block": [
    "Square",
    "Rectangular"
+  ],
+  "card: Joint": [
+   "Joint <text>"
+  ],
+  "card: Scale": [
+   "Scale <text>"
+  ],
+  "card: Hex tiling": [
+   "Off",
+   "On"
   ]
  },
  "low window": {
@@ -915,7 +1495,9 @@
    "Lock",
    "Repeat",
    "Save as part",
-   "Add"
+   "Add",
+   "Turn 90°",
+   "Remove"
   ],
   "card: Preset": [
    "Door",
@@ -1014,7 +1596,8 @@
    "Custom colour <color>"
   ],
   "card: Texture": [
-   "Choose…"
+   "Choose…",
+   "Aerial Asphalt 01"
   ],
   "card: Part": [
    "Door",
@@ -1032,6 +1615,16 @@
   "card: Block": [
    "Square",
    "Rectangular"
+  ],
+  "card: Joint": [
+   "Joint <text>"
+  ],
+  "card: Scale": [
+   "Scale <text>"
+  ],
+  "card: Hex tiling": [
+   "Off",
+   "On"
   ]
  },
  "round window": {
@@ -1044,7 +1637,9 @@
    "Lock",
    "Repeat",
    "Save as part",
-   "Add"
+   "Add",
+   "Turn 90°",
+   "Remove"
   ],
   "card: Preset": [
    "Door",
@@ -1136,7 +1731,8 @@
    "Custom colour <color>"
   ],
   "card: Texture": [
-   "Choose…"
+   "Choose…",
+   "Aerial Asphalt 01"
   ],
   "card: Width": [
    "Width <text>"
@@ -1157,6 +1753,16 @@
   "card: Block": [
    "Square",
    "Rectangular"
+  ],
+  "card: Joint": [
+   "Joint <text>"
+  ],
+  "card: Scale": [
+   "Scale <text>"
+  ],
+  "card: Hex tiling": [
+   "Off",
+   "On"
   ]
  },
  "arched window": {
@@ -1169,7 +1775,9 @@
    "Lock",
    "Repeat",
    "Save as part",
-   "Add"
+   "Add",
+   "Turn 90°",
+   "Remove"
   ],
   "card: Preset": [
    "Door",
@@ -1267,7 +1875,8 @@
    "Custom colour <color>"
   ],
   "card: Texture": [
-   "Choose…"
+   "Choose…",
+   "Aerial Asphalt 01"
   ],
   "card: Part": [
    "Door",
@@ -1282,6 +1891,16 @@
   "card: Block": [
    "Square",
    "Rectangular"
+  ],
+  "card: Joint": [
+   "Joint <text>"
+  ],
+  "card: Scale": [
+   "Scale <text>"
+  ],
+  "card: Hex tiling": [
+   "Off",
+   "On"
   ]
  },
  "window in a curved wall": {
@@ -1294,7 +1913,9 @@
    "Lock",
    "Repeat",
    "Save as part",
-   "Add"
+   "Add",
+   "Turn 90°",
+   "Remove"
   ],
   "card: Preset": [
    "Door",
@@ -1380,7 +2001,8 @@
    "Custom colour <color>"
   ],
   "card: Texture": [
-   "Choose…"
+   "Choose…",
+   "Aerial Asphalt 01"
   ],
   "card: Part": [
    "Door",
@@ -1402,6 +2024,16 @@
   "card: Block": [
    "Square",
    "Rectangular"
+  ],
+  "card: Joint": [
+   "Joint <text>"
+  ],
+  "card: Scale": [
+   "Scale <text>"
+  ],
+  "card: Hex tiling": [
+   "Off",
+   "On"
   ]
  },
  "roof, gable": {
@@ -1509,6 +2141,9 @@
   ],
   "card: Size": [
    "Size <text>"
+  ],
+  "card: Roundness": [
+   "Roundness <text>"
   ]
  },
  "roof, flat": {
@@ -1522,7 +2157,9 @@
    "Repeat",
    "Save as part",
    "Add",
-   "Railing on free edges"
+   "Railing on free edges",
+   "Turn 90°",
+   "Remove"
   ],
   "card: Style": [
    "Flat",
@@ -1554,23 +2191,13 @@
    "Slopes",
    "Ends"
   ],
-  "card: Finish": [
-   "Plaster",
-   "Brick",
-   "Wood",
-   "Stone",
-   "Concrete",
-   "Shingle",
-   "Metal",
-   "Clay tile",
-   "Membrane"
-  ],
   "card: Colour": [
    "(colours)",
    "Custom colour <color>"
   ],
   "card: Texture": [
-   "Choose…"
+   "Choose…",
+   "Bitumen"
   ],
   "card: Follow": [
    "Columns",
@@ -1595,6 +2222,13 @@
   "card: Pitch": [
    "Pitch <text>"
   ],
+  "card: Finish": [
+   "Shingle",
+   "Metal",
+   "Clay tile",
+   "Membrane",
+   "Painted"
+  ],
   "card: Break": [
    "Break <text>"
   ],
@@ -1612,6 +2246,19 @@
   ],
   "card: Roundness": [
    "Roundness <text>"
+  ],
+  "card: Spacing": [
+   "Spacing <text>"
+  ],
+  "card: Size": [
+   "Size <text>"
+  ],
+  "card: Scale": [
+   "Scale <text>"
+  ],
+  "card: Hex tiling": [
+   "Off",
+   "On"
   ]
  },
  "roof, hip": {
@@ -1625,7 +2272,9 @@
    "Repeat",
    "Save as part",
    "Add",
-   "Railing on free edges"
+   "Railing on free edges",
+   "Turn 90°",
+   "Remove"
   ],
   "card: Style": [
    "Flat",
@@ -1654,14 +2303,16 @@
    "Brick",
    "Wood",
    "Stone",
-   "Concrete"
+   "Concrete",
+   "Painted"
   ],
   "card: Colour": [
    "(colours)",
    "Custom colour <color>"
   ],
   "card: Texture": [
-   "Choose…"
+   "Choose…",
+   "Bitumen"
   ],
   "card: Ceiling": [
    "Open",
@@ -1712,6 +2363,22 @@
    "Edge 2",
    "Edge 3",
    "Edge 4"
+  ],
+  "card: Roundness": [
+   "Roundness <text>"
+  ],
+  "card: Spacing": [
+   "Spacing <text>"
+  ],
+  "card: Size": [
+   "Size <text>"
+  ],
+  "card: Scale": [
+   "Scale <text>"
+  ],
+  "card: Hex tiling": [
+   "Off",
+   "On"
   ]
  },
  "roof, shed": {
@@ -1725,7 +2392,9 @@
    "Repeat",
    "Save as part",
    "Add",
-   "Railing on free edges"
+   "Railing on free edges",
+   "Turn 90°",
+   "Remove"
   ],
   "card: Style": [
    "Flat",
@@ -1755,23 +2424,13 @@
    "Slopes",
    "Ends"
   ],
-  "card: Finish": [
-   "Plaster",
-   "Brick",
-   "Wood",
-   "Stone",
-   "Concrete",
-   "Shingle",
-   "Metal",
-   "Clay tile",
-   "Painted"
-  ],
   "card: Colour": [
    "(colours)",
    "Custom colour <color>"
   ],
   "card: Texture": [
-   "Choose…"
+   "Choose…",
+   "Asbestos Sheet"
   ],
   "card: Ceiling": [
    "Open",
@@ -1804,6 +2463,12 @@
   "card: Pitch B": [
    "Pitch B <text>"
   ],
+  "card: Finish": [
+   "Shingle",
+   "Metal",
+   "Clay tile",
+   "Painted"
+  ],
   "card: Break": [
    "Break <text>"
   ],
@@ -1818,6 +2483,16 @@
   ],
   "card: Size": [
    "Size <text>"
+  ],
+  "card: Roundness": [
+   "Roundness <text>"
+  ],
+  "card: Scale": [
+   "Scale <text>"
+  ],
+  "card: Hex tiling": [
+   "Off",
+   "On"
   ]
  },
  "roof, butterfly": {
@@ -1831,7 +2506,9 @@
    "Repeat",
    "Save as part",
    "Add",
-   "Railing on free edges"
+   "Railing on free edges",
+   "Turn 90°",
+   "Remove"
   ],
   "card: Style": [
    "Flat",
@@ -1858,23 +2535,13 @@
    "Slopes",
    "Ends"
   ],
-  "card: Finish": [
-   "Plaster",
-   "Brick",
-   "Wood",
-   "Stone",
-   "Concrete",
-   "Shingle",
-   "Metal",
-   "Clay tile",
-   "Painted"
-  ],
   "card: Colour": [
    "(colours)",
    "Custom colour <color>"
   ],
   "card: Texture": [
-   "Choose…"
+   "Choose…",
+   "Asbestos Sheet"
   ],
   "card: Ceiling": [
    "Open",
@@ -1903,6 +2570,12 @@
   ],
   "card: Pitch": [
    "Pitch <text>"
+  ],
+  "card: Finish": [
+   "Shingle",
+   "Metal",
+   "Clay tile",
+   "Painted"
   ],
   "card: Break": [
    "Break <text>"
@@ -1924,6 +2597,16 @@
   ],
   "card: Size": [
    "Size <text>"
+  ],
+  "card: Roundness": [
+   "Roundness <text>"
+  ],
+  "card: Scale": [
+   "Scale <text>"
+  ],
+  "card: Hex tiling": [
+   "Off",
+   "On"
   ]
  },
  "roof, mansard": {
@@ -1937,7 +2620,9 @@
    "Repeat",
    "Save as part",
    "Add",
-   "Railing on free edges"
+   "Railing on free edges",
+   "Turn 90°",
+   "Remove"
   ],
   "card: Style": [
    "Flat",
@@ -1962,14 +2647,17 @@
    "Brick",
    "Wood",
    "Stone",
-   "Concrete"
+   "Concrete",
+   "Membrane",
+   "Painted"
   ],
   "card: Colour": [
    "(colours)",
    "Custom colour <color>"
   ],
   "card: Texture": [
-   "Choose…"
+   "Choose…",
+   "Bitumen"
   ],
   "card: Ceiling": [
    "Open",
@@ -2023,6 +2711,22 @@
    "Edge 2",
    "Edge 3",
    "Edge 4"
+  ],
+  "card: Roundness": [
+   "Roundness <text>"
+  ],
+  "card: Spacing": [
+   "Spacing <text>"
+  ],
+  "card: Size": [
+   "Size <text>"
+  ],
+  "card: Scale": [
+   "Scale <text>"
+  ],
+  "card: Hex tiling": [
+   "Off",
+   "On"
   ]
  },
  "roof with a dormer": {
@@ -2154,6 +2858,9 @@
   ],
   "card: Size": [
    "Size <text>"
+  ],
+  "card: Roundness": [
+   "Roundness <text>"
   ]
  },
  "drawn floor": {
@@ -2167,7 +2874,9 @@
    "Repeat",
    "Save as part",
    "Add",
-   "Railing on free edges"
+   "Railing on free edges",
+   "Turn 90°",
+   "Remove"
   ],
   "card: Height": [
    "Height <text>"
@@ -2198,7 +2907,9 @@
    "Custom colour <color>"
   ],
   "card: Texture": [
-   "Choose…"
+   "Choose…",
+   "Asbestos Sheet",
+   "Aerial Asphalt 01"
   ],
   "card: Points": [
    "All points smooth",
@@ -2216,6 +2927,208 @@
   ],
   "card: Roundness": [
    "Roundness <text>"
+  ],
+  "card: Scale": [
+   "Scale <text>"
+  ],
+  "card: Hex tiling": [
+   "Off",
+   "On"
+  ]
+ },
+ "drawn floor, made by Follow: Floor above": {
+  "card: Follows: Floor": [
+   "Select source",
+   "Unlink"
+  ],
+  "card: Inset": [
+   "Inset <text>"
+  ]
+ },
+ "drawn floor, made by Follow: Roof": {
+  "card: Style": [
+   "Flat",
+   "Gable",
+   "Hip",
+   "Mansard",
+   "Shed",
+   "Butterfly",
+   "Cone"
+  ],
+  "card: Overhang": [
+   "Overhang <text>"
+  ],
+  "card: Above walls": [
+   "Above walls <text>"
+  ],
+  "card: Thickness": [
+   "Thickness <text>"
+  ],
+  "card: Part": [
+   "Slopes",
+   "Ends"
+  ],
+  "card: Finish": [
+   "Shingle",
+   "Metal",
+   "Clay tile",
+   "Membrane"
+  ],
+  "card: Pitch A": [
+   "Pitch A <text>"
+  ],
+  "card: Pitch B": [
+   "Pitch B <text>"
+  ],
+  "card: Ceiling": [
+   "Open",
+   "Flat"
+  ],
+  "card: Beams": [
+   "Beams"
+  ],
+  "card: Dormers": [
+   "Add dormer"
+  ],
+  "card: Pitch": [
+   "Pitch <text>"
+  ],
+  "card: Break": [
+   "Break <text>"
+  ],
+  "card: Lower pitch": [
+   "Lower pitch <text>"
+  ],
+  "card: Upper pitch": [
+   "Upper pitch <text>"
+  ],
+  "card: High side": [
+   "Edge 1",
+   "Edge 2",
+   "Edge 3",
+   "Edge 4"
+  ],
+  "card: Size": [
+   "Size <text>"
+  ]
+ },
+ "drawn floor, made by Follow: Columns": {
+  "card: Set in": [
+   "Set in <text>"
+  ],
+  "card: Spacing": [
+   "Spacing <text>"
+  ],
+  "card: Section": [
+   "Square",
+   "Round"
+  ],
+  "card: Width": [
+   "Width <text>"
+  ],
+  "card: Finish": [
+   "Painted"
+  ]
+ },
+ "drawn floor, made by Follow: Facade": {
+  "bar": [
+   "Screen. It follows another part, so it stays a Screen",
+   "Turn left",
+   "Turn right",
+   "Duplicate",
+   "Delete",
+   "Hide",
+   "Lock",
+   "Sizes and the rest",
+   "Screen. Change this railing"
+  ],
+  "more": [
+   "Close",
+   "Pattern: Slats",
+   "Repeat",
+   "Save as part",
+   "Add",
+   "Sawtooth",
+   "Wave",
+   "Hit-and-miss",
+   "Stack",
+   "Fins",
+   "Slats",
+   "Terracotta rods",
+   "Perforated",
+   "Mesh",
+   "Diamond tiles",
+   "Sawtooth tiles",
+   "Glass blocks"
+  ],
+  "more: Follows: Floor": [
+   "Select source",
+   "Unlink"
+  ],
+  "more: Set in": [
+   "Set in <text>"
+  ],
+  "more: Edit cell": [
+   "Edit cell",
+   "Fixed size",
+   "Stretch to fit",
+   "Count",
+   "Across <text>",
+   "Up <text>",
+   "Row offset 0",
+   "Row offset ¼",
+   "Row offset ½",
+   "Row offset <text>",
+   "Column offset 0",
+   "Column offset ¼",
+   "Column offset ½",
+   "Column offset <text>",
+   "Whole face",
+   "Band",
+   "Add rule ▾",
+   "From <text>",
+   "To <text>",
+   "Bottom <text>",
+   "Top <text>",
+   "Push",
+   "Turn",
+   "Tilt",
+   "Size",
+   "Omit",
+   "Shade",
+   "Open"
+  ],
+  "more: Height": [
+   "Height <text>"
+  ],
+  "cell editor": [
+   "Done",
+   "Move",
+   "Turn",
+   "Size",
+   "Snap",
+   "Repeat"
+  ],
+  "card: Cell": [
+   "Cell width <text>",
+   "Cell height <text>",
+   "Cell depth <text>"
+  ],
+  "card: Add a part": [
+   "Box",
+   "Wedge",
+   "Cylinder",
+   "Prism",
+   "Panel",
+   "Mesh"
+  ],
+  "card: Parts · 1 of 24": [
+   "Box 1",
+   "Delete Box 1"
+  ],
+  "card: Saved cells": [
+   "Save cell",
+   "Place cell"
   ]
  },
  "drawn floor upstairs": {
@@ -2229,7 +3142,9 @@
    "Repeat",
    "Save as part",
    "Add",
-   "Railing on free edges"
+   "Railing on free edges",
+   "Turn 90°",
+   "Remove"
   ],
   "card: Height": [
    "Height <text>"
@@ -2253,7 +3168,8 @@
    "Custom colour <color>"
   ],
   "card: Texture": [
-   "Choose…"
+   "Choose…",
+   "Aerial Asphalt 01"
   ],
   "card: Points": [
    "All points smooth",
@@ -2269,58 +3185,110 @@
    "Columns",
    "Facade"
   ],
-  "bar": [
-   "Screen. It follows another part, so it stays a Screen",
-   "Turn left",
-   "Turn right",
-   "Duplicate",
-   "Delete",
-   "Hide",
-   "Lock",
-   "Sizes and the rest"
+  "card: Roundness": [
+   "Roundness <text>"
   ],
-  "more": [
-   "Close",
-   "Pattern: Slats",
-   "Repeat",
-   "Save as part",
-   "Add"
+  "card: Scale": [
+   "Scale <text>"
   ],
-  "more: Follows: Floor": [
+  "card: Hex tiling": [
+   "Off",
+   "On"
+  ]
+ },
+ "drawn floor upstairs, made by Follow: Roof": {
+  "card: Follows: Floor": [
    "Select source",
    "Unlink"
   ],
-  "more: Set in": [
+  "card: Style": [
+   "Flat",
+   "Gable",
+   "Hip",
+   "Mansard",
+   "Shed",
+   "Butterfly",
+   "Cone"
+  ],
+  "card: Overhang": [
+   "Overhang <text>"
+  ],
+  "card: Above walls": [
+   "Above walls <text>"
+  ],
+  "card: Thickness": [
+   "Thickness <text>"
+  ],
+  "card: Part": [
+   "Slopes",
+   "Ends"
+  ],
+  "card: Finish": [
+   "Shingle",
+   "Metal",
+   "Clay tile",
+   "Membrane",
+   "Plaster",
+   "Brick"
+  ],
+  "card: Overhang · edge 1": [
+   "Overhang <text>"
+  ],
+  "card: Pitch A": [
+   "Pitch A <text>"
+  ],
+  "card: Pitch B": [
+   "Pitch B <text>"
+  ],
+  "card: Ceiling": [
+   "Open",
+   "Flat"
+  ],
+  "card: Beams": [
+   "Beams"
+  ],
+  "card: Dormers": [
+   "Add dormer"
+  ],
+  "card: Pitch": [
+   "Pitch <text>"
+  ],
+  "card: Break": [
+   "Break <text>"
+  ],
+  "card: Lower pitch": [
+   "Lower pitch <text>"
+  ],
+  "card: Upper pitch": [
+   "Upper pitch <text>"
+  ],
+  "card: High side": [
+   "Edge 1",
+   "Edge 2",
+   "Edge 3",
+   "Edge 4"
+  ],
+  "card: Size": [
+   "Size <text>"
+  ]
+ },
+ "drawn floor upstairs, made by Follow: Columns": {
+  "card: Set in": [
    "Set in <text>"
   ],
-  "more: Edit cell": [
-   "Edit cell 1 part · 0.075 × 3.000 m",
-   "Fixed size",
-   "Stretch to fit",
-   "Count",
-   "Across <text>",
-   "Up <text>",
-   "Row offset 0",
-   "Row offset ¼",
-   "Row offset ½",
-   "Row offset <text>",
-   "Column offset 0",
-   "Column offset ¼",
-   "Column offset ½",
-   "Column offset <text>",
-   "Whole face",
-   "Band",
-   "Add rule ▾",
-   "Push",
-   "Turn",
-   "Tilt",
-   "Size",
-   "Omit",
-   "Shade",
-   "Open"
+  "card: Spacing": [
+   "Spacing <text>"
   ],
-  "card: Roundness": [
-   "Roundness <text>"
+  "card: Section": [
+   "Square",
+   "Round"
+  ],
+  "card: Width": [
+   "Width <text>"
+  ],
+  "card: Finish": [
+   "Painted",
+   "Wood"
   ]
  },
  "opening in a floor": {
@@ -2338,7 +3306,16 @@
    "Wood",
    "Metal",
    "(colours)",
-   "Custom colour <color>"
+   "Custom colour <color>",
+   "None. Change this opening",
+   "White classic. Change this opening",
+   "Colour: Handrail",
+   "Colour: Frame",
+   "Steel and wood. Change this opening",
+   "Glass. Change this opening",
+   "Plaster. Change this opening",
+   "Choose another texture",
+   "Scale <text>"
   ],
   "strip": [
    "Close",
@@ -2368,15 +3345,18 @@
    "Handrail: Left",
    "Colour: Stair",
    "Sizes and the rest",
-   "Plain. Change this opening",
-   "Colour: Railing",
-   "Choose another texture",
-   "Scale <text>",
    "Wood",
    "Concrete",
    "Metal",
    "(colours)",
-   "Custom colour <color>"
+   "Custom colour <color>",
+   "White classic. Change this stair",
+   "Colour: Steps and handrail",
+   "Colour: Frame",
+   "Steel and wood. Change this stair",
+   "Glass. Change this stair",
+   "Plaster. Change this stair",
+   "Painted"
   ],
   "strip": [
    "Close",
@@ -2423,7 +3403,16 @@
    "Concrete",
    "Metal",
    "(colours)",
-   "Custom colour <color>"
+   "Custom colour <color>",
+   "White classic. Change this stair",
+   "Colour: Steps and handrail",
+   "Colour: Frame",
+   "Steel and wood. Change this stair",
+   "Glass. Change this stair",
+   "Plaster. Change this stair",
+   "Plain. Change this stair",
+   "Handrail: By itself",
+   "Painted"
   ],
   "strip": [
    "Close",
@@ -2466,14 +3455,24 @@
    "Lock",
    "Colour: Railing",
    "Sizes and the rest",
-   "Spiral. Change this stair",
-   "Handrail: By itself",
-   "Colour: Stair",
    "Painted",
    "Wood",
    "Metal",
    "(colours)",
-   "Custom colour <color>"
+   "Custom colour <color>",
+   "White classic. Change this railing",
+   "Colour: Handrail",
+   "Colour: Frame",
+   "Steel and wood. Change this railing",
+   "Glass. Change this railing",
+   "Plaster. Change this railing",
+   "Plain bars. Change this railing",
+   "Plain glass. Change this railing",
+   "Plain solid. Change this railing",
+   "Slatted. Change this railing",
+   "Panel. Change this railing",
+   "Wire. Change this railing",
+   "Screen. Change this railing"
   ],
   "strip": [
    "Close",
@@ -2509,7 +3508,26 @@
    "Delete",
    "Hide",
    "Lock",
-   "Sizes and the rest"
+   "Sizes and the rest",
+   "White classic. Change this railing",
+   "Colour: Handrail",
+   "Colour: Frame",
+   "Steel and wood. Change this railing",
+   "Glass. Change this railing",
+   "Plaster. Change this railing",
+   "Plain bars. Change this railing",
+   "Colour: Railing",
+   "Plain glass. Change this railing",
+   "Plain solid. Change this railing",
+   "Picket. Change this railing",
+   "Slatted. Change this railing",
+   "Panel. Change this railing",
+   "Wire. Change this railing",
+   "Painted",
+   "Wood",
+   "Metal",
+   "(colours)",
+   "Custom colour <color>"
   ],
   "strip": [
    "Close",
@@ -2531,10 +3549,73 @@
    "Pattern: None",
    "Repeat",
    "Save as part",
-   "Add"
+   "Add",
+   "Sawtooth",
+   "Wave",
+   "Hit-and-miss",
+   "Stack",
+   "Fins",
+   "Slats",
+   "Terracotta rods",
+   "Perforated",
+   "Mesh",
+   "Diamond tiles",
+   "Sawtooth tiles",
+   "Glass blocks",
+   "Pattern: Sawtooth",
+   "Pattern: Wave",
+   "Pattern: Hit-and-miss",
+   "Pattern: Stack",
+   "Pattern: Fins",
+   "Pattern: Slats",
+   "Pattern: Terracotta rods",
+   "Pattern: Perforated",
+   "Pattern: Mesh",
+   "Pattern: Diamond tiles",
+   "Pattern: Sawtooth tiles",
+   "Pattern: Glass blocks"
   ],
   "more: Height": [
    "Height <text>"
+  ],
+  "more: Edit cell": [
+   "Edit cell",
+   "Fixed size",
+   "Stretch to fit",
+   "Count",
+   "Across <text>",
+   "Up <text>",
+   "Row offset 0",
+   "Row offset ¼",
+   "Row offset ½",
+   "Row offset <text>",
+   "Column offset 0",
+   "Column offset ¼",
+   "Column offset ½",
+   "Column offset <text>",
+   "Whole face",
+   "Band",
+   "Add rule ▾",
+   "Rule 1 property",
+   "Rule 1 driver",
+   "Move rule 1 up",
+   "Move rule 1 down",
+   "Remove rule 1",
+   "Direction <text>",
+   "Length <text>",
+   "Phase <range>",
+   "Min <text>",
+   "Max <text>",
+   "Linear",
+   "Ease in",
+   "Ease out",
+   "Ease in and out",
+   "Step",
+   "Rule 2 property",
+   "Rule 2 driver",
+   "Move rule 2 up",
+   "Move rule 2 down",
+   "Remove rule 2"
   ]
  },
  "furniture": {
@@ -2572,45 +3653,6 @@
   ],
   "card: Texture": [
    "Choose…"
-  ],
-  "bar": [
-   "Screen. Change this railing",
-   "Turn left",
-   "Turn right",
-   "Duplicate",
-   "Delete",
-   "Hide",
-   "Lock",
-   "Sizes and the rest"
-  ],
-  "more": [
-   "Close",
-   "Pattern: Glass blocks",
-   "Repeat",
-   "Save as part",
-   "Add"
-  ],
-  "more: Height": [
-   "Height <text>"
-  ],
-  "more: Edit cell": [
-   "Edit cell 1 part · 0.200 × 0.200 m",
-   "Fixed size",
-   "Stretch to fit",
-   "Count",
-   "Across <text>",
-   "Up <text>",
-   "Row offset 0",
-   "Row offset ¼",
-   "Row offset ½",
-   "Row offset <text>",
-   "Column offset 0",
-   "Column offset ¼",
-   "Column offset ½",
-   "Column offset <text>",
-   "Whole face",
-   "Band",
-   "Add rule ▾"
   ]
  },
  "plant": {
@@ -2774,7 +3816,9 @@
    "Lock",
    "Repeat",
    "Save as part",
-   "Add"
+   "Add",
+   "Turn 90°",
+   "Remove"
   ],
   "card: Makes": [
    "Solid",
@@ -2804,7 +3848,15 @@
    "Custom colour <color>"
   ],
   "card: Texture": [
-   "Choose…"
+   "Choose…",
+   "Asbestos Sheet"
+  ],
+  "card: Scale": [
+   "Scale <text>"
+  ],
+  "card: Hex tiling": [
+   "Off",
+   "On"
   ]
  },
  "outline shape": {
@@ -3266,16 +4318,6 @@
    "Cancel",
    "Add"
   ],
-  "strip": [
-   "Turn",
-   "Close",
-   "White classic",
-   "Steel and wood",
-   "Glass",
-   "Plaster",
-   "Plain",
-   "Spiral"
-  ],
   "card: Draw": [
    "Points",
    "Rectangle",
@@ -3356,21 +4398,6 @@
   ],
   "card": [
    "Turn"
-  ],
-  "strip": [
-   "Close",
-   "White classic",
-   "Steel and wood",
-   "Glass",
-   "Plaster",
-   "Plain bars",
-   "Plain glass",
-   "Plain solid",
-   "Picket",
-   "Slatted",
-   "Panel",
-   "Wire",
-   "Screen"
   ],
   "card: Shape": [
    "Loose",
@@ -3557,7 +4584,9 @@
    "Column",
    "Many stems",
    "Conifer",
-   "Palm"
+   "Palm",
+   "Points",
+   "Circle"
   ]
  },
  "in the hand: measure": {
@@ -3783,7 +4812,9 @@
    "Column",
    "Many stems",
    "Conifer",
-   "Palm"
+   "Palm",
+   "Points",
+   "Circle"
   ]
  },
  "top bar, plan": {
@@ -3870,21 +4901,8 @@
    "Ground",
    "Add level above",
    "Delete level",
-   "Level 2"
-  ],
-  "storeys: Wall height": [
-   "Wall height <text>"
-  ]
- },
- "storeys, upstairs": {
-  "storeys": [
-   "Add level",
-   "Level 1",
-   "Ground",
-   "Railing on free edges",
-   "Add level above",
-   "Delete level",
-   "Level 2"
+   "Level 2",
+   "Railing on free edges"
   ],
   "storeys: Wall height": [
    "Wall height <text>"
@@ -3910,97 +4928,59 @@
    "Choose…"
   ]
  },
- "made by \"Follow\"": {
-  "wall, Follow: Floor": {
-   "Follows: Wall": [
-    "Select source",
-    "Unlink"
-   ],
-   "Side": [
-    "Side A",
-    "Side B"
-   ],
-   "Along": [
-    "This wall",
-    "Whole run"
-   ],
-   "Width": [
-    "Width"
-   ]
-  },
-  "wall, Follow: Roof": {
-   "Style": [
-    "Flat",
-    "Shed"
-   ],
-   "Depth": [
-    "Depth"
-   ]
-  },
-  "wall, Follow: Columns": {
-   "Set out": [
-    "Set out"
-   ],
-   "Spacing": [
-    "Spacing"
-   ]
-  },
-  "drawn floor, Follow: Floor above": {
-   "Follows: Floor": [
-    "Select source",
-    "Unlink"
-   ],
-   "Inset": [
-    "Inset"
-   ]
-  },
-  "drawn floor, Follow: Roof": {
-   "Style": [
-    "Flat",
-    "Gable",
-    "Hip",
-    "Mansard",
-    "Shed",
-    "Butterfly",
-    "Cone"
-   ]
-  },
-  "drawn floor, Follow: Columns": {
-   "Set in": [
-    "Set in"
-   ],
-   "Spacing": [
-    "Spacing"
-   ],
-   "Width": [
-    "Width"
-   ]
-  },
-  "drawn floor upstairs, Follow: Roof": {
-   "Follows: Floor": [
-    "Select source",
-    "Unlink"
-   ],
-   "Style": [
-    "Flat",
-    "Gable",
-    "Hip",
-    "Mansard",
-    "Shed",
-    "Butterfly",
-    "Cone"
-   ]
-  },
-  "drawn floor upstairs, Follow: Columns": {
-   "Set in": [
-    "Set in"
-   ],
-   "Spacing": [
-    "Spacing"
-   ],
-   "Width": [
-    "Width"
-   ]
-  }
+ "storeys, upstairs": {
+  "storeys": [
+   "Add level",
+   "Level 1",
+   "Ground",
+   "Railing on free edges",
+   "Add level above",
+   "Delete level",
+   "Level 2",
+   "Turn 90°",
+   "Remove"
+  ],
+  "storeys: Wall height": [
+   "Wall height <text>"
+  ],
+  "storeys: Starts at": [
+   "Starts at <text>"
+  ],
+  "storeys: Slab edge": [
+   "Same as walls and ceiling"
+  ],
+  "storeys: Finish": [
+   "Plaster",
+   "Brick",
+   "Wood",
+   "Stone",
+   "Concrete"
+  ],
+  "storeys: Colour": [
+   "(colours)",
+   "Custom colour <color>"
+  ],
+  "storeys: Texture": [
+   "Choose…",
+   "Asbestos Sheet"
+  ],
+  "storeys: Scale": [
+   "Scale <text>"
+  ],
+  "storeys: Hex tiling": [
+   "Off",
+   "On"
+  ]
+ },
+ "top bar, orbit": {
+  "top": [
+   "Sun"
+  ]
+ },
+ "top bar, elevation": {
+  "top": [
+   "Sun",
+   "Cutaway mode: cutaway"
+  ]
  }
 }

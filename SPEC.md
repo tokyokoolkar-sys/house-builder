@@ -2822,7 +2822,7 @@ Words: a **part** is a name in the row; what is **in the hand** is what the next
 
 ### Nothing is lost
 
-36. Every setting of v56 can still be reached. The list of all of them was read off the running v56 on 2026-12-29 by pressing through every card (`src/features/bar/settingsOfV56.json`), not from the code and not by whoever takes the cards away. A test goes through it: each with where it is now, changed there, and the house or view that comes of it the same as the old card's.
+36. Every setting of v56 can still be reached. The list of all of them was read off the running v56 on 2026-12-29 by pressing through every card (`src/features/bar/settingsOfV56.json`), not from the code and not by whoever takes the cards away. Not in it yet, and to be read off before their kind is built: a window in a roof's hole, joined shapes, a locked or hidden thing's card, a saved part in the hand, the cell editor's deeper choices, the filled lists of Projects and Saved parts. A test goes through it: each with where it is now, changed there, and the house or view that comes of it the same as the old card's.
 37. A saved house opens as before, pixel for pixel where nothing is selected, and is saved as before: no new field, the version stays 36.
 
 ### The empty lot
