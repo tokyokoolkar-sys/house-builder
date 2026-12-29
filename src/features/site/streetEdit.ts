@@ -3,6 +3,7 @@
 import { useHouse } from '../../core/store'
 import { styleOf, withStyle } from '../../core/streetStyle'
 import type { Site, StreetContext, StreetSide, StreetStyle } from '../../core/types'
+import { useUI } from '../../core/ui'
 
 /** The eight winds, true compass bearings the wind comes from. */
 export const WIND_BEARINGS: readonly { bearing: number; label: string }[] = [
@@ -19,6 +20,8 @@ export const WIND_BEARINGS: readonly { bearing: number; label: string }[] = [
 /** A new context's wind: from the south-west. */
 export const DEFAULT_WIND = 225
 export const STREETS_MAX = 2
+
+export const STREET_WENT = 'A lot has two streets at most: the older one made room. Undo brings it back.'
 
 /** A fresh seed, 0..2^31-1. */
 export const randomSeed = (): number => Math.floor(Math.random() * 2 ** 31)
@@ -56,6 +59,8 @@ export function putStreet(side: StreetSide, style: StreetStyle, seed: () => numb
   commit('Street', (draft) => {
     draft.site = next.context ? { ...next, context: withStyle(next.context, style) } : next
   })
+  // Said, or one would look for the street that made room.
+  if (context?.streets.some((old) => old !== side && !next.context?.streets.includes(old))) useUI.getState().toast(STREET_WENT)
 }
 
 /** v57: the street of this side goes, with those of the others left as they are. */

@@ -35,6 +35,7 @@ export const setMenu = (menu: string | null): void => useBar.setState({ menu })
 export const setMore = (more: boolean): void => useBar.setState({ menu: null, more })
 /** The strip would stand under it, so the one closes the other. */
 export const setWide = (wide: string | null): void => useBar.setState(({ strip }) => ({ menu: null, wide, strip: wide === null ? strip : null }))
-export const closeStrip = (): void => useBar.setState({ strip: null })
+/** With what its head has open, which would come back open with it. */
+export const closeStrip = (): void => useBar.setState({ strip: null, menu: null })
 export const choose = (choice: string): void => useBar.setState({ choice })
 export const say = (words: string): void => useBar.setState(({ said }) => ({ said: { words, count: said.count + 1 } }))

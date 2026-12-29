@@ -5,7 +5,7 @@ import { sizeProblem } from '../features/openings/placement'
 import { GROUND_LEVEL_ID } from './constants'
 import { emptyDoc } from './doc'
 import { clipShapes, extractGroup, isEmptyClip, type Clip } from './group'
-import { cancelPlacing, startPlacing, usePlacing } from './groupActions'
+import { cancelPlacing, goWithWalls, startPlacing, usePlacing, WITH_THEIR_WALL } from './groupActions'
 import { levelIndex } from './levels'
 import { parseDoc } from './save'
 import { useHouse } from './store'
@@ -72,7 +72,7 @@ export function copyText(doc: HouseDoc, selected: readonly Selection[]): { text:
   }
   const { clip, leftOut } = extractGroup(doc, selected, { copy: true })
   if (isEmptyClip(clip)) {
-    if (leftOut > 0) useUI.getState().toast(leftOutMessage(leftOut))
+    if (leftOut > 0) useUI.getState().toast(goWithWalls(selected) ? WITH_THEIR_WALL : leftOutMessage(leftOut))
     return null
   }
   return { text: JSON.stringify({ ...HEADER, clip }), leftOut }
@@ -258,7 +258,7 @@ function reaching(clip: Clip, levels: Record<Id, Id>): Clip {
 }
 
 /** Starts placing the group on the active level, or says why it cannot be. */
-function beginPlacing(clip: Clip, verb: string, leftOut: number): void {
+function beginPlacing(clip: Clip, verb: string, leftOut: number, part?: Id): void {
   const mapped = levelMap(useHouse.getState().doc, useUI.getState().activeLevelId, clip)
   if ('missing' in mapped) {
     const more = mapped.missing === 1 ? '1 more level' : `${mapped.missing} more levels`
@@ -267,13 +267,14 @@ function beginPlacing(clip: Clip, verb: string, leftOut: number): void {
   }
   // It takes the place of the tool in the hand: both would show at the pointer (SPEC v55 rule 21).
   useUI.getState().setTool('select')
-  startPlacing({ clip: reaching(clip, mapped.levels), verb, levels: mapped.levels, leftOut })
+  startPlacing({ clip: reaching(clip, mapped.levels), verb, levels: mapped.levels, leftOut, part })
 }
 
 /** A lone door or window goes to the opening tool, to be put on a wall (SPEC v8 Q24). */
-function holdOpening({ width, height, sill, fill, style, panes, flip, depth, shape, rise, glass, glazing, unit }: LoneOpening): void {
+function holdOpening({ width, height, sill, fill, style, panes, flip, depth, shape, rise, glass, glazing, unit }: LoneOpening, part: Id | null = null): void {
   const ui = useUI.getState()
-  cancelPlacing()
+  // First, so that whoever hears of the tool finds whose it is.
+  usePlacing.setState({ placing: null, opening: part })
   ui.setTool('opening')
   // Never the glass wall preset, which would stretch the window to the wall's top.
   ui.setOpeningPreset(fill === 'door' || fill === 'doubleDoor' ? fill : 'windowSmall')
@@ -290,11 +291,17 @@ function holdOpening({ width, height, sill, fill, style, panes, flip, depth, sha
 let lastCopy = { text: '', leftOut: 0 }
 export const rememberCopy = (copy: { text: string; leftOut: number }) => void (lastCopy = copy)
 
-export function pasteText(text: string, verb = 'Paste'): void {
+export function pasteText(text: string): void {
   const parsed = parseClip(text)
   if (!parsed) return useUI.getState().toast(NOTHING)
   if ('opening' in parsed) return holdOpening(parsed.opening)
-  beginPlacing(parsed.clip, verb, text === lastCopy.text ? lastCopy.leftOut : 0)
+  beginPlacing(parsed.clip, 'Paste', text === lastCopy.text ? lastCopy.leftOut : 0)
+}
+
+/** v57: a saved part, read before (repeat/parts), into the hand. */
+export function holdPart(parsed: Parsed, part: Id): void {
+  if ('opening' in parsed) holdOpening(parsed.opening, part)
+  else beginPlacing(parsed.clip, 'Place part', 0, part)
 }
 
 /** Paste without the clipboard (SPEC v8 Q16). */
@@ -328,10 +335,11 @@ export function selectAll(): void {
 
 // Whoever started it (the keys or the group card), say what was left behind.
 usePlacing.subscribe(({ placing }, previous) => {
-  if (placing && placing !== previous.placing && placing.leftOut > 0) useUI.getState().toast(leftOutMessage(placing.leftOut))
+  if (placing && placing.clip !== previous.placing?.clip && placing.leftOut > 0) useUI.getState().toast(leftOutMessage(placing.leftOut))
 })
 
 // Switching tool or level cancels placing.
 useUI.subscribe((state, previous) => {
   if (state.tool !== previous.tool || state.activeLevelId !== previous.activeLevelId) cancelPlacing()
+  if (state.tool !== 'opening' && previous.tool === 'opening') usePlacing.setState({ opening: null })
 })

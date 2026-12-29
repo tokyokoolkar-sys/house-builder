@@ -1,4 +1,4 @@
-// v55 (SPEC v55 rules 36, 44 and 53): a button of the bar with a list or a picker beside it, one open at a time.
+// v55 (SPEC v55 rules 36, 44 and 53): a button of the bar, v57: or of the strip's head (SPEC v57 rule 12), with a list or a picker beside it, one open at a time.
 import { useEffect, useLayoutEffect, useRef, type FocusEvent, type KeyboardEvent, type ReactNode, type RefObject } from 'react'
 import { layout, measured, thingOutline } from './barLayout'
 import { setMenu, useBar } from './barState'
@@ -22,7 +22,7 @@ function place(panel: HTMLElement, button: HTMLElement): void {
   const thing = thingOutline()
   const { left, top, bottom, up } = panelPlace({
     button: own,
-    bar: (button.closest('.bar') ?? button).getBoundingClientRect(),
+    bar: (button.closest('.bar, .strip') ?? button).getBoundingClientRect(),
     panel: size,
     free: { left: layout.left, top: layout.ceiling, right: layout.right, bottom: Math.min(layout.floor, height) },
     thing,

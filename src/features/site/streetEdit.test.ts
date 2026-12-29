@@ -2,6 +2,7 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { emptyDoc } from '../../core/doc'
 import { useHouse } from '../../core/store'
+import { useUI } from '../../core/ui'
 import {
   DEFAULT_WIND,
   putStreet,
@@ -10,6 +11,7 @@ import {
   setWind,
   shuffleStreet,
   siteWithStreet,
+  STREET_WENT,
   toggleStreet,
   WIND_BEARINGS,
 } from './streetEdit'
@@ -154,5 +156,22 @@ describe('a click on a side with a street in the hand (SPEC v57 rule 13)', () =>
     expect(house().past.length).toBe(steps)
     removeStreet('left')
     expect(site()).not.toHaveProperty('context')
+  })
+})
+
+describe('a third street (v57)', () => {
+  it('takes the place of the oldest and says so; nothing else says it', () => {
+    const said = () => useUI.getState().toasts.map(({ message }) => message)
+    useHouse.getState().load(emptyDoc())
+    useUI.setState({ toasts: [] })
+    putStreet('top', 'dutch')
+    putStreet('left', 'dutch')
+    putStreet('left', 'village')
+    putStreet('left', 'village')
+    putStreet('left', 'village')
+    expect(said()).toEqual([])
+    putStreet('right', 'village')
+    expect(useHouse.getState().doc.site.context?.streets).toEqual(['left', 'right'])
+    expect(said()).toEqual([STREET_WENT])
   })
 })
