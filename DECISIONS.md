@@ -1997,3 +1997,8 @@ What was agreed on 2026-12-27 (v55 round 1, Q5 to Q8 and Q11 to Q13) and on 2026
 - **"Fixed" makes a glass door a window**, and a sliding glass wall no higher than a door counts as a glass door: a thing is named by what it is.
 - **Undo does not undo what the next one will be like:** a window tinted green and undone leaves green for the next.
 - **Left for the doors and windows version:** near a corner the preview turns red for the last 20 cm where it could slide back to the nearest place that fits; pulling a door and a window together says nothing about the door's height above the floor.
+
+## v57: the user has tried doors and windows (2026-12-29)
+- **"It feels right"**: the other parts are built the same way.
+- **The user's wish:** the glass door lacks detail, such as a handle; perhaps sliding doors as well. Photos of real doors come first, then what to build is asked. Q13 left new door models out of part 1; whether they come in after all is the user's to say. Not decided yet.
+- **Found while looking:** glass that stands on the floor, is not fixed and does not reach the top of its wall already counts as a sliding door (`lookOf`, `glassFixed`, the walker), but it is drawn as a window with one bar. Drawing it as what it is needs no new setting and no new save format; a glass door on hinges needs a new picture.
