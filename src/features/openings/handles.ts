@@ -6,7 +6,7 @@ import type { HandleMesh, PartMesh } from './openingModel'
 type Vec3 = [number, number, number]
 /** a lever's plate reaches this far above its axis, metres at full size */
 /** the handles' brass and a sliding door's steel: they take no finish */
-export const METALS = { brass: '#c9a54a', steel: '#b9bec4' } as const
+export const METALS = { brass: '#c99a5e', steel: '#b9bec4' } as const
 
 export const LEVER_PLATE_TOP = 0.055
 /** how a tube ends: open, under a flat cap, or under a round one (rings at 30, 60 and 90 degrees) */

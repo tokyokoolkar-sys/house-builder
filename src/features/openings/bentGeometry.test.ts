@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest'
 import { OPENING_PRESETS } from '../../core/constants'
 import type { OpeningSpec } from '../../core/types'
 import { wall as wallOf } from '../walls/testDocs'
-import { bentOpeningParts, type BentPart } from './bentOpening'
+import { bentOpeningParts, bentParts, type BentPart } from './bentOpening'
 import { bentGeometry, mergedBentGeometry, mergedGeometry, partGeometry, partPosition } from './bentGeometry'
 import { openingSite, openingParts, type OpeningPart } from './openingModel'
 import { drawnParts } from './slidingDoor'
@@ -28,6 +28,40 @@ const site = openingSite({ thickness: 0.15, offset: 0 }, { depth: undefined })
 
 /** each part on its own, where it stands, as a single geometry */
 const singles = (parts: OpeningPart[]) => parts.flatMap((part) => triangles(partGeometry(part).translate(...partPosition(part))))
+
+/** Of every upright triangle, whether its texture runs up (its u is a height) or across. */
+const runsOf = (geometry: BufferGeometry) => {
+  const { position, normal, uv } = geometry.attributes
+  const index = geometry.index!.array
+  const ways = new Set<string>()
+  for (let t = 0; t < index.length; t += 3) {
+    const [a, b, c] = [index[t], index[t + 1], index[t + 2]]
+    if (Math.abs(normal.getY(a)) > 0.3) continue
+    const up = [b, c].every((i) => Math.abs(uv.getX(i) - uv.getX(a) - (position.getY(i) - position.getY(a))) < 1e-4)
+    ways.add(up ? 'up' : 'across')
+  }
+  return [...ways]
+}
+
+describe('the grain', () => {
+  const doors: [string, OpeningSpec][] = [['a door', spec('door')], ['a door under an arch', spec('door', { shape: 'arch', height: 2.3 })], ['a double door', spec('doubleDoor')]]
+  const curved = wallLine({ ...wallOf('w', [0, 0, 6, 0]), bulge: 0.45 })
+  for (const [name, door] of doors) {
+    const leaves = openingParts(door, false, site).filter((part) => part.material === 'leaf')
+    it(`runs up ${name}, on a straight wall and on a curved one`, () => {
+      expect(leaves.length).toBeGreaterThan(0)
+      for (const leaf of leaves) expect(runsOf(partGeometry(leaf))).toEqual(['up'])
+      for (const leaf of bentParts(curved, leaves, 3)) expect(runsOf(bentGeometry(leaf))).toEqual(['up'])
+    })
+  }
+
+  it('runs along the frame over a door on a curved wall, and glass keeps its pattern upright', () => {
+    const [head] = openingParts(spec('door'), false, site).filter((part) => part.material === 'frame' && part.size[0] > part.size[1])
+    expect(runsOf(bentGeometry(bentParts(curved, [head], 3)[0]))).toContain('across')
+    const panes = openingParts(spec('windowTall'), false, site).filter((part) => part.material === 'glass')
+    for (const pane of bentParts(curved, panes, 3)) expect(runsOf(bentGeometry(pane))).toEqual(['across'])
+  })
+})
 
 describe('mergedGeometry', () => {
   const cases: [string, OpeningPart[]][] = [
