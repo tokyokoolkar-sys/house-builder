@@ -17,7 +17,7 @@ export type PartKind = 'floor' | 'roof' | 'column' | 'railing'
 interface PairInfo {
   source: SourceKind
   makes: PartKind
-  /** the Follow button's label in the source's card, and the undo step's ("Follow: Floor") */
+  /** its button's label under the source's "Add along it", and the undo step's ("Follow: Floor") */
   label: string
 }
 

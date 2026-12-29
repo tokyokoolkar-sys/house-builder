@@ -1,4 +1,4 @@
-// v55 (SPEC v55 rule 45): what More has of a railing: its height, its glass, a screen's pattern and what it follows.
+// v55 (SPEC v55 rule 45): what More has of a railing: its height, its glass and a screen's pattern.
 import { RAILING_MIN } from '../../core/constants'
 import { shared } from '../../core/editEach'
 import { useHouse } from '../../core/store'
@@ -6,7 +6,6 @@ import type { Id } from '../../core/types'
 import { NumberField, OptionGroup } from '../../hud/controls'
 import { FacadeHintLines, FacadePicker, PatternCard } from '../facade/card/PatternCard'
 import { screenHost } from '../facade/card/patternHost'
-import { FollowsGroup } from '../follow/FollowRows'
 import { followerOfSelection } from '../follow/group'
 import { differing } from '../glass/differing'
 import { GlassControls } from '../glass/GlassControls'
@@ -46,7 +45,6 @@ export function RailingMore(which: Which) {
   const glasses = panes.map(glassOfItem)
   return (
     <>
-      {several ? null : <FollowsGroup kind="railing" id={id} />}
       {free.length === 0 ? null : (
         <OptionGroup label="Height">
           <NumberField

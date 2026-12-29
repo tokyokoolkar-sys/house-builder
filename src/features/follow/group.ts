@@ -7,10 +7,12 @@ import { byWall, isRoomFollower, PAIRS, type PartKind, type SourceKind } from '.
 
 const PART_KINDS: readonly PartKind[] = ['floor', 'roof', 'column', 'railing']
 
+export const isPartKind = (kind: string): kind is PartKind => (PART_KINDS as readonly string[]).includes(kind)
+
 /** The follower a selected object is a part of, when it is one. */
 export function followerOfSelection(doc: HouseDoc, one: Selection): Follower | undefined {
-  if (!(PART_KINDS as readonly string[]).includes(one.kind)) return undefined
-  const records = partRecords(doc, one.kind as PartKind)
+  if (!isPartKind(one.kind)) return undefined
+  const records = partRecords(doc, one.kind)
   const part = Object.hasOwn(records, one.id) ? records[one.id] : undefined
   return part?.follower !== undefined ? doc.followers?.[part.follower] : undefined
 }

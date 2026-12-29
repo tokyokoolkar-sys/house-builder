@@ -4,6 +4,7 @@ import { useHouse } from '../../core/store'
 import { CardRow } from '../../hud/CardRow'
 import { measured } from './barLayout'
 import { setMore, useBar } from './barStore'
+import { Followers, Follows } from './FollowMore'
 import { nameOfThing, thisThing, useBarThing, type BarThing } from './barThing'
 import { thingRecord } from './kinds'
 import { useLeaving } from './leaving'
@@ -38,7 +39,9 @@ function Card({ thing }: { thing: BarThing }) {
           <span aria-hidden="true">×</span>
         </button>
       </div>
+      <Follows thing={thing} />
       {Own ? <Own id={thing.id} ids={thing.ids} /> : null}
+      <Followers thing={thing} />
       {held ? null : <CardRow keepOnly />}
     </section>
   )

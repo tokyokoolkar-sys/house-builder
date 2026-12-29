@@ -14,6 +14,7 @@ export const VIEWS = {
     'two windows',
     'in the hand: opening',
   ],
+  stairs: ['stair', 'spiral', 'in the hand: stair'],
 } as const satisfies Record<string, readonly string[]>
 
 /** Those whose own piece of v57 has yet to come; none at its end. */
@@ -68,12 +69,9 @@ export const STILL_TO_COME: readonly string[] = [
   'opening in a floor',
   'in the hand: floor',
   'in the hand upstairs: floor',
-  // stairs and railings
-  'stair',
-  'spiral',
+  // railings
   'railing',
   'screen',
-  'in the hand: stair',
   'in the hand: railing',
   // furniture and plants
   'furniture',
