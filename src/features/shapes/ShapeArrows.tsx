@@ -4,9 +4,12 @@ import { useLevelPlace } from '../../core/levels'
 import { useHouse } from '../../core/store'
 import type { FreeShape } from '../../core/types'
 import { ArrowHandle, HANDLE_GAP_PX } from '../../scene/ArrowHandle'
-import { formatMetres } from '../walls/label'
-import { arrowValue, radiusAlong, resizedShape, shapeArrows, SIZE_RULE } from './resize'
+import { sizeText } from '../../scene/typedSize'
+import { arrowValue, radiusAlong, resizedShape, shapeArrows, SIZE_RULE, type ShapeArrowName } from './resize'
 import { endShapeDrag, previewShape, useShapeDrag } from './shapeDrag'
+
+/** v57: what each measures; a round one's is its diameter */
+const WORDS: Record<ShapeArrowName, string> = { 'side:x+': 'Width', 'side:x-': 'Width', 'side:z+': 'Depth', 'side:z-': 'Depth', top: 'Height', radius: 'Across' }
 
 /** Mount it keyed by the shape, so a drag never carries over to another one. */
 export function ShapeArrows({ shape }: { shape: FreeShape }) {
@@ -25,7 +28,8 @@ export function ShapeArrows({ shape }: { shape: FreeShape }) {
       value={arrowValue(shape, name)}
       valueAt={name === 'radius' ? radiusAlong : undefined}
       rule={SIZE_RULE}
-      format={formatMetres}
+      format={sizeText}
+      number={{ word: WORDS[name] }}
       onDrag={(size) => {
         const next = resizedShape(useHouse.getState().doc, shape, name, size)
         if (typeof next === 'string') return next

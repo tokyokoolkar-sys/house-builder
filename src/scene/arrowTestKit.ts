@@ -2,6 +2,17 @@
 // The test camera looks straight down from 20 m: fine for flat arrows. An arrow pointing up needs `sideView`.
 import { Vector3, type BoxGeometry, type Mesh } from 'three'
 import { SIZE, type Rig, type World } from '../features/walls/testRig'
+import { useNumbers, type NumberEntry } from './handleNumbers'
+
+/** v57: what the number of the handle that is held says; none while none is. */
+export const heldNumbers = (): (string | null)[] => useNumbers.getState().entries.filter(({ props }) => props.held).map((entry) => entry.reads())
+
+/** v57: the number of a handle, by the handle's name. */
+export function numberOf(name: string): NumberEntry {
+  const entry = useNumbers.getState().entries.find(({ props }) => props.name === name)
+  if (!entry) throw new Error(`no number at ${name}`)
+  return entry
+}
 
 /** The camera looking along -z from 12 m in front of the origin, so that up is up on the screen. */
 export function sideView(rig: Rig, lookAt: World = [0, 1.5, 0]) {

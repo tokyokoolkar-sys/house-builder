@@ -1,7 +1,7 @@
 // The selected roof's handles: which each style shows in build mode (a side arrow per edge, the top arrow, a
 // wedge per edge, a cone's radius arrow), the points in edit mode, and that pulling each one changes what the
 // spec says and nothing else, in one undo step.
-import { act, type ReactNode } from 'react'
+import { act } from 'react'
 import { Object3D, Vector3 } from 'three'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { MANSARD_BREAK_MAX, MANSARD_BREAK_MIN, MANSARD_OVERHANG_MAX, ROOF_BASE_OFFSET_MAX, ROOF_OVERHANG_MAX, ROOF_PITCH_MIN } from '../../core/constants'
@@ -12,7 +12,7 @@ import { useHouse } from '../../core/store'
 import { emitToolKey } from '../../core/toolKeys'
 import type { Follower, RoofShape, Selection, Vec2, Wall } from '../../core/types'
 import { useUI } from '../../core/ui'
-import { arrowCentre, arrowStart, dragArrow, pixelsApart, sideView } from '../../scene/arrowTestKit'
+import { arrowCentre, arrowStart, dragArrow, heldNumbers, pixelsApart, sideView } from '../../scene/arrowTestKit'
 import type { Point3 } from '../../scene/arrowMath'
 import { groundSubscribers } from '../../scene/groundPointer'
 import { mountScene, type Rig, type World } from '../walls/testRig'
@@ -26,11 +26,6 @@ import { isStraightRectangle } from './outline'
 import { pitchHandles, withPitch } from './pitchHandles'
 import { useRoofDraft } from './roofDraft'
 import { RoofHandles } from './RoofHandles'
-
-// The label's text is read back from the scene, since there is no page to put it on.
-vi.mock('@react-three/drei', () => ({
-  Html: ({ children }: { children: ReactNode }) => <group name="arrow-label" userData={{ text: String(children) }} />,
-}))
 
 let rig: Rig
 
@@ -73,7 +68,6 @@ const arrows = () =>
     .map((o) => o.name.slice('arrow:'.length))
     .sort()
 const pointHandles = () => rig.find((o): o is Object3D => o.name.startsWith('roof-handle:')).map((o) => o.name)
-const labels = () => rig.find((o): o is Object3D => o.name === 'arrow-label').map((o) => o.userData.text as string)
 const stored = () => useHouse.getState().doc.roofs.r
 const history = () => useHouse.getState().past.map((entry) => entry.label)
 const toasts = (message: string) => useUI.getState().toasts.filter((toast) => toast.message === message)
@@ -226,7 +220,7 @@ describe('pulling a side arrow', () => {
     expect(useRoofDraft.getState().selectedEdge).toEqual({ roofId: 'r', index: 2 })
   })
 
-  it('shows the roof as pulled while held, and the pull in its label, and commits nothing yet', async () => {
+  it('shows the roof as pulled while held, how far it is across in its number, and commits nothing yet', async () => {
     await open(roof())
     const from = arrowCentre(rig, 'side:0')!
     await rig.send('Down', from, 1)
@@ -235,9 +229,9 @@ describe('pulling a side arrow', () => {
     expect(useRoofDraft.getState().edit?.roof.nodes).toEqual(rect(-3, -3, 3, 2))
     expect(stored().nodes).toEqual(rect(-3, -2, 3, 2))
     expect(history()).toEqual([])
-    expect(labels()).toEqual(['+1 m'])
+    expect(heldNumbers()).toEqual(['5.00 m'])
     await release([from[0], from[1], from[2] - 1])
-    expect(labels()).toEqual([])
+    expect(heldNumbers()).toEqual([])
   })
 
   it('gives a held pull up on Escape, with no commit and the roof as it was', async () => {
@@ -321,7 +315,7 @@ describe('pulling a wedge', () => {
     await rig.send('Down', from, 1)
     await rig.send('Move', [from[0], from[1], from[2] - 3], 1)
     await rig.send('Move', [from[0], from[1], from[2] - 0.2], 1)
-    expect(labels()).toEqual(['0.50 m'])
+    expect(heldNumbers()).toEqual(['0.50 m'])
     await release([from[0], from[1], from[2] - 0.2])
   })
 
@@ -331,7 +325,7 @@ describe('pulling a wedge', () => {
     const out: World = [from[0], from[1], from[2] - 3]
     await rig.send('Down', from, 1)
     await rig.send('Move', out, 1)
-    expect(labels()).toEqual(['0.10 m'])
+    expect(heldNumbers()).toEqual(['0.10 m'])
     await release(out)
     expect(stored().overhangs).toEqual([MANSARD_OVERHANG_MAX, 0, 0, 0])
   })
@@ -374,7 +368,7 @@ describe('pulling the top arrow', () => {
     const from = arrowCentre(rig, 'top')!
     await rig.send('Down', from, 1)
     await rig.send('Move', [from[0], from[1] + 6, from[2]], 1)
-    expect(labels()).toEqual(['50° / 60°'])
+    expect(heldNumbers()).toEqual(['50° / 60°'])
     await release([from[0], from[1] + 6, from[2]])
   })
 
@@ -385,7 +379,7 @@ describe('pulling the top arrow', () => {
     await rig.send('Down', from, 1)
     await rig.send('Move', [from[0], from[1] + 1, from[2]], 1)
     await rig.send('Move', [from[0], from[1] + 0.1, from[2]], 1)
-    expect(labels()).toEqual(['0.30 m'])
+    expect(heldNumbers()).toEqual(['0.30 m'])
     await release([from[0], from[1] + 0.1, from[2]])
     expect(stored().slabThickness).toBe(0.3)
     expect(history()).toEqual(['Change roof thickness'])
@@ -458,7 +452,7 @@ describe("pulling a cone's radius arrow", () => {
     await rig.send('Down', from, 1)
     await rig.send('Move', to(3), 1)
     await rig.send('Move', to(1), 1)
-    expect(labels()).toEqual(['Radius 3 m'])
+    expect(heldNumbers()).toEqual(['Radius 3.00 m'])
     await release(to(1))
   })
 
@@ -641,11 +635,11 @@ describe('v49: the pitch handles (round 2 Q6, round 3 Q5)', () => {
     await rig.send('Down', from, 1)
     await rig.send('Move', [from[0], from[1] + 1, from[2]], 1)
     await rig.send('Move', [from[0], from[1] + 0.3, from[2]], 1)
-    const [label] = labels()
+    const [label] = heldNumbers()
     expect(label).toMatch(/^\d+°$/)
-    expect(Number(label.slice(0, -1))).toBeGreaterThan(40)
+    expect(parseInt(label!)).toBeGreaterThan(40)
     await release([from[0], from[1] + 0.3, from[2]])
-    expect(labels()).toEqual([])
+    expect(heldNumbers()).toEqual([])
   })
 
   it("stops at its own field's limit: 60 on a gable's slope, 75 on a mansard's lower slope", async () => {

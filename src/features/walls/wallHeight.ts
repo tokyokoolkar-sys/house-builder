@@ -79,6 +79,12 @@ export function heightText(doc: HouseDoc, wall: Wall): string {
   return stop ? `${levelName(doc, stop.levelId)} top · ${metres}` : metres
 }
 
+/** v57 (SPEC v57 rule 14): "Upstairs top, 5.7 m" on the top of a storey above, which a wall let go there is tied to; null anywhere else. */
+export function stopText(doc: HouseDoc, wall: Wall, height: number): string | null {
+  const stop = stopAt(doc, wall, height)
+  return stop ? `${levelName(doc, stop.levelId)} top, ${shownHeight(height)}` : null
+}
+
 /** The fields that stand for a height: v17 `low` under the level's own, none at it, the level on a stop, else metres. */
 function fieldsFor(doc: HouseDoc, wall: Wall, height: number): Pick<Wall, 'height' | 'heightTo' | 'low'> {
   const [min, max] = heightRange(doc, wall)

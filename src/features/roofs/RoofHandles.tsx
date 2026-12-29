@@ -7,19 +7,20 @@
 // outline alone (round 2 Q1): its pitch handles and top arrow, and a room's roof its wedges; never points or sides.
 import { isFollowing, useIsShut } from '../../core/visibility'
 import type { ThreeEvent } from '@react-three/fiber'
-import { useEffect } from 'react'
+import { useEffect, useMemo } from 'react'
 import { Plane, Vector3 } from 'three'
 import { MIN_SHAPE_NODES } from '../../core/constants'
+import { lotSpan } from '../../core/lot'
+import { outwardNormal } from '../../core/pullEdge'
 import { useHouse } from '../../core/store'
 import type { HoveredNode, RoofShape, Vec2 } from '../../core/types'
 import { useEditing, useUI } from '../../core/ui'
-import { ArrowHandle, HANDLE_GAP_PX } from '../../scene/ArrowHandle'
-import { DEGREE_STEPS, type Point3, type ValueRule } from '../../scene/arrowMath'
+import { ArrowHandle, HANDLE_GAP_PX, type ArrowNumber } from '../../scene/ArrowHandle'
+import { DEGREE_STEPS, METRE_STEPS, type Point3, type ValueRule } from '../../scene/arrowMath'
 import { ALWAYS, useHandleCrowd, type HandleCrowd } from '../../scene/handleCrowd'
-import { formatPull, pullRule } from '../../scene/pullArrow'
+import { acrossFrom, pullRule, sideNumber } from '../../scene/pullArrow'
 import { clearSnapMark, eventSnapRadius, objectSnapAllowed, useSnapMark } from '../snapping'
 import { curveLength, curvePointAt } from '../walls'
-import { formatMetres } from '../walls/label'
 import { snapInHouse, snapRoofBend } from './draft'
 import { commitRoof } from './edit'
 import { eaveSupports, roofFacesOf } from './roofEdges'
@@ -46,8 +47,8 @@ import {
   type FieldKey,
 } from './fields'
 import { baseOf, edgeBulgeUnder, moveNode, shapeBendStep, withBulge } from './handles'
-import { edgeOf } from './outline'
-import { coneRadius, grownCone, pulledRoof, radiusPullRule, shiftedPitches } from './pull'
+import { edgeOf, sampleOutline } from './outline'
+import { CONE_RADIUS_MIN, coneRadius, grownCone, pulledRoof, radiusPullRule, shiftedPitches } from './pull'
 import { useRoofDraft } from './roofDraft'
 import { RoofHandle } from './RoofHandle'
 import { switchSmoothPoint } from '../floors/smoothEdit'
@@ -176,10 +177,12 @@ interface RoofArrowProps {
   onUse?: () => void
   /** how far clear of its place it is drawn, on screen; left out, HANDLE_GAP_PX. A pitch ball sits on its slope: 0 */
   gapPx?: number
+  /** v57: how its number differs from its value */
+  number: ArrowNumber
 }
 
 /** One arrow of the roof, started clear of the roof: previews through the roof draft while held, one commit on release. */
-function RoofArrow({ roof, name, shape, crowd, rank, spec, value, rule, format, label, apply, valueAt, onUse, gapPx = HANDLE_GAP_PX }: RoofArrowProps) {
+function RoofArrow({ roof, name, shape, crowd, rank, spec, value, rule, format, label, apply, valueAt, onUse, gapPx = HANDLE_GAP_PX, number }: RoofArrowProps) {
   const handle = `arrow:${name}`
   // The roof as the drag began: the draft's source while one is held, else the roof itself.
   const began = (): RoofShape => {
@@ -198,6 +201,7 @@ function RoofArrow({ roof, name, shape, crowd, rank, spec, value, rule, format, 
       value={value}
       rule={typeof rule === 'function' ? rule(began()) : rule}
       format={(held) => format(held, began())}
+      number={number}
       label={label}
       valueAt={valueAt && ((along, start) => valueAt(along, start, began()))}
       onDrag={(next) => {
@@ -222,6 +226,15 @@ function RoofArrow({ roof, name, shape, crowd, rank, spec, value, rule, format, 
 const placed = (spec: ArrowSpec | null): spec is ArrowSpec =>
   spec !== null && [spec.at, spec.direction].every((p: Point3) => Number.isFinite(p.x + p.y + p.z))
 
+/** How far a roof's outline reaches in from the middle of each side. */
+function acrossOf({ nodes, bulges }: RoofShape): number[] {
+  const ring = bulges.some((bulge) => bulge !== 0) ? sampleOutline(nodes, bulges) : nodes
+  return nodes.map((_, i) => {
+    const edge = edgeOf(nodes, bulges, i)
+    return acrossFrom(ring, curvePointAt(edge, curveLength(edge) / 2), outwardNormal(nodes, bulges, i))
+  })
+}
+
 function RoofArrows({ roof, shown, base, linked }: { roof: RoofShape; shown: RoofShape; base: number; linked: Linked }) {
   const baseOfDoc = (from: RoofShape) => baseOf(from, useHouse.getState().doc)
   const field = (key: FieldKey, edge = 0) => (from: RoofShape, value: number) => withField(from, key, value, edge)
@@ -237,6 +250,9 @@ function RoofArrows({ roof, shown, base, linked }: { roof: RoofShape; shown: Roo
   const faces = roofFacesOf(doc, shown)
   const facesOf = (from: RoofShape) => roofFacesOf(useHouse.getState().doc, from)
   const cone = drawnStyle(shown) === 'cone'
+  // v57: how far it is across from each side, and a cone's radius, as the roof is stored: what is pulled is added to that.
+  const across = useMemo(() => acrossOf(roof), [roof])
+  const radiusNow = coneRadius(roof) ?? 0
 
   // A cone is pulled by its radius arrow, and an outline of two curved edges has no neighbours to stretch. A linked
   // roof's outline is its room's or floor's.
@@ -256,7 +272,8 @@ function RoofArrows({ roof, shown, base, linked }: { roof: RoofShape; shown: Roo
           spec={spec}
           value={0}
           rule={pullRule(doc)}
-          format={formatPull}
+          format={metres}
+          number={sideNumber(across[i], roof.nodes.length, doc)}
           label="Resize roof"
           apply={(from, pull) => pulledRoof(from, i, pull, useHouse.getState().doc)}
           onUse={remember(i)}
@@ -277,7 +294,8 @@ function RoofArrows({ roof, shown, base, linked }: { roof: RoofShape; shown: Roo
         spec={radius}
         value={0}
         rule={(from) => radiusPullRule(from, useHouse.getState().doc)}
-        format={(pull, from) => `Radius ${formatMetres((coneRadius(from) ?? 0) + pull)}`}
+        format={metres}
+        number={{ word: 'Radius', named: true, of: (pull) => radiusNow + pull, to: (size) => size - radiusNow, rule: { min: CONE_RADIUS_MIN, max: lotSpan(doc), step: METRE_STEPS.fineStep } }}
         label="Resize roof"
         apply={(from, pull) => grownCone(from, pull, useHouse.getState().doc)}
       />,
@@ -303,6 +321,7 @@ function RoofArrows({ roof, shown, base, linked }: { roof: RoofShape; shown: Roo
         value={shown.overhangs[i]}
         rule={overhangRule(roof.style)}
         format={metres}
+        number={{ word: 'Overhang' }}
         label="Change roof overhang"
         apply={field('overhang', i)}
         onUse={remember(i)}
@@ -324,6 +343,8 @@ function RoofArrows({ roof, shown, base, linked }: { roof: RoofShape; shown: Roo
         // The value is how far both slopes have moved, so it starts at 0 and its range is the roof's as it began.
         value={0}
         rule={(from) => ({ ...pitchShiftRange(from), ...DEGREE_STEPS })}
+        // It moves two slopes, and each says its own at its ball.
+        number={{ word: 'Slopes', onlyHeld: true }}
         format={(shift, from) => `${degrees(from.pitchDeg + shift)} / ${degrees(from.pitchDegB + shift)}`}
         label="Change roof pitch"
         apply={shiftedPitches}
@@ -346,6 +367,7 @@ function RoofArrows({ roof, shown, base, linked }: { roof: RoofShape; shown: Roo
         value={shown.pitchDeg}
         rule={PITCH_RULE}
         format={degrees}
+        number={{ word: 'Slope' }}
         label="Change roof pitch"
         apply={field('pitchDeg')}
         // The apex follows the pointer's height over a base the cone's radius wide.
@@ -380,7 +402,8 @@ function RoofArrows({ roof, shown, base, linked }: { roof: RoofShape; shown: Roo
         spec={{ at: handle.at, direction: UP }}
         value={pitchValue(shown, handle.kind)}
         rule={pitchRule(handle.kind)}
-        format={(value) => `${Math.round(value)}°`}
+        format={degrees}
+        number={{ word: 'Slope' }}
         label="Change roof pitch"
         apply={(from, value) => withPitch(from, handle.kind, value)}
         valueAt={(along, start, from) => {
@@ -403,6 +426,7 @@ function RoofArrows({ roof, shown, base, linked }: { roof: RoofShape; shown: Roo
         value={shown.slabThickness}
         rule={THICKNESS_RULE}
         format={metres}
+        number={{ word: 'Thickness' }}
         label="Change roof thickness"
         apply={field('slabThickness')}
       />,
@@ -425,6 +449,7 @@ function RoofArrows({ roof, shown, base, linked }: { roof: RoofShape; shown: Roo
         value={breakValue(shown)}
         rule={BREAK_RULE}
         format={metres}
+        number={{ word: 'Break' }}
         label="Change roof break"
         apply={withBreak}
         valueAt={(along, start, from) => breakAfterDrag(start, along, breakHandle(from, baseOfDoc(from) - from.baseOffset, facesOf(from))?.reach ?? start)}
@@ -445,6 +470,7 @@ function RoofArrows({ roof, shown, base, linked }: { roof: RoofShape; shown: Roo
       value={shown.baseOffset}
       rule={BASE_RULE}
       format={metres}
+      number={{ word: 'Above walls' }}
       label="Change roof above walls"
       apply={field('baseOffset')}
     />,

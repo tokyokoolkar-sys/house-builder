@@ -13,7 +13,7 @@ import { useUI } from '../../core/ui'
 import { ArrowHandle } from '../../scene/ArrowHandle'
 import { METRE_STEPS } from '../../scene/arrowMath'
 import { ALWAYS, useHandleCrowd } from '../../scene/handleCrowd'
-import { formatMetres } from '../walls/label'
+import { sizeText } from '../../scene/typedSize'
 import { endColumnDrag, useColumnDrag, type ColumnDragKind } from './columnDrag'
 import { visibleHeight, widthAlong } from './columnRules'
 
@@ -53,7 +53,7 @@ function Arrows({ column }: { column: Column }) {
         direction={{ x: 0, y: 1, z: 0 }}
         value={column.height}
         rule={{ min: COLUMN_HEIGHT_MIN, max, ...METRE_STEPS }}
-        format={formatMetres}
+        format={sizeText}
         onDrag={(value) => void preview(column, 'height', { ...column, height: value })}
         onEnd={end}
         label="Change column height"
@@ -67,7 +67,7 @@ function Arrows({ column }: { column: Column }) {
         value={column.width}
         valueAt={(along, start) => widthAlong(start, along)}
         rule={{ min: COLUMN_WIDTH_MIN, max: COLUMN_WIDTH_MAX, ...METRE_STEPS }}
-        format={formatMetres}
+        format={sizeText}
         onDrag={(value) => void preview(column, 'width', { ...column, width: value })}
         onEnd={end}
         label="Change column width"
@@ -83,7 +83,8 @@ function Arrows({ column }: { column: Column }) {
         value={bottomOf(column)}
         // By the field's steps with Alt too: a bottom is stored so.
         rule={{ min: 0, max: PLATFORM_HEIGHT_MAX, step: BASE_STEP, fineStep: BASE_STEP }}
-        format={formatMetres}
+        format={sizeText}
+        number={{ word: 'Stands at', aside: { x: -1, y: 0, z: 0 } }}
         onDrag={(value) => {
           const { doc } = useHouse.getState()
           const problem = baseProblem(doc, 'column', column.id, value)

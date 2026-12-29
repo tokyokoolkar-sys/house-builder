@@ -1,17 +1,19 @@
 // One arrow on the selected object (SPEC v7 Q1, Q5, Q6): drag it along its line to change one value.
-// A preview while held, one commit on release, nothing on Escape, a lost pointer or an unmount.
-import { Html } from '@react-three/drei'
+// A preview while held, one commit on release, nothing on Escape, a lost pointer or an unmount. v57 (SPEC v57 rule 14): its number
+// stands beside it, and a typed one goes the way of a drag that is let go.
 import { useFrame } from '@react-three/fiber'
-import { useMemo, useRef, useState } from 'react'
+import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Group, Matrix4, Mesh, Quaternion, Shape, Vector2, Vector3 } from 'three'
 import { fineHeld } from '../core/noSnap'
 import { useUI } from '../core/ui'
-import { labelStyle } from '../features/walls/label'
 import { alongLine, snapValue, type Point3, type ValueRule } from './arrowMath'
 import { handleColor, HANDLE_RIM_COLOR, HANDLE_RIM_OPACITY, pixelsPerMetre } from './handleLook'
 import { useInCrowd, type HandleCrowd } from './handleCrowd'
+import { HandleNumber } from './HandleNumber'
+import type { NumberProps, TypedRule } from './handleNumbers'
 import { HandleCatch, HandleDrawing, type HandlePiece } from './HandleParts'
 import { useHandleSession } from './handleSession'
+import { shownPlace } from './shownPlace'
 
 /** how long an arrow is on screen, whatever the distance */
 export const ARROW_PX = 40
@@ -75,6 +77,22 @@ function lyingTurn(unit: Vector3): Quaternion {
   return new Quaternion().setFromRotationMatrix(new Matrix4().makeBasis(side, unit, thin))
 }
 
+/** v57 (SPEC v57 rule 14): how an arrow's number differs from its value, as `format` has it. */
+export interface ArrowNumber extends Partial<Pick<NumberProps, 'word' | 'named' | 'aside' | 'picks' | 'quiet'>> {
+  /** the size a value stands for, and back: a side's pull begins at 0, its size does not */
+  of?: (value: number) => number
+  to?: (size: number) => number
+  format?: (size: number) => string
+  /** in place of the size; null: the size */
+  text?: (value: number, held: boolean) => string | null
+  /** what a typed size is held to; left out: the arrow's own rule */
+  rule?: TypedRule
+  /** it says something only while the arrow is held */
+  onlyHeld?: boolean
+  /** what a typed size does; left out: what a drag to there does */
+  onType?: (size: number) => void
+}
+
 export interface ArrowHandleProps {
   /** names the arrow among the object's, e.g. "height" or "side:2"; the hit mesh is named `arrow:${name}` */
   name: string
@@ -102,7 +120,7 @@ export interface ArrowHandleProps {
    * from where it was pressed. Left out: `start + along`, for a value measured in metres along it.
    */
   valueAt?: (along: number, start: number) => number
-  /** how the value reads in the label beside the arrow while held, e.g. "3.2 m" */
+  /** how the value reads in the number beside the arrow, e.g. "3.20 m" */
   format: (value: number) => string
   /**
    * Every new value while held, for the preview. Return a message to refuse it: the drag then stays
@@ -119,7 +137,14 @@ export interface ArrowHandleProps {
   /** v55 (SPEC v55 rule 32): the handles it stands among, and its rank there: the lower is left out where two come too close */
   crowd?: HandleCrowd
   rank?: number
+  /** v57 (SPEC v57 rule 14): its number, where that is not simply the value; null: none */
+  number?: ArrowNumber | null
 }
+
+/** "side:2" is "Side" */
+const wordOf = (name: string) => `${name[0].toUpperCase()}${name.slice(1).split(':')[0]}`
+const same = (value: number) => value
+const PLAIN: ArrowNumber = {}
 
 /** What a press on the arrow holds until it ends. */
 interface Held {
@@ -133,12 +158,18 @@ interface Held {
 }
 
 export function ArrowHandle(props: ArrowHandleProps) {
-  const { name, shape = 'arrow', at, direction, gapPx = 0, value, rule, valueAt, format, onDrag, onEnd, label, catchSize, crowd, rank = 0 } = props
+  const { name, shape = 'arrow', at, direction, gapPx = 0, value, rule, valueAt, format, onDrag, onEnd, label, catchSize, crowd, rank = 0, number = PLAIN } = props
   const group = useRef<Group>(null)
   const hit = useRef<Mesh>(null)
   const [hovered, setHovered] = useState(false)
-  const [held, setHeld] = useState<number | null>(null)
-  useInCrowd(crowd, rank, group, hit, held !== null)
+  const [held, setHeld] = useState(false)
+  // Where the drag has it: for the number alone, which the frame reads.
+  const dragged = useRef<number | null>(null)
+  // Only once the value it was let go at has come round: the number does not go back for a frame.
+  useLayoutEffect(() => {
+    if (!held) dragged.current = null
+  }, [held])
+  useInCrowd(crowd, rank, group, hit, held)
 
   const unit = useMemo(() => new Vector3(direction.x, direction.y, direction.z).normalize(), [direction.x, direction.y, direction.z])
   const turn = useMemo(() => (shape === 'wedge' ? lyingTurn(unit) : new Quaternion().setFromUnitVectors(UP, unit)), [shape, unit])
@@ -158,7 +189,9 @@ export function ArrowHandle(props: ArrowHandleProps) {
     begin: (event) => {
       const line = { at: { ...at }, direction: { x: unit.x, y: unit.y, z: unit.z } }
       const pressed = alongLine(event.ray.origin, event.ray.direction, line.at, line.direction)
-      return pressed === null ? null : { line, pressed, start: value, accepted: value, toasted: false }
+      if (pressed === null) return null
+      setHeld(true)
+      return { line, pressed, start: value, accepted: value, toasted: false }
     },
     move: (current, event) => {
       const t = alongLine(event.ray.origin, event.ray.direction, current.line.at, current.line.direction)
@@ -168,12 +201,12 @@ export function ArrowHandle(props: ArrowHandleProps) {
       // v56 (SPEC v56 rule 12): the fine step with Shift or Alt.
       const fine = fineHeld(event)
       const next = snapValue(raw, rule, fine)
-      if (next === current.accepted) return setHeld(next)
+      if (next === current.accepted) return
       const ask = (asked: number) => (fine ? onDrag(asked, true) : onDrag(asked))
       const refusal = ask(next)
       if (!refusal) {
-        current.accepted = next
-        return setHeld(next)
+        dragged.current = current.accepted = next
+        return
       }
       if (!current.toasted) useUI.getState().toast(refusal)
       current.toasted = true
@@ -188,15 +221,26 @@ export function ArrowHandle(props: ArrowHandleProps) {
       }
       // The last call may have been refused: show the value that stands.
       ask(current.accepted)
-      setHeld(current.accepted)
+      dragged.current = current.accepted
     },
     end: (current, kept) => {
-      setHeld(null)
+      setHeld(false)
       onEnd(kept && current.accepted !== current.start ? current.accepted : null)
     },
   })
 
-  const color = handleColor(hovered || held !== null)
+  const { word = wordOf(name), named, aside, picks, quiet, of = same, to = same, text, onlyHeld, onType, rule: typedRule } = number ?? PLAIN
+  const read = number?.format ?? format
+  /** A typed size goes the way of a drag let go there: what the house refuses changes nothing and is said. */
+  const type = (size: number) => {
+    const next = Number(Math.min(rule.max, Math.max(rule.min, to(size))).toFixed(6)) + 0
+    if (next === value) return
+    const refusal = onDrag(next, true)
+    if (refusal) useUI.getState().toast(refusal)
+    onEnd(refusal ? null : next)
+  }
+
+  const color = handleColor(hovered || held)
   return (
     <group ref={group} position={[at.x, at.y, at.z]} quaternion={turn} renderOrder={10}>
       {/* The gap, in the handle's own units, so that the frame loop's scale keeps it gapPx on screen; a group sets its parts' draw order, so this one keeps the handle's. */}
@@ -239,12 +283,23 @@ export function ArrowHandle(props: ArrowHandleProps) {
           events={events}
           onHover={setHovered}
         />
-        {held !== null ? (
-          // zIndexRange keeps the label under the HUD.
-          <Html position={[0, 1.4, 0]} center zIndexRange={[0, 0]} style={labelStyle}>
-            {format(held)}
-          </Html>
-        ) : null}
+        <HandleNumber
+          name={name}
+          word={word}
+          named={named}
+          at={() => shownPlace(hit.current)}
+          out={unit}
+          aside={aside}
+          value={() => (number === null || (onlyHeld && !held) ? null : of(dragged.current ?? value))}
+          rule={typedRule ?? { min: of(rule.min), max: of(rule.max), step: rule.step }}
+          format={read}
+          text={text && (() => text(dragged.current ?? value, held))}
+          picks={picks}
+          quiet={quiet}
+          pointed={hovered}
+          held={held}
+          onType={onType ?? type}
+        />
       </group>
     </group>
   )

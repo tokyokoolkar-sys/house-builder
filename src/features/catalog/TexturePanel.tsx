@@ -4,6 +4,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { useHouse } from '../../core/store'
 import { useUI } from '../../core/ui'
+import { measured } from '../bar/barLayout'
 import { CAP_TOAST, meanHex, textureIds } from './catalogRules'
 import { loadCatalog, thumbUrl, type CatalogEntry } from './catalogList'
 import { closeTextureChooser, keyStaysInPanel, returnFocus, useTextureChooser, type TextureChooser } from './textureChooser'
@@ -102,6 +103,8 @@ function Panel({ chooser }: { chooser: TextureChooser }) {
     const card = chooser.opener()?.closest('.options-card, .level-card')
     if (card) section.current?.style.setProperty('--beside', `${Math.round(card.getBoundingClientRect().right + 12)}px`)
   }, [chooser])
+  // v57 (SPEC v57 rule 15): the numbers in the scene keep clear of it.
+  useEffect(() => measured('textures')(section.current), [])
   // The chip it opens on, in view in its row (Wall is the fifth).
   useEffect(() => {
     chipRow.current?.querySelector('[aria-pressed="true"]')?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' })

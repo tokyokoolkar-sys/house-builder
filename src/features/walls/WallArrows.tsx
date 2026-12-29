@@ -15,12 +15,12 @@ import { useUI } from '../../core/ui'
 import { ArrowHandle } from '../../scene/ArrowHandle'
 import { METRE_STEPS, type Point3 } from '../../scene/arrowMath'
 import { ALWAYS, useHandleCrowd, type HandleCrowd } from '../../scene/handleCrowd'
+import { sizeText, thinText } from '../../scene/typedSize'
 import { BendHandle } from './BendHandle'
 import { useWallCutHeight } from './cutStore'
 import { useRoomyPlace } from './roomyPlace'
 import { WallEnds } from './JunctionHandles'
-import { formatMetres } from './label'
-import { heightRange, setWallHeight, wallHeightProblem } from './wallHeight'
+import { heightRange, setWallHeight, stopText, wallHeightProblem } from './wallHeight'
 import { wallLeftNormalAt, wallLength, wallPointAt, wallPolyline } from './wallMath'
 import { outsideSide, setWallThickness, withThickness } from './thickness'
 
@@ -100,9 +100,8 @@ function useWallEnds(wall: Wall): Point3[] {
   return [{ ...wall.a, y }, { ...wall.b, y }]
 }
 
-/** Centimetres, as the thickness arrow's label reads. */
-const centimetres = (metres: number) => `${Math.round(metres * 100)} cm`
-const formatCentimetres = centimetres
+/** v57 (SPEC v57 rule 14): what is offered under the thickness while one types */
+const THICKNESSES = [0.1, 0.15, 0.2, 0.3]
 const THICKNESS_STEPS = { step: 0.01, fineStep: 0.001 } as const
 
 /**
@@ -142,7 +141,8 @@ function ThicknessArrow({ wall, crowd }: { wall: Wall; crowd: HandleCrowd }) {
         direction={direction}
         value={wallThickness(wall)}
         rule={{ min: WALL_THICKNESS_MIN, max: WALL_THICKNESS_MAX, ...THICKNESS_STEPS }}
-        format={formatCentimetres}
+        format={thinText}
+        number={{ picks: THICKNESSES }}
         onDrag={(value) => setDraft(value)}
         onEnd={(value) => {
           setDraft(null)
@@ -167,6 +167,7 @@ function Arrow({ wall, crowd }: { wall: Wall; crowd: HandleCrowd }) {
     return { at: { x, y: base + shown, z }, gapPx }
   })
   const { at, gapPx } = useRoomyPlace(places, UP, useWallEnds(wall), draft !== null)
+  const normal = wallLeftNormalAt(wall, wallLength(wall) / 2)
   return (
     <>
       {draft !== null ? <Ghost wall={wall} from={base + top} to={base + draft} /> : null}
@@ -179,7 +180,9 @@ function Arrow({ wall, crowd }: { wall: Wall; crowd: HandleCrowd }) {
         direction={UP}
         value={top}
         rule={{ min, max, ...METRE_STEPS }}
-        format={formatMetres}
+        format={sizeText}
+        // On a storey's top it says so, as the card did. Seen from above it stands off the wall.
+        number={{ text: (value) => stopText(doc, wall, value), aside: { x: normal.x, y: 0, z: normal.z } }}
         onDrag={(value) => {
           const problem = wallHeightProblem(useHouse.getState().doc, wall.id, value)
           if (problem) return problem
@@ -205,6 +208,7 @@ function StandsArrow({ wall, crowd }: { wall: Wall; crowd: HandleCrowd }) {
   const [draft, setDraft] = useState<number | null>(null)
   const bottom = bottomOf(wall)
   const foot = wallPointAt(wall, wallLength(wall) * STANDS_ALONG)
+  const normal = wallLeftNormalAt(wall, wallLength(wall) * STANDS_ALONG)
   return (
     <>
       {draft !== null ? <Ghost wall={wall} from={base + bottom} to={base + draft} /> : null}
@@ -218,7 +222,8 @@ function StandsArrow({ wall, crowd }: { wall: Wall; crowd: HandleCrowd }) {
         gapPx={STANDS_GAP_PX}
         value={bottom}
         rule={{ min: 0, max, step: BASE_STEP, fineStep: BASE_STEP }}
-        format={formatMetres}
+        format={sizeText}
+        number={{ word: 'Stands at', aside: { x: normal.x, y: 0, z: normal.z } }}
         onDrag={(value) => {
           const problem = baseProblem(useHouse.getState().doc, 'wall', wall.id, value)
           if (problem) return problem

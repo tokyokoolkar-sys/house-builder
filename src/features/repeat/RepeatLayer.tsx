@@ -162,6 +162,7 @@ function PullArrow({ repeat }: { repeat: Repeat }) {
         if (n !== null) editRepeat(repeat.id, { count: n })
       }}
       label="Change repeat count"
+      number={{ word: 'Copies' }}
     />
   )
 }

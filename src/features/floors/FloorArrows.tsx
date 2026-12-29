@@ -9,7 +9,7 @@ import type { FloorShape } from '../../core/types'
 import { useUI } from '../../core/ui'
 import { ArrowHandle } from '../../scene/ArrowHandle'
 import { METRE_STEPS } from '../../scene/arrowMath'
-import { formatMetres } from '../walls/label'
+import { sizeText } from '../../scene/typedSize'
 import { editFloorHeight, floorCentre } from './floorEdit'
 import { floorOutline } from './floorOutline'
 
@@ -56,7 +56,7 @@ function Arrow({ floor }: { floor: FloorShape }) {
         direction={{ x: 0, y: 1, z: 0 }}
         value={floor.height}
         rule={{ min, max: PLATFORM_HEIGHT_MAX, ...METRE_STEPS }}
-        format={formatMetres}
+        format={sizeText}
         onDrag={(value) => void setDraft(value)}
         onEnd={(value) => {
           setDraft(null)

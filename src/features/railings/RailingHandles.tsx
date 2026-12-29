@@ -11,6 +11,9 @@ import { useHouse } from '../../core/store'
 import type { Railing, Vec2 } from '../../core/types'
 import { useUI } from '../../core/ui'
 import { ArrowHandle } from '../../scene/ArrowHandle'
+import { HandleNumber } from '../../scene/HandleNumber'
+import { shownPlace } from '../../scene/shownPlace'
+import { sizeText } from '../../scene/typedSize'
 import { METRE_STEPS } from '../../scene/arrowMath'
 import { handleColor, HANDLE_RIM_SCALE, pixelsPerMetre } from '../../scene/handleLook'
 import { HandleRim } from '../../scene/HandleRim'
@@ -23,6 +26,9 @@ import { clickSlop, touchScale, useTouchScale } from '../../core/pointer'
 
 /** from far away a handle grows, to stay this many pixels across */
 const HANDLE_MIN_PX = 16
+/** v57: how far a dot reaches with its rim, for the numbers to keep clear of */
+const DOT_REACH_PX = 12
+const UP = { x: 0, y: 1, z: 0 }
 const NODE_RADIUS = 0.07
 const RUN_RADIUS = 0.05
 /** how far the height's arrow starts over its ball, on screen, seen from the side */
@@ -151,6 +157,7 @@ function RailingHandle({ railing, name, at, radius, label, drag }: HandleProps) 
       <sphereGeometry args={[radius, 16, 12]} />
       <meshBasicMaterial color={handleColor(hovered || held)} transparent depthTest={false} depthWrite={false} />
       <HandleRim shape="sphere" radius={radius} renderOrder={10} />
+      <HandleNumber name={`railing-${name}`} word={label} at={() => shownPlace(mesh.current)} out={UP} value={() => null} reachPx={DOT_REACH_PX} />
     </mesh>
   )
 }
@@ -201,7 +208,8 @@ function HeightArrow({ railing, nodes, top }: { railing: Railing; nodes: readonl
         gapPx={(HANDLE_MIN_PX / 2) * scale * HANDLE_RIM_SCALE + ARROW_CLEAR_PX}
         value={railing.height}
         rule={{ min: RAILING_MIN, max: railingMax(railing.kind), ...METRE_STEPS }}
-        format={(height) => `${height.toFixed(2)} m high`}
+        format={sizeText}
+        number={{ word: 'Height' }}
         onDrag={preview}
         onEnd={end}
         label="Change railing height"

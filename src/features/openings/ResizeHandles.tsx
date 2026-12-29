@@ -3,16 +3,20 @@ import { useIsUnhandled } from '../../core/visibility'
 import { useFrame, type ThreeEvent } from '@react-three/fiber'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Group, Mesh, Plane, Vector3, type Camera, type Intersection, type Ray, type Raycaster } from 'three'
+import { OPENING_MIN_SIZE, OPENING_SIZE_STEP } from '../../core/constants'
 import { bottomOf, levelBase } from '../../core/levels'
 import { useHouse } from '../../core/store'
 import { useToolKey } from '../../core/toolKeys'
 import type { Opening, Wall } from '../../core/types'
 import { useUI } from '../../core/ui'
 import { handleColor, pixelsPerMetre } from '../../scene/handleLook'
+import { HandleNumber } from '../../scene/HandleNumber'
 import { HandleRim } from '../../scene/HandleRim'
+import { shownPlace } from '../../scene/shownPlace'
+import { sizeText } from '../../scene/typedSize'
 import { bendsWithWall, openingPlacement } from '../walls'
 import { cutHeight } from '../walls/cutStore'
-import { placedOf, resizeOpening } from './edit'
+import { placedOf, placedProblem, resizeOpening } from './edit'
 import { alongRunAt, alongRunNearRay, alongRunOnSurface, runOf } from './alongRun'
 import { sizedAlong } from './cornerSnap'
 import { isStraightRun, runLine } from './runLine'
@@ -21,13 +25,17 @@ import { useOpeningGhost } from './ghostStore'
 import { frameCentre, frameDepth } from './openingModel'
 import { centreHeight, hiddenByCut } from './placement'
 import { useOpeningCut } from './openingCut'
-import { resizeEdges, type Edge } from './resize'
+import { resizeEdges, widened, type Edge } from './resize'
 import { useResizePreview } from './resizeStore'
 import { clickSlop, touchScale } from '../../core/pointer'
 
 const HANDLE_RADIUS = 0.09
 /** from far away a handle grows, to stay this many pixels across */
 const HANDLE_MIN_PX = 16
+/** v57: what a typed width is held to, as the card's */
+const WIDTH_RULE = { min: OPENING_MIN_SIZE, max: 10, step: OPENING_SIZE_STEP }
+/** v57: how far a dot reaches with its rim, for its number to keep clear of */
+const DOT_REACH_PX = 14
 /** below this |cos| between the view ray and the wall's normal, the wall's plane is seen too edge-on to read */
 const GRAZING = 0.35
 const EDGE_ON = 0.1
@@ -210,6 +218,19 @@ function Handles({ opening, wall }: { opening: Opening; wall: Wall }) {
   // Only the sides: the head and the sill have their arrows (OpeningArrows).
   const sides = resizeEdges(spec.fill).filter((edge) => edge === 'start' || edge === 'end')
 
+  /** v57 (SPEC v57 rule 14): the way off the opening along its wall, for a side's number to stand on. */
+  const outOf = (edge: 'start' | 'end') => {
+    const { x, z } = bent ? line.leftNormalAt(alongOf(edge)) : { x: -Math.sin(rotationY), z: -Math.cos(rotationY) }
+    const by = edge === 'end' ? 1 : -1
+    return { x: -z * by, y: 0, z: x * by }
+  }
+  const type = (edge: 'start' | 'end') => (width: number) => {
+    const next = widened(placedOf(opening), edge, width)
+    const problem = placedProblem(useHouse.getState().doc, opening.id, next)
+    if (problem) useUI.getState().toast(problem)
+    else resizeOpening(opening.id, next)
+  }
+
   return (
     <group position={[center.x, base + centreHeight(spec), center.z]} rotation-y={rotationY}>
       <group ref={face}>
@@ -234,6 +255,22 @@ function Handles({ opening, wall }: { opening: Opening; wall: Wall }) {
             <meshBasicMaterial color={handleColor(hovered === edge || held === edge)} transparent depthTest={false} depthWrite={false} />
             <HandleRim shape="sphere" radius={HANDLE_RADIUS} renderOrder={10} />
           </mesh>
+        ))}
+        {sides.map((edge) => (
+          <HandleNumber
+            key={edge}
+            name={`resize-${edge}`}
+            word="Width"
+            at={() => shownPlace(face.current?.getObjectByName(`resize-${edge}`) ?? null)}
+            out={outOf(edge)}
+            value={() => spec.width}
+            rule={WIDTH_RULE}
+            format={sizeText}
+            reachPx={DOT_REACH_PX}
+            pointed={hovered === edge}
+            held={held === edge}
+            onType={type(edge)}
+          />
         ))}
       </group>
     </group>
