@@ -27,6 +27,7 @@ import { useMeasureStore } from '../measure/measureStore'
 import { useRefImage } from '../refimage/refImageStore'
 import { useParts } from '../repeat/parts'
 import { useDormerPlacing } from '../roofs/dormerEdit'
+import { useRoofDraft } from '../roofs/roofDraft'
 import { useDimensions } from '../rooms/dimensionsStore'
 import { useSiteDiagram } from '../sitediagram/siteDiagramStore'
 import { useRailingDraft } from '../railings/railingDraft'
@@ -43,7 +44,7 @@ import { useWallSettings } from '../walls/wallSettings'
 const TOP = [useLookStore, usePhotoStore, useSunSettings, useAtmosphereStore, useBounceStore, useTracedGlassStore, useClearances, useDimensions, useSiteDiagram, useProjects, useRefImage, useLevelCard, useMeasureStore]
 
 export function markup(element: ReactElement): string {
-  const restore = [useHouse, useUI, useBar, usePlacing, useRailingSettings, useStairSettings, useRailingDraft, useWallSettings, useGarden, useFloorDraft, useBrief, useStickyKeys, useParts, useTextureChooser, useCellEditor, useEditorView, useSavedCells, useBrush, useDormerPlacing, ...TOP].map((store) => {
+  const restore = [useHouse, useUI, useBar, usePlacing, useRailingSettings, useStairSettings, useRailingDraft, useWallSettings, useGarden, useFloorDraft, useRoofDraft, useBrief, useStickyKeys, useParts, useTextureChooser, useCellEditor, useEditorView, useSavedCells, useBrush, useDormerPlacing, ...TOP].map((store) => {
     const first = store.getInitialState() as object
     const saved = { ...first }
     Object.assign(first, store.getState())

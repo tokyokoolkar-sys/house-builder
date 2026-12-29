@@ -81,6 +81,7 @@ export const VIEWS = {
     'roof that does not follow its room',
     'drawn floor, made by Follow: Roof',
     'drawn floor upstairs, made by Follow: Roof',
+    'in the hand: roof',
   ],
   shapes: [
     'box',
@@ -97,8 +98,6 @@ export const VIEWS = {
 
 /** Those whose own piece of v57 has yet to come; none at its end. */
 export const STILL_TO_COME: readonly string[] = [
-  // Roof in the hand
-  'in the hand: roof',
   // furniture and plants
   'furniture',
   'plant',

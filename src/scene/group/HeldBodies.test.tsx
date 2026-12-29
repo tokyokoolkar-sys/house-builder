@@ -10,6 +10,8 @@ import type { HouseDoc, Selection, StairStyle } from '../../core/types'
 import { DOOR_SPECS } from '../../features/bar/partPictures'
 import { newFurniture } from '../../features/furniture/furnitureKinds'
 import { METALS } from '../../features/openings/handles'
+import { newRoof } from '../../features/roofs/room'
+import { toolChoices } from '../../features/roofs/toolChoices'
 import { addOpening, docWith } from '../../features/walls/testDocs'
 import { isMesh, mountScene, type Rig } from '../../features/walls/testRig'
 import { GroupGhost } from '../GroupGhost'
@@ -23,10 +25,11 @@ function house(): HouseDoc {
   addOpening(doc, 'g', 'bent', 2, 'windowSmall')
   doc.columns.c = { id: 'c', levelId: id, at: { x: 1, z: 1 }, section: 'square', width: 0.3, height: 2, finish: DEFAULT_FINISH.steel() }
   doc.floors.f = { id: 'f', levelId: id, nodes: [{ x: 0, z: 0 }, { x: 5, z: 0 }, { x: 4, z: 2 }], finish: DEFAULT_FINISH.floor('tile'), height: 0.4, sideFinish: DEFAULT_FINISH.wall() }
+  doc.roofs.r = { ...newRoof('r', { nodes: [{ x: 0, z: 0 }, { x: 5, z: 0 }, { x: 5, z: 3 }, { x: 0, z: 3 }], bulges: [0, 0, 0, 0] }, { ...toolChoices(), style: 'gable', levelId: id }) }
   doc.furniture = { t: newFurniture('desk', { x: 3, z: 1 }, id, 0, 't') }
   return doc
 }
-const ALL: Selection[] = [{ kind: 'wall', id: 'w' }, { kind: 'wall', id: 'bent' }, { kind: 'column', id: 'c' }, { kind: 'furniture', id: 't' }, { kind: 'floor', id: 'f' }]
+const ALL: Selection[] = [{ kind: 'wall', id: 'w' }, { kind: 'wall', id: 'bent' }, { kind: 'column', id: 'c' }, { kind: 'furniture', id: 't' }, { kind: 'floor', id: 'f' }, { kind: 'roof', id: 'r' }]
 
 let rig: Rig
 afterEach(() => rig.unmount())
@@ -35,7 +38,8 @@ afterEach(() => rig.unmount())
 const meshes = () => rig.find(isMesh).filter(({ material }) => (material as Material).name !== '' || !(material as { isMeshBasicMaterial?: boolean }).isMeshBasicMaterial) as Mesh[]
 const box = () => {
   const { min, max } = meshes().reduce((all, mesh) => all.union(new Box3().setFromObject(mesh)), new Box3())
-  return [...min.toArray(), ...max.toArray()].map((v) => Number(v.toFixed(2)) + 0)
+  // To the millimetre: a roof's eaves end on half a centimetre, which a hair of the turn's sine rounds either way.
+  return [...min.toArray(), ...max.toArray()].map((v) => Number(v.toFixed(3)) + 0)
 }
 
 describe('what waits to be placed', () => {

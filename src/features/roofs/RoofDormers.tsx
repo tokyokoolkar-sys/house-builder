@@ -30,6 +30,7 @@ import { dormerRoofGeometry, dormerWallGeometry, dormerWindowParts } from './dor
 import { takeDormer, useHeldDormer } from './heldDormer'
 import { RoofHandle } from './RoofHandle'
 import { SHINGLE_TILE } from './roofGeometry'
+import { lookOf, type RoofLook } from './roofMaterials'
 import { ownedUnit, unitUserData } from '../../scene/gi/glass/unitData'
 
 const noRaycast = () => null
@@ -43,7 +44,7 @@ const GLASS = new MeshStandardMaterial({ color: '#cfe6ef', roughness: 0.85, meta
 /** v5's steel window frames, as OpeningMeshes draws them */
 const OPENING_METAL = [0.4, 0.6] as const
 
-function WindowPart({ part, frame, pane, inert, owner }: { part: OpeningPart; frame: MeshStandardMaterial; pane: MeshStandardMaterial; inert: boolean; owner: string }) {
+function WindowPart({ part, frame, pane, inert, owner }: { part: OpeningPart; frame: MeshStandardMaterial; pane: MeshStandardMaterial; inert: boolean; owner: string | null }) {
   const [x, y, z] = part.size
   const shaped = part.outline || part.slant ? JSON.stringify({ outline: part.outline, slant: part.slant }) : null
   // v21: glass keeps its pattern upright (glassUVs); only its coordinates change.
@@ -55,15 +56,15 @@ function WindowPart({ part, frame, pane, inert, owner }: { part: OpeningPart; fr
   }, [x, y, z, shaped, glass])
   useEffect(() => () => geometry.dispose(), [geometry])
   // v35 (SPEC v35 rule 4): the window's glass is a one-pane unit (Thin) of its drawn thickness, keyed by its dormer.
-  const userData = useMemo(() => (part.unit ? unitUserData(ownedUnit(owner, part.unit)) : undefined), [part, owner])
+  const userData = useMemo(() => (part.unit && owner !== null ? unitUserData(ownedUnit(owner, part.unit)) : undefined), [part, owner])
   return (
     <mesh
       position={part.position}
       geometry={geometry}
       material={glass ? pane : frame}
       userData={userData}
-      castShadow={part.castShadow}
-      receiveShadow
+      castShadow={part.castShadow && owner !== null}
+      receiveShadow={owner !== null}
       raycast={inert ? noRaycast : Mesh.prototype.raycast}
     />
   )
@@ -77,9 +78,10 @@ interface DormerMeshProps {
   onClick?: (event: ThreeEvent<MouseEvent>) => void
   /** v57: its window takes the pointer too: while a click takes the dormer. Else the pointer goes through it, as it did. */
   windowToo: boolean
+  look: RoofLook
 }
 
-function DormerMesh({ dormer, shape, roofId, inert, onClick, windowToo }: DormerMeshProps) {
+function DormerMesh({ dormer, shape, roofId, inert, onClick, windowToo, look }: DormerMeshProps) {
   const parts = useMemo(() => dormerParts(dormer, shape), [dormer, shape])
   const walls = useMemo(() => dormerWallGeometry(parts), [parts])
   const roof = useMemo(() => dormerRoofGeometry(parts, shape), [parts, shape])
@@ -87,30 +89,32 @@ function DormerMesh({ dormer, shape, roofId, inert, onClick, windowToo }: Dormer
   useEffect(() => () => roof.dispose(), [roof])
   const windowParts = useMemo(() => dormerWindowParts(dormer, parts), [dormer, parts])
   const frameFinish = DEFAULT_FINISH.frame(dormer.windowStyle)
-  const frame = surfaceMaterial('trim', frameFinish, { surface: frameFinish.kind === 'metal' ? OPENING_METAL : undefined })
+  const seen = lookOf(look)
+  const frame = surfaceMaterial('trim', frameFinish, { ...seen, surface: frameFinish.kind === 'metal' ? OPENING_METAL : undefined })
   const { centre, out } = parts.window
   // v21: a dormer's window has no glass of its own, so New draws the default glass (SPEC v21 rule R2).
-  const pane = siteGlass(GLASS, DEFAULT_GLASS, useLook())
+  const clear = siteGlass(GLASS, DEFAULT_GLASS, useLook())
+  const pane = look === 'solid' ? clear : GLASS
   // To the pointer a dormer is its roof.
   const picked = { userData: pickData({ selection: { kind: 'roof', id: roofId } }), onClick }
   const common = {
-    castShadow: true,
-    receiveShadow: true,
+    castShadow: look !== 'ghost',
+    receiveShadow: look !== 'ghost',
     raycast: inert ? noRaycast : Mesh.prototype.raycast,
     ...picked,
   }
   return (
     <group name={`dormer:${dormer.id}`}>
-      <mesh geometry={walls} material={surfaceMaterial('wall', dormer.finish)} {...common} />
+      <mesh geometry={walls} material={surfaceMaterial('wall', dormer.finish, seen)} {...common} />
       <mesh
         geometry={roof}
-        material={surfaceMaterial('roof', dormer.roofFinish, { unit: SHINGLE_TILE, plain: dormer.roofFinish.kind === 'membrane' })}
+        material={surfaceMaterial('roof', dormer.roofFinish, { ...seen, unit: SHINGLE_TILE, plain: dormer.roofFinish.kind === 'membrane' })}
         {...common}
       />
       {/* The window's own z runs out of the front, down the face. */}
       <group position={[centre.x, centre.y, centre.z]} rotation={[0, Math.atan2(out.x, out.z), 0]} {...(windowToo ? picked : NOT_PICKED)}>
         {windowParts.map((part, i) => (
-          <WindowPart key={i} part={part} frame={frame} pane={pane} inert={inert} owner={`dormer:${roofId}:${dormer.id}`} />
+          <WindowPart key={i} part={part} frame={frame} pane={pane} inert={inert} owner={look === 'ghost' ? null : `dormer:${roofId}:${dormer.id}`} />
         ))}
       </group>
     </group>
@@ -166,9 +170,9 @@ const told = new Set<string>()
 /**
  * The dormers of a roof as shown (`shown`, a handle's or arrow's change while one is dragged). One that does not fit
  * its face is not drawn, and the console says so (SPEC v17 rule 3). `roof` is the roof as stored, which handles change.
- * `faces` is RoofMesh's key of the walls' faces the roof is built on (R2), so they stand on the roof as drawn.
+ * v57: `look` is another than solid for those of a roof that waits to be placed. `faces` is RoofMesh's key of the walls' faces the roof is built on (R2), so they stand on the roof as drawn.
  */
-export function RoofDormers({ roof, shown, top, faces: key, inert, onClick }: { roof: RoofShape; shown: RoofShape; top: number; faces: string; inert: boolean; onClick?: DormerMeshProps['onClick'] }) {
+export function RoofDormers({ roof, shown, top, faces: key, inert, onClick, look = 'solid' }: { roof: RoofShape; shown: RoofShape; top: number; faces: string; inert: boolean; onClick?: DormerMeshProps['onClick']; look?: RoofLook }) {
   const faces = useMemo(() => (JSON.parse(key) as EdgeFace[] | null) ?? undefined, [key])
   const fitted = useMemo(() => fittedDormers(shown, top, faces), [shown, top, faces])
   useEffect(() => {
@@ -192,7 +196,7 @@ export function RoofDormers({ roof, shown, top, faces: key, inert, onClick }: { 
   return (
     <>
       {fitted.map(({ dormer, shape }) => (
-        <DormerMesh key={dormer.id} dormer={dormer} shape={shape} roofId={roof.id} inert={inert} onClick={onClick && click(dormer.id)} windowToo={handled} />
+        <DormerMesh key={dormer.id} dormer={dormer} shape={shape} roofId={roof.id} inert={inert} onClick={onClick && click(dormer.id)} windowToo={handled} look={look} />
       ))}
       {handled ? fitted.map(({ dormer, shape }) => <DormerHandles key={dormer.id} roof={roof} dormer={dormer} shape={shape} top={top} faces={faces} />) : null}
     </>

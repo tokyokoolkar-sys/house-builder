@@ -1,5 +1,5 @@
-// v49 (round 2 Q1, Q2, Q4; round 3 Q1, Q2): the roofs the Roof tool's Room mode makes, each linked to what it roofs:
-// a room, a drawn floor no room holds (R7, a Floor -> Roof follower), the whole level; and "Follow room" for a roof
+// v49 (round 2 Q1, Q2, Q4; round 3 Q1, Q2): the roofs a click of the Roof tool makes, each linked to what it roofs:
+// a room, a drawn floor no room holds (R7, a Floor -> Roof follower), the rooms that belong together; and "Follow room" for a roof
 // already sitting on one. Each returns what one commit adds, as the settle leaves it (the preview draws that), or why
 // it cannot.
 import { useHouse } from '../../core/store'
@@ -7,7 +7,7 @@ import type { FloorShape, Follower, HouseDoc, Id, RoofShape, RoofStyle } from '.
 import { useUI } from '../../core/ui'
 import { newFollower } from '../follow/pairs'
 import { linkOutline, linkTo, roomUnder } from '../follow/roomLink'
-import { isCovered, levelAboveOver, openAbove, roofsOn, roomGroups } from '../follow/roomTargets'
+import { isCovered, levelAboveOver, openAbove, roofsOn, roomGroups, type RoomGroup } from '../follow/roomTargets'
 import { settleFollowers } from '../follow/settle'
 import { floorOutline } from '../floors/floorOutline'
 import type { Room } from '../walls/rooms'
@@ -17,10 +17,8 @@ import { floorRoofOutline, newRoof, roofOutlineOfRoom, type NewRoofChoices } fro
 import { ROOF_STYLE_CHOICES } from './styleChoices'
 
 export const ALREADY_ROOFED = 'Already has a roof'
-export const NO_ROOMS = 'No closed rooms on this level'
-export const ALL_ROOFED = 'Every room here has a roof, the level above over it, or the sky open above it'
 
-/** What one commit adds; `note` says how Whole level's styles fell back. */
+/** What one commit adds; `note` says how the styles fell back. */
 export interface Linked {
   roofs: RoofShape[]
   followers: Follower[]
@@ -61,7 +59,7 @@ function keptStyle(made: Linked, style: RoofStyle): Linked | string {
   return lost ? `${STYLE_WORD.get(style)?.label ?? style} ${STYLE_WORD.get(style)?.needs ?? 'does not fit'}` : made
 }
 
-/** Room mode's click on a room: a roof linked to it, unless a roof already covers it (round 3 Q1). */
+/** A click on one room: a roof linked to it, unless a roof already covers it (round 3 Q1). */
 export function roofForRoom(doc: HouseDoc, room: Room, choices: NewRoofChoices): Linked | string {
   if (isCovered(room.polygon, roofsOn(doc, choices.levelId))) return ALREADY_ROOFED
   const outline = roofOutlineOfRoom(linkOutline(room.outline))
@@ -71,7 +69,7 @@ export function roofForRoom(doc: HouseDoc, room: Room, choices: NewRoofChoices):
   return keptStyle(settledLinks(doc, linkedRoof(outline, choices, choices.style, (id) => newFollower(id, 'room-roof', choices.levelId, 'left', walls))), choices.style)
 }
 
-/** Room mode's click on a drawn floor no room holds (R7): a Floor -> Roof follower over it (round 3 Q2). */
+/** A click on a drawn floor no room holds (R7): a Floor -> Roof follower over it (round 3 Q2). */
 export function roofForFloor(doc: HouseDoc, floor: FloorShape, choices: NewRoofChoices): Linked | string {
   if (isCovered(floorOutline(floor), roofsOn(doc, floor.levelId))) return ALREADY_ROOFED
   const outline = floorRoofOutline(floor)
@@ -82,30 +80,32 @@ export function roofForFloor(doc: HouseDoc, floor: FloorShape, choices: NewRoofC
 
 const STYLE_WORD = new Map(ROOF_STYLE_CHOICES.map(({ style, label, needs }) => [style, { label, needs }]))
 
-/**
- * Round 2 Q4, round 3 Q1: a roof over each group of the level's rooms no roof covers and the level above does not
- * stand over, linked to the group's outside walls; the tool's style where it fits, else hip, else flat, the note
- * saying so.
- */
-export function wholeLevelRoofs(doc: HouseDoc, choices: NewRoofChoices): Linked | string {
-  const rooms = roomsFor(doc, choices.levelId)
-  if (rooms.length === 0) return NO_ROOMS
-  const roofs = roofsOn(doc, choices.levelId)
-  const above = levelAboveOver(doc, choices.levelId)
-  const sky = openAbove(doc, choices.levelId)
-  const open = rooms.filter((room) => !isCovered(room.polygon, roofs) && !isCovered(room.polygon, above) && !isCovered(room.polygon, sky))
+/** Round 2 Q4, round 3 Q1: the rooms of the storey that belong together, of those no roof covers and the storey above does not stand over. */
+export function roofGroups(doc: HouseDoc, levelId: Id): RoomGroup[] {
+  const roofs = roofsOn(doc, levelId)
+  const above = levelAboveOver(doc, levelId)
+  const sky = openAbove(doc, levelId)
+  return roomGroups(doc, levelId, roomsFor(doc, levelId).filter((room) => !isCovered(room.polygon, roofs) && !isCovered(room.polygon, above) && !isCovered(room.polygon, sky)))
+}
+
+/** A roof over each of these groups, linked to its outside walls; the tool's style where it fits, else hip, else flat, the note saying so. */
+export function roofsOver(doc: HouseDoc, groups: readonly RoomGroup[], choices: NewRoofChoices): Linked | string {
   const made: Linked = { roofs: [], followers: [] }
   const fellTo = new Map<RoofStyle, number>()
-  for (const group of roomGroups(doc, choices.levelId, open)) {
+  let refused = ''
+  for (const group of groups) {
     const outline = roofOutlineOfRoom(linkOutline(group.face.outline))
     const style = ([choices.style, 'hip', 'flat'] as const).find((one) => closingError(outline.nodes, one, outline.bulges) === null)
-    if (!style) continue
+    if (!style) {
+      refused = closingError(outline.nodes, 'flat', outline.bulges)!
+      continue
+    }
     if (style !== choices.style) fellTo.set(style, (fellTo.get(style) ?? 0) + 1)
     const one = linkedRoof(outline, choices, style, (id) => newFollower(id, 'room-roof', choices.levelId, 'left', group.room))
     made.roofs.push(...one.roofs)
     made.followers.push(...one.followers)
   }
-  if (made.roofs.length === 0) return ALL_ROOFED
+  if (made.roofs.length === 0) return refused
   const settled = settledLinks(doc, made)
   // A style the settle could not keep on the outline it drew (its own fit) fell to what it drew. Paired by id: a roof
   // the settle dropped would otherwise shift the pairs.
@@ -124,7 +124,7 @@ export function wholeLevelRoofs(doc: HouseDoc, choices: NewRoofChoices): Linked 
   return { ...settled, ...(note ? { note } : {}) }
 }
 
-/** One commit adding what a Room mode press made, its note as a toast. */
+/** One commit adding what a press made, its note as a toast. */
 export function commitLinked(label: string, made: Linked): void {
   useHouse.getState().commit(label, (house) => {
     for (const roof of made.roofs) house.roofs[roof.id] = structuredClone(roof)
