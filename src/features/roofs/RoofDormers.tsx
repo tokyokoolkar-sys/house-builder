@@ -22,6 +22,7 @@ import { glassUVs } from '../glass/uv'
 import { partGeometry } from '../openings/bentGeometry'
 import type { OpeningPart } from '../openings/openingModel'
 import { ALWAYS, useHandleCrowd, type HandleCrowd } from '../../scene/handleCrowd'
+import { useWaits } from '../../scene/handled'
 import { DormerArrows } from './DormerArrows'
 import { useDormerPlacing, withDormer } from './dormerEdit'
 import type { EdgeFace } from './edgeSupports'
@@ -81,7 +82,7 @@ interface DormerMeshProps {
   look: RoofLook
 }
 
-function DormerMesh({ dormer, shape, roofId, inert, onClick, windowToo, look }: DormerMeshProps) {
+export function DormerMesh({ dormer, shape, roofId, inert, onClick, windowToo, look }: DormerMeshProps) {
   const parts = useMemo(() => dormerParts(dormer, shape), [dormer, shape])
   const walls = useMemo(() => dormerWallGeometry(parts), [parts])
   const roof = useMemo(() => dormerRoofGeometry(parts, shape), [parts, shape])
@@ -188,6 +189,9 @@ export function RoofDormers({ roof, shown, top, faces: key, inert, onClick, look
   // v57: none on what is locked, which its lock keeps as it is.
   const shut = useAnyShut('roof', [roof])
   const handled = handles && stored && !inert && !shut
+  // While something waits to be placed, a new dormer on this roof too, the pointer is for that.
+  const waits = useWaits()
+  const armed = useDormerPlacing((s) => s.roofId !== null)
   /** v57: a click on a dormer takes it where its roof is selected already; any other is the roof's, as it was. */
   const click = (id: string) => (event: ThreeEvent<MouseEvent>) => {
     if (event.delta <= clickSlop() && handled && useDormerPlacing.getState().roofId === null && takeDormer(roof.id, id)) event.stopPropagation()
@@ -198,7 +202,7 @@ export function RoofDormers({ roof, shown, top, faces: key, inert, onClick, look
       {fitted.map(({ dormer, shape }) => (
         <DormerMesh key={dormer.id} dormer={dormer} shape={shape} roofId={roof.id} inert={inert} onClick={onClick && click(dormer.id)} windowToo={handled} look={look} />
       ))}
-      {handled ? fitted.map(({ dormer, shape }) => <DormerHandles key={dormer.id} roof={roof} dormer={dormer} shape={shape} top={top} faces={faces} />) : null}
+      {handled && !waits && !armed ? fitted.map(({ dormer, shape }) => <DormerHandles key={dormer.id} roof={roof} dormer={dormer} shape={shape} top={top} faces={faces} />) : null}
     </>
   )
 }

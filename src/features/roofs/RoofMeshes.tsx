@@ -11,6 +11,7 @@ import { dormerFootprints } from './dormers'
 import { placeDormerAt, useDormerPlacing } from './dormerEdit'
 import { letGoDormer } from './heldDormer'
 import { RoofDormers } from './RoofDormers'
+import { WaitingDormer } from './WaitingDormer'
 import { useUI } from '../../core/ui'
 import { closingError } from './draft'
 import { drawnRoof } from './smoothPoints'
@@ -86,6 +87,16 @@ function RoofMesh({ roof, top, underLevel, inert }: { roof: RoofShape; top: numb
   const built = `${corners === 'null' ? supports : `${supports}+${corners}`}${cuts === '[]' ? '' : `+${cuts}`}`
   const pieces = useRoofCutPieces(shown, top, underLevel, built, faces, raised, holes, geometry, runs)
 
+  // v57: while a new dormer waits for a click on this roof it goes along with the pointer, on the side of the roof that is seen.
+  const armed = useDormerPlacing((s) => s.roofId === roof.id)
+  const follow = {
+    onPointerMove: (event: ThreeEvent<PointerEvent>) => {
+      event.stopPropagation()
+      useDormerPlacing.setState({ at: { x: event.point.x, z: event.point.z } })
+    },
+    onPointerOut: () => useDormerPlacing.setState({ at: null }),
+  }
+
   const select = (event: ThreeEvent<MouseEvent>) => {
     if (event.delta > clickSlop()) return
     event.stopPropagation()
@@ -107,11 +118,13 @@ function RoofMesh({ roof, top, underLevel, inert }: { roof: RoofShape; top: numb
   }
   // v17: a mansard has more solids than one cut target takes (MAX_PIECES), and so may a hip; they are cut a few at a time.
   const body = pieces.length <= MAX_PIECES ? <CutWhole geometry={geometry} pieces={pieces} look={look} /> : <CutInChunks geometry={geometry} pieces={pieces} look={look} />
-  if (!shown.dormers?.length) return body
   return (
     <>
-      {body}
-      <RoofDormers roof={roof} shown={shown} top={top} faces={faces} inert={inert} onClick={look.onClick} />
+      <group {...(armed ? follow : {})}>
+        {body}
+        {shown.dormers?.length ? <RoofDormers roof={roof} shown={shown} top={top} faces={faces} inert={inert} onClick={look.onClick} /> : null}
+      </group>
+      {armed ? <WaitingDormer roof={roof} top={top} faces={faces} /> : null}
     </>
   )
 }
