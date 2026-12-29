@@ -158,6 +158,8 @@ export interface PartRecord {
   strip?: {
     /** "New ..." */
     noun: string
+    /** what it is called instead, for a part that places nothing */
+    title?: string
     /** how to place one, in a sentence */
     how: string
     /** a hook: that sentence, where it goes by the picture and by what there is */
@@ -165,6 +167,8 @@ export interface PartRecord {
     pictures: Pictures
     /** draws each from its own data, where they are no files */
     Drawn?: FC<{ look: string }>
+    /** what it says once the hand is empty and it still stands there; left out, that a press places another */
+    idle?: string
     /** what it says instead of `how` while there are none */
     none?: string
     /** a button in the head that takes the framed one away (SPEC v57 rule 8, Saved) */
@@ -177,6 +181,8 @@ export interface PartRecord {
     choices?: readonly Choice[]
     /** what else is chosen before placing, in the head while the part is in the hand (SPEC v57 rule 12): its own, which it keeps itself */
     Before?: FC
+    /** the names of the pickers that opens */
+    menus?: readonly string[]
   }
   /** a hook, for a part without pictures: the line in the strip's place; null while there is nothing to say (SPEC v57 rule 6) */
   useLine?: () => string | null

@@ -1,7 +1,9 @@
-// The brush: what it paints next, and what the stroke being made has passed over.
+// The brush: what it paints next, v57 (SPEC v57 rule 9): kept in this browser, and what the stroke being made has passed over.
 import { create } from 'zustand'
 import { NATURAL } from '../../core/finishes'
-import type { CatalogTexture, ColorRef } from '../../core/types'
+import { asInHouse, keep, keptText, keptValue } from '../../core/kept'
+import type { CatalogTexture, ColorRef, TrimFinish } from '../../core/types'
+import type { PaintLook } from '../bar/partPictures'
 import { holdTextureScale, meanHex } from '../catalog/catalogRules'
 import { catalogEntry } from '../catalog/catalogList'
 import { hexTiled } from '../textures/hexRules'
@@ -14,17 +16,41 @@ interface BrushState extends Brush {
   skipping: Target | null
 }
 
-export const useBrush = create<BrushState>()(() => ({
-  family: 'wall',
-  kind: 'plaster',
-  color: 'sage',
-  colourOnly: false,
-  texture: undefined,
-  stroke: [],
-  skipping: null,
-}))
-
 type Naturals = Record<string, Record<string, ColorRef>>
+
+export const BRUSH_KEY = 'house-builder:brush'
+const FIRST: Brush = { family: 'wall', kind: 'plaster', color: 'sage', colourOnly: false, texture: undefined }
+
+/** A colour and a texture as a house file would be read that has them; undefined for what none could. */
+function asRead(finish: unknown): TrimFinish | undefined {
+  const read = asInHouse(
+    (doc) => void (doc.columns.c = { id: 'c', levelId: doc.levels[0].id, at: { x: 0, z: 0 }, section: 'square', width: 0.2, height: 3, finish: finish as TrimFinish }),
+    (doc) => doc.columns.c?.finish,
+  )
+  return JSON.stringify(read) === JSON.stringify(finish) ? read : undefined
+}
+
+/** What was kept of it: what says nothing sensible is as at first. */
+export function readBrush(text: string | null): Brush {
+  const { family, kind, color, colourOnly, texture } = (keptValue(text) ?? {}) as Partial<Brush>
+  const known = Object.hasOwn(NATURAL, family ?? '') && Object.hasOwn(NATURAL[family!], kind ?? '')
+  const { color: mean, ...worn } = keptValue(JSON.stringify(texture ?? null)) ?? {}
+  const own = asRead({ kind: 'metal', color })
+  const textured = asRead({ kind: 'metal', color: mean, texture: worn })
+  return {
+    ...FIRST,
+    ...(known && { family, kind }),
+    ...(own && { color: own.color }),
+    colourOnly: colourOnly === true,
+    ...(textured?.texture && { texture: { ...textured.texture, color: textured.color } }),
+  }
+}
+
+export const useBrush = create<BrushState>()(() => ({ ...readBrush(keptText(BRUSH_KEY)), stroke: [], skipping: null }))
+useBrush.subscribe(({ family, kind, color, colourOnly, texture }, last) => {
+  if (family === last.family && kind === last.kind && color === last.color && colourOnly === last.colourOnly && texture === last.texture) return
+  keep(BRUSH_KEY, { family, kind, color, colourOnly, texture })
+})
 
 /** Picks a kind; a colour that was the old kind's own follows to the new kind's own, as in the cards. */
 export function setBrushKind(family: Brush['family'], kind: string): void {
@@ -33,7 +59,14 @@ export function setBrushKind(family: Brush['family'], kind: string): void {
   useBrush.setState({ family, kind, color: color === natural[was][old] ? natural[family][kind] : color })
 }
 
-// v41 (SPEC v41): the brush's own texture, set from the Paint card. None of these commits: the house changes only when
+/** A picture of its strip (SPEC v57 rule 8): from then on it paints that finish, whatever it had before. */
+export function armBrush(look: PaintLook): void {
+  const [family, kind] = look.split(':') as [Brush['family'], string]
+  setBrushKind(family, kind)
+  useBrush.setState({ colourOnly: false, texture: undefined })
+}
+
+// v41 (SPEC v41): the brush's own texture, set from the strip's head. None of these commits: the house changes only when
 // a stroke paints.
 
 /** Loads a texture picked in the panel at scale 1 and no turn, in the list's mean colour; the brush keeps its kind and colour. */

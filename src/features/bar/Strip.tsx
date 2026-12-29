@@ -170,8 +170,8 @@ function Panel({ strip, thing }: { strip: Shown; thing: BarThing | null }) {
   const empty = pictures.length === 0
   if (empty && (thing || !own?.none)) return null
   const groups = [...new Set(pictures.flatMap(({ group }) => group ?? []))]
-  const title = thing ? `Change ${thisThing(doc, thing)}` : `New ${own?.noun}`
-  const says = thing ? (refused?.says ?? null) : empty ? (own?.none ?? null) : holding ? how : ANOTHER
+  const title = thing ? `Change ${thisThing(doc, thing)}` : (own?.title ?? `New ${own?.noun}`)
+  const says = thing ? (refused?.says ?? null) : empty ? (own?.none ?? null) : holding ? how : (own?.idle ?? ANOTHER)
   return (
     <Frame
       strip={strip}

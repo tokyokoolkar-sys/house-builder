@@ -17,7 +17,6 @@ const HINTS: Partial<Record<ToolId, string>> = {
   opening: 'Hover a wall and click to place. R flips it.',
   floor: 'Tap or click to set points. Done (or Enter) closes the shape.',
   roof: 'Tap or click to set points. Done (or Enter) closes the shape.',
-  paint: 'Click one side of a wall to paint it.',
   shape: 'Click to place a shape.',
   furniture: 'Pick a piece, then click the floor to place it',
   site: 'Set the size of the lot',

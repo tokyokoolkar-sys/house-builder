@@ -100,8 +100,15 @@ function Panel({ chooser }: { chooser: TextureChooser }) {
   }, [chip, query])
   // Beside the card that opened it, before it is first painted.
   useLayoutEffect(() => {
-    const [card, own] = [chooser.opener()?.closest('.options-card, .level-card'), section.current]
-    if (!card || !own) return
+    const [opener, own] = [chooser.opener(), section.current]
+    const card = opener?.closest('.options-card, .level-card')
+    if (!own) return
+    // v57 (SPEC v57 rule 12): out of the strip's head it opens over its button (bar.css has it stand on the strip).
+    if (!card && opener?.closest('.strip')) {
+      const room = document.documentElement.clientWidth - own.offsetWidth - 16
+      own.style.setProperty('--beside', `${Math.round(Math.max(16, Math.min(opener.getBoundingClientRect().left, room)))}px`)
+    }
+    if (!card) return
     const { left, right } = card.getBoundingClientRect()
     // v57: one at the right edge has its room on the other side.
     const at = card.matches('.bar-wide') ? Math.max(16, left - 12 - own.offsetWidth) : right + 12

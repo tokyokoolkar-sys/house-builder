@@ -133,7 +133,9 @@ function partedSince(doc: HouseDoc): boolean {
 // What the bar opened is closed with it, whatever took it away (Unlink, an undo), and a list with its button: both would come
 // back open with the next one, and until then Esc would seem to do nothing.
 function settle(before?: HouseDoc): void {
-  const { menu, more, wide, strip } = useBar.getState()
+  const { menu, more, wide, strip, part } = useBar.getState()
+  // A picker in the strip's head is its part's, and goes with that (openNew).
+  if (menu && strip?.mode === 'new' && strip.kind === part && partRecord(part)?.strip?.menus?.includes(menu)) return
   if (!menu && !more && wide === null && strip?.mode !== 'change') return
   const thing = barThing()
   if (!thing || (before && partedSince(before))) useBar.setState({ menu: null, more: false, wide: null, strip: strip?.mode === 'new' ? strip : null })

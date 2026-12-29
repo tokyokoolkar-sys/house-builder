@@ -164,6 +164,18 @@
   width: var(--beside-pop-width);
 }
 
+/* v57: it stands on the strip where there is one, for what the strip has in its head is what one is choosing for. */
+.hud:has(.strip) .texture-panel {
+  bottom: var(--above-bar);
+  height: min(560px, calc(100% - var(--above-bar) - 88px));
+}
+
+.brush-texture-name {
+  overflow: hidden;
+  max-width: 180px;
+  text-overflow: ellipsis;
+}
+
 .bar-choices {
   display: grid;
   gap: 2px;
