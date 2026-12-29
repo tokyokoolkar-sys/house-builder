@@ -10,7 +10,7 @@ import { specProblem } from '../openings/placement'
 import { standingOf } from '../openings/runs'
 import { followWalls, onWallAt, shapesOn } from '../shapes/attach'
 import { arcLength } from './arc'
-import { edited } from './graph'
+import { edited, onLot } from './graph'
 import { formatMetres } from './label'
 import { healJoints, placeWall } from './place'
 import { samePoint } from './planar'
@@ -23,6 +23,10 @@ export const MIN_WALL = 0.1
 const SLACK = 1e-9
 /** v57: 100 m halved so often is under a thousandth of a millimetre */
 const ARC_HALVINGS = 40
+/** v57: how finely the way to the lot's edge is looked along for the place where a bow leaves the lot */
+const BOW_STEPS = 64
+/** and how far before that place it stops, metres */
+const BOW_CLEAR = 1e-6
 export const NO_WALL = 'No wall ends here'
 export const TOO_SHORT = 'A wall must be at least 0.1 m long'
 
@@ -72,13 +76,34 @@ function chordTo(wall: Wall, end: 'a' | 'b'): { from: Vec2; way: Vec2 } {
   return { from, way: { x: (to.x - from.x) / chord, z: (to.z - from.z) / chord } }
 }
 
-/** v57 (SPEC v57 rule 14): how long the wall can be made at that end, which goes on along its chord to the lot's edge. */
-export function longestTo(doc: HouseDoc, wall: Wall, end: 'a' | 'b'): number {
+/**
+ * v57 (SPEC v57 rule 14): how short and how long the wall can be made at that end, which goes along its chord: from the shortest
+ * wall there is to where it meets the lot's edge. A curved one stops where its bow would leave the lot, as the house refuses it there.
+ */
+export function lengthsTo(doc: HouseDoc, wall: Wall, end: 'a' | 'b'): { min: number; max: number } {
   const { from, way } = chordTo(wall, end)
   const half = lotHalf(doc)
   const room = (axis: 'x' | 'z') => (way[axis] === 0 ? Infinity : (Math.sign(way[axis]) * half[axis] - from[axis]) / way[axis])
-  const far = Math.min(room('x'), room('z'))
-  return arcLength(withEndAt(wall, end, { x: from.x + way.x * far, z: from.z + way.z * far }))
+  const reaching = (far: number) => withEndAt(wall, end, { x: from.x + way.x * far, z: from.z + way.z * far })
+  const now = distance(wall.a, wall.b)
+  const upTo = (last: number): number => {
+    if (wall.bulge === 0) return last
+    let fits = now
+    let off = last
+    for (let i = 1; i <= BOW_STEPS; i++) {
+      off = i === BOW_STEPS ? last : now + ((last - now) * i) / BOW_STEPS
+      if (!onLot(doc, reaching(off))) break
+      fits = off
+    }
+    for (let i = 0; fits !== off && i < ARC_HALVINGS; i++) {
+      const middle = (fits + off) / 2
+      if (onLot(doc, reaching(middle))) fits = middle
+      else off = middle
+    }
+    // A hair before that: a length is turned back into a place for its end, and is not to be over by a rounding.
+    return fits === last ? last : fits + Math.sign(now - fits) * BOW_CLEAR
+  }
+  return { min: arcLength(reaching(upTo(MIN_WALL))), max: arcLength(reaching(upTo(Math.min(room('x'), room('z'))))) }
 }
 
 /** v57 (SPEC v57 rule 14): where that end stands for the wall to be `length` long, along its chord: the other end and how far it bows stay. */

@@ -18,7 +18,10 @@ import { enterView, leaveView } from '../view/view'
 import { newFollower } from '../follow/pairs'
 import { newRoof } from '../roofs/room'
 import { newShape } from '../shapes/shapeRules'
-import { arcLength } from './arc'
+import { distance } from '../../core/geometry'
+import { arcLength, polyline } from './arc'
+import { onLot } from './graph'
+import { endForLength, lengthsTo, MIN_WALL, moveJunction } from './junction'
 import { useCutStore } from './cutStore'
 import { addOpening, docWith } from './testDocs'
 import { wallMidpoint } from './wallMath'
@@ -409,6 +412,44 @@ describe('the length at an end (SPEC v57 rules 14 and 16)', () => {
     await act(async () => useUI.getState().setSelected([{ kind: 'wall', id: 'n' }]))
     await type('end:b', 0)
     expect(doc().walls.n.b.x).toBeCloseTo(-2.9)
+  })
+
+  it('of a curved wall stops where its bow would leave the lot, and at the shortest that is a wall still', async () => {
+    const near = () => {
+      const doc = docWith({ n: [-4, 10, 0, 10.4] })
+      doc.walls.n.bulge = -1.2
+      return doc
+    }
+    await open(near(), ['n'])
+    await type('end:b', 100)
+    expect([labels(), toasts()]).toEqual([['Move wall point'], []])
+    // Its end is on the lot by far; the bow is at the edge.
+    expect(doc().walls.n.b.x).toBeGreaterThan(1)
+    expect(Math.max(...polyline(doc().walls.n).map(({ z }) => z))).toBeCloseTo(12, 2)
+    await act(async () => useHouse.getState().undo())
+    await type('end:b', 0)
+    expect([labels(), toasts()]).toEqual([['Move wall point'], []])
+    expect(distance(doc().walls.n.a, doc().walls.n.b)).toBeCloseTo(MIN_WALL, 6)
+  })
+
+  it('takes no length the house then refuses, however the wall bows and wherever it stands', () => {
+    let seed = 7
+    const dice = (from: number, to: number) => from + ((to - from) * (seed = (seed * 16807) % 2147483647)) / 2147483647
+    let tried = 0
+    while (tried < 300) {
+      const house = docWith({ n: [dice(-12, 12), dice(-12, 12), dice(-12, 12), dice(-12, 12)] })
+      const own = house.walls.n
+      const chord = distance(own.a, own.b)
+      own.bulge = dice(-chord / 2, chord / 2)
+      if (chord < 0.5 || !onLot(house, own)) continue
+      tried++
+      for (const end of ['a', 'b'] as const) {
+        const { min, max } = lengthsTo(house, own, end)
+        expect(min).toBeLessThanOrEqual(arcLength(own))
+        expect(max).toBeGreaterThanOrEqual(arcLength(own) - 1e-6)
+        for (const part of [0, 0.3, 0.7, 1]) expect(moveJunction(house, 'ground', own[end], endForLength(own, end, min + (max - min) * part))).not.toHaveProperty('error')
+      }
+    }
   })
 
   it('is a point in edit mode, which has no length until it is dragged', async () => {

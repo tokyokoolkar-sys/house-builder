@@ -3,7 +3,7 @@
 // changes all by as much. Only the sizes its kind may change (SPEC v18 rule 4).
 import { useMemo } from 'react'
 import { isLocked, isHidden } from '../../core/lockFlags'
-import { levelBase, levelHeight } from '../../core/levels'
+import { levelBase } from '../../core/levels'
 import { useHouse } from '../../core/store'
 import type { Furniture } from '../../core/types'
 import { useUI } from '../../core/ui'
@@ -12,10 +12,10 @@ import { ArrowHandle } from '../../scene/ArrowHandle'
 import { METRE_STEPS, type Point3 } from '../../scene/arrowMath'
 import { useHandleCrowd } from '../../scene/handleCrowd'
 import { sizeText } from '../../scene/typedSize'
-import { hangsFromCeiling, sizeEditable, sizeLimits } from './furnitureKinds'
-import { drawnHeight, furnitureLift, furniturePoint, pendantDrop } from './furniturePose'
+import { hangsFromCeiling, sizeEditable } from './furnitureKinds'
+import { drawnHeight, furnitureLift, furniturePoint } from './furniturePose'
 import { litCentre } from './geometry/kinds'
-import { endSizing, growsAboutMiddle, roomToSize, sizeAt, sizePieces, typeSize, useFurnitureSizing, WAY, type PulledSide } from './furnitureSizing'
+import { endSizing, growsAboutMiddle, pullLimits, roomToSize, sizeAt, sizeNow, sizePieces, typeSize, useFurnitureSizing, WAY, type PulledSide } from './furnitureSizing'
 
 /**
  * Which stay where two come too close (SPEC v55 rule 32). The width's go first: from straight above the height's is a dot in the middle
@@ -33,8 +33,7 @@ function Arrows({ pieces }: { pieces: readonly Furniture[] }) {
   const drawn = useFurnitureSizing((s) => s.sized?.[last.id]) ?? last
   const foot = useHouse((s) => levelBase(s.doc, last.levelId) + furnitureLift(s.doc, drawn))
   const tall = useHouse((s) => drawnHeight(s.doc, drawn))
-  /** v26: what its level leaves a pendant, which hangs no lower than it is drawn */
-  const drop = useHouse((s) => (last.kind === 'pendant' ? pendantDrop(Infinity, levelHeight(s.doc, last.levelId)) : Infinity))
+  const doc = useHouse((s) => s.doc)
   // A lamp's sides are its shade's; what lights under its own foot, as a ceiling light does, has them in its middle like any piece.
   const lit = litCentre({ ...drawn, height: tall })?.y ?? 0
   const waist = foot + (lit > 0 ? lit : tall / 2)
@@ -46,9 +45,9 @@ function Arrows({ pieces }: { pieces: readonly Furniture[] }) {
     const sizable = pieces.filter((piece) => sizeEditable(piece.kind, size))
     if (!sizable.includes(last)) return null
     const upright = side === 'height'
-    const value = upright ? Math.min(last.height, drop) : last[size]
-    const { less, more } = roomToSize(sizable, size)
-    const [min, max] = sizeLimits(last.kind, size)
+    const value = sizeNow(doc, last, size)
+    const { less, more } = roomToSize(doc, sizable, size)
+    const [min, max] = pullLimits(doc, last, size)
     const place = (): { at: Point3; direction: Point3 } => {
       if (upright) return { at: { x: drawn.at.x, y: hangs ? foot : foot + tall, z: drawn.at.z }, direction: { x: 0, y: hangs ? -1 : 1, z: 0 } }
       const way = WAY[side]
@@ -65,14 +64,14 @@ function Arrows({ pieces }: { pieces: readonly Furniture[] }) {
         {...place()}
         value={value}
         valueAt={!upright && growsAboutMiddle(last.kind) ? (along, start) => start + 2 * along : undefined}
-        rule={{ min: last[size] + less, max: Math.min(last[size] + more, upright ? drop : Infinity), ...METRE_STEPS }}
+        rule={{ min: value + less, max: value + more, ...METRE_STEPS }}
         format={sizeText}
         number={{
           word: WORDS[size],
-          rule: { min, max: Math.min(max, upright ? drop : Infinity), step: TYPED_STEP },
+          rule: { min, max, step: TYPED_STEP },
           onType: (typed) => typeSize(pieces.map(({ id }) => id), side, typed),
         }}
-        onDrag={(next) => sizePieces(sizable, side, next - last[size])}
+        onDrag={(next) => sizePieces(sizable, side, next - value)}
         onEnd={(next) => endSizing(next !== null)}
         label={`Change ${size}`}
       />

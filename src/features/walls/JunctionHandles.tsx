@@ -26,7 +26,7 @@ import { sizeText } from '../../scene/typedSize'
 import { cutHeight, useCutStore } from './cutStore'
 import { wallGrid } from './drawing'
 import { arcLength } from './arc'
-import { endForLength, junctionLabel, longestTo, MIN_WALL, movedWalls, moveJunction, selectedJunctions, wallsEndingAt, type Junction } from './junction'
+import { endForLength, junctionLabel, lengthsTo, MIN_WALL, movedWalls, moveJunction, selectedJunctions, wallsEndingAt, type Junction } from './junction'
 import { samePoint } from './planar'
 import { clearSnapMark, eventSnapRadius, snapPlanPoint } from '../snapping'
 import { clickSlop, touchScale } from '../../core/pointer'
@@ -126,6 +126,7 @@ function DotNumber({ junction, levelId, to, among, dot, pointed, held }: { junct
   const now = moved.find(({ id }) => id === own?.id) ?? own
   const end = now && samePoint(own!.a, point) ? 'a' : 'b'
   const [from, here] = now ? (end === 'a' ? [now.b, now.a] : [now.a, now.b]) : [point, point]
+  const lengths = useMemo(() => (own ? lengthsTo(doc, own, end) : { min: MIN_WALL, max: Infinity }), [doc, own, end])
   return (
     <HandleNumber
       name={own ? `end:${end}` : 'junction'}
@@ -134,7 +135,7 @@ function DotNumber({ junction, levelId, to, among, dot, pointed, held }: { junct
       out={now ? { x: here.x - from.x, y: 0, z: here.z - from.z } : UP}
       reachPx={DOT_REACH_PX * touchScale()}
       value={() => (now ? arcLength(now) : null)}
-      rule={{ min: MIN_WALL, max: own ? longestTo(doc, own, end) : Infinity, step: FREE_STEP }}
+      rule={{ ...lengths, step: FREE_STEP }}
       format={sizeText}
       text={() => (moved.length > (own ? 1 : 0) ? junctionLabel(moved) : null)}
       pointed={pointed}

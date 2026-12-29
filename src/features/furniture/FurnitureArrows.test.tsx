@@ -14,9 +14,10 @@ import { arrowCentre, dragArrow, heldNumbers, numberOf, sideView } from '../../s
 import { groundSubscribers } from '../../scene/groundPointer'
 import { mountScene, type Rig, type World } from '../walls/testRig'
 import { FurnitureLayer } from './FurnitureLayer'
-import { kindInfo } from './furnitureKinds'
-import { furniturePoint } from './furniturePose'
-import { useFurnitureSizing } from './furnitureSizing'
+import { tidySize } from './furnitureEdit'
+import { kindInfo, sizeLimits } from './furnitureKinds'
+import { drawnHeight, furniturePoint } from './furniturePose'
+import { endSizing, roomToSize, sizePieces, useFurnitureSizing } from './furnitureSizing'
 
 vi.mock('@react-three/drei', () => ({ Edges: () => null, Line: () => null, Html: () => null }))
 
@@ -194,6 +195,14 @@ describe('pulling one', () => {
     expect([own('p').at.x, own('p').width, toasts()]).toEqual([near(edge), near(2.4), [OFF_LOT]])
   })
 
+  it('takes a new height where its middle stands a hair off the lot, as height moves nothing', async () => {
+    await open([piece('p', 'bookshelf', { at: { x: lotHalf(emptyDoc()).x + 1e-9, z: 0 } })])
+    await type('height', 1.2)
+    expect([own('p').height, toasts()]).toEqual([1.2, []])
+    expect(sizePieces([own('p')], 'height', 0.1)).toBeUndefined()
+    expect(useFurnitureSizing.getState().sized!.p.height).toBeCloseTo(1.3, 6)
+  })
+
   it('changes nothing where it is let go as it began, and with Esc, which keeps it selected', async () => {
     await open([piece('p', 'sofa-3')])
     await pull('right', [[0.5, 0, 0], [0, 0, 0]])
@@ -264,6 +273,28 @@ describe('of several pieces', () => {
     await open(three())
     await pull('right', [[-0.5, 0, 0], [-1.8, 0, 0]])
     expect([own('a').width, own('b').width]).toEqual([FURNITURE_SIZE_MIN, near(2 - (1 - FURNITURE_SIZE_MIN))])
+  })
+
+  it('pendants are pulled from where they are drawn, each from what its own storey lets it hang, whatever is stored', async () => {
+    const [one, both] = [[piece('b', 'pendant', { height: 3 })], [piece('a', 'pendant', { height: 1, at: { x: -3, z: 0 } }), piece('low', 'pendant', { height: 4, at: { x: 3, z: 0 }, levelId: 'low' }), piece('b', 'pendant', { height: 3 })]]
+    await open(both)
+    await act(async () => useHouse.setState(({ doc }) => ({ doc: { ...doc, levels: [...doc.levels, { id: 'low', height: 2 }] } })))
+    const [drawn, low] = [own('b'), own('low')].map((one) => drawnHeight(useHouse.getState().doc, one))
+    expect([drawn < 3, low < drawn]).toEqual([true, true])
+    expect(numberOf('furniture-height').props.value()).toBe(tidySize(drawn))
+    await act(async () => void sizePieces(both, 'height', -0.1))
+    const sized = () => Object.values(useFurnitureSizing.getState().sized!).map(({ height }) => height)
+    expect(sized()).toEqual([near(0.9), near(low - 0.1), near(drawn - 0.1)])
+    // Back where it began they are as they were stored, and a size its kind does not have is never drawn, nor kept.
+    await act(async () => void sizePieces(both, 'height', 0))
+    expect(sized()).toEqual([1, 4, 3])
+    await act(async () => void sizePieces(both, 'height', -2.5))
+    expect(Math.min(...sized())).toBe(sizeLimits('pendant', 'height')[0])
+    await act(async () => endSizing(false))
+    // The first to be as short as it can be is the one of 1 m.
+    const [min] = sizeLimits('pendant', 'height')
+    expect(roomToSize(useHouse.getState().doc, both, 'height')).toEqual({ less: near(min - 1), more: 0 })
+    expect(roomToSize(useHouse.getState().doc, one, 'height')).toEqual({ less: near(min - drawn), more: 0 })
   })
 
   it('a typed size is given to each, and one message says how many cannot take it', async () => {

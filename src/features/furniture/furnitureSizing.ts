@@ -2,13 +2,14 @@
 // one across stays; what grows round a stem or stands on one foot in the middle grows about it. No three.js here.
 import { create } from 'zustand'
 import { editEach, type Item } from '../../core/editEach'
+import { levelHeight } from '../../core/levels'
 import { clampToLot } from '../../core/lot'
 import { OFF_LOT } from '../../core/pullEdge'
 import { useHouse } from '../../core/store'
 import type { Furniture, HouseDoc, Id } from '../../core/types'
 import { tidySize } from './furnitureEdit'
 import { sizeEditable, sizeLimits, type FurnitureSize } from './furnitureKinds'
-import { furniturePoint } from './furniturePose'
+import { drawnHeight, furniturePoint, pendantDrop } from './furniturePose'
 
 /** Its sides as one sees them who stands before its front, mirrored or not; its back is where its wall is, and is not pulled. */
 export type PulledSide = 'left' | 'right' | 'front' | 'height'
@@ -22,10 +23,20 @@ export const growsAboutMiddle = (kind: string): boolean => ABOUT_ITS_MIDDLE.has(
 
 export const sizeAt = (side: PulledSide): FurnitureSize => SIZE_OF[side]
 
-/** The piece with this size, pulled there at that side. */
+/** v26: a pendant hangs no lower than its storey lets it, whatever is stored: what is pulled is what is drawn. */
+export const sizeNow = (doc: HouseDoc, piece: Furniture, size: FurnitureSize): number => (size === 'height' ? tidySize(drawnHeight(doc, piece)) : piece[size])
+
+/** The smallest and the largest a pull gives it: its kind's, and of a pendant no more than its storey shows. */
+export function pullLimits(doc: HouseDoc, { kind, levelId }: Furniture, size: FurnitureSize): [number, number] {
+  const [min, max] = sizeLimits(kind, size)
+  return [min, kind === 'pendant' && size === 'height' ? Math.max(min, Math.min(max, tidySize(pendantDrop(Infinity, levelHeight(doc, levelId))))) : max]
+}
+
+/** The piece with this size, held to its kind's limits, pulled there at that side. */
 export function pulledPiece(piece: Furniture, side: PulledSide, value: number): Furniture {
   const size = SIZE_OF[side]
-  const next = tidySize(value)
+  const [min, max] = sizeLimits(piece.kind, size)
+  const next = tidySize(Math.min(max, Math.max(min, value)))
   if (next === piece[size]) return piece
   const by = next - piece[size]
   const pulled = { ...piece, [size]: next }
@@ -41,17 +52,19 @@ export function pulledPiece(piece: Furniture, side: PulledSide, value: number): 
   return pulled
 }
 
-/** As a drag of the piece: its middle stays on the lot. */
-const offLot = (doc: HouseDoc, { at }: Furniture): boolean => {
+/** As a drag of the piece: its middle stays on the lot. One that stands where it stood is not asked. */
+const leavesLot = (doc: HouseDoc, before: Furniture, { at }: Furniture): boolean => {
+  if (at.x === before.at.x && at.z === before.at.z) return false
   const held = clampToLot(doc, at)
   return held.x !== at.x || held.z !== at.z
 }
 
-/** How much smaller and how much larger all of these can be made at once. */
-export function roomToSize(pieces: readonly Furniture[], size: FurnitureSize): { less: number; more: number } {
+/** How much smaller and how much larger all of these can be made at once, from what they are now. */
+export function roomToSize(doc: HouseDoc, pieces: readonly Furniture[], size: FurnitureSize): { less: number; more: number } {
   const room = pieces.map((piece) => {
-    const [min, max] = sizeLimits(piece.kind, size)
-    return { less: Math.min(0, min - piece[size]), more: Math.max(0, max - piece[size]) }
+    const [min, max] = pullLimits(doc, piece, size)
+    const now = sizeNow(doc, piece, size)
+    return { less: Math.min(0, min - now), more: Math.max(0, max - now) }
   })
   return { less: tidySize(Math.max(...room.map(({ less }) => less))), more: tidySize(Math.min(...room.map(({ more }) => more))) }
 }
@@ -62,8 +75,9 @@ export const useFurnitureSizing = create<{ sized: Readonly<Record<Id, Furniture>
 /** Draws each as much larger, at the same side of its own; or says why it cannot be, and leaves all as they were drawn. */
 export function sizePieces(pieces: readonly Furniture[], side: PulledSide, by: number): string | undefined {
   const { doc } = useHouse.getState()
-  const sized = pieces.map((piece) => pulledPiece(piece, side, piece[SIZE_OF[side]] + by))
-  if (sized.some((piece, i) => piece !== pieces[i] && offLot(doc, piece))) return OFF_LOT
+  // Back where it began each is as it is stored.
+  const sized = pieces.map((piece) => (tidySize(by) === 0 ? piece : pulledPiece(piece, side, sizeNow(doc, piece, SIZE_OF[side]) + by)))
+  if (sized.some((piece, i) => leavesLot(doc, pieces[i], piece))) return OFF_LOT
   useFurnitureSizing.setState({ sized: Object.fromEntries(sized.map((piece) => [piece.id, piece])) })
 }
 
@@ -82,6 +96,6 @@ export function typeSize(ids: readonly Id[], side: PulledSide, value: number): v
     const [min, max] = sizeLimits(piece.kind, size)
     if (!sizeEditable(piece.kind, size) || value < min || value > max) return 'that size is not for them'
     const next = pulledPiece(piece, side, value)
-    return next !== piece && offLot(doc, next) ? OFF_LOT : next
+    return leavesLot(doc, piece, next) ? OFF_LOT : next
   })
 }
