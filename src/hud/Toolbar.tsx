@@ -16,6 +16,7 @@ export function Toolbar() {
             key={id}
             type="button"
             className="part-name"
+            data-part={id}
             aria-pressed={id === inHand}
             aria-keyshortcuts={key.toUpperCase()}
             title={`${name} (${key.toUpperCase()})`}

@@ -25,11 +25,14 @@ type KeyPress = Pick<
 >
 
 /** SPEC v57 rule 3: 1 empties the hand, the others each take a part of the row; false for any other key. */
-function handKey(key: string): boolean {
-  const part = partForKey(key, useBar.getState().part)
+function handKey(key: string, inHand = useBar.getState().part): boolean {
+  const part = partForKey(key, inHand)
   if (part) takePart(part)
-  else if (key === '1') emptyHand()
-  else return false
+  else if (key === '1') {
+    // A copy that waits to be placed is in the hand too.
+    cancelPlacing()
+    emptyHand()
+  } else return false
   return true
 }
 
@@ -187,7 +190,8 @@ function viewKey(key: string, event: KeyPress): void {
   const ui = useUI.getState()
   if (/^[0-9]$/.test(key)) {
     leaveView()
-    handKey(key)
+    // While looking the hand is empty: 4 is Door, whatever was in it before.
+    handKey(key, null)
     return
   }
   switch (key) {

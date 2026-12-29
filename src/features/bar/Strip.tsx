@@ -119,10 +119,10 @@ function ChoiceButtons({ choices }: { choices: readonly Choice[] }) {
 }
 
 /** The panel round the pictures: what they are for, what there is to say, and Close. */
-function Frame({ mode, title, says, buttons, children }: { mode: Shown['mode']; title: string; says: string | null; buttons: ReactNode; children: ReactNode }) {
+function Frame({ strip: { mode, kind }, title, says, buttons, children }: { strip: Shown; title: string; says: string | null; buttons: ReactNode; children: ReactNode }) {
   const panel = useRef<HTMLElement>(null)
-  // The button that opened it: the bar's small picture, or the tool in the hand.
-  useLeaving(panel, () => document.querySelector<HTMLElement>('.bar .bar-look, .toolbar [aria-pressed="true"]'))
+  // What opened it: the bar's small picture, or its name in the row, which need not be in the hand any more.
+  useLeaving(panel, () => document.querySelector<HTMLElement>(mode === 'change' ? '.bar .bar-look' : `.toolbar [data-part="${kind}"]`))
   useEffect(() => measured('strip')(panel.current), [])
   // Opened from the bar the keys go on in the pictures; a tool leaves them where they were.
   useEffect(() => {
@@ -148,8 +148,7 @@ const NO_PICTURES: readonly Picture<AnyLook>[] = []
 
 /** One panel for both: "New stair" becomes "Change this stair" where it stands, for the part and its thing have one name. */
 function Panel({ strip, thing }: { strip: Shown; thing: BarThing | null }) {
-  const { mode, kind } = strip
-  const part = partRecord(kind as PartId)
+  const part = partRecord(strip.kind as PartId)
   const own = part?.strip
   const useLook: () => AnyLook | null = own?.useLook ?? useNone
   const inHand = useLook()
@@ -172,7 +171,7 @@ function Panel({ strip, thing }: { strip: Shown; thing: BarThing | null }) {
   const says = thing ? (refused?.says ?? null) : empty ? (own?.none ?? null) : holding ? (own?.how ?? null) : ANOTHER
   return (
     <Frame
-      mode={mode}
+      strip={strip}
       title={title}
       says={says}
       buttons={

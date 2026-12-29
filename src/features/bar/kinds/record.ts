@@ -129,6 +129,8 @@ export interface PartRecord {
   tools?: readonly ToolId[]
   /** makes the tool ready as the part was used last, before it is taken */
   ready?: () => void
+  /** the tool it is taken with, for one whose things other tools draw: that of its last picture; left out, the row's */
+  tool?: () => ToolId
   /** where two parts share a tool: whether what that has now is this one's */
   holds?: () => boolean
   /** its pictures under "New ..." */
@@ -146,7 +148,7 @@ export interface PartRecord {
     remove?: (look: string) => void
     /** a hook: the one in the hand; null for none */
     useLook: () => string | null
-    /** puts it in the hand */
+    /** puts it in the hand, where the part is by then; its tool too, for a part with several */
     pick: (look: string) => void
     /** the small buttons; the first is lit whenever the part is taken anew */
     choices?: readonly Choice[]

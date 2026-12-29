@@ -1,6 +1,6 @@
 // v55 (SPEC v55 rule 45): what More has of a railing: its height, its glass, a screen's pattern and what it follows.
 import { RAILING_MIN } from '../../core/constants'
-import { patched, shared } from '../../core/editEach'
+import { shared } from '../../core/editEach'
 import { useHouse } from '../../core/store'
 import type { Glass, Id } from '../../core/types'
 import { NumberField, OptionGroup } from '../../hud/controls'
@@ -8,7 +8,7 @@ import { FacadeHintLines, FacadePicker, PatternCard } from '../facade/card/Patte
 import { screenHost } from '../facade/card/patternHost'
 import { FollowsGroup } from '../follow/FollowRows'
 import { followerOfSelection } from '../follow/group'
-import { GlassControls } from '../glass/GlassControls'
+import { GlassControls, type GlassField } from '../glass/GlassControls'
 import { glassOfItem } from '../glass/glassModel'
 import { editRailing, editRailingGlass } from '../railings/railingEdit'
 import { railingMax } from '../railings/railingKinds'
@@ -27,7 +27,17 @@ function ScreenPattern({ id, pattern }: { id: Id; pattern: boolean }) {
   )
 }
 
-const GLASS_FIELDS = ['pattern', 'size', 'tint', 'roughness', 'block'] as const satisfies readonly (keyof Glass)[]
+const GLASS_FIELDS = ['pattern', 'size', 'tint', 'roughness'] as const satisfies readonly (keyof Glass)[]
+const BLOCK_FIELDS = ['w', 'h', 'joint'] as const
+
+function differing(glasses: readonly Glass[]): ReadonlySet<GlassField> {
+  const blocks = glasses.flatMap(({ pattern, block }) => (pattern === 'blocks' && block ? [block] : []))
+  return new Set<GlassField>([
+    ...GLASS_FIELDS.filter((field) => shared(glasses, (glass) => glass[field]).mixed),
+    ...(shared(glasses, ({ block }) => block !== undefined).mixed ? (['block'] as const) : []),
+    ...BLOCK_FIELDS.filter((field) => shared(blocks, (block) => block[field]).mixed),
+  ])
+}
 
 export function RailingMore(which: Which) {
   const doc = useHouse((s) => s.doc)
@@ -45,7 +55,6 @@ export function RailingMore(which: Which) {
   const tallest = free.reduce((most, one) => (railingMax(one.kind) > railingMax(most) ? one.kind : most), kind)
   const panes = railings.filter((one) => one.kind === 'glass')
   const glasses = panes.map(glassOfItem)
-  const mixed = new Set(GLASS_FIELDS.filter((field) => shared(glasses, (glass) => glass[field]).mixed))
   return (
     <>
       {several ? null : <FollowsGroup kind="railing" id={id} />}
@@ -63,7 +72,7 @@ export function RailingMore(which: Which) {
         </OptionGroup>
       )}
       {glasses.length > 0 ? (
-        <GlassControls key={id} glass={glasses[glasses.length - 1]} mixed={mixed} onChange={(_glass, patch) => editRailingGlass(panes.map((one) => one.id), (own) => patched(own, patch))} />
+        <GlassControls key={id} glass={glasses[glasses.length - 1]} mixed={differing(glasses)} onChange={(_glass, to) => editRailingGlass(panes.map((one) => one.id), to)} />
       ) : null}
       {/* Its pattern is one screen's own work, cell by cell. */}
       {kind === 'screen' && !several ? <ScreenPattern key={id} id={id} pattern={railing.facade?.kind === 'pattern'} /> : null}

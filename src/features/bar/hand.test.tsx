@@ -11,10 +11,13 @@ import { useUI } from '../../core/ui'
 import { OptionsCard } from '../../hud/OptionsCard'
 import { Toolbar } from '../../hud/Toolbar'
 import { useMeasureStore } from '../measure/measureStore'
+import { armFence, armGround } from '../site/quickPicks'
+import { enterView, leaveView } from '../view/view'
 import { choose, closeStrip, pressName, takePart, toggleChange, useBar } from './barStore'
 import { KINDS } from './kinds'
 import type { KindFile } from './kinds/record'
 import { ROW } from './kinds/row'
+import { pickNew } from './looks'
 import { SelectionBar } from './SelectionBar'
 import { Strip } from './Strip'
 import { barHouse, markup, names, open } from './testBar'
@@ -32,6 +35,7 @@ beforeEach(() => {
   useLastPointer.setState({ kind: 'mouse' })
 })
 afterEach(() => {
+  leaveView()
   ui().setTool('select')
   cancelPlacing()
   useMeasureStore.getState().clear()
@@ -95,6 +99,21 @@ describe('the keys', () => {
     expect(bar().part).toBe('door')
   })
 
+  it('4 in View mode is Door, whatever was in the hand before', () => {
+    for (const part of ['door', 'window', 'stair'] as const) {
+      takePart(part)
+      enterView()
+      press('4')
+      expect([part, lit()]).toEqual([part, ['Door']])
+    }
+  })
+
+  it('1 gives up a copy that waits to be placed, as Esc does', () => {
+    usePlacing.setState({ placing: {} as never })
+    press('1')
+    expect([usePlacing.getState().placing, bar().part]).toEqual([null, null])
+  })
+
   it('Esc empties the hand of any part, once its tool has nothing begun to give up', () => {
     for (const { id } of ROW) {
       takePart(id)
@@ -135,12 +154,15 @@ describe('a name is not a tool', () => {
   })
 
   describe('a part whose things other tools draw too', () => {
+    let drawnWith: ToolId = 'site'
+    beforeEach(() => void (drawnWith = 'site'))
     const garden: KindFile = {
       parts: [
         {
           id: 'garden',
           places: ['floor', 'railing'],
           tools: ['floor', 'railing'],
+          tool: () => drawnWith,
           strip: {
             noun: 'garden',
             how: 'Click the grass.',
@@ -149,7 +171,7 @@ describe('a name is not a tool', () => {
               { look: 'picket', name: 'Picket', file: null, group: 'Fences' },
             ],
             useLook: () => 'grass',
-            pick: () => {},
+            pick: (look) => (look === 'picket' ? armFence('picket') : armGround('lawn')),
             choices: [
               { value: 'one', name: 'One room' },
               { value: 'all', name: 'Whole storey' },
@@ -167,6 +189,41 @@ describe('a name is not a tool', () => {
       expect([lit(), bar().strip]).toEqual([['Garden'], { mode: 'new', kind: 'garden' }])
       takePart('railing')
       expect([lit(), bar().strip]).toEqual([['Railing'], { mode: 'new', kind: 'railing' }])
+    })
+
+    it('keeps the tool that a picture of it armed, on every press', () => {
+      takePart('garden')
+      pickNew('garden', 'picket')
+      expect([bar().part, ui().tool]).toEqual(['garden', 'railing'])
+      closeStrip()
+      pressName('garden', 1)
+      expect([bar().part, ui().tool, bar().strip]).toEqual(['garden', 'railing', { mode: 'new', kind: 'garden' }])
+      pickNew('garden', 'grass')
+      expect([bar().part, ui().tool]).toEqual(['garden', 'floor'])
+    })
+
+    it('a picture pressed once the hand is empty takes the part with it, not the part whose tool it is', () => {
+      takePart('garden')
+      ui().setTool('select')
+      pickNew('garden', 'picket')
+      expect([lit(), ui().tool, bar().strip]).toEqual([['Garden'], 'railing', { mode: 'new', kind: 'garden' }])
+    })
+
+    it('is taken again with the tool of what was last picked, also right after the part whose tool that is', () => {
+      drawnWith = 'railing'
+      takePart('railing')
+      takePart('garden')
+      expect([lit(), ui().tool]).toEqual([['Garden'], 'railing'])
+    })
+
+    it('comes back from View mode under its own name, with the small button that was lit', () => {
+      takePart('garden')
+      pickNew('garden', 'picket')
+      choose('all')
+      enterView()
+      expect(lit()).toEqual([])
+      leaveView()
+      expect([lit(), ui().tool, bar().strip, bar().choice]).toEqual([['Garden'], 'railing', { mode: 'new', kind: 'garden' }, 'all'])
     })
 
     it('has in its head the names of its groups and its small buttons, the first lit each time it is taken', () => {

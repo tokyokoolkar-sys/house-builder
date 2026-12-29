@@ -71,11 +71,14 @@ export function addEdgeRailing(along: RailingAlong): boolean {
 /** v55 (SPEC v55 rule 42): why no picture changes one that is made by what it follows. */
 export const STAYS_SCREEN = 'It follows another part, so it stays a Screen'
 
-/** Commits each changed railing, and the tool's next takes after the last (rememberRailing); none when it is the same, nor (v36 E2 review) a screen with no length to it, which nobody could pick. */
+/** (v36 E2 review) a screen with no length to it is one nobody could pick */
+export const TOO_SHORT = 'It is too short to be a Screen'
+
+/** Commits each changed railing, and the tool's next takes after the last (rememberRailing); none when it is the same. */
 function edit(label: string, ids: Ids, to: (railing: Railing, doc: HouseDoc) => Railing | string): void {
   const last = editEach(label, 'railing', ids, (railing, doc) => {
     const next = to(railing, doc)
-    return typeof next !== 'string' && next.kind === 'screen' && railing.kind !== 'screen' && !hasScreenLength(railing.nodes) ? railing : next
+    return typeof next !== 'string' && next.kind === 'screen' && railing.kind !== 'screen' && !hasScreenLength(railing.nodes) ? TOO_SHORT : next
   }).at(-1)
   if (last) rememberRailing(last)
 }

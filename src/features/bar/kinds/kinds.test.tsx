@@ -1,14 +1,18 @@
 // v57 (SPEC v57 rules 24 to 26, and the table of kinds): the bar, the strip and More know no kind by its name; one more is a line in the
 // list; and several of one kind have them together.
 import { readdirSync, readFileSync } from 'node:fs'
-import { afterEach, describe, expect, it } from 'vitest'
-import { DEFAULT_FINISH } from '../../../core/finishes'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { removePartTexture, setPartColor, setPartKind, setPartTexture, setPartTextureScale } from '../../../core/finishEdit'
+import type { Finish } from '../../../core/types'
 import { useHouse } from '../../../core/store'
 import type { HouseDoc, Selection } from '../../../core/types'
+import { virtualId } from '../../../core/virtual'
+import { setStairHandrail } from '../../stairs/stairEdit'
+import { TOO_SHORT } from '../../railings/railingEdit'
 import { useUI } from '../../../core/ui'
 import { OptionsCard } from '../../../hud/OptionsCard'
 import { screenFacade } from '../../railings/screen/screenFace'
-import { setMore, toggleChange } from '../barStore'
+import { setMore, toggleChange, useBar } from '../barStore'
 import { barThing } from '../barThing'
 import { coloursOf } from '../colours'
 import { pickChange, STAYS_SCREEN } from '../looks'
@@ -168,17 +172,113 @@ describe('several of one kind', () => {
 
   it('a colour is picked for all, and only what each has', () => {
     const doc = many()
-    doc.railings.r2.finish = { kind: 'steel', color: 'black' } as never
+    doc.railings.r2.finish = { ...doc.railings.r2.finish, color: '#101010' }
     doc.railings.r3 = { ...doc.railings.r3, kind: 'screen', facade: screenFacade() }
     open(doc, ...RAILINGS)
     const [colour] = coloursOf(house().doc, barThing()!, {})
     expect(colour.part.mixed?.(house().doc)).toBe(true)
     expect(names(markup(<SelectionBar />))).toContain('Colour: Railing, mixed')
     const screen = house().doc.railings.r3
-    house().commit('Colour', (draft) => colour.part.write(draft, { ...DEFAULT_FINISH.steel(), color: 'terracotta' }))
+    setPartColor(colour.part, 'terracotta')
     expect(['r', 'r2'].map((id) => house().doc.railings[id].finish.color)).toEqual(['terracotta', 'terracotta'])
     expect(house().doc.railings.r3).toEqual(screen)
     expect(names(markup(<SelectionBar />))).toContain('Colour: Railing')
+  })
+
+  // As if each alone were selected (the review of 66ffa44).
+  describe('a pick changes in each what was picked and nothing else', () => {
+    const texture = { id: 'oak_veneer_01', scale: 2, turn: 1 } as const
+    const finishes = { s: { kind: 'wood', color: 'walnut', texture }, s2: { kind: 'concrete', color: 'chalk' }, s3: { kind: 'wood', color: 'oak' } }
+    const now = () => ['s', 's2', 's3'].map((id) => house().doc.stairs[id].finish as Finish<string>)
+    const colour = () => coloursOf(house().doc, barThing()!, {})[0].part
+    beforeEach(() => {
+      const doc = many()
+      for (const [id, finish] of Object.entries(finishes)) doc.stairs[id].finish = finish as never
+      open(doc, ...STAIRS)
+    })
+
+    it('a colour leaves each its finish and its texture, in one step to undo', () => {
+      setPartColor(colour(), 'sage')
+      expect(now()).toEqual([{ ...finishes.s, color: 'sage' }, { ...finishes.s2, color: 'sage' }, { ...finishes.s3, color: 'sage' }])
+      expect([house().past.length, colour().mixed?.(house().doc)]).toEqual([1, true])
+    })
+
+    it('a finish leaves each its texture, and a colour that was not the old finish’s own', () => {
+      setPartKind(colour(), 'concrete')
+      expect(now().map(({ kind }) => kind)).toEqual(['concrete', 'concrete', 'concrete'])
+      expect([now()[0].texture, now()[0].color, now()[1]]).toEqual([texture, 'walnut', finishes.s2])
+    })
+
+    it('a texture leaves each its finish; its scale and Remove are for those that have one', () => {
+      setPartTextureScale(colour(), 3)
+      expect(now()).toEqual([{ ...finishes.s, texture: { ...texture, scale: 3 } }, finishes.s2, finishes.s3])
+      removePartTexture(colour())
+      expect(now()).toEqual([{ kind: 'wood', color: 'walnut' }, finishes.s2, finishes.s3])
+      setPartTexture(colour(), 'oak_veneer_01', [0.2, 0.2, 0.2])
+      expect(now().map(({ kind, texture }) => [kind, texture?.id])).toEqual([['wood', 'oak_veneer_01'], ['concrete', 'oak_veneer_01'], ['wood', 'oak_veneer_01']])
+      expect(house().past.length).toBe(3)
+    })
+
+    it('one that has no such finish stays, and one message says how many', () => {
+      const part = colour()
+      const [first, ...rest] = part.each!
+      setPartKind({ ...part, each: [{ ...first, kinds: ['wood'] }, ...rest] }, 'concrete')
+      expect(now().map(({ kind }) => kind)).toEqual(['wood', 'concrete', 'concrete'])
+      expect(toasts()).toEqual(['1 of 3 stay as they were: that finish is not for them'])
+    })
+
+    it('one that wears a stand-in takes its kind and colour and not its texture, whatever the others wear', () => {
+      const part = colour()
+      const [first, ...rest] = part.each!
+      setPartColor({ ...part, each: [{ ...first, unset: () => true }, ...rest] }, 'sage')
+      expect(now()[0]).toEqual({ kind: 'wood', color: 'sage' })
+      open({ ...house().doc, stairs: { ...house().doc.stairs, s: { ...house().doc.stairs.s, finish: finishes.s as never } } }, ...STAIRS)
+      const again = colour()
+      setPartColor({ ...again, each: [again.each![0], { ...again.each![1], unset: () => true }, again.each![2]] }, 'clay')
+      expect(now()[0]).toEqual({ ...finishes.s, color: 'clay' })
+    })
+  })
+
+  it('a handrail goes to all that differ, in one step', () => {
+    const doc = many()
+    doc.stairs.s2.handrail = 'left'
+    doc.stairs.s3.handrail = 'both'
+    open(doc, ...STAIRS)
+    expect(names(markup(<SelectionBar />))).toContain('Handrail: Mixed')
+    setStairHandrail(['s', 's2', 's3'], 'right')
+    expect(['s', 's2', 's3'].map((id) => house().doc.stairs[id].handrail)).toEqual(['right', 'right', 'right'])
+    expect([house().past.length, names(markup(<SelectionBar />)).includes('Handrail: Right')]).toEqual([1, true])
+  })
+
+  it('a copy inside a repeat has no record: what is picked goes to the others, and none is made for it', () => {
+    const copy = virtualId('R', 1, 0, 's')
+    const doc = many()
+    doc.repeats.R = { id: 'R', members: [{ kind: 'stair', id: 's' }], along: { x: 0, y: 0, z: 9 }, count: 2 }
+    open(doc, ...all('stair', copy, 's2'))
+    pickChange(barThing()!, 'glass')
+    setPartColor(coloursOf(house().doc, barThing()!, {})[0].part, 'sage')
+    setStairHandrail([copy, 's2'], 'both')
+    expect(Object.keys(house().doc.stairs)).toEqual(['s', 's2', 's3'])
+    expect(house().doc.stairs.s2).toMatchObject({ style: 'glass', handrail: 'both', finish: { color: 'sage' } })
+    // The house as saved has no copy, so a change drops it from what is selected.
+    expect(useUI.getState().selected).toEqual([{ kind: 'stair', id: 's2' }])
+    // Alone it has a bar with what can be done with it, and no pictures or colours.
+    open(doc, { kind: 'stair', id: copy })
+    expect(names(markup(<SelectionBar />))).not.toContain('Handrail: None')
+    expect(names(markup(<SelectionBar />))).toContain('Delete')
+  })
+
+  it('a railing too short to be a Screen stays and says why, alone and among others', () => {
+    const doc = many()
+    doc.railings.r2.nodes = [at(-4, 6), at(-4, 6)]
+    open(doc, ...all('railing', 'r', 'r2'))
+    pickChange(barThing()!, 'plain-screen')
+    expect([house().doc.railings.r.kind, house().doc.railings.r2.kind]).toEqual(['screen', 'bars'])
+    expect(toasts()).toEqual([`1 of 2 stay as they were: ${TOO_SHORT}`])
+    open(doc, { kind: 'railing', id: 'r2' })
+    useBar.setState({ said: { words: '', count: 0 } })
+    pickChange(barThing()!, 'plain-screen')
+    expect([toasts(), useBar.getState().said.words]).toEqual([[TOO_SHORT], ''])
   })
 
   it('More says "Mixed" where they differ and has what they share', () => {

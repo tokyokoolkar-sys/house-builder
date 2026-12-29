@@ -30,8 +30,9 @@ export function thingLook(doc: HouseDoc, thing: BarThing): Shared<AnyLook | null
 export function pickNew(id: PartId, look: AnyLook): void {
   const strip = partRecord(id)?.strip
   if (!strip) return
-  strip.pick(look)
+  // First the part: what a picture arms may be another tool than the part's own.
   takePart(id)
+  strip.pick(look)
   say(`${nameOfLook(picturesNow(strip.pictures), look)} in the hand`)
 }
 

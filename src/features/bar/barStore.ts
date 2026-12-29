@@ -55,10 +55,15 @@ function hold(id: PartId): void {
 
 /** A part as its name and its key take it: one that is in the hand already brings back the strip that was closed (SPEC v55 rule 38). */
 export function takePart(id: PartId): void {
-  partRecord(id)?.ready?.()
-  if (useBar.getState().part !== id) hold(id)
-  else if (!useBar.getState().strip) openNew(id)
-  useUI.getState().setTool(nameOf(id).tool)
+  const record = partRecord(id)
+  record?.ready?.()
+  if (useBar.getState().part === id) {
+    // The tool that is in the hand with it stays: it may be another than its own.
+    if (!useBar.getState().strip) openNew(id)
+    return
+  }
+  hold(id)
+  useUI.getState().setTool(record?.tool?.() ?? nameOf(id).tool)
 }
 
 /** The keys 1 and Esc, and a press on the lit name: from then on the mouse selects (SPEC v57 rules 3 and 5). */
@@ -78,6 +83,9 @@ export function pressName(id: PartId, clicks: number): void {
   }
 }
 
+/** What View mode took out of the hand, while it is on. */
+let beforeView: { part: PartId | null; choice: string | null } | null = null
+
 const closeAll = () => useBar.setState({ menu: null, more: false, strip: null })
 
 const sameThings = (a: readonly Selection[], b: readonly Selection[]) => a === b || JSON.stringify(a) === JSON.stringify(b)
@@ -85,15 +93,25 @@ const sameThings = (a: readonly Selection[], b: readonly Selection[]) => a === b
 // Rules 38 to 40: a part brings its strip; that stays when the hand is emptied, for what was just placed; another part, View mode
 // or another thing selected closes it.
 useUI.subscribe((state, last) => {
-  const part = partOf(state.tool)
+  // Not by `last`: another that hears of a change may answer with one of its own, and that is then told here first.
+  const entering = state.viewing !== null && beforeView === null
+  const back = state.viewing === null && beforeView?.part && lays(beforeView.part, state.tool) ? beforeView : null
+  if (state.viewing === null) beforeView = null
+  const part = back?.part ?? partOf(state.tool)
   // Before anything else hears of it: what is held stands beside a selection, under an empty hand.
-  if ((state.viewing && !last.viewing) || state.tool !== last.tool || !sameThings(state.selected, last.selected)) letGoHeld()
-  if (state.viewing && !last.viewing) {
+  if (entering || state.tool !== last.tool || !sameThings(state.selected, last.selected)) letGoHeld()
+  if (entering) {
+    const { part: held, choice } = useBar.getState()
+    beforeView = { part: held, choice }
     useBar.setState({ part })
     return closeAll()
   }
   if (part !== useBar.getState().part) {
-    if (part) return hold(part)
+    if (part) {
+      hold(part)
+      if (back) useBar.setState({ choice: back.choice })
+      return
+    }
     useBar.setState({ part, choice: null })
   }
   if (sameThings(state.selected, last.selected)) return

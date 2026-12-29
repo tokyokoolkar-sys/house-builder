@@ -6,14 +6,14 @@ import type { BarThing } from './barThing'
 import { thingRecord } from './kinds'
 import type { Colour } from './kinds/record'
 
-/** One picker for the same colour of several: it shows the last one's, and a pick gives all of them what it then shows. */
+/** One picker for the same colour of several: it shows the last one's, and a pick is given to each by itself (FinishPart.each). */
 function together(colours: readonly Colour[]): SharedColour {
   const last = colours[colours.length - 1]
-  const parts = colours.map(({ part }) => part).filter(({ family }) => family === last.part.family)
+  const parts = colours.map(({ part }) => part)
   const part: FinishPart = {
     ...last.part,
+    each: parts,
     write: (draft, finish) => parts.forEach((one) => one.write(draft, finish)),
-    unset: (doc) => parts.some((one) => one.unset?.(doc) === true),
     mixed: (doc) => parts.some((one) => one.mixed?.(doc) === true) || shared(parts, (one) => one.read(doc)).mixed,
   }
   return { ...last, part, parts }

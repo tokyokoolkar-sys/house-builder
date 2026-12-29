@@ -5,6 +5,7 @@ import { DEFAULT_FINISH, NATURAL, rememberCustom, withKind, type FinishFamily } 
 import { clearOwnSlabPaints, hasOwnSlabPaints, rimKey } from './slabPaint'
 import { STYLE_COLOURS } from './stairStyles'
 import { useHouse } from './store'
+import { useUI } from './ui'
 import { defaultFurnitureFinish } from '../features/furniture/furnitureKinds'
 import { holdTextureScale, isCatalogId, mayPick, meanHex, sameFinish } from '../features/catalog/catalogRules'
 import { catalogEntry } from '../features/catalog/catalogList'
@@ -34,23 +35,35 @@ export interface FinishPart {
    * show it so and a pick starts from it; left out, an unset part's stand-in counts without its texture (v40)
    */
   standInWhole?: true
+  /** v57 (SPEC v57 rule 25): the parts it stands for, where several things are changed together: each takes a change as if it alone were selected */
+  each?: readonly FinishPart[]
 }
 
 const natural = (family: FinishFamily) => NATURAL[family] as Record<string, ColorRef>
 
+/** What a change makes of one part, from its finish as it counts for a pick and as `read` gives it; null leaves it as it is. */
+type Next = (current: AnyFinish, one: FinishPart, read: AnyFinish) => AnyFinish | null
+
+/** The finish each part it stands for takes, those left out that stay as they are. */
+const changesOf = (doc: HouseDoc, part: FinishPart, next: Next): { one: FinishPart; finish: AnyFinish }[] =>
+  (part.each ?? [part]).flatMap((one) => {
+    const read = one.read(doc)
+    if (!read) return []
+    // v40: an unset part's stand-in (a slab edge showing the ceiling below) gives its kind and colour, not its texture;
+    // v42: unless it is drawn whole.
+    const unset = one.unset?.(doc) === true
+    const current: AnyFinish = unset && !one.standInWhole ? { kind: read.kind, color: read.color } : read
+    const finish = next(current, one, read)
+    return finish === null || (!unset && !one.mixed?.(doc) && sameFinish(finish, current)) ? [] : [{ one, finish }]
+  })
+
 /** Commits `next` as the part's finish, with `color` remembered; false (and no commit) when nothing changes. */
-function apply(part: FinishPart, label: string, next: (current: AnyFinish) => AnyFinish, color?: ColorRef): boolean {
+function apply(part: FinishPart, label: string, next: Next, color?: ColorRef): boolean {
   const { doc, commit } = useHouse.getState()
-  const read = part.read(doc)
-  if (!read) return false
-  // v40: an unset part's stand-in (a slab edge showing the ceiling below) gives its kind and colour, not its texture;
-  // v42: unless it is drawn whole.
-  const unset = part.unset?.(doc) === true
-  const current: AnyFinish = unset && !part.standInWhole ? { kind: read.kind, color: read.color } : read
-  const finish = next(current)
-  if (!unset && !part.mixed?.(doc) && sameFinish(finish, current)) return false
+  const changes = changesOf(doc, part, next)
+  if (changes.length === 0) return false
   commit(label, (draft) => {
-    part.write(draft, { ...finish })
+    for (const { one, finish } of changes) one.write(draft, { ...finish })
     if (color) draft.customColors = rememberCustom(draft.customColors, color)
   })
   return true
@@ -58,7 +71,11 @@ function apply(part: FinishPart, label: string, next: (current: AnyFinish) => An
 
 /** Switches the part's kind; its colour follows only when it was the old kind's own. */
 export function setPartKind(part: FinishPart, kind: string): boolean {
-  return apply(part, `${part.title} finish`, (current) => withKind(current, kind, natural(part.family)))
+  // Several may differ in what they offer: only a flat roof has membrane.
+  const without = part.each?.filter(({ kinds }) => !kinds.includes(kind)) ?? []
+  const changed = apply(part, `${part.title} finish`, (current, one) => (without.includes(one) ? null : withKind(current, kind, natural(one.family))))
+  if (without.length > 0) useUI.getState().toast(`${without.length} of ${part.each!.length} stay as they were: that finish is not for them`)
+  return changed
 }
 
 /** Picks a colour for the part and keeps its kind (and texture). A custom colour goes to the front of the house's recent ones. */
@@ -76,21 +93,19 @@ export type TexturePick = 'picked' | 'unchanged' | 'full'
  */
 export function setPartTexture(part: FinishPart, id: string, mean: readonly [number, number, number]): TexturePick {
   const { doc } = useHouse.getState()
-  const current = part.read(doc)
-  if (!current || !isCatalogId(id)) return 'unchanged'
-  const finish: AnyFinish = { kind: current.kind, color: meanHex(mean), texture: { id, scale: 1, turn: 0 } }
+  if (!isCatalogId(id)) return 'unchanged'
+  const textured: Next = (_current, _one, { kind }) => ({ kind, color: meanHex(mean), texture: { id, scale: 1, turn: 0 } })
   const after = structuredClone(doc)
-  part.write(after, finish)
+  for (const { one, finish } of changesOf(doc, part, textured)) one.write(after, finish)
   if (!mayPick(doc, after, id)) return 'full'
-  return apply(part, `${part.title} texture`, () => finish) ? 'picked' : 'unchanged'
+  return apply(part, `${part.title} texture`, textured) ? 'picked' : 'unchanged'
 }
 
-/** A change to the part's texture as one commit; false (and no commit) when it has none or nothing changes. */
+/** A change to the part's texture as one commit; false (and no commit) when it has none or nothing changes. The same one given back is no change. */
 function applyTexture(part: FinishPart, label: string, change: (texture: CatalogTexture) => CatalogTexture | undefined): boolean {
-  const current = part.read(useHouse.getState().doc)
-  if (!current?.texture) return false
-  const texture = change(current.texture)
-  return apply(part, `${part.title} ${label}`, (finish) => {
+  return apply(part, `${part.title} ${label}`, (finish, _one, read) => {
+    const texture = read.texture && change(read.texture)
+    if (!read.texture || texture === read.texture) return null
     const next: AnyFinish = { ...finish }
     if (texture) next.texture = texture
     else delete next.texture
@@ -115,10 +130,10 @@ export function turnPartTexture(part: FinishPart): boolean {
  * (its stored value, else its texture's default once the list is here).
  */
 export function setPartTextureHex(part: FinishPart, on: boolean): boolean {
-  const current = part.read(useHouse.getState().doc)?.texture
-  const entry = current ? catalogEntry(current.id) : null
-  if (current && (entry ? hexTiled(current, entry) : current.hex) === on) return false
-  return applyTexture(part, on ? 'hex tiling on' : 'hex tiling off', (texture) => ({ ...texture, hex: on }))
+  return applyTexture(part, on ? 'hex tiling on' : 'hex tiling off', (texture) => {
+    const entry = catalogEntry(texture.id)
+    return (entry ? hexTiled(texture, entry) : texture.hex) === on ? texture : { ...texture, hex: on }
+  })
 }
 
 /** Takes the texture off, leaving the kind and the colour. */

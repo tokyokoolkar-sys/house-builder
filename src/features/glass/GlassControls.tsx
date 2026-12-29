@@ -19,17 +19,23 @@ const JOINT_MM = { min: 0, max: 20, step: 1 }
 const centimetres = (metres: number) => Math.round(metres * 1000) / 10
 const millimetres = (metres: number) => Math.round(metres * 1000)
 
+/** What several can differ in; `block` is square or rectangular, and its sizes each count by themselves. */
+export type GlassField = keyof Glass | keyof NonNullable<Glass['block']>
+
 interface GlassControlsProps {
   glass: Glass
-  /** the whole glass as asked for, and of it what was pressed; the caller makes the one commit */
-  onChange: (glass: Glass, patch: Partial<Glass>) => void
+  /** the whole glass as asked for, and what was pressed as a change to any glass; the caller makes the one commit */
+  onChange: (glass: Glass, to: (own: Glass) => Glass) => void
   /** v57 (SPEC v57 rule 25): the fields in which several differ, of which `glass` is one's */
-  mixed?: ReadonlySet<keyof Glass>
+  mixed?: ReadonlySet<GlassField>
 }
 
 export function GlassControls({ glass, onChange, mixed }: GlassControlsProps) {
-  const change = (patch: Partial<Glass>) => onChange(patched(glass, patch), patch)
-  const differs = (field: keyof Glass) => mixed?.has(field) === true
+  const each = (to: (own: Glass) => Glass) => onChange(to(glass), to)
+  const change = (patch: Partial<Glass>) => each((own) => patched(own, patch))
+  /** One size of a rectangular block; a square one has none, and stays. */
+  const size = (patch: Partial<NonNullable<Glass['block']>>) => each((own) => (own.pattern === 'blocks' && own.block ? { ...own, block: { ...own.block, ...patch } } : own))
+  const differs = (field: GlassField) => mixed?.has(field) === true
   // The block grid (v24) is read only with the Blocks pattern; the card shows its fields only then.
   const block = glass.pattern === 'blocks' ? glass.block : undefined
   return (
@@ -56,10 +62,10 @@ export function GlassControls({ glass, onChange, mixed }: GlassControlsProps) {
       ) : null}
       {glass.pattern === 'blocks' ? (
         <OptionGroup label="Block">
-          <OptionButton selected={!differs('block') && !block} onClick={() => onChange(squareOf(glass), { block: undefined })}>
+          <OptionButton selected={!differs('block') && !block} onClick={() => each(squareOf)}>
             Square
           </OptionButton>
-          <OptionButton selected={!differs('block') && !!block} onClick={() => change({ block: block ?? rectangularOf(glass).block })}>
+          <OptionButton selected={!differs('block') && !!block} onClick={() => each((own) => (own.block ? own : rectangularOf(own)))}>
             Rectangular
           </OptionButton>
           {differs('block') ? <span>{MIXED}</span> : null}
@@ -73,8 +79,8 @@ export function GlassControls({ glass, onChange, mixed }: GlassControlsProps) {
               value={millimetres(block.w)}
               rule={BLOCK_SIDE_MM}
               format={(mm) => `${mm} mm`}
-              mixed={differs('block')}
-              onCommit={(mm) => change({ block: { ...block, w: metresOf(mm) } })}
+              mixed={differs('w')}
+              onCommit={(mm) => size({ w: metresOf(mm) })}
             />
           </OptionGroup>
           <OptionGroup label="Height">
@@ -83,8 +89,8 @@ export function GlassControls({ glass, onChange, mixed }: GlassControlsProps) {
               value={millimetres(block.h)}
               rule={BLOCK_SIDE_MM}
               format={(mm) => `${mm} mm`}
-              mixed={differs('block')}
-              onCommit={(mm) => change({ block: { ...block, h: metresOf(mm) } })}
+              mixed={differs('h')}
+              onCommit={(mm) => size({ h: metresOf(mm) })}
             />
           </OptionGroup>
           <OptionGroup label="Joint">
@@ -93,8 +99,8 @@ export function GlassControls({ glass, onChange, mixed }: GlassControlsProps) {
               value={millimetres(block.joint)}
               rule={JOINT_MM}
               format={(mm) => `${mm} mm`}
-              mixed={differs('block')}
-              onCommit={(mm) => change({ block: { ...block, joint: metresOf(mm) } })}
+              mixed={differs('joint')}
+              onCommit={(mm) => size({ joint: metresOf(mm) })}
             />
           </OptionGroup>
         </>
