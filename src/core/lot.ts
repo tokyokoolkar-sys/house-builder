@@ -6,7 +6,8 @@ import type { HouseDoc, Lot, Vec2 } from './types'
 /** Anything that carries a lot: the doc, the house view, or a bare `{ lot }`. */
 export type HasLot = Pick<HouseDoc, 'lot'>
 
-const DEFAULT_LOT: Lot = Object.freeze({ w: LOT_DEFAULT, d: LOT_DEFAULT })
+/** a new project's */
+export const DEFAULT_LOT: Lot = Object.freeze({ w: LOT_DEFAULT, d: LOT_DEFAULT })
 
 /** The lot's size. A doc built by hand without one (older tests, partial docs) has the 24 m lot every save before v15 had. */
 export const lotOf = (doc: HasLot): Lot => doc.lot ?? DEFAULT_LOT
