@@ -409,7 +409,8 @@ body {
   left: var(--edge);
   bottom: var(--edge);
   width: min(264px, calc(100% - 2 * var(--edge)));
-  max-height: calc(100% - 2 * var(--above-toolbar));
+  /* it ends under the storeys */
+  max-height: calc(100% - var(--edge) - 190px);
   overflow: auto;
   padding: 16px;
   border-radius: 20px;
@@ -636,9 +637,9 @@ body {
   }
 }
 
-/* v14: under 1200 px the camera switch's four labels would push the top bar into the level picker: icons only
-   (each button keeps its aria-label and title). */
-@media (max-width: 1199.98px) {
+/* v14: the camera switch's four labels would push the top bar into the level picker: icons only (each button keeps its
+   aria-label and title). v57: under 1400 px, since Measure stands there; the number goes with the new top bar. */
+@media (max-width: 1399.98px) {
   .camera-label {
     display: none;
   }

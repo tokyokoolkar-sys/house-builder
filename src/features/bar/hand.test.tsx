@@ -15,6 +15,7 @@ import { choose, closeStrip, pressName, takePart, toggleChange, useBar } from '.
 import { KINDS } from './kinds'
 import type { KindFile } from './kinds/record'
 import { ROW } from './kinds/row'
+import { SelectionBar } from './SelectionBar'
 import { Strip } from './Strip'
 import { barHouse, markup, names, open } from './testBar'
 
@@ -231,6 +232,7 @@ describe('where there is no strip', () => {
     ui().setSelection({ kind: 'stair', id: 's' })
     expect(below()).toContain('Click to place')
     expect(names(below())).toEqual([])
+    expect(names(markup(<SelectionBar />))).toContain('Cancel placing')
     usePlacing.setState({ placing: null })
   })
 
