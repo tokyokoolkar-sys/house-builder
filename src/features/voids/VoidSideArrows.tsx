@@ -6,6 +6,7 @@ import { useLevelPlace } from '../../core/levels'
 import { useHouse } from '../../core/store'
 import type { Id, Vec2, Void } from '../../core/types'
 import { useUI } from '../../core/ui'
+import { useWaits } from '../../scene/handled'
 import { storedBulges } from '../floors/floorOutline'
 import { PullArrows } from '../floors/PullArrows'
 
@@ -43,5 +44,6 @@ export function VoidSideArrows() {
   const id = useUI((s) => (s.tool === 'select' && !s.editing && s.selection?.kind === 'void' ? s.selection.id : null))
   const shape = useHouse((s) => (id === null ? undefined : s.doc.voids[id]))
   const unhandled = useIsUnhandled('void', shape)
-  return shape && !unhandled ? <Arrows key={shape.id} shape={shape} /> : null
+  const waits = useWaits()
+  return shape && !unhandled && !waits ? <Arrows key={shape.id} shape={shape} /> : null
 }

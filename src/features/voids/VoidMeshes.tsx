@@ -10,6 +10,7 @@ import type { HoveredNode, Id, Vec2, Void } from '../../core/types'
 import { useEditing, useUI } from '../../core/ui'
 import { handleColor } from '../../scene/handleLook'
 import { HandleRim } from '../../scene/HandleRim'
+import { useWaits } from '../../scene/handled'
 import { useFloorGeometry } from '../floors/floorGeometry'
 import { BendHandle } from '../floors/EdgeBendHandle'
 import { floorBulges, floorOutline } from '../floors/floorOutline'
@@ -130,7 +131,8 @@ function Points({ shape }: { shape: Void }) {
 /** The selected void: its outline, and its points in edit mode (SPEC v9 Q7). Leaving edit mode abandons a drag. */
 function Selected({ shape }: { shape: Void }) {
   const editing = useEditing()
-  return editing ? <Points shape={shape} /> : <Outline nodes={floorOutline(shape)} />
+  const waits = useWaits()
+  return editing && !waits ? <Points shape={shape} /> : <Outline nodes={floorOutline(shape)} />
 }
 
 function DragFill({ nodes, invalid }: { nodes: readonly Vec2[]; invalid: boolean }) {

@@ -2,6 +2,7 @@ import { useFrame } from '@react-three/fiber'
 import { useIsUnhandled } from '../../core/visibility'
 import { useHouse } from '../../core/store'
 import { isEditing, useUI } from '../../core/ui'
+import { useWaits } from '../../scene/handled'
 import { BendHandle } from './BendHandle'
 import { cutWallIds } from './cutaway'
 import { setCutWalls } from './cutStore'
@@ -30,7 +31,8 @@ function SelectedWallHandle() {
   const wall = useHouse((s) => (id === null ? undefined : s.doc.walls[id]))
   // Keyed, so a drag never carries over to another wall. Any shown level's wall bends where it stands.
   const unhandled = useIsUnhandled('wall', wall)
-  return wall && !unhandled ? <BendHandle key={wall.id} wall={wall} /> : null
+  const waits = useWaits()
+  return wall && !unhandled && !waits ? <BendHandle key={wall.id} wall={wall} /> : null
 }
 
 export function WallsLayer() {

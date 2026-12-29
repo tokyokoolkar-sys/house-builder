@@ -7,6 +7,8 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import * as THREE from 'three'
 import { afterAll, afterEach, describe, expect, it, vi } from 'vitest'
 import { emptyDoc } from '../core/doc'
+import { duplicate } from '../core/clipboard'
+import { cancelPlacing, usePlacing } from '../core/groupActions'
 import { DEFAULT_FINISH } from '../core/finishes'
 import { useHouse } from '../core/store'
 import type { HouseDoc, Selection, SelectionKind } from '../core/types'
@@ -18,6 +20,8 @@ import { referenceHouses } from '../dev/referenceHouses'
 import { Diorama } from './Diorama'
 import { GroundCatcher } from './GroundCatcher'
 import { GroupLayer } from './GroupLayer'
+import { useNumbers } from './handleNumbers'
+import { isHandle } from './isHandle'
 import { LevelArrows } from './LevelArrows'
 import { PlacingLayer } from './PlacingLayer'
 
@@ -149,6 +153,7 @@ async function mountScene() {
     )
   })
   await act(async () => store!.getState().advance(1 / 60))
+  return store!.getState().scene
 }
 
 /** Exactly one of the two shows something: the bar for its own kinds, the card for every other. */
@@ -177,5 +182,41 @@ describe('every kind of selection mounts and draws its card or its bar', () => {
     await mountScene()
     expectOne(kind)
     useUI.getState().setEditing(false)
+  })
+})
+
+/** What is drawn over everything and takes the pointer, the ring, and the numbers; the storey's own arrow is nobody's selection. */
+function handlesIn(scene: THREE.Object3D): string[] {
+  const found = useNumbers.getState().entries.map(({ props }) => `number of ${props.name}`)
+  scene.traverse((object) => {
+    const { eventCount = 0 } = (object as { __r3f?: { eventCount?: number } }).__r3f ?? {}
+    if (object.name === 'ring' || (eventCount > 0 && isHandle({ object, distance: Infinity }))) found.push(object.name || 'point')
+  })
+  return found.filter((name) => !name.endsWith('level'))
+}
+
+/** A room is copied with its walls; a door or a window goes to the hand of its own tool, under which nothing is selected. */
+const NO_COPY: readonly SelectionKind[] = ['room', 'opening']
+
+describe('while a copy waits to be placed', () => {
+  afterEach(() => {
+    cancelPlacing()
+    useUI.getState().setEditing(false)
+  })
+
+  it.each(KINDS.flatMap((kind) => (NO_COPY.includes(kind) ? [] : [[kind, false], [kind, true]] as const)))('%s, in edit mode %s: what it was made of has no handle, no ring and no number until it is down', async (kind, editing) => {
+    const { doc, selection } = withOne(kind)
+    useHouse.getState().load(doc)
+    useUI.getState().setTool('select')
+    useUI.getState().setSelection(selection)
+    useUI.getState().setEditing(editing)
+    const scene = await mountScene()
+    const before = handlesIn(scene)
+    expect(before).not.toEqual([])
+    await act(async () => duplicate())
+    expect(usePlacing.getState().placing).not.toBeNull()
+    expect(handlesIn(scene)).toEqual([])
+    await act(async () => cancelPlacing())
+    expect(handlesIn(scene).sort()).toEqual(before.sort())
   })
 })
