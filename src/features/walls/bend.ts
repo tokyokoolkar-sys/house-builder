@@ -2,7 +2,7 @@
 import { distance } from '../../core/geometry'
 import { FREE_STEP, snapsOff } from '../../core/noSnap'
 import type { Vec2, Wall } from '../../core/types'
-import { formatMetres } from './label'
+import { sizeText } from '../../scene/typedSize'
 import { wallLeftNormal, wallLength } from './wallMath'
 
 /** v56 (SPEC v56 rule 11): a centimetre with Alt held */
@@ -32,5 +32,5 @@ export function bulgeUnder(wall: Wall, point: Vec2): number {
   return Math.sign(away) * Math.min(snapped, distance(wall.a, wall.b) / 2)
 }
 
-export const bendLabel = (wall: Wall): string =>
-  `${formatMetres(wallLength(wall))} · bow ${formatMetres(Math.abs(wall.bulge))}`
+/** What the number at the handle says while it is dragged, after its word: how far the wall bows, and how long it is then. */
+export const bendLabel = (wall: Wall): string => `${sizeText(Math.abs(wall.bulge))} · ${sizeText(wallLength(wall))} long`

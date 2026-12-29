@@ -16,7 +16,7 @@ import { TurnRing } from '../../scene/group/TurnRing'
 import { keepClick } from '../../scene/handleSession'
 import { SHAPE_RING } from '../../scene/isHandle'
 import { shapeLocalBounds, shapePose } from './geometry'
-import { angleOnRing, ringBasis, ringPoint, shapeRings, turnedShape, wrapAngle, type ShapeRing } from './rings'
+import { angleOnRing, ringBasis, ringPoint, shapeRings, turnedShape, wrapAngle, type ShapeRing, type TurnAxis } from './rings'
 import { endShapeDrag, previewShape, useShapeDrag } from './shapeDrag'
 import { clickSlop, touchScale } from '../../core/pointer'
 
@@ -39,6 +39,13 @@ const BEHIND_ARROWS = 0.01
 const FAR_HALF_PX = 1
 /** where the ring runs at the eye there is no telling which way the pointer means: no hold under this, in pixels a radian */
 const MIN_TANGENT_PX = 2
+
+/** v57: which ring a number is at, where a shape has all of them */
+const WORDS: Record<TurnAxis, string> = { yaw: 'Turn', pitch: 'Lean', roll: 'Roll' }
+/** without the noise of having been kept in radians */
+const inDegrees = (radians: number) => Number(((radians * 180) / Math.PI).toFixed(6)) + 0
+const inRadians = (degrees: number) => (degrees * Math.PI) / 180
+const storedDegrees = (degrees: number) => inDegrees(wrapAngle(inRadians(degrees)))
 
 interface Pixel {
   x: number
@@ -207,7 +214,12 @@ function TurningRing({ ring, shape, quiet }: { ring: ShapeRing; shape: FreeShape
     setHeld(degrees)
     if (degrees === current.degrees) return
     current.degrees = degrees
-    previewShape('turn', turnedShape(current.shape, ring.axis, (degrees * Math.PI) / 180))
+    previewShape('turn', turnedShape(current.shape, ring.axis, inRadians(degrees)))
+  }
+  /** v57: a typed angle is a turn let go there. */
+  const turnBy = (degrees: number) => {
+    previewShape('turn', turnedShape(shape, ring.axis, inRadians(degrees)))
+    endShapeDrag(true)
   }
 
   return (
@@ -219,6 +231,7 @@ function TurningRing({ ring, shape, quiet }: { ring: ShapeRing; shape: FreeShape
           degrees={held}
           axis={ring.normal}
           thin={quiet}
+          angle={{ now: inDegrees(shape.rotation[ring.axis]), stored: storedDegrees, onTurn: turnBy, word: quiet ? undefined : WORDS[ring.axis] }}
         />
       )}
       <mesh

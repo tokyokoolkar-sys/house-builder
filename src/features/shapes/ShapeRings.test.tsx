@@ -7,7 +7,9 @@ import { useHouse } from '../../core/store'
 import { emitToolKey } from '../../core/toolKeys'
 import type { FreeShape, Selection } from '../../core/types'
 import { useUI } from '../../core/ui'
+import { numberOf } from '../../scene/arrowTestKit'
 import { groundSubscribers } from '../../scene/groundPointer'
+import { useNumbers } from '../../scene/handleNumbers'
 import { mountScene, type Rig, type World } from '../walls/testRig'
 import { shapeRings, type TurnAxis } from './rings'
 import { useShapeDrag } from './shapeDrag'
@@ -196,6 +198,13 @@ describe('the flat ring without edit mode', () => {
     expect(lines()).toBe(ring)
   })
 
+  it('tells the shape’s angle, turned or not, and takes a typed one in one undo step', async () => {
+    await open({ editing: false })
+    expect(numberOf('ring').reads()).toBe('0°')
+    await act(async () => numberOf('ring').ask(200))
+    expect([degrees('yaw').toFixed(3), numberOf('ring').reads(), history()]).toEqual(['-160.000', '-160°', ['Turn shape']])
+  })
+
   it('is not there on a locked shape, or on one that hangs on a wall', async () => {
     await open({ editing: false, patch: { attach: { wallId: 'gone', offset: 1, side: 'left' } } })
     expect(rings()).toEqual([])
@@ -235,6 +244,11 @@ describe('turning by a ring', () => {
     await turn('pitch', [0, 1, 1], -46)
     expect(degrees('pitch')).toBeCloseTo(-45, 6)
     expect(history()).toEqual(['Turn shape'])
+  })
+
+  it('names the number at each of the three (v57)', async () => {
+    await open({ patch: { rotation: { yaw: 0, pitch: Math.PI / 12, roll: 0 } } })
+    expect(useNumbers.getState().entries.filter(({ props }) => props.name === 'ring').map((entry) => entry.reads()).sort()).toEqual(['Lean 15°', 'Roll 0°', 'Turn 0°'])
   })
 
   it('shows the turn while held and commits nothing until the release', async () => {

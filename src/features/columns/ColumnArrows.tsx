@@ -84,7 +84,7 @@ function Arrows({ column }: { column: Column }) {
         // By the field's steps with Alt too: a bottom is stored so.
         rule={{ min: 0, max: PLATFORM_HEIGHT_MAX, step: BASE_STEP, fineStep: BASE_STEP }}
         format={sizeText}
-        number={{ word: 'Stands at', aside: { x: -1, y: 0, z: 0 } }}
+        number={{ word: 'Stands at', named: true, aside: { x: -1, y: 0, z: 0 } }}
         onDrag={(value) => {
           const { doc } = useHouse.getState()
           const problem = baseProblem(doc, 'column', column.id, value)

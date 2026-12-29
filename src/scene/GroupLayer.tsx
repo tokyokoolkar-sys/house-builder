@@ -4,17 +4,18 @@
 import { useThree } from '@react-three/fiber'
 import { useEffect, useRef, useSyncExternalStore } from 'react'
 import { COLOR_POP } from '../core/constants'
-import { usePlacing } from '../core/groupActions'
+import { rotateGroup, usePlacing } from '../core/groupActions'
 import { useHouse } from '../core/store'
 import { giveUpDrags } from '../core/pointer'
 import { useToolKey } from '../core/toolKeys'
 import { useUI } from '../core/ui'
 import { useColumnDrag } from '../features/columns/columnDrag'
 import { useFurnitureDrag } from '../features/furniture/furnitureDrag'
+import { normalDeg } from '../features/furniture/furnitureKinds'
 import { useStairDrag } from '../features/stairs/stairDrag'
 import { createGestures, turningRing, useGroupDrag, type Gestures, type Pointer } from './group/gestures'
 import { isAway, type Rect } from './group/math'
-import { TurnRing } from './group/TurnRing'
+import { TurnRing, type RingAngle } from './group/TurnRing'
 import { createView } from './group/view'
 import { GroupGhost } from './GroupGhost'
 
@@ -120,11 +121,19 @@ function subscribeToRing(changed: () => void): () => void {
   return () => stops.forEach((stop) => stop())
 }
 
+/** v57 (SPEC v57 rule 14): the angle of what is selected, which only a piece or a plant alone has; the rest are turned by so much. */
+function useOwnAngle(): RingAngle | undefined {
+  const id = useUI(({ selected }) => (selected.length === 1 && selected[0].kind === 'furniture' ? selected[0].id : null))
+  const now = useHouse(({ doc }) => (id === null ? undefined : doc.furniture[id]?.rotationDeg))
+  return now === undefined ? undefined : { now, stored: normalDeg, onTurn: (degrees) => rotateGroup((degrees * Math.PI) / 180) }
+}
+
 export function GroupLayer() {
   useGestures()
   const drag = useGroupDrag((s) => s.drag)
   const lit = useGroupDrag((s) => s.ringHover)
   const ring = useSyncExternalStore(subscribeToRing, turningRing)
+  const angle = useOwnAngle()
   // v57: a column, a stair or a piece of furniture carried off or changed by its own drag is shown elsewhere; the ring is there again
   // once it stands. A press alone changes nothing, or every click on the thing would make the ring flicker.
   const column = useColumnDrag(({ drag }) => drag !== null && (!drag.grip || isAway(drag.column, drag.doc.columns[drag.id])))
@@ -137,7 +146,7 @@ export function GroupLayer() {
   return (
     <>
       {drag ? <GroupGhost clip={drag.clip} placement={drag.placement} invalid={drag.invalid} landed={drag.landed} replaces /> : null}
-      {shown && !carried ? <TurnRing thin ring={shown} lit={lit} degrees={drag?.kind === 'turn' ? drag.degrees : null} /> : null}
+      {shown && !carried ? <TurnRing thin ring={shown} lit={lit} degrees={drag?.kind === 'turn' ? drag.degrees : null} angle={angle} /> : null}
     </>
   )
 }

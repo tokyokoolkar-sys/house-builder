@@ -2,14 +2,14 @@
 // that is selected alone (SPEC v57 rule 17). Dragging one
 // moves that point and every wall of the level that ends there; it lands as a moved group does, or the
 // ghost goes red and nothing changes.
-import { Html } from '@react-three/drei'
 import { useFrame, type ThreeEvent } from '@react-three/fiber'
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type RefObject } from 'react'
 import { Plane, Vector3, type Mesh } from 'three'
 import { clampToLot } from '../../core/lot'
 import { IDENTITY, type Clip } from '../../core/group'
 import { usePlacing } from '../../core/groupActions'
 import { bottomOf, levelBase, useActiveLevel, wallTop } from '../../core/levels'
+import { FREE_STEP } from '../../core/noSnap'
 import { useHouse } from '../../core/store'
 import { useToolKey } from '../../core/toolKeys'
 import type { HouseDoc, Id, Selection, Vec2, Wall } from '../../core/types'
@@ -17,13 +17,16 @@ import { useEditing, useUI } from '../../core/ui'
 import { GroupGhost } from '../../scene/GroupGhost'
 import { handleColor, pixelsPerMetre } from '../../scene/handleLook'
 import { useInCrowd, type HandleCrowd } from '../../scene/handleCrowd'
+import { HandleNumber } from '../../scene/HandleNumber'
 import { HandleRim } from '../../scene/HandleRim'
 import { keepClick } from '../../scene/handleSession'
 import { raycastFirst } from '../../scene/pickFirst'
+import { shownPlace } from '../../scene/shownPlace'
+import { sizeText } from '../../scene/typedSize'
 import { cutHeight, useCutStore } from './cutStore'
 import { wallGrid } from './drawing'
-import { junctionLabel, movedWalls, moveJunction, selectedJunctions, wallsEndingAt, type Junction } from './junction'
-import { LABEL_LIFT, labelStyle } from './label'
+import { arcLength } from './arc'
+import { endForLength, junctionLabel, longestTo, MIN_WALL, movedWalls, moveJunction, selectedJunctions, wallsEndingAt, type Junction } from './junction'
 import { samePoint } from './planar'
 import { clearSnapMark, eventSnapRadius, snapPlanPoint } from '../snapping'
 import { clickSlop, touchScale } from '../../core/pointer'
@@ -32,6 +35,9 @@ import { clickSlop, touchScale } from '../../core/pointer'
 const DOT_PX = 14
 /** the dot in its own units: a sphere one across, which the frame loop sizes to DOT_PX */
 const DOT_RADIUS = 0.5
+/** v57: how far from its middle a dot reaches on screen, its rim with it: its number stands clear of that */
+const DOT_REACH_PX = 10
+const UP = { x: 0, y: 1, z: 0 }
 
 // The drag plane: the level's floor, moved to the dragged level before each use.
 const floor = new Plane(new Vector3(0, 1, 0), 0)
@@ -78,8 +84,8 @@ function applyMove(levelId: Id, from: Vec2, to: Vec2, keep?: Id): void {
   useUI.getState().setSelected(carrying)
 }
 
-/** The moved walls as a see-through group, red where the move cannot be made, and the lengths they would have. */
-function Preview({ levelId, from, to, lift }: { levelId: Id; from: Vec2; to: Vec2; lift: number }) {
+/** The moved walls as a see-through group, red where the move cannot be made. */
+function Preview({ levelId, from, to }: { levelId: Id; from: Vec2; to: Vec2 }) {
   const doc = useHouse((s) => s.doc)
   const shown = useMemo(() => {
     const walls = movedWalls(doc, levelId, from, to)
@@ -97,18 +103,44 @@ function Preview({ levelId, from, to, lift }: { levelId: Id; from: Vec2; to: Vec
       wallTops: Object.fromEntries(tall.map((wall) => [wall.id, wallTop(doc, wall)])),
       customColors: [],
     }
-    return { clip, invalid: 'error' in moveJunction(doc, levelId, from, to), label: junctionLabel(walls) }
+    return { clip, invalid: 'error' in moveJunction(doc, levelId, from, to) }
   }, [doc, levelId, from, to])
   if (shown.clip.walls.length === 0) return null
+  return <GroupGhost clip={shown.clip} placement={IDENTITY} invalid={shown.invalid} />
+}
 
+/**
+ * v57 (SPEC v57 rules 14 and 16): the number at a dot. At the end of the one wall selected it is that wall's length, and a typed one
+ * moves this end along the wall, as a drag there would; while a corner is dragged it tells every wall that goes with it. In edit mode
+ * a dot belongs to a point, which has no size, and tells only that.
+ */
+function DotNumber({ junction, levelId, to, among, dot, pointed, held }: { junction: Junction; levelId: Id; to: Vec2 | null; among?: Among; dot: RefObject<Mesh | null>; pointed: boolean; held: boolean }) {
+  const doc = useHouse((s) => s.doc)
+  const { point } = junction
+  const own = among && doc.walls[among.wallId]
+  // Its own first, then those that share the corner.
+  const moved = useMemo(() => {
+    const walls = to ? movedWalls(doc, levelId, point, to) : []
+    return walls.sort((a, b) => Number(b.id === own?.id) - Number(a.id === own?.id))
+  }, [doc, levelId, point, to, own?.id])
+  const now = moved.find(({ id }) => id === own?.id) ?? own
+  const end = now && samePoint(own!.a, point) ? 'a' : 'b'
+  const [from, here] = now ? (end === 'a' ? [now.b, now.a] : [now.a, now.b]) : [point, point]
   return (
-    <>
-      <GroupGhost clip={shown.clip} placement={IDENTITY} invalid={shown.invalid} />
-      {/* zIndexRange keeps the label under the HUD. */}
-      <Html position={[to.x, lift + LABEL_LIFT, to.z]} center zIndexRange={[0, 0]} style={labelStyle}>
-        {shown.label}
-      </Html>
-    </>
+    <HandleNumber
+      name={own ? `end:${end}` : 'junction'}
+      word="Length"
+      at={() => shownPlace(dot.current)}
+      out={now ? { x: here.x - from.x, y: 0, z: here.z - from.z } : UP}
+      reachPx={DOT_REACH_PX * touchScale()}
+      value={() => (now ? arcLength(now) : null)}
+      rule={{ min: MIN_WALL, max: own ? longestTo(doc, own, end) : Infinity, step: FREE_STEP }}
+      format={sizeText}
+      text={() => (moved.length > (own ? 1 : 0) ? junctionLabel(moved) : null)}
+      pointed={pointed}
+      held={held}
+      onType={own && ((length) => applyMove(levelId, point, endForLength(own, end, length), own.id))}
+    />
   )
 }
 
@@ -245,7 +277,8 @@ function JunctionDot({ junction, levelId, base, among }: { junction: Junction; l
 
   return (
     <>
-      {to ? <Preview levelId={levelId} from={point} to={to} lift={base + top} /> : null}
+      {to ? <Preview levelId={levelId} from={point} to={to} /> : null}
+      <DotNumber junction={junction} levelId={levelId} to={to} among={among} dot={dot} pointed={hovered} held={held} />
       <mesh
         ref={dot}
         name="junction-handle"

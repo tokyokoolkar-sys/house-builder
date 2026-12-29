@@ -449,7 +449,7 @@ function RoofArrows({ roof, shown, base, linked }: { roof: RoofShape; shown: Roo
         value={breakValue(shown)}
         rule={BREAK_RULE}
         format={metres}
-        number={{ word: 'Break' }}
+        number={{ word: 'Break', named: true }}
         label="Change roof break"
         apply={withBreak}
         valueAt={(along, start, from) => breakAfterDrag(start, along, breakHandle(from, baseOfDoc(from) - from.baseOffset, facesOf(from))?.reach ?? start)}
@@ -470,7 +470,7 @@ function RoofArrows({ roof, shown, base, linked }: { roof: RoofShape; shown: Roo
       value={shown.baseOffset}
       rule={BASE_RULE}
       format={metres}
-      number={{ word: 'Above walls' }}
+      number={{ word: 'Above walls', named: true }}
       label="Change roof above walls"
       apply={field('baseOffset')}
     />,

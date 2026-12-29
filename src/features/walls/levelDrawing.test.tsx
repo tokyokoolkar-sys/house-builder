@@ -6,6 +6,7 @@ import { SLAB_THICKNESS, WALL_CUT_HEIGHT } from '../../core/constants'
 import { useHouse } from '../../core/store'
 import type { HouseDoc, ToolId } from '../../core/types'
 import { useUI } from '../../core/ui'
+import { heldNumbers } from '../../scene/arrowTestKit'
 import { groundSubscribers } from '../../scene/groundPointer'
 import { useCutStore } from './cutStore'
 import { LABEL_LIFT } from './label'
@@ -213,7 +214,7 @@ describe('the bend handle upstairs', () => {
       .find(isMesh)
       .filter((m) => Array.isArray(m.material) && m.material[0] instanceof MeshBasicMaterial)
     expect(Math.min(...preview.map((m) => worldBox(m).min.y))).toBeCloseTo(UPPER_BASE)
-    expect(labelHeight()).toBeCloseTo(top + LABEL_LIFT)
+    expect(heldNumbers()).toEqual(['Bend 2.00 m · 9.27 m long'])
     await act(async () => void window.dispatchEvent(Object.assign(new Event('pointerup'), { button: 0 })))
     expect(useHouse.getState().doc.walls.u.bulge).toBe(2)
   })

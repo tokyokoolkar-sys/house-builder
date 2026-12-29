@@ -223,7 +223,7 @@ function StandsArrow({ wall, crowd }: { wall: Wall; crowd: HandleCrowd }) {
         value={bottom}
         rule={{ min: 0, max, step: BASE_STEP, fineStep: BASE_STEP }}
         format={sizeText}
-        number={{ word: 'Stands at', aside: { x: normal.x, y: 0, z: normal.z } }}
+        number={{ word: 'Stands at', named: true, aside: { x: normal.x, y: 0, z: normal.z } }}
         onDrag={(value) => {
           const problem = baseProblem(useHouse.getState().doc, 'wall', wall.id, value)
           if (problem) return problem
