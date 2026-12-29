@@ -105,18 +105,18 @@ const SIDES = (count: number) => Array.from({ length: count }, (_, i) => `arrow:
 
 describe('build mode and edit mode', () => {
   it.each<[string, Selection, string[]]>([
-    // v12: a wall also has its thickness arrow (SPEC v12 rule 9).
-    ['wall', { kind: 'wall', id: 'w' }, ['arrow:height', 'arrow:thickness']],
+    // v12: a wall also has its thickness arrow (SPEC v12 rule 9); v57: and one for how high it stands (SPEC v57 rule 16).
+    ['wall', { kind: 'wall', id: 'w' }, ['arrow:height', 'arrow:stands', 'arrow:thickness']],
     ['floor', { kind: 'floor', id: 'f' }, ['arrow:height', ...SIDES(4)]],
     ['void', { kind: 'void', id: 'v' }, SIDES(4)],
-    ['column', { kind: 'column', id: 'c' }, ['arrow:height', 'arrow:width']],
+    ['column', { kind: 'column', id: 'c' }, ['arrow:height', 'arrow:stands', 'arrow:width']],
     // v55: and a bend over its one flight and the climb at its last step (SPEC v55 rules 26 and 30).
     ['stair', { kind: 'stair', id: 's' }, ['arrow:bend:0', 'arrow:climb', 'arrow:left', 'arrow:right']],
     ['door or window', { kind: 'opening', id: 'o' }, ['arrow:head', 'arrow:sill']],
     [
       'roof',
       { kind: 'roof', id: 'r' },
-      [...SIDES(4), 'arrow:top', 'arrow:wedge:0', 'arrow:wedge:1', 'arrow:wedge:2', 'arrow:wedge:3'],
+      [...SIDES(4), 'arrow:above', 'arrow:top', 'arrow:wedge:0', 'arrow:wedge:1', 'arrow:wedge:2', 'arrow:wedge:3'],
     ],
   ])('gives a %s its size arrows in build mode only', async (_kind, selection, expected) => {
     await open([selection])
@@ -132,12 +132,14 @@ describe('build mode and edit mode', () => {
     ['floor', { kind: 'floor', id: 'f' }, { dots: 4, ring: 2 }],
     ['void', { kind: 'void', id: 'v' }, { dots: 4, ring: 2 }],
     ['roof', { kind: 'roof', id: 'r' }, { roofPoints: 8, ring: 2 }],
-    ['column', { kind: 'column', id: 'c' }, { ring: 2 }],
-  ])('gives a %s its points, bends and turning ring in edit mode only', async (_kind, selection, shown) => {
+    // v57: alone it has no ring, for turning it changes nothing.
+    ['column', { kind: 'column', id: 'c' }, {}],
+  ])('gives a %s its points in edit mode only, and its ring in both (v57 rule 17)', async (_kind, selection, shown) => {
     await open([selection])
     // A floor and a void draw their outline in both modes, as a line too.
     const outline = selection.kind === 'floor' || selection.kind === 'void' ? 1 : 0
-    expect(handles()).toEqual({ ...NONE, ring: outline })
+    // v57: a wall has its bend in both too.
+    expect(handles()).toEqual({ ...NONE, bend: shown.bend ?? 0, ring: (shown.ring ?? 0) + outline })
     await edit(true)
     expect(handles()).toEqual({ ...NONE, ...shown, ring: (shown.ring ?? 0) + outline })
   })
@@ -145,7 +147,7 @@ describe('build mode and edit mode', () => {
   it('gives a stair no turning handle of its own in build mode: it turns by the card row, R and the ring', async () => {
     await open([{ kind: 'stair', id: 's' }])
     const tori = () => rig.find((o): o is Object3D => (o as { geometry?: { type: string } }).geometry?.type === 'TorusGeometry').length
-    expect([tori(), handles()]).toEqual([0, NONE])
+    expect([tori(), handles()]).toEqual([0, { ...NONE, ring: 2 }])
     await edit(true)
     expect([tori(), handles()]).toEqual([0, { ...NONE, ring: 2 }])
   })
@@ -157,9 +159,9 @@ describe('build mode and edit mode', () => {
     expect(handles().resize).toBe(0)
   })
 
-  it('gives a group the ring in edit mode, and no arrows in either', async () => {
+  it('gives a group the ring in both modes, and no arrows in either', async () => {
     await open([{ kind: 'wall', id: 'w' }, { kind: 'column', id: 'c' }])
-    expect([arrows(), handles().ring]).toEqual([[], 0])
+    expect([arrows(), handles().ring]).toEqual([[], 2])
     await edit(true)
     expect([arrows(), handles().ring]).toEqual([[], 2])
   })
@@ -168,10 +170,10 @@ describe('build mode and edit mode', () => {
     ['a roof and a floor', [{ kind: 'roof', id: 'r' }, { kind: 'floor', id: 'f' }]],
     ['a floor and a void', [{ kind: 'floor', id: 'f' }, { kind: 'void', id: 'v' }]],
     ['a void and a roof', [{ kind: 'void', id: 'v' }, { kind: 'roof', id: 'r' }]],
-  ])('shows no handles for %s selected together', async (_what, selected) => {
+  ])('shows only the ring for %s selected together', async (_what, selected) => {
     await open(selected)
     expect(arrows()).toEqual([])
-    expect(handles()).toEqual({ ...NONE, ring: 0 })
+    expect(handles()).toEqual({ ...NONE, ring: 2 })
   })
 
   it.each<[string, Selection]>([

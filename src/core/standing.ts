@@ -74,6 +74,13 @@ function liftColumn(doc: HouseDoc, column: Column, base: number, minHeight: numb
   return true
 }
 
+/** v57: the column as "Stands at" would leave it at `base`, for showing it while its arrow is dragged. */
+export function columnAt(doc: HouseDoc, column: Column, base: number): Column {
+  const moved = { ...column }
+  liftColumn(doc, moved, clampBase(base), 0)
+  return moved
+}
+
 /** The objects of a floor's level standing on it: bottom equal to `from` and foot on its outline. */
 export function standingOn(doc: HouseDoc, floor: FloorShape, from: number): Selection[] {
   const on = (kind: 'wall' | 'column' | 'stair', thing: Wall | Column | Stair) =>

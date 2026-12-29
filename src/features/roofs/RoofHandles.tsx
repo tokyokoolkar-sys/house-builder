@@ -2,8 +2,8 @@
 // it) and the middle of each edge (drag to bend, double-click to straighten). Otherwise, in build mode
 // (SPEC v9 Q4–Q6, Q10, Q11): a side arrow on every edge (not a cone's: it has a radius arrow), a top arrow
 // (a gable's pitch, a flat roof's thickness, a cone's pitch) and a wedge on each edge's eave for its overhang
-// (a cone has the one). The base height has no arrow (SPEC v9 Q4): the card keeps it. v49 (round 2 Q6, round 3 Q5): a
-// round pitch handle in the middle of each slope. A roof following a room or a floor keeps the handles that leave its
+// (a cone has the one). v49 (round 2 Q6, round 3 Q5): a round pitch handle in the middle of each slope. v57 (SPEC v57 rule
+// 16): how high the roof stands above its walls, and a mansard's break; all of them in one crowd. A roof following a room or a floor keeps the handles that leave its
 // outline alone (round 2 Q1): its pitch handles and top arrow, and a room's roof its wedges; never points or sides.
 import { isFollowing, useIsShut } from '../../core/visibility'
 import type { ThreeEvent } from '@react-three/fiber'
@@ -17,13 +17,16 @@ import type { HoveredNode, RoofShape, Vec2 } from '../../core/types'
 import { useEditing, useUI } from '../../core/ui'
 import { ArrowHandle, HANDLE_GAP_PX, type ArrowNumber } from '../../scene/ArrowHandle'
 import { DEGREE_STEPS, METRE_STEPS, type Point3, type ValueRule } from '../../scene/arrowMath'
+import { ALWAYS, useHandleCrowd, type HandleCrowd } from '../../scene/handleCrowd'
 import { acrossFrom, pullRule, sideNumber } from '../../scene/pullArrow'
 import { clearSnapMark, eventSnapRadius, objectSnapAllowed, useSnapMark } from '../snapping'
 import { curveLength, curvePointAt } from '../walls'
 import { snapInHouse, snapRoofBend } from './draft'
 import { commitRoof } from './edit'
+import { useHeldDormer } from './heldDormer'
 import { eaveSupports, roofFacesOf } from './roofEdges'
 import {
+  aboveArrow,
   apexArrow,
   pitchShiftAfterDrag,
   pitchShiftRange,
@@ -35,6 +38,7 @@ import {
   type ArrowSpec,
 } from './arrows'
 import {
+  BASE_RULE,
   PITCH_RULE,
   THICKNESS_RULE,
   degrees,
@@ -48,16 +52,18 @@ import { edgeOf, sampleOutline } from './outline'
 import { CONE_RADIUS_MIN, coneRadius, grownCone, pulledRoof, radiusPullRule, shiftedPitches } from './pull'
 import { useRoofDraft } from './roofDraft'
 import { RoofHandle } from './RoofHandle'
-import { useSmoothSwitch } from '../floors/useSmoothSwitch'
+import { switchSmoothPoint } from '../floors/smoothEdit'
 import { hoverBend } from '../../scene/placing/bendHover'
 import { EdgePlus } from '../../scene/placing/EdgePlus'
 import { pointRefusal } from '../../scene/placing/addPoint'
 import { drawnStyle } from './roofGeometry'
-import { dragRun, pitchAfterDrag, pitchHandles, pitchRule, pitchValue, withPitch } from './pitchHandles'
+import { BREAK_RULE, breakAfterDrag, breakHandle, breakValue, dragRun, pitchAfterDrag, pitchHandles, pitchRule, pitchValue, withBreak, withPitch } from './pitchHandles'
 
 /** v49: which handles a following roof keeps: a room's roof its wedges too (it keeps an overhang per edge), a floor's not. */
 type Linked = 'room' | 'floor' | null
 const UP = { x: 0, y: 1, z: 0 }
+/** v57: which stay where two come too close (SPEC v55 rule 32): the two that are new wait for what was always there */
+const RANK = { outline: ALWAYS, top: ALWAYS, pitch: ALWAYS, overhang: ALWAYS, break: 1, above: 0 }
 
 const NODE_RADIUS = 0.13
 const EDGE_RADIUS = 0.11
@@ -130,7 +136,6 @@ function NodeHandle({ roof, shown, base, index }: { roof: RoofShape; shown: Roof
   const picked = useUI((s) => isRoofNode(s.pickedNode, id, index))
   // v46 (SPEC v46 rules 10, 11): a double-click switches a flat roof's point Smooth or Sharp (a pitched roof's is
   // refused); a Smooth one wears a ring while the roof is flat.
-  const switcher = useSmoothSwitch('roof', id, index)
   const p = shown.nodes[index]
   return (
     <RoofHandle
@@ -144,8 +149,7 @@ function NodeHandle({ roof, shown, base, index }: { roof: RoofShape; shown: Roof
       onTap={() => useUI.getState().setPickedNode({ kind: 'roof', id, index })}
       lit={picked}
       ring={shown.style === 'flat' && !!shown.smooth?.[index]}
-      onPress={switcher.press}
-      onDoubleClick={switcher.twice}
+      onDoubleClick={() => switchSmoothPoint('roof', id, index)}
     />
   )
 }
@@ -155,7 +159,9 @@ interface RoofArrowProps {
   /** names the arrow among the roof's: "side:2", "wedge:0", "top", "radius" */
   name: string
   /** what it looks like; a wedge is the overhang's */
-  shape?: 'arrow' | 'wedge' | 'ball'
+  shape?: 'arrow' | 'wedge' | 'ball' | 'double'
+  crowd: HandleCrowd
+  rank: number
   spec: ArrowSpec
   value: number
   /** its range and steps; a range that depends on the roof is read from the roof as the drag began, so it holds still while pulled */
@@ -177,7 +183,7 @@ interface RoofArrowProps {
 }
 
 /** One arrow of the roof, started clear of the roof: previews through the roof draft while held, one commit on release. */
-function RoofArrow({ roof, name, shape, spec, value, rule, format, label, apply, valueAt, onUse, gapPx = HANDLE_GAP_PX, number }: RoofArrowProps) {
+export function RoofArrow({ roof, name, shape, crowd, rank, spec, value, rule, format, label, apply, valueAt, onUse, gapPx = HANDLE_GAP_PX, number }: RoofArrowProps) {
   const handle = `arrow:${name}`
   // The roof as the drag began: the draft's source while one is held, else the roof itself.
   const began = (): RoofShape => {
@@ -188,6 +194,8 @@ function RoofArrow({ roof, name, shape, spec, value, rule, format, label, apply,
     <ArrowHandle
       name={name}
       shape={shape}
+      crowd={crowd}
+      rank={rank}
       at={spec.at}
       direction={spec.direction}
       gapPx={gapPx}
@@ -233,6 +241,7 @@ function RoofArrows({ roof, shown, base, linked }: { roof: RoofShape; shown: Roo
   const field = (key: FieldKey, edge = 0) => (from: RoofShape, value: number) => withField(from, key, value, edge)
   /** the card's Overhang follows the edge whose arrow was used last */
   const remember = (edge: number) => () => useRoofDraft.getState().setSelectedEdge(roof.id, edge)
+  const crowd = useHandleCrowd()
   const arrows: React.ReactNode[] = []
   // What holds up each edge: the eaves, and so the side arrows and wedges on them, sit out from its face. A flat roof's
   // support, a pitched edge's outer wall face (a cone's largest), and the faces a pitched roof is built on (R2).
@@ -259,6 +268,8 @@ function RoofArrows({ roof, shown, base, linked }: { roof: RoofShape; shown: Roo
           key={`side:${i}`}
           roof={roof}
           name={`side:${i}`}
+          crowd={crowd}
+          rank={RANK.outline}
           spec={spec}
           value={0}
           rule={pullRule(doc)}
@@ -279,6 +290,8 @@ function RoofArrows({ roof, shown, base, linked }: { roof: RoofShape; shown: Roo
         key="radius"
         roof={roof}
         name="radius"
+        crowd={crowd}
+        rank={RANK.outline}
         spec={radius}
         value={0}
         rule={(from) => radiusPullRule(from, useHouse.getState().doc)}
@@ -303,6 +316,8 @@ function RoofArrows({ roof, shown, base, linked }: { roof: RoofShape; shown: Roo
         roof={roof}
         name={`wedge:${i}`}
         shape="wedge"
+        crowd={crowd}
+        rank={RANK.overhang}
         spec={spec}
         value={shown.overhangs[i]}
         rule={overhangRule(roof.style)}
@@ -323,6 +338,8 @@ function RoofArrows({ roof, shown, base, linked }: { roof: RoofShape; shown: Roo
         key="top"
         roof={roof}
         name="top"
+        crowd={crowd}
+        rank={RANK.top}
         spec={ridge}
         // The value is how far both slopes have moved, so it starts at 0 and its range is the roof's as it began.
         value={0}
@@ -345,6 +362,8 @@ function RoofArrows({ roof, shown, base, linked }: { roof: RoofShape; shown: Roo
         key="top"
         roof={roof}
         name="top"
+        crowd={crowd}
+        rank={RANK.top}
         spec={apex}
         value={shown.pitchDeg}
         rule={PITCH_RULE}
@@ -378,6 +397,8 @@ function RoofArrows({ roof, shown, base, linked }: { roof: RoofShape; shown: Roo
         roof={roof}
         name={name}
         shape="ball"
+        crowd={crowd}
+        rank={RANK.pitch}
         gapPx={0}
         spec={{ at: handle.at, direction: UP }}
         value={pitchValue(shown, handle.kind)}
@@ -400,6 +421,8 @@ function RoofArrows({ roof, shown, base, linked }: { roof: RoofShape; shown: Roo
         key="top"
         roof={roof}
         name="top"
+        crowd={crowd}
+        rank={RANK.top}
         spec={thickness}
         value={shown.slabThickness}
         rule={THICKNESS_RULE}
@@ -410,6 +433,49 @@ function RoofArrows({ roof, shown, base, linked }: { roof: RoofShape; shown: Roo
       />,
     )
   }
+
+  // v57: a mansard's break, as its card's field sets it; it follows the pointer's height.
+  const broken = breakHandle(shown, top, faces)
+  if (broken) {
+    arrows.push(
+      <RoofArrow
+        key="break"
+        roof={roof}
+        name="break"
+        shape="double"
+        crowd={crowd}
+        rank={RANK.break}
+        gapPx={0}
+        spec={{ at: broken.at, direction: UP }}
+        value={breakValue(shown)}
+        rule={BREAK_RULE}
+        format={metres}
+        number={{ word: 'Break', named: true }}
+        label="Change roof break"
+        apply={withBreak}
+        valueAt={(along, start, from) => breakAfterDrag(start, along, breakHandle(from, baseOfDoc(from) - from.baseOffset, facesOf(from))?.reach ?? start)}
+      />,
+    )
+  }
+
+  arrows.push(
+    <RoofArrow
+      key="above"
+      roof={roof}
+      name="above"
+      shape="double"
+      crowd={crowd}
+      rank={RANK.above}
+      gapPx={0}
+      spec={aboveArrow(shown, base, supports, faces)}
+      value={shown.baseOffset}
+      rule={BASE_RULE}
+      format={metres}
+      number={{ word: 'Above walls', named: true }}
+      label="Change roof above walls"
+      apply={field('baseOffset')}
+    />,
+  )
   return <>{arrows}</>
 }
 
@@ -471,7 +537,9 @@ export function RoofHandles() {
   const roof = useHouse((s) => (selectedId ? s.doc.roofs[selectedId] : undefined))
   const pair = useHouse((s) => (roof?.follower ? s.doc.followers?.[roof.follower]?.pair : undefined))
   const shut = useIsShut('roof', roof)
-  if (!roof || shut) return null
+  // v57 (SPEC v57 rule 18): the roof's own wait while one of its dormers is held.
+  const dormer = useHeldDormer((s) => s.held !== null)
+  if (!roof || shut || dormer) return null
   // v48 (rule 6): any other follower's part has no handles at all.
   const linked: Linked = pair === 'room-roof' ? 'room' : pair === 'floor-roof' ? 'floor' : null
   if (isFollowing(roof) && !linked) return null

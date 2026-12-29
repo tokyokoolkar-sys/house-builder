@@ -5,15 +5,20 @@ import { Raycaster, Scene, Vector3, type Object3D } from 'three'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { selectedClip } from '../../core/groupActions'
 import { useHouse } from '../../core/store'
-import type { Selection } from '../../core/types'
+import { giveUpDrags } from '../../core/pointer'
+import type { Selection, Vec2 } from '../../core/types'
 import { useUI } from '../../core/ui'
 import { stubCanvas } from '../../features/finishes/canvasStub'
+import { beginColumnDrag, useColumnDrag } from '../../features/columns/columnDrag'
 import { ColumnsLayer } from '../../features/columns/ColumnsLayer'
+import { newFurniture } from '../../features/furniture/furnitureKinds'
 import { FloorsLayer } from '../../features/floors/FloorsLayer'
+import { useStairDrag } from '../../features/stairs/stairDrag'
 import { StairsLayer } from '../../features/stairs/StairsLayer'
 import { docWith } from '../../features/walls/testDocs'
 import { mountScene, type Rig } from '../../features/walls/testRig'
 import { WallsLayer } from '../../features/walls/WallsLayer'
+import { heldNumbers, numberOf } from '../arrowTestKit'
 import { groundSubscribers } from '../groundPointer'
 import { GroupLayer } from '../GroupLayer'
 import { useGroupDrag } from './gestures'
@@ -125,10 +130,82 @@ describe('GroupLayer', () => {
     expect(lines().length).toBeGreaterThan(0)
   })
 
-  it('draws no ring out of edit mode', async () => {
-    await open({ kind: 'column', id: 'c' }, { kind: 'wall', id: 'w' })
-    await act(async () => useUI.getState().setEditing(false))
+  it('leaves the ring out while the stair is carried off by its own drag, not while it is only pressed (v57)', async () => {
+    await open({ kind: 'stair', id: 's' })
+    const ring = lines().length
+    expect(ring).toBeGreaterThan(0)
+    const { doc } = useHouse.getState()
+    const held = (at: Vec2) => act(async () => useStairDrag.setState({ drag: { stair: { ...doc.stairs.s, at }, start: { x: 0, y: 0 }, grip: { y: 0, offset: { x: 0, z: 0 } }, doc } }))
+    await held(doc.stairs.s.at)
+    expect(lines()).toHaveLength(ring)
+    await held({ x: 3, z: 3 })
     expect(lines()).toHaveLength(0)
+    await act(async () => useStairDrag.setState({ drag: null }))
+    expect(lines()).toHaveLength(ring)
+  })
+
+  it('has a press that turns out to be the ring’s taken from what it was given to (v57)', async () => {
+    await open({ kind: 'column', id: 'c' }, { kind: 'wall', id: 'w' })
+    const { columns } = useHouse.getState().doc
+    const target = { setPointerCapture: () => {}, releasePointerCapture: () => {} }
+    beginColumnDrag(columns.c, 'move', { pointerId: 1, clientX: 0, clientY: 0, target, point: new Vector3() } as never)
+    expect(useColumnDrag.getState().drag).not.toBeNull()
+    giveUpDrags(1)
+    expect(useColumnDrag.getState().drag).toBeNull()
+    expect(useHouse.getState().past).toHaveLength(0)
+  })
+
+  it('draws the ring with Edit mode and without (v57 rule 17)', async () => {
+    await open({ kind: 'column', id: 'c' }, { kind: 'wall', id: 'w' })
+    const editing = lines().length
+    await act(async () => useUI.getState().setEditing(false))
+    expect(lines()).toHaveLength(editing)
+    await act(async () => useUI.getState().setTool('wall'))
+    expect(lines()).toHaveLength(0)
+  })
+
+  it('tells the angle of a piece that is selected alone, and turns it to a typed one in one undo step (v57 rule 14)', async () => {
+    await open()
+    await act(async () => {
+      useHouse.getState().commit('Add', (draft) => void (draft.furniture.t = newFurniture('dining-table-4', { x: 2, z: 5 }, 'ground', 90, 't')))
+      useUI.getState().setSelected([{ kind: 'furniture', id: 't' }])
+    })
+    expect(numberOf('ring').reads()).toBe('90°')
+    await act(async () => numberOf('ring').ask(22.5))
+    expect(useHouse.getState().doc.furniture.t).toMatchObject({ rotationDeg: 22.5, at: { x: 2, z: 5 } })
+    expect(useHouse.getState().past.map(({ label }) => label)).toEqual(['Add', 'Rotate 1 object'])
+    // As it will stand while it is turned, not how far.
+    const { clip } = selectedClip()
+    await act(async () => useGroupDrag.setState({ drag: { kind: 'turn', degrees: -30, clip, placement: { centre: { x: 2, z: 5 }, angle: 0 }, invalid: false } }))
+    expect(heldNumbers()).toEqual(['352.5°'])
+  })
+
+  it('says of anything else only how far it is turned, while it is (v57 rule 14)', async () => {
+    await open({ kind: 'floor', id: 'f' })
+    expect([numberOf('ring').reads(), numberOf('ring').typed()]).toEqual([null, false])
+    const { clip } = selectedClip()
+    await act(async () => useGroupDrag.setState({ drag: { kind: 'turn', degrees: 15, clip, placement: { centre: { x: 3, z: -3 }, angle: 0 }, invalid: false } }))
+    expect([heldNumbers(), numberOf('ring').typed()]).toEqual([['15°'], false])
+  })
+
+  it('keeps its number on the ring, before the eye from wherever one looks (v57 rule 15)', async () => {
+    await open({ kind: 'floor', id: 'f' })
+    const camera = rig.camera()
+    // A floor of 4 by 4 m about (3, -3).
+    for (const { at, up, side } of [
+      { at: new Vector3(3, 20, -3), up: new Vector3(0, 0, -1), side: { x: 0, z: 1 } },
+      { at: new Vector3(3, 5, 12), up: new Vector3(0, 1, 0), side: { x: 0, z: 1 } },
+      { at: new Vector3(-15, 5, -3), up: new Vector3(0, 1, 0), side: { x: -1, z: 0 } },
+    ]) {
+      camera.position.copy(at)
+      camera.up.copy(up)
+      camera.lookAt(3, 0, -3)
+      camera.updateMatrixWorld()
+      const { x, z } = numberOf('ring').props.at()!
+      const far = Math.hypot(x - 3, z + 3)
+      expect(far).toBeGreaterThan(2)
+      expect([(x - 3) / far, (z + 3) / far].map((n) => Math.round(n * 1e6) / 1e6 + 0)).toEqual([side.x, side.z])
+    }
   })
 
   it('draws the ghost while a drag is under way', async () => {

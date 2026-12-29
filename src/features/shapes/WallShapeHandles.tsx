@@ -12,6 +12,7 @@ import { useHouse } from '../../core/store'
 import { useToolKey } from '../../core/toolKeys'
 import type { FreeShape, HouseDoc } from '../../core/types'
 import { useEditing, useUI } from '../../core/ui'
+import type { HandleCrowd } from '../../scene/handleCrowd'
 import { followWall, isAttached, type Attached } from './attach'
 import { setCutDragging, setCutPreview } from './cut/cutStore'
 import { riseOf, standsAlong } from './flat'
@@ -23,7 +24,7 @@ import { ShapeGhost } from './ShapeGhost'
 import { slid, slideGrip, type SlideGrip } from './slide'
 import { clickSlop } from '../../core/pointer'
 
-function PrismPush({ shape: stored }: { shape: FreeShape }) {
+function PrismPush({ shape: stored, crowd }: { shape: FreeShape; crowd: HandleCrowd }) {
   const doc = useHouse((s) => s.doc)
   // As the push will leave it: a flat one of an older save is wrapped on its curved wall.
   const shape = useMemo(() => followWall(doc, stored), [doc, stored])
@@ -51,6 +52,7 @@ function PrismPush({ shape: stored }: { shape: FreeShape }) {
         into={into}
         bend={shape.bend}
         held={held}
+        crowd={crowd}
         onDrag={setHeld}
         onEnd={(value) => {
           setHeld(null)
@@ -160,23 +162,23 @@ function SlideBody({ shape }: { shape: Attached }) {
   )
 }
 
-function Handles({ shape }: { shape: FreeShape }) {
+function Handles({ shape, crowd }: { shape: FreeShape; crowd: HandleCrowd }) {
   // A level above the active one is hidden, and its shapes with it.
   if (useLevelPlace(shape.levelId).relation === 'above') return null
   return (
     <>
       {isAttached(shape) ? <SlideBody shape={shape} /> : null}
-      {shape.kind === 'prism' ? <PrismPush shape={shape} /> : null}
+      {shape.kind === 'prism' ? <PrismPush shape={shape} crowd={crowd} /> : null}
     </>
   )
 }
 
-export function WallShapeHandles() {
+export function WallShapeHandles({ crowd }: { crowd: HandleCrowd }) {
   const id = useUI((s) => (s.selection?.kind === 'shape' ? s.selection.id : undefined))
   const shape = useHouse((s) => (id ? s.doc.shapes[id] : undefined))
   const editing = useEditing()
   const viewing = useUI((s) => s.viewing !== null)
   const unhandled = useIsUnhandled('shape', shape)
   if (!shape || editing || viewing || unhandled) return null
-  return <Handles key={shape.id} shape={shape} />
+  return <Handles key={shape.id} shape={shape} crowd={crowd} />
 }

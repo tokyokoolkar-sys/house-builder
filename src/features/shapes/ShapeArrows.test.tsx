@@ -9,11 +9,13 @@ import { emitToolKey } from '../../core/toolKeys'
 import type { FreeShape, FreeShapeKind, Selection } from '../../core/types'
 import { useUI } from '../../core/ui'
 import { ARROW_PX } from '../../scene/ArrowHandle'
-import { arrowCentre, arrowStart, dragArrow, pixelsApart, sideView } from '../../scene/arrowTestKit'
+import { arrowCentre, arrowStart, dragArrow, heldNumbers, numberOf, pixelsApart, sideView } from '../../scene/arrowTestKit'
 import { groundSubscribers } from '../../scene/groundPointer'
+import { wall } from '../walls/testDocs'
 import { mountScene, type Rig, type World } from '../walls/testRig'
+import { followWall } from './attach'
 import { useShapeDrag } from './shapeDrag'
-import { newShape } from './shapeRules'
+import { liftRange, newShape } from './shapeRules'
 import { ShapesLayer } from './ShapesLayer'
 import { HoldShift } from './testShift'
 
@@ -73,33 +75,33 @@ afterEach(async () => {
 })
 
 describe('which arrows show', () => {
-  it('gives a box four side arrows and a top arrow', async () => {
+  it('gives a box four side arrows and a top arrow, and like every free shape the one that lifts it', async () => {
     await open()
-    expect(arrows()).toEqual(['side:x+', 'side:x-', 'side:z+', 'side:z-', 'top'])
+    expect(arrows()).toEqual(['lift', 'side:x+', 'side:x-', 'side:z+', 'side:z-', 'top'])
   })
 
   it.each<[FreeShapeKind, string[]]>([
-    ['cylinder', ['radius', 'top']],
-    ['cone', ['radius', 'top']],
-    ['sphere', ['radius']],
+    ['cylinder', ['lift', 'radius', 'top']],
+    ['cone', ['lift', 'radius', 'top']],
+    ['sphere', ['lift', 'radius']],
   ])('gives a %s its radius arrow', async (kind, expected) => {
     await open({ kind })
     expect(arrows()).toEqual(expected)
   })
 
-  it('gives a prism only its push arrow, and an attached box its top arrow only', async () => {
+  it('gives a prism only its push arrow, and an attached box its top arrow only, beside the lift', async () => {
     await open({ kind: 'prism', patch: { outline: [{ x: -0.5, z: 0 }, { x: 0.5, z: 0 }, { x: 0, z: 1 }] } })
-    expect(arrows()).toEqual(['push'])
+    expect(arrows()).toEqual(['lift', 'push'])
     await rig.unmount()
     await open({ patch: { attach: { wallId: 'gone', offset: 1, side: 'left' } } })
-    expect(arrows()).toEqual(['top'])
+    expect(arrows()).toEqual(['lift', 'top'])
   })
 
   it('shows none in edit mode, with two selected, or under another tool', async () => {
     await open({ editing: true })
     expect(arrows()).toEqual([])
     await act(async () => useUI.getState().setEditing(false))
-    expect(arrows()).toHaveLength(5)
+    expect(arrows()).toHaveLength(6)
     await act(async () => useUI.getState().setSelected([{ kind: 'shape', id: 's' }, { kind: 'shape', id: 't' }]))
     expect(arrows()).toEqual([])
     await act(async () => useUI.getState().setTool('shape'))
@@ -220,5 +222,85 @@ describe('the top and radius arrows', () => {
     await open({ kind: 'sphere' })
     await pull('radius', [[3, 0, 0], [0.25, 0, 0]])
     expect(stored().size).toEqual({ x: 1.5, y: 1.5, z: 1.5 })
+  })
+})
+
+// v57 (SPEC v57 rule 16)
+describe('lifting it', () => {
+  const lifted = () => useShapeDrag.getState().drag?.shape.lift
+  // No frame is drawn before a pull: on a screen this small the lift would wait for the others (the last test). From this
+  // far a pull of less than about a metre is a click still.
+  const house = { patch: { lift: 1 } }
+
+  it('raises it and lowers it to the floor as the card does, each in one step to undo', async () => {
+    await open(house)
+    sideView(rig)
+    await pull('lift', [[0, 1, 0], [0, 1.5, 0]])
+    expect([stored().lift, stored().size.y, history()]).toEqual([2.5, 1, ['Edit shape']])
+    sideView(rig)
+    await pull('lift', [[0, -1, 0], [0, -4, 0]])
+    expect([stored().lift, history()]).toEqual([0, ['Edit shape', 'Edit shape']])
+    await act(async () => useHouse.getState().undo())
+    expect(stored().lift).toBe(2.5)
+  })
+
+  it('no higher than the top of the house, as a typed one', async () => {
+    await open(house)
+    const { max } = liftRange(useHouse.getState().doc, stored())
+    await act(async () => numberOf('lift').ask(max + 5))
+    expect([stored().lift, history()]).toEqual([max, ['Edit shape']])
+  })
+
+  it('shows it the while; let go where it began, or with Esc, nothing changes', async () => {
+    await open(house)
+    sideView(rig)
+    const from = arrowCentre(rig, 'lift')!
+    await rig.send('Down', from, 1)
+    await rig.send('Move', [from[0], from[1] + 1.5, from[2]], 1)
+    expect([lifted(), heldNumbers(), history()]).toEqual([2.5, ['Lift 2.50 m'], []])
+    await act(async () => void emitToolKey('Escape'))
+    expect([lifted(), stored().lift, history()]).toEqual([undefined, 1, []])
+    await pull('lift', [[0, 1.5, 0], [0, 0, 0]])
+    expect(history()).toEqual([])
+  })
+
+  it('is not there on a floor or a roof that carries it, nor where it is locked', async () => {
+    await open()
+    expect(arrows()).toContain('lift')
+    await act(async () =>
+      useHouse.setState(({ doc }) => ({ doc: { ...doc, shapes: { ...doc.shapes, s: { ...doc.shapes.s, host: { kind: 'floor', id: 'f' } } } } })),
+    )
+    expect(arrows()).toEqual(['side:x+', 'side:x-', 'side:z+', 'side:z-', 'top'])
+    await rig.unmount()
+    await open({ patch: { locked: true } })
+    expect(arrows()).toEqual([])
+  })
+
+  it('keeps one on a wall on that wall', async () => {
+    await open()
+    await act(async () =>
+      useHouse.getState().commit('Wall', (draft) => {
+        draft.walls.w = wall('w', [-3, 0, 3, 0])
+        draft.shapes.s = followWall(draft, { ...draft.shapes.s, attach: { wallId: 'w', offset: 2, side: 'left' } })
+      }),
+    )
+    const before = stored()
+    await act(async () => numberOf('lift').ask(0.8))
+    expect(stored()).toEqual({ ...before, lift: 0.8 })
+  })
+
+  it.each<[FreeShapeKind, Partial<FreeShape>, string[]]>([
+    ['box', {}, ['arrow:side:x+', 'arrow:side:x-', 'arrow:side:z+', 'arrow:side:z-', 'arrow:top']],
+    ['prism', { outline: [{ x: -0.5, z: 0 }, { x: 0.5, z: 0 }, { x: 0, z: 1 }] }, ['arrow:push']],
+  ])('waits where a %s is small on screen; those that were there before do not', async (kind, patch, before) => {
+    await open({ kind, patch })
+    rig.camera().position.y = 200
+    rig.camera().updateMatrixWorld()
+    await rig.frame()
+    const shown = rig.find((o): o is Object3D => o.name.startsWith('arrow:')).filter((o) => {
+      for (let one: Object3D | null = o; one; one = one.parent) if (!one.visible) return false
+      return true
+    })
+    expect(shown.map((o) => o.name).sort()).toEqual(before)
   })
 })

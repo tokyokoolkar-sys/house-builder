@@ -1,7 +1,7 @@
 // The sun's shadow is drawn again when something in it changed, and only then (SPEC v51 rule 1).
 import { BoxGeometry, DirectionalLight, DoubleSide, FrontSide, Group, InstancedMesh, Matrix4, Mesh, MeshStandardMaterial, PointLight, Scene, Texture, Vector3, type Camera, type WebGLRenderer } from 'three'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { castersChangedAt, keepShadow } from './shadowKeeper'
+import { castersChangedAt, keepShadow, shadowsLost } from './shadowKeeper'
 import { createStreetLight, STREET_LAYER } from './streetShadow'
 
 let scene: Scene
@@ -59,6 +59,14 @@ describe('a scene where nothing casts a new shadow', () => {
     change()
     expect(frame()).toBe(false)
   })
+})
+
+it('v57: is looked over with the picture of the house alone, not with the outlines\' own drawings of the scene', () => {
+  wall.position.set(1, 0, 0)
+  scene.name = 'Outline [ Non-Selected Objects Pass ]'
+  expect(frame()).toBe(false)
+  scene.name = ''
+  expect(frame()).toBe(true)
 })
 
 describe('each change of the shadow draws it in the same frame, once', () => {
@@ -194,6 +202,14 @@ describe("the street's own shadow (SPEC v53 rules 2, 3, 6)", () => {
   it('is drawn once, then not again while nothing changes', () => {
     expect([both(), both()]).toEqual([[false, false], [false, false]])
     expect(onChange).not.toHaveBeenCalled()
+  })
+
+  it('v57: is drawn once more, as the house\'s is, when what they were drawn with was thrown away, and nothing is said to have changed', () => {
+    const before = castersChangedAt()
+    shadowsLost()
+    expect([both(), both()]).toEqual([[true, true], [false, false]])
+    expect(onChange).not.toHaveBeenCalled()
+    expect(castersChangedAt()).toBe(before)
   })
 
   it.each<[string, () => void]>([

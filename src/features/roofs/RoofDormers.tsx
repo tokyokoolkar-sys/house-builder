@@ -2,7 +2,7 @@
 // hidden with it. Each: two cheeks and, on a gable, the triangle over the front, in the dormer's wall finish; a window
 // filling the front, framed as an opening of its style is; its own roof in its roof finish. The main roof is cut where
 // it stands (RoofMesh takes the footprints out of its slopes). While the roof is selected, a handle at each front's
-// middle moves its dormer along the face.
+// middle moves its dormer along the face; v57 (SPEC v57 rules 16 and 18): a click on a dormer takes it, which gives it its size arrows.
 import type { ThreeEvent } from '@react-three/fiber'
 import { useEffect, useMemo } from 'react'
 import { BoxGeometry, Mesh, MeshStandardMaterial, Plane, Vector3 } from 'three'
@@ -10,24 +10,30 @@ import { DEFAULT_GLASS } from '../../core/constants'
 import { DEFAULT_FINISH } from '../../core/finishes'
 import { useLook } from '../../core/look'
 import { pickData } from '../../core/pick'
+import { clickSlop } from '../../core/pointer'
 import { useHouse } from '../../core/store'
 import type { Dormer, RoofShape } from '../../core/types'
 import { useUI } from '../../core/ui'
+import { useIsShut } from '../../core/visibility'
 import { surfaceMaterial } from '../finishes/materials'
 import { metricUVs } from '../finishes/uv'
 import { siteGlass } from '../glass/glassMaterial'
 import { glassUVs } from '../glass/uv'
 import { partGeometry } from '../openings/bentGeometry'
 import type { OpeningPart } from '../openings/openingModel'
-import { withDormer } from './dormerEdit'
+import { ALWAYS, useHandleCrowd, type HandleCrowd } from '../../scene/handleCrowd'
+import { DormerArrows } from './DormerArrows'
+import { useDormerPlacing, withDormer } from './dormerEdit'
 import type { EdgeFace } from './edgeSupports'
 import { dormerParts, fittedDormers, roofFaces, topOf, type DormerShape } from './dormers'
 import { dormerRoofGeometry, dormerWallGeometry, dormerWindowParts } from './dormerGeometry'
+import { takeDormer, useHeldDormer } from './heldDormer'
 import { RoofHandle } from './RoofHandle'
 import { SHINGLE_TILE } from './roofGeometry'
 import { ownedUnit, unitUserData } from '../../scene/gi/glass/unitData'
 
 const noRaycast = () => null
+const NOT_PICKED = { userData: {}, onClick: undefined }
 const HANDLE_RADIUS = 0.12
 /** the handle stands this far over the front's foot, so the roof does not hide it */
 const HANDLE_LIFT = 0.05
@@ -69,9 +75,11 @@ interface DormerMeshProps {
   roofId: string
   inert: boolean
   onClick?: (event: ThreeEvent<MouseEvent>) => void
+  /** v57: its window takes the pointer too: while a click takes the dormer. Else the pointer goes through it, as it did. */
+  windowToo: boolean
 }
 
-function DormerMesh({ dormer, shape, roofId, inert, onClick }: DormerMeshProps) {
+function DormerMesh({ dormer, shape, roofId, inert, onClick, windowToo }: DormerMeshProps) {
   const parts = useMemo(() => dormerParts(dormer, shape), [dormer, shape])
   const walls = useMemo(() => dormerWallGeometry(parts), [parts])
   const roof = useMemo(() => dormerRoofGeometry(parts, shape), [parts, shape])
@@ -83,13 +91,13 @@ function DormerMesh({ dormer, shape, roofId, inert, onClick }: DormerMeshProps) 
   const { centre, out } = parts.window
   // v21: a dormer's window has no glass of its own, so New draws the default glass (SPEC v21 rule R2).
   const pane = siteGlass(GLASS, DEFAULT_GLASS, useLook())
+  // To the pointer a dormer is its roof.
+  const picked = { userData: pickData({ selection: { kind: 'roof', id: roofId } }), onClick }
   const common = {
     castShadow: true,
     receiveShadow: true,
     raycast: inert ? noRaycast : Mesh.prototype.raycast,
-    // A click on a dormer is a click on its roof.
-    userData: pickData({ selection: { kind: 'roof', id: roofId } }),
-    onClick,
+    ...picked,
   }
   return (
     <group name={`dormer:${dormer.id}`}>
@@ -100,7 +108,7 @@ function DormerMesh({ dormer, shape, roofId, inert, onClick }: DormerMeshProps) 
         {...common}
       />
       {/* The window's own z runs out of the front, down the face. */}
-      <group position={[centre.x, centre.y, centre.z]} rotation={[0, Math.atan2(out.x, out.z), 0]}>
+      <group position={[centre.x, centre.y, centre.z]} rotation={[0, Math.atan2(out.x, out.z), 0]} {...(windowToo ? picked : NOT_PICKED)}>
         {windowParts.map((part, i) => (
           <WindowPart key={i} part={part} frame={frame} pane={pane} inert={inert} owner={`dormer:${roofId}:${dormer.id}`} />
         ))}
@@ -113,7 +121,7 @@ const facePlane = new Plane()
 const hit = new Vector3()
 
 /** The handle at a dormer's front middle: dragged, the front's middle follows the pointer over the face, where it fits. */
-function DormerHandle({ roof, dormer, shape, top, faces }: { roof: RoofShape; dormer: Dormer; shape: DormerShape; top: number; faces?: readonly EdgeFace[] }) {
+function DormerHandle({ roof, dormer, shape, top, faces, crowd }: { roof: RoofShape; dormer: Dormer; shape: DormerShape; top: number; faces?: readonly EdgeFace[]; crowd: HandleCrowd }) {
   const drag = (event: ThreeEvent<PointerEvent>, from: RoofShape): RoofShape | null => {
     const moving = from.dormers?.find((d) => d.id === dormer.id)
     const face = roofFaces(from, top, faces).find((f) => f.plane === shape.face.plane)
@@ -132,7 +140,23 @@ function DormerHandle({ roof, dormer, shape, top, faces }: { roof: RoofShape; do
       radius={HANDLE_RADIUS}
       label="Move dormer"
       drag={drag}
+      onPick={() => takeDormer(roof.id, dormer.id)}
+      crowd={crowd}
+      rank={ALWAYS}
     />
+  )
+}
+
+/** v57: the handles at one dormer of the selected roof: the ball that moves it, and its size arrows while it is held. */
+function DormerHandles(props: Omit<Parameters<typeof DormerHandle>[0], 'crowd'>) {
+  const { roof, dormer, shape } = props
+  const crowd = useHandleCrowd()
+  const held = useHeldDormer((s) => s.held?.roofId === roof.id && s.held.dormerId === dormer.id)
+  return (
+    <>
+      <DormerHandle {...props} crowd={crowd} />
+      {held ? <DormerArrows roof={roof} dormer={dormer} shape={shape} crowd={crowd} /> : null}
+    </>
   )
 }
 
@@ -157,12 +181,20 @@ export function RoofDormers({ roof, shown, top, faces: key, inert, onClick }: { 
   }, [shown, fitted])
   const handles = useUI((s) => s.tool === 'select' && s.selection?.kind === 'roof' && s.selection.id === roof.id)
   const stored = useHouse((s) => s.doc.roofs[roof.id] !== undefined)
+  // v57: none on what is locked, which its lock keeps as it is.
+  const shut = useIsShut('roof', roof)
+  const handled = handles && stored && !inert && !shut
+  /** v57: a click on a dormer takes it where its roof is selected already; any other is the roof's, as it was. */
+  const click = (id: string) => (event: ThreeEvent<MouseEvent>) => {
+    if (event.delta <= clickSlop() && handled && useDormerPlacing.getState().roofId === null && takeDormer(roof.id, id)) event.stopPropagation()
+    else onClick?.(event)
+  }
   return (
     <>
       {fitted.map(({ dormer, shape }) => (
-        <DormerMesh key={dormer.id} dormer={dormer} shape={shape} roofId={roof.id} inert={inert} onClick={onClick} />
+        <DormerMesh key={dormer.id} dormer={dormer} shape={shape} roofId={roof.id} inert={inert} onClick={onClick && click(dormer.id)} windowToo={handled} />
       ))}
-      {handles && stored && !inert ? fitted.map(({ dormer, shape }) => <DormerHandle key={dormer.id} roof={roof} dormer={dormer} shape={shape} top={top} faces={faces} />) : null}
+      {handled ? fitted.map(({ dormer, shape }) => <DormerHandles key={dormer.id} roof={roof} dormer={dormer} shape={shape} top={top} faces={faces} />) : null}
     </>
   )
 }

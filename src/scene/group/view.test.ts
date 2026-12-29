@@ -89,7 +89,7 @@ describe('under', () => {
   it('finds nothing off to the side', () => {
     const { scene, view, box } = setup()
     box(tagged(scene, 'w'), 0)
-    expect(view.under({ x: 11, y: 21 })).toEqual({ handle: false, tag: null, point: null })
+    expect(view.under({ x: 11, y: 21 })).toEqual({ handle: false, ring: false, tag: null, point: null })
   })
 })
 

@@ -89,6 +89,14 @@ let castersChanged = -Infinity
 /** v55: when something of the house that casts was last drawn changed (performance.now()): Bounced light keeps out of such pictures. */
 export const castersChangedAt = (): number => castersChanged
 
+let lost = false
+/**
+ * v57: render data of casters was thrown away, their shadows' with it (Bounced light coming on, a batch at a time). The
+ * shadow is then drawn once more, though nothing in it changed, and makes the batch's again: left to the next thing that
+ * moves, it made that of the whole house in one picture, the first of a drag (60 ms in the 40-room house).
+ */
+export const shadowsLost = (): void => void (lost = true)
+
 /**
  * Keeps `sun`'s shadow from being drawn when nothing in it changed since it last was. `onChange` hears of each change,
  * and whether it was the house's, not the sun's alone. v53: the same for `street`, the light whose shadow is the
@@ -106,8 +114,11 @@ export function keepShadow(sun: DirectionalLight, scene: Scene, onChange?: (hous
   let streetDrawnTo: unknown = null
   sun.shadow.autoUpdate = false
   sun.shadow.needsUpdate = true
+  const { name } = scene
   // three calls this once every matrix is up to date and before any shadow is drawn, in both renderers.
   const look = () => {
+    // v57: the outlines draw the scene twice more, under names of their own, with no light in it: nothing to look for there.
+    if (scene.name !== name) return
     addSun(light, sun)
     const ofStreet: Mesh[] = []
     eachCaster(scene, (mesh) => {
@@ -117,14 +128,16 @@ export function keepShadow(sun: DirectionalLight, scene: Scene, onChange?: (hous
     const house = casters.finish()
     if (house) castersChanged = performance.now()
     const changed = light.finish() || house
+    const again = lost
+    lost = false
     // A shadow map not made yet, or made anew, has nothing in it.
     const map = sun.shadow.map
-    if (changed || map === null || map !== drawnTo) sun.shadow.needsUpdate = true
+    if (changed || again || map === null || map !== drawnTo) sun.shadow.needsUpdate = true
     drawnTo = map
-    const streetChanged = street !== undefined && lookAtStreet(street, ofStreet)
+    const streetChanged = street !== undefined && lookAtStreet(street, ofStreet, again)
     if (changed || streetChanged) onChange?.(house)
   }
-  const lookAtStreet = (its: DirectionalLight, meshes: readonly Mesh[]): boolean => {
+  const lookAtStreet = (its: DirectionalLight, meshes: readonly Mesh[], again: boolean): boolean => {
     // Rounded: the sun's light stands elsewhere for another house, and its direction, worked out again, is a hair off.
     for (const value of towardsSun(sun, toSun)) daylight.add(Math.round(value * 1e6))
     for (const mesh of meshes) addCaster(neighbours, mesh)
@@ -132,7 +145,7 @@ export function keepShadow(sun: DirectionalLight, scene: Scene, onChange?: (hous
     const changed = daylight.finish() || moved
     if (changed) fitStreet(its, sun, meshes)
     const { map } = its.shadow
-    if (changed || map === null || map !== streetDrawnTo) its.shadow.needsUpdate = true
+    if (changed || again || map === null || map !== streetDrawnTo) its.shadow.needsUpdate = true
     streetDrawnTo = map
     return changed
   }

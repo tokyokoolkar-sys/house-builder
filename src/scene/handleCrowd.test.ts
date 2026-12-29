@@ -1,7 +1,7 @@
 // Handles that stand close together: which are left out (SPEC v55 rule 32).
 import { Object3D, OrthographicCamera } from 'three'
 import { describe, expect, it } from 'vitest'
-import { HandleCrowd } from './handleCrowd'
+import { ALWAYS, HandleCrowd } from './handleCrowd'
 
 /** A 200 px square screen where one unit is one pixel. */
 const camera = new OrthographicCamera(-100, 100, 100, -100, 0.1, 100)
@@ -33,6 +33,11 @@ describe('HandleCrowd', () => {
 
   it('one left out takes no room from the next', () => {
     expect(shown([['swing', 4, 0], ['landing', 3, 30], ['width', 1, 60]])).toEqual(['swing', 'width'])
+  })
+
+  it('those that never wait stand close together, take the room of the rest, and go while another is held', () => {
+    expect(shown([['height', ALWAYS, 0], ['end', 4, 10], ['thickness', ALWAYS, 20]])).toEqual(['height', 'thickness'])
+    expect(shown([['height', ALWAYS, 0], ['end', 4, 10, true]])).toEqual(['end'])
   })
 
   it('while one is held it stays, and the others go', () => {

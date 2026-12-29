@@ -2,6 +2,13 @@
 import { mixSeed } from '../../core/random'
 import { drawBox, linear, plantBody, type PlantBody, type PlantMesh, type PlantSpec } from './plantBody'
 
+/** What is to be grown: a plant, or a planter with its planting. */
+export interface PlantOrder {
+  planter: boolean
+  spec: PlantSpec
+}
+export const grownBody = ({ planter, spec }: PlantOrder): PlantBody => (planter ? planterBody(spec) : plantBody(spec))
+
 const CLAY_BOX = linear('#b98a6c')
 const SOIL = linear('#6f6350')
 

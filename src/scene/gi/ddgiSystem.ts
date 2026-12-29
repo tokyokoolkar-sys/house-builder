@@ -64,7 +64,7 @@ import {
 import { surfaceAlbedo } from './albedo'
 import { ClusterTree } from './clusterTree'
 import { isWithin, sweepAfter } from '../afterCompile'
-import { outlinesLost } from '../highlight/outlineAhead'
+import { drawingAgain, renderDataLost } from '../highlight/outlineAhead'
 import { REASSIGNED_BY_VIEW } from '../sky/LightPool'
 import { skyOf } from '../sky/sunLight'
 import { houseBounds } from '../sky/sunLight'
@@ -233,6 +233,11 @@ const SUN_RESET_CHANGE = 0.01
  * (a mesh's main and shadow draws), so all 600 of the 40-room house in one frame took 80 ms; 60 kept each frame under 30
  */
 const SWITCH_BATCH = 60
+/**
+ * v57: a batch waits until the outlines and the sun's shadow are drawn again with the one before it, each in a picture of its
+ * own: this many at most, as an outline with nothing in view to draw waits for longer
+ */
+const BATCH_WAIT = 4
 /** a lamp that moves further than this (m), or changes by more than this share, is a light step */
 const LAMP_RESET_MOVE = 0.01
 const LAMP_RESET_CHANGE = 0.01
@@ -1226,6 +1231,8 @@ export class DDGISystem implements GlassHost {
   layout: ProbeLayout = probeLayout(new Box3())
   raysPerProbe = DEFAULT_RAYS
   enabled = false
+  /** how many more pictures the next batch may wait (refreshBatch) */
+  private batchWait = 0
   frames = 0
   resets = 0
   bvhBuilds = 0
@@ -1732,7 +1739,7 @@ export class DDGISystem implements GlassHost {
    * 1. the shaders are compiled ahead (compileAhead), in the background;
    * 2. every lit material is marked for the probes (PROBE_MARK), which changes its shader's key but nothing drawn:
    *    three keeps each mesh's render data, made with the old key, until the material changes. The meshes' render
-   *    data is then made again a batch a frame (SWITCH_BATCH meshes, see refreshMesh), finding the new shaders
+   *    data is then made again a batch at a time (SWITCH_BATCH meshes, BATCH_WAIT frames), finding the new shaders
    *    compiled; probeShare is still 0, so they draw exactly as before. Making it again for every mesh of the 40-room
    *    house in one frame cost about 80 ms, and 50 is the line;
    * 3. with every mesh done, probeShare goes to 1 and the hemisphere off, in one frame: the probes' light.
@@ -1780,7 +1787,7 @@ export class DDGISystem implements GlassHost {
     }
     if (this.phase !== 'switching') return
     this.followMaterials()
-    if (this.refreshBatch() > 0) return
+    if (this.refreshBatch()) return
     this.phase = 'on'
     this.engaged = true
     this.uniforms.probeShare.value = 1
@@ -1832,7 +1839,7 @@ export class DDGISystem implements GlassHost {
     const step = () => {
       // Turned on again: the warm-up goes on making the rest again (see frame), and the classes stay.
       if (this.phase !== 'leaving') return
-      if (this.refreshBatch() > 0) {
+      if (this.refreshBatch()) {
         nextFrame(step)
         return
       }
@@ -1872,13 +1879,20 @@ export class DDGISystem implements GlassHost {
     this.refreshing = spreadByShadowKey(drawn, SWITCH_BATCH)
   }
 
-  /** Makes the next SWITCH_BATCH meshes' render data again; returns how many. */
-  private refreshBatch(): number {
+  /** Makes the next SWITCH_BATCH meshes' render data again, once the last ones are drawn; returns whether it is still at it. */
+  private refreshBatch(): boolean {
+    if (this.batchWait > 0 && drawingAgain()) {
+      this.batchWait -= 1
+      return true
+    }
+    this.batchWait = 0
     const batch = this.refreshing.splice(0, SWITCH_BATCH)
+    if (batch.length === 0) return false
     for (const mesh of batch) refreshMesh(mesh)
-    // The outlines draw with render data of their own, which went too.
-    if (batch.length) outlinesLost()
-    return batch.length
+    // The outlines and the sun's shadows draw with render data of their own, which went too.
+    renderDataLost()
+    this.batchWait = BATCH_WAIT
+    return true
   }
 
   /**

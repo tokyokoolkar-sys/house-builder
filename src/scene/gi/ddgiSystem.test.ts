@@ -1405,6 +1405,31 @@ describe('the GlassHost (v35 P1)', () => {
     system.dispose()
   })
 
+  it('v57: the next batch waits until the outlines and the shadow are drawn again with the last one, and not for ever', () => {
+    const scene = new Scene()
+    const meshes = Array.from({ length: 130 }, () => new Mesh(new BoxGeometry(), new MeshStandardMaterial()))
+    for (const mesh of meshes) mesh.frustumCulled = false
+    scene.add(...meshes)
+    const system = new DDGISystem(stubRenderer() as never, scene, { content: () => null })
+    const outlines = { soft: { selectedObjects: [], whole: false }, strong: { selectedObjects: [], whole: false } }
+    let refreshed = 0
+    for (const mesh of meshes) mesh.addEventListener('dispose', () => refreshed++)
+    system.setEnabled(true)
+    ;(system as unknown as { phase: string }).phase = 'on'
+    const picture = (of: Scene) => {
+      system.frame()
+      drawWithOutline(outlines, of, new PerspectiveCamera(), () => undefined)
+      return refreshed
+    }
+    system.queueRefresh(meshes)
+    expect([1, 2, 3, 4, 5].map(() => picture(scene))).toEqual([60, 60, 60, 60, 120])
+    // An outline with nothing in view to draw goes on waiting; the batch does not.
+    const nothing = new Scene()
+    expect([1, 2, 3, 4, 5].map(() => picture(nothing))).toEqual([120, 120, 120, 120, 130])
+    for (let i = 0; i < 4; i++) picture(scene)
+    system.dispose()
+  })
+
   it.each(['on', 'being turned on'])('has both outlines make theirs again too, unseen, after every batch and only then, while %s', (when) => {
     const scene = new Scene()
     const meshes = Array.from({ length: 70 }, () => new Mesh(new BoxGeometry(), new MeshStandardMaterial()))

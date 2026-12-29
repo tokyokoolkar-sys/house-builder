@@ -3,6 +3,7 @@ import { useEffect } from 'react'
 import { useToolKey } from '../../core/toolKeys'
 import { useUI } from '../../core/ui'
 import { endFurnitureDrag, useFurnitureDrag } from './furnitureDrag'
+import { FurnitureArrows } from './FurnitureArrows'
 import { FurnitureMeshes } from './FurnitureMeshes'
 import { FurnitureTool } from './FurnitureTool'
 import { ZonesLayer } from './ZonesLayer'
@@ -20,12 +21,15 @@ function SelectedFurniture() {
 
 export function FurnitureLayer() {
   const tool = useUI((s) => s.tool)
+  const editing = useUI((s) => s.editing)
   return (
     <>
       <FurnitureMeshes />
       <ZonesLayer />
       {tool === 'furniture' ? <FurnitureTool /> : null}
       {tool === 'select' ? <SelectedFurniture /> : null}
+      {/* v57 (SPEC v57 rule 16) */}
+      {tool === 'select' && !editing ? <FurnitureArrows /> : null}
     </>
   )
 }

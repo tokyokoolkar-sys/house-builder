@@ -3,13 +3,14 @@
 // refused wherever drawing it there would be.
 import { LOCKED, lockedIn, lockedWallChanged } from '../../core/lockFlags'
 import { distance } from '../../core/geometry'
+import { lotHalf } from '../../core/lot'
 import type { FreeShape, HouseDoc, Id, Opening, Vec2, Wall } from '../../core/types'
 import { spanEndsAt } from '../openings/corner'
 import { specProblem } from '../openings/placement'
 import { standingOf } from '../openings/runs'
 import { followWalls, onWallAt, shapesOn } from '../shapes/attach'
 import { arcLength } from './arc'
-import { edited } from './graph'
+import { edited, onLot } from './graph'
 import { formatMetres } from './label'
 import { healJoints, placeWall } from './place'
 import { samePoint } from './planar'
@@ -17,9 +18,15 @@ import { samePoint } from './planar'
 /** a wall end this close to a point is at it, metres */
 const SAME_END = 0.001
 /** no wall may be left shorter than this, measured end to end */
-const MIN_WALL = 0.1
+export const MIN_WALL = 0.1
 /** float noise in a distance */
 const SLACK = 1e-9
+/** v57: 100 m halved so often is under a thousandth of a millimetre */
+const ARC_HALVINGS = 40
+/** v57: how finely the way to the lot's edge is looked along for the place where a bow leaves the lot */
+const BOW_STEPS = 64
+/** and how far before that place it stops, metres */
+const BOW_CLEAR = 1e-6
 export const NO_WALL = 'No wall ends here'
 export const TOO_SHORT = 'A wall must be at least 0.1 m long'
 
@@ -60,6 +67,58 @@ function withEndAt(wall: Wall, end: 'a' | 'b', to: Vec2): Wall {
  */
 export function movedWalls(doc: HouseDoc, levelId: Id, from: Vec2, to: Vec2): Wall[] {
   return wallsEndingAt(doc, levelId, from).map(({ wallId, end }) => withEndAt(doc.walls[wallId], end, to))
+}
+
+/** The wall's other end, and the way to this one. */
+function chordTo(wall: Wall, end: 'a' | 'b'): { from: Vec2; way: Vec2 } {
+  const [from, to] = end === 'a' ? [wall.b, wall.a] : [wall.a, wall.b]
+  const chord = distance(from, to)
+  return { from, way: { x: (to.x - from.x) / chord, z: (to.z - from.z) / chord } }
+}
+
+/**
+ * v57 (SPEC v57 rule 14): how short and how long the wall can be made at that end, which goes along its chord: from the shortest
+ * wall there is to where it meets the lot's edge. A curved one stops where its bow would leave the lot, as the house refuses it there.
+ */
+export function lengthsTo(doc: HouseDoc, wall: Wall, end: 'a' | 'b'): { min: number; max: number } {
+  const { from, way } = chordTo(wall, end)
+  const half = lotHalf(doc)
+  const room = (axis: 'x' | 'z') => (way[axis] === 0 ? Infinity : (Math.sign(way[axis]) * half[axis] - from[axis]) / way[axis])
+  const reaching = (far: number) => withEndAt(wall, end, { x: from.x + way.x * far, z: from.z + way.z * far })
+  const now = distance(wall.a, wall.b)
+  const upTo = (last: number): number => {
+    if (wall.bulge === 0) return last
+    let fits = now
+    let off = last
+    for (let i = 1; i <= BOW_STEPS; i++) {
+      off = i === BOW_STEPS ? last : now + ((last - now) * i) / BOW_STEPS
+      if (!onLot(doc, reaching(off))) break
+      fits = off
+    }
+    for (let i = 0; fits !== off && i < ARC_HALVINGS; i++) {
+      const middle = (fits + off) / 2
+      if (onLot(doc, reaching(middle))) fits = middle
+      else off = middle
+    }
+    // A hair before that: a length is turned back into a place for its end, and is not to be over by a rounding.
+    return fits === last ? last : fits + Math.sign(now - fits) * BOW_CLEAR
+  }
+  return { min: arcLength(reaching(upTo(MIN_WALL))), max: arcLength(reaching(upTo(Math.min(room('x'), room('z'))))) }
+}
+
+/** v57 (SPEC v57 rule 14): where that end stands for the wall to be `length` long, along its chord: the other end and how far it bows stay. */
+export function endForLength(wall: Wall, end: 'a' | 'b', length: number): Vec2 {
+  const { from, way } = chordTo(wall, end)
+  const at = (far: number): Vec2 => ({ x: from.x + way.x * far, z: from.z + way.z * far })
+  if (wall.bulge === 0) return at(length)
+  // The longer the chord, the longer the arc over it, and never shorter than the chord.
+  let [short, long] = [0, length]
+  for (let i = 0; i < ARC_HALVINGS; i++) {
+    const middle = (short + long) / 2
+    if (arcLength(withEndAt(wall, end, at(middle))) < length) short = middle
+    else long = middle
+  }
+  return at(long)
 }
 
 /** What a drag's label says: the moved walls' new lengths, like "4.5 m · 3 m". */

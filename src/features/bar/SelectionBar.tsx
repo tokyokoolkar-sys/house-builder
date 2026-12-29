@@ -174,7 +174,7 @@ function MoreButton() {
 }
 
 function Bar({ thing }: { thing: BarThing }) {
-  const { Also, turns, held } = thingRecord(thing.kind)!
+  const { Also, turns, held, More } = thingRecord(thing.kind)!
   const name = useHouse((s) => nameOfThing(s.doc, thing))
   const label = useHouse((s) => nameOfThing(s.doc, thing.ids ? thing : { ...thing, count: 1 }))
   const place = useRef<HTMLDivElement>(null)
@@ -201,7 +201,8 @@ function Bar({ thing }: { thing: BarThing }) {
           ) : null}
           {Also ? <Also id={thing.id} ids={thing.ids} /> : null}
           <Swatches thing={thing} />
-          <MoreButton />
+          {/* What is only held has in More what its own kind puts there, and no more. */}
+          {held && !More ? null : <MoreButton />}
         </div>
         <Line thing={thing} />
       </div>

@@ -1,8 +1,8 @@
 // Every rule here is held against the whole drawing: whatever has a corner over the outlined object on screen must be drawn.
-import { BoxGeometry, Camera, Frustum, InstancedBufferGeometry, InstancedMesh, LineSegments, Matrix4, Mesh, MeshBasicMaterial, OrthographicCamera, PerspectiveCamera, Scene, Sprite, Vector3, WebGPUCoordinateSystem, type Object3D } from 'three'
+import { BoxGeometry, Camera, Frustum, InstancedBufferGeometry, InstancedMesh, LineSegments, Matrix4, Mesh, MeshBasicMaterial, OrthographicCamera, PerspectiveCamera, Raycaster, Scene, Sprite, Vector3, WebGPUCoordinateSystem, type Object3D } from 'three'
 import type OutlineNode from 'three/examples/jsm/tsl/display/OutlineNode.js'
 import { describe, expect, it } from 'vitest'
-import { mayLieIn, overOnly, viewOver } from './outlineOver'
+import { mayLieIn, mayStandBefore, overOnly, sidesOf, viewOver } from './outlineOver'
 
 const paint = new MeshBasicMaterial()
 const [W, H] = [1280, 720]
@@ -171,6 +171,74 @@ describe('what may lie over an outlined object', () => {
   })
 })
 
+/** The points of a mesh in the world: its corners, and some within each face. */
+function surface(mesh: Mesh): Vector3[] {
+  const position = mesh.geometry.getAttribute('position')
+  const index = mesh.geometry.getIndex()!
+  const out: Vector3[] = []
+  for (let i = 0; i < index.count; i += 3) {
+    const corners = [0, 1, 2].map((k) => new Vector3().fromBufferAttribute(position, index.getX(i + k)).applyMatrix4(mesh.matrixWorld))
+    for (const [a, b, c] of [[1, 0, 0], [0, 1, 0], [0, 0, 1], [0.4, 0.3, 0.3], [0.1, 0.8, 0.1]]) out.push(new Vector3().addScaledVector(corners[0], a).addScaledVector(corners[1], b).addScaledVector(corners[2], c))
+  }
+  return out
+}
+
+// v57
+describe('what may stand before an outlined object', () => {
+  it.each([1, 2, 3, 4, 5, 6])('is all drawn: no line of sight to it meets one that was left out (%i)', (seed) => {
+    const roll = dice(seed * 104729)
+    let left = 0
+    for (let i = 0; i < 6; i++) {
+      const outlined = many(roll, 6).slice((i % 4) + 1, (i % 4) + 3)
+      const others = many(roll, 40)
+      const from: [number, number, number] = [roll(-18, 18), roll(-3, 12), roll(-18, 18)]
+      for (const camera of [eye(from), looking(new OrthographicCamera(-16, 16, 9, -9, 0.1, 100), from), looking(new OrthographicCamera(-16, 16, 9, -9, 0.1, 100), [0, 0, 20])]) {
+        const sides = sidesOf(outlined, camera)
+        const out = others.filter((mesh) => !mayStandBefore(sides, mesh, mesh.material))
+        left += out.length
+        const ray = new Raycaster()
+        const back = camera.getWorldDirection(new Vector3()).negate()
+        for (const point of outlined.flatMap(surface)) {
+          // From the point towards the eye.
+          if (camera instanceof PerspectiveCamera) ray.set(point, camera.position.clone().sub(point).normalize())
+          else ray.set(point, back)
+          ray.far = camera instanceof PerspectiveCamera ? camera.position.distanceTo(point) : Infinity
+          expect(ray.intersectObjects(out, false)).toEqual([])
+        }
+      }
+    }
+    expect(left).toBeGreaterThan(200)
+  })
+
+  it('is what is over a roof, not what is under it, seen from above; and the other way about from below', () => {
+    const [roof, over, under] = [box([0, 6, 0], [10, 1, 10]), box([0, 8, 0]), box([0, 4, 0])]
+    const drawn = (from: [number, number, number]) => [over, under].map((mesh) => mayStandBefore(sidesOf([roof], eye(from)), mesh, paint))
+    expect(drawn([9, 14, 9])).toEqual([true, false])
+    expect(drawn([9, 1, 9])).toEqual([false, true])
+    // Level with it, either may.
+    expect(drawn([20, 6, 0])).toEqual([false, false])
+    expect(mayStandBefore(sidesOf([roof], eye([20, 6, 0])), box([8, 6, 0]), paint)).toBe(true)
+  })
+
+  it('is what touches it too, and a hair past it', () => {
+    const drawn = (gap: number) => mayStandBefore(sidesOf([box([0, 0, 0])], eye([0, 9, 3])), box([0, -1 - gap, 0]), paint)
+    expect([drawn(0), drawn(0.04), drawn(0.06)]).toEqual([true, true, false])
+  })
+
+  it('is everything where a bound cannot be trusted', () => {
+    const camera = eye([0, 9, 3])
+    const under: [number, number, number] = [0, -5, 0]
+    const everywhere = box([0, 0, 0])
+    everywhere.frustumCulled = false
+    const lines = new LineSegments(new BoxGeometry(), paint)
+    lines.position.set(...under)
+    lines.updateMatrixWorld()
+    const sides = sidesOf([box([0, 0, 0])], camera)
+    expect([mayStandBefore(sides, box(under), paint), mayStandBefore(sides, lines, paint), mayStandBefore(sides, box([NaN, 0, 0]), paint)]).toEqual([false, true, true])
+    for (const [chosen, by] of [[everywhere, camera], [box([NaN, 0, 0]), camera], [box([0, 0, 0]), new Camera()]] as const) expect(mayStandBefore(sidesOf([chosen], by), box(under), paint)).toBe(true)
+  })
+})
+
 describe("three's outline, drawing only what may lie over what it outlines", () => {
   /** a stand-in for the node: it asks for the rest of the house, then for what it outlines, as three's does */
   function made() {
@@ -214,6 +282,13 @@ describe("three's outline, drawing only what may lie over what it outlines", () 
   it('leaves out of its depth what lies beside, and outlines the whole object', () => {
     const { chosen, before, draw } = made()
     expect(draw()).toEqual([[before], [chosen]])
+    expect(draw()).toEqual([[before], [chosen]])
+  })
+
+  it('and what lies past it', () => {
+    const { chosen, before, beside, draw } = made()
+    beside.position.set(0, 0, -3)
+    beside.updateMatrixWorld()
     expect(draw()).toEqual([[before], [chosen]])
   })
 

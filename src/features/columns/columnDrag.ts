@@ -1,12 +1,14 @@
-// A drag of one column, by its body (move) or one of its handles (height, width). The dragged column is only
+// A drag of one column, by its body (move) or one of its handles (height, width, v57: base). The dragged column is only
 // drawn until the button is released; release commits it as one undo step. Esc or a tool switch drops it.
 import type { ThreeEvent } from '@react-three/fiber'
 import { create } from 'zustand'
+import { bottomOf } from '../../core/levels'
+import { setBase } from '../../core/standing'
 import { useHouse } from '../../core/store'
 import type { Column, HouseDoc, Id, Vec2 } from '../../core/types'
 import { clickSlop, fingerCancelled } from '../../core/pointer'
 
-export type ColumnDragKind = 'move' | 'height' | 'width'
+export type ColumnDragKind = 'move' | 'height' | 'width' | 'base'
 
 /**
  * Where a move grabbed the column: the height of the press, and the column's centre relative to the
@@ -30,7 +32,7 @@ export interface ColumnDrag {
   doc: HouseDoc
 }
 
-const LABELS: Record<ColumnDragKind, string> = {
+const LABELS: Record<Exclude<ColumnDragKind, 'base'>, string> = {
   move: 'Move column',
   height: 'Resize column',
   width: 'Resize column',
@@ -94,6 +96,8 @@ function applyDrag({ id, kind, column, doc }: ColumnDrag): void {
   const house = useHouse.getState()
   const saved = house.doc.columns[id]
   if (!saved || house.doc !== doc) return
+  // v57: how high it stands is the card's own change, with its limits and its shortening.
+  if (kind === 'base') return void setBase('column', id, bottomOf(column))
   const unchanged =
     saved.at.x === column.at.x &&
     saved.at.z === column.at.z &&

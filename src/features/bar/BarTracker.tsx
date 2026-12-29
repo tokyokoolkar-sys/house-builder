@@ -4,14 +4,11 @@
 import { useFrame, useThree } from '@react-three/fiber'
 import { useEffect, useRef } from 'react'
 import { Vector3, type Camera, type Object3D } from 'three'
-import { unfollowed } from '../follow/group'
 import { useHouse } from '../../core/store'
-import type { HouseDoc } from '../../core/types'
 import { isEditing, useUI } from '../../core/ui'
 import { selectionHidden } from '../../core/visibility'
 import { createDragWatch } from '../../scene/dragWatch'
-import { groupClip } from '../../scene/group/gestures'
-import { ringOf } from '../../scene/group/math'
+import { turningRing } from '../../scene/group/gestures'
 import { ARROW_REACH } from '../../scene/handleNumbers'
 import { meshesOf } from '../../scene/highlight/pickMeshes'
 import { numbersStraightOut } from '../../scene/numberFrame'
@@ -41,11 +38,9 @@ interface Extent {
   ring: Vector3[]
 }
 
-/** The turning ring, in edit mode. */
-function ringPoints(doc: HouseDoc): Vector3[] {
-  const ui = useUI.getState()
-  const movable = isEditing(ui) ? unfollowed(doc, ui.selected) : []
-  const ring = movable.length > 0 ? ringOf(doc, groupClip(doc, movable)) : null
+/** The turning ring, in edit mode. v57: without it, it is there all the time and thin, and the bar may cross it. */
+function ringPoints(): Vector3[] {
+  const ring = isEditing(useUI.getState()) ? turningRing() : null
   if (!ring) return []
   return Array.from({ length: RING_POINTS }, (_, i) => {
     const angle = (i / RING_POINTS) * Math.PI * 2
@@ -58,7 +53,7 @@ function extentOf(scene: Object3D): Extent {
   const thing = barThing()
   const held = thingRecord(thing?.kind)?.held
   const selected = held ? [] : useUI.getState().selected
-  const extent: Extent = { points: outermost(meshesOf(scene, doc, selected)), handles: [], ring: held ? [] : ringPoints(doc) }
+  const extent: Extent = { points: outermost(meshesOf(scene, doc, selected)), handles: [], ring: held ? [] : ringPoints() }
   if (held) for (const { x, y, z } of thingRecord(thing!.kind)?.outline?.(doc, thing!.id) ?? []) extent.points.push(new Vector3(x, y, z))
   // What no mesh shows counts too: the outline of an opening.
   for (const one of selected) {

@@ -112,6 +112,12 @@ function giveUp(target: EventTarget, pointerId: number): void {
   target.dispatchEvent(cancel)
 }
 
+/**
+ * v57: gives up the drags a press has started that has since turned out to be another's (the turning ring's), as a second finger does:
+ * every drag ends uncommitted on such a cancel, and nothing else hears it.
+ */
+export const giveUpDrags = (pointerId: number, target: EventTarget = window): void => giveUp(target, pointerId)
+
 function fingerDown(target: EventTarget, event: FingerEvent): void {
   if (!isFinger(event)) return
   // The primary finger starts a touch of its own: anything still listed was lost on the way (a release never seen).

@@ -1,23 +1,29 @@
-// The selected shape's rings in edit mode (SPEC v10 Q12): drag one round to turn the shape about that ring's axis,
-// in 15° steps (Shift, v56 or Alt: 0.1°). The shape shows the turn through the shape drag store and the release commits it,
+// The selected shape's rings, in edit mode all of them (SPEC v10 Q12) and without it the flat one (SPEC v57 rule 17): drag one
+// round to turn the shape about that ring's axis, in 15° steps (Shift, v56 or Alt: 0.1°). The shape shows the turn through the shape drag store and the release commits it,
 // "Turn shape"; Escape, a lost pointer or a house changed since the press give it up. Each ring is drawn by the
 // group's TurnRing laid across its axis, and taken hold of within a few pixels of it on screen, as the group's is.
 import { useThree, type ThreeEvent } from '@react-three/fiber'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Plane, Vector3, type Camera, type Intersection, type Mesh, type Raycaster } from 'three'
+import { Matrix4, Plane, Ray, Vector3, type Camera, type Intersection, type Mesh, type Raycaster } from 'three'
 import { useLevelPlace } from '../../core/levels'
 import { fineHeld } from '../../core/noSnap'
 import { useHouse } from '../../core/store'
+import { addHeld } from '../../core/stickyKeys'
 import { useToolKey } from '../../core/toolKeys'
 import type { FreeShape, HouseDoc } from '../../core/types'
-import { turnDegrees } from '../../scene/group/math'
+import { isAway, turnDegrees } from '../../scene/group/math'
 import { TurnRing } from '../../scene/group/TurnRing'
-import { angleOnRing, ringBasis, ringPoint, shapeRings, turnedShape, wrapAngle, type ShapeRing } from './rings'
-import { endShapeDrag, previewShape } from './shapeDrag'
+import { keepClick } from '../../scene/handleSession'
+import { SHAPE_RING } from '../../scene/isHandle'
+import { shapeLocalBounds, shapePose } from './geometry'
+import { angleOnRing, ringBasis, ringPoint, shapeRings, turnedShape, wrapAngle, type ShapeRing, type TurnAxis } from './rings'
+import { endShapeDrag, previewShape, useShapeDrag } from './shapeDrag'
 import { clickSlop, touchScale } from '../../core/pointer'
 
 /** how near the pointer has to be to a ring to take hold of it, as for the group's ring */
 const RING_REACH_PX = 8
+/** v57: and to the flat one while it stands round the arrows, as to the group's */
+const QUIET_REACH_PX = 6
 /** the ring is measured on screen as this many straight pieces */
 const RING_STEPS = 64
 /**
@@ -27,10 +33,19 @@ const RING_STEPS = 64
 const EDGE_ON = 0.25
 /** radians, to measure the ring's direction on screen where it was taken */
 const TANGENT_STEP = 0.01
+/** v57: behind every arrow the pointer is on, whose own distance is a thousandth of its miss in metres; still a handle's (isHandle) */
+const BEHIND_ARROWS = 0.01
 /** what the far half of a ring is marked down by, in pixels: seen edge-on it lies over the near half, which is meant */
 const FAR_HALF_PX = 1
 /** where the ring runs at the eye there is no telling which way the pointer means: no hold under this, in pixels a radian */
 const MIN_TANGENT_PX = 2
+
+/** v57: which ring a number is at, where a shape has all of them */
+const WORDS: Record<TurnAxis, string> = { yaw: 'Turn', pitch: 'Lean', roll: 'Roll' }
+/** without the noise of having been kept in radians */
+const inDegrees = (radians: number) => Number(((radians * 180) / Math.PI).toFixed(6)) + 0
+const inRadians = (degrees: number) => (degrees * Math.PI) / 180
+const storedDegrees = (degrees: number) => inDegrees(wrapAngle(inRadians(degrees)))
 
 interface Pixel {
   x: number
@@ -68,6 +83,12 @@ function nearestOnScreen(ring: ShapeRing, basis: ReturnType<typeof ringBasis>, c
   return best
 }
 
+const inverse = new Matrix4()
+const own = new Ray()
+/** Whether a ray meets the box round a shape. */
+const onShape = (ray: Ray, shape: FreeShape): boolean =>
+  own.copy(ray).applyMatrix4(inverse.copy(shapePose(useHouse.getState().doc, shape)).invert()).intersectsBox(shapeLocalBounds(shape))
+
 interface Session {
   end: (commit: boolean) => void
   /** the press, in client pixels */
@@ -84,11 +105,14 @@ interface Session {
   degrees: number
 }
 
-function TurningRing({ ring, shape }: { ring: ShapeRing; shape: FreeShape }) {
+/** `quiet`: it stands round the shape's arrows, so it is thin until it is pointed at and lets them go first. */
+function TurningRing({ ring, shape, quiet }: { ring: ShapeRing; shape: FreeShape; quiet: boolean }) {
   const get = useThree((s) => s.get)
   const session = useRef<Session | null>(null)
   const [hovered, setHovered] = useState(false)
   const [held, setHeld] = useState<number | null>(null)
+  // An arrow or the shape's own drag has it, which is then shown elsewhere; only pressed, it is not.
+  const carried = useShapeDrag(({ drag }) => drag !== null && (!drag.grip || isAway(drag.shape, drag.doc.shapes[drag.id]))) && held === null
   const basis = useMemo(() => ringBasis(ring.normal), [ring.normal])
   const plane = useMemo(
     () => new Plane().setFromNormalAndCoplanarPoint(new Vector3(ring.normal.x, ring.normal.y, ring.normal.z), new Vector3(ring.centre.x, ring.centre.y, ring.centre.z)),
@@ -104,23 +128,30 @@ function TurningRing({ ring, shape }: { ring: ShapeRing; shape: FreeShape }) {
         const { size } = get()
         const pointer = onScreen(raycaster.ray.at(1, new Vector3()), camera, size)
         const near = pointer && nearestOnScreen(ring, basis, camera, size, pointer)
-        if (!near || near.pixels > RING_REACH_PX * touchScale()) return
-        intersects.push({ distance: near.pixels / 1e5, point: ringPoint(ring, basis, near.t), object: this })
+        if (!near || near.pixels > (quiet ? QUIET_REACH_PX : RING_REACH_PX) * touchScale()) return
+        // Where it passes over the shape a press is the shape's own, as with the group's ring.
+        if (quiet && onShape(raycaster.ray, shape)) return
+        intersects.push({ distance: near.pixels / 1e5 + (quiet ? BEHIND_ARROWS : 0), point: ringPoint(ring, basis, near.t), object: this })
       },
-    [get, ring, basis],
+    [get, ring, basis, quiet, shape],
   )
 
   // Unmounting (leaving edit mode, deselecting, the shape gone) abandons a turn.
   useEffect(() => () => session.current?.end(false), [])
-  useToolKey('Escape', () => {
-    if (!session.current) return false
-    session.current.end(false)
-    return true
-  })
+  // Asked first, so that Select does not drop the selection with the drag.
+  useToolKey(
+    'Escape',
+    () => {
+      if (!session.current) return false
+      session.current.end(false)
+      return true
+    },
+    true,
+  )
 
   const onPointerDown = (event: ThreeEvent<PointerEvent>) => {
-    // The other buttons belong to the camera.
-    if (event.button !== 0) return
+    // The other buttons belong to the camera; v57: with Shift a press is never the ring's: a click adds, a drag draws the box (gestures).
+    if (event.button !== 0 || addHeld(event)) return
     event.stopPropagation()
     session.current?.end(false)
     let start: number | null = null
@@ -148,6 +179,7 @@ function TurningRing({ ring, shape }: { ring: ShapeRing; shape: FreeShape }) {
       window.removeEventListener('pointerup', released)
       window.removeEventListener('pointercancel', cancelled)
       if (target.hasPointerCapture?.(event.pointerId)) target.releasePointerCapture(event.pointerId)
+      if (!commit || current.moved) keepClick(event)
       setHeld(null)
       endShapeDrag(commit && useHouse.getState().doc === current.doc)
     }
@@ -182,19 +214,28 @@ function TurningRing({ ring, shape }: { ring: ShapeRing; shape: FreeShape }) {
     setHeld(degrees)
     if (degrees === current.degrees) return
     current.degrees = degrees
-    previewShape('turn', turnedShape(current.shape, ring.axis, (degrees * Math.PI) / 180))
+    previewShape('turn', turnedShape(current.shape, ring.axis, inRadians(degrees)))
+  }
+  /** v57: a typed angle is a turn let go there. */
+  const turnBy = (degrees: number) => {
+    previewShape('turn', turnedShape(shape, ring.axis, inRadians(degrees)))
+    endShapeDrag(true)
   }
 
   return (
     <>
-      <TurnRing
-        ring={{ centre: { x: ring.centre.x, z: ring.centre.z }, radius: ring.radius, y: ring.centre.y }}
-        lit={hovered || held !== null}
-        degrees={held}
-        axis={ring.normal}
-      />
+      {quiet && carried ? null : (
+        <TurnRing
+          ring={{ centre: { x: ring.centre.x, z: ring.centre.z }, radius: ring.radius, y: ring.centre.y }}
+          lit={hovered || held !== null}
+          degrees={held}
+          axis={ring.normal}
+          thin={quiet}
+          angle={{ now: inDegrees(shape.rotation[ring.axis]), stored: storedDegrees, onTurn: turnBy, word: quiet ? undefined : WORDS[ring.axis] }}
+        />
+      )}
       <mesh
-        name={`ring:${ring.axis}`}
+        name={`${SHAPE_RING}${ring.axis}`}
         raycast={raycast}
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
@@ -203,9 +244,8 @@ function TurningRing({ ring, shape }: { ring: ShapeRing; shape: FreeShape }) {
           setHovered(true)
         }}
         onPointerOut={() => setHovered(false)}
-        // The release and the click are the ring's too: the ground behind must not hear them.
         onPointerUp={(event) => event.stopPropagation()}
-        onClick={(event) => event.stopPropagation()}
+        // v57: no onClick. A press that turned nothing is a click on what lies under the ring; one that did keeps its click (keepClick).
       >
         <meshBasicMaterial transparent opacity={0} depthTest={false} depthWrite={false} />
       </mesh>
@@ -213,12 +253,15 @@ function TurningRing({ ring, shape }: { ring: ShapeRing; shape: FreeShape }) {
   )
 }
 
-/** Edit mode's rings for one shape selected alone. Mount it keyed by the shape, so a turn never carries over to another. */
-export function ShapeRings({ shape }: { shape: FreeShape }) {
+/**
+ * The rings of one shape selected alone; `flat`: only the one it turns on the ground by, for beside its arrows (v57). Mount it keyed
+ * by the shape, so a turn never carries over to another.
+ */
+export function ShapeRings({ shape, flat = false }: { shape: FreeShape; flat?: boolean }) {
   const doc = useHouse((s) => s.doc)
   const { relation } = useLevelPlace(shape.levelId)
   // From the shape as stored: while one ring is held, they all stay where the turn began.
   const rings = useMemo(() => shapeRings(doc, shape), [doc, shape])
   if (relation === 'above') return null
-  return rings.map((ring) => <TurningRing key={ring.axis} ring={ring} shape={shape} />)
+  return rings.filter(({ axis }) => !flat || axis === 'yaw').map((ring) => <TurningRing key={ring.axis} ring={ring} shape={shape} quiet={flat} />)
 }

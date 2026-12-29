@@ -2,18 +2,16 @@
 // puts one there (Escape cancels); then each dormer's sizes, style, pitch and window, and Delete. Every change is one
 // commit, refused with a toast when the dormer would not fit.
 import { useEffect, type FC } from 'react'
-import { DORMER_FRONT_MAX, DORMER_FRONT_MIN, DORMER_WIDTH_MAX, DORMER_WIDTH_MIN, DORMER_PITCH_MIN, ROOF_PITCH_MAX, WINDOW_STYLES } from '../../core/constants'
+import { DORMER_PITCH_MIN, ROOF_PITCH_MAX, WINDOW_STYLES } from '../../core/constants'
 import type { Dormer, RoofShape } from '../../core/types'
 import { NumberField, OptionButton, OptionGroup } from '../../hud/controls'
 import type { FieldRule } from '../../hud/fieldValue'
-import { DEGREE_STEPS, METRE_STEPS, type ValueRule } from '../../scene/arrowMath'
+import { DEGREE_STEPS, type ValueRule } from '../../scene/arrowMath'
 import { armDormer, commitDormer, deleteDormer, restyleDormer, useDormerPlacing } from './dormerEdit'
 import { paneLimits } from '../openings/panesShown'
 import { dormerWindowSize, roofFaces } from './dormers'
-import { degrees, metres } from './fields'
+import { degrees, DORMER_FRONT_RULE, DORMER_WIDTH_RULE, metres } from './fields'
 
-const WIDTH_RULE: ValueRule = { min: DORMER_WIDTH_MIN, max: DORMER_WIDTH_MAX, ...METRE_STEPS }
-const FRONT_RULE: ValueRule = { min: DORMER_FRONT_MIN, max: DORMER_FRONT_MAX, ...METRE_STEPS }
 const PITCH_RULE: ValueRule = { min: DORMER_PITCH_MIN, max: ROOF_PITCH_MAX, ...DEGREE_STEPS }
 const count = (value: number) => String(value)
 const STYLE_LABELS = { gable: 'Gable', shed: 'Shed' } as const
@@ -29,10 +27,10 @@ function DormerRow({ roof, dormer, index }: { roof: RoofShape; dormer: Dormer; i
     <fieldset className="option-group dormer">
       <legend>Dormer {index + 1}</legend>
       <OptionGroup label="Width">
-        <NumberField label="Width" value={dormer.width} rule={WIDTH_RULE} format={metres} onCommit={(width) => change('width', { width })} />
+        <NumberField label="Width" value={dormer.width} rule={DORMER_WIDTH_RULE} format={metres} onCommit={(width) => change('width', { width })} />
       </OptionGroup>
       <OptionGroup label="Front height">
-        <NumberField label="Front height" value={dormer.frontHeight} rule={FRONT_RULE} format={metres} onCommit={(frontHeight) => change('front height', { frontHeight })} />
+        <NumberField label="Front height" value={dormer.frontHeight} rule={DORMER_FRONT_RULE} format={metres} onCommit={(frontHeight) => change('front height', { frontHeight })} />
       </OptionGroup>
       <OptionGroup label="Style">
         {(['gable', 'shed'] as const).map((style) => (

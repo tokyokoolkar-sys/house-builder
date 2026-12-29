@@ -1,5 +1,5 @@
 // What the pointer does with a group under the select tool (SPEC v8 Q11–Q15): Shift-click, the box,
-// sliding and, in edit mode only (SPEC v9 Q7), the turning ring. No DOM and no three.js here: the scene
+// sliding and the turning ring (v57: without Edit mode too, SPEC v57 rule 17). No DOM and no three.js here: the scene
 // layer hands in the events and a View, and keeps from the rest of the app whatever these say they took.
 import { create } from 'zustand'
 import { extractGroup, insertClip, isEmptyClip, QUARTER_ONLY, type Clip, type Landed, type Placement } from '../../core/group'
@@ -13,13 +13,15 @@ import { isEditing, useUI } from '../../core/ui'
 import { addHeld } from '../../core/stickyKeys'
 import { roomSelectionAt } from '../../features/rooms/roomFinish'
 import { followingNote } from '../../features/follow/group'
+import { heldDormer } from '../../features/roofs/heldDormer'
 import { boxSelection, type Project } from './boxSelect'
 import { nearPath, rectOf, ringOf, snapOffset, turnAngle, turnDegrees, type Rect, type Ring, type Screen } from './math'
 import { recordsOf } from '../../core/collections'
+import { selectableIn } from '../../core/lockFlags'
 import { clickSlop, isTouch, touchScale } from '../../core/pointer'
 
-/** how near the pointer has to be to the ring to take hold of it */
-const RING_REACH_PX = 8
+/** how near the pointer has to be to the ring to take hold of it: v57 plainly on it, for it is always there now */
+const RING_REACH_PX = 6
 const RING_STEPS = 64
 /** a press this soon and this near after a click is the second of a double-click */
 const DOUBLE_MS = 500
@@ -30,6 +32,8 @@ const doublePx = (): number => (isTouch() ? 24 : 6)
 export interface Under {
   /** an arrow, a node dot or another handle is there, and the press is its own */
   handle: boolean
+  /** v57: a ring that turns the shape selected is there; without Shift the press is its own */
+  ring?: boolean
   /** the nearest object */
   tag: PickTag | null
   /** where on it the ray hit, in plan */
@@ -106,18 +110,30 @@ export function groupClip(doc: HouseDoc, selected: Selection[]): Clip {
   return cache.clip
 }
 
-/** The ring is only there in edit mode, with something it can turn. */
-function currentRing(): Ring | null {
-  const ui = useUI.getState()
-  const { selected } = ui
-  if (!isEditing(ui) || selected.length === 0 || usePlacing.getState().placing) return null
+let ringCache: { doc: HouseDoc; selected: Selection[]; ring: Ring | null } | null = null
+/**
+ * v57 (SPEC v57 rules 16 and 17): the ring that turns what is selected, wherever something selected can turn; null else. The one
+ * place that says so, for what draws it, what catches it and the bar that keeps clear of it. The same ring for as long as neither
+ * the house nor the selection changes.
+ */
+export function turningRing(): Ring | null {
+  const { tool, viewing, selected } = useUI.getState()
+  if (tool !== 'select' || viewing || selected.length === 0 || usePlacing.getState().placing) return null
+  // While a dormer is held the ring of its roof waits (SPEC v57 rule 18).
+  if (heldDormer()) return null
+  // A column looks the same however it is turned, or takes quarter turns that change nothing; among others it goes round with them.
+  if (selected.length === 1 && selected[0].kind === 'column') return null
   const { doc } = useHouse.getState()
-  return ringOf(doc, groupClip(doc, selected))
+  if (ringCache?.doc !== doc || ringCache.selected !== selected) {
+    // What moves with the selection leaves out followers' parts (movingClip); hidden or locked, nothing of it has a handle.
+    ringCache = { doc, selected, ring: selected.some((one) => selectableIn(doc, one)) ? ringOf(doc, groupClip(doc, selected)) : null }
+  }
+  return ringCache.ring
 }
 
 /** Whether a screen point is near enough the turning ring to take hold of it; false when there is no ring. */
 export function ringUnder(view: View, at: Screen): boolean {
-  const ring = currentRing()
+  const ring = turningRing()
   if (!ring) return false
   const path = Array.from({ length: RING_STEPS + 1 }, (_, i) => {
     const a = (i / RING_STEPS) * Math.PI * 2
@@ -131,39 +147,52 @@ export function createGestures(view: View) {
   /** the click that follows a press we took is not for the objects or the ground */
   let swallow = false
   let lastTap: (Screen & { timeStamp: number }) | null = null
+  /** the ring the pointer is on, when it is */
+  let hovered: Ring | null = null
 
   const drop = () => {
     session = null
     useGroupDrag.setState({ drag: null, box: null })
   }
 
-  const stale = ({ selected, live, intent }: Session) =>
+  const stale = ({ selected, live }: Session) =>
     useUI.getState().tool !== 'select' ||
-    // Leaving edit mode takes the ring away, and a turn with it.
-    (intent.kind === 'turn' && !useUI.getState().editing) ||
     useUI.getState().selected !== selected ||
     usePlacing.getState().placing !== null ||
     (live !== null && useHouse.getState().doc !== live.doc)
   const check = () => {
     if (session && stale(session)) drop()
-    // The ring goes with edit mode, and must not come back lit from before.
-    if (useGroupDrag.getState().ringHover && !isEditing(useUI.getState())) useGroupDrag.setState({ ringHover: false })
+    // Another ring, or none, is not lit by a pointer that was on the last one.
+    if (useGroupDrag.getState().ringHover && turningRing() !== hovered) useGroupDrag.setState({ ringHover: false })
   }
   const watching = [useHouse.subscribe(check), useUI.subscribe(check), usePlacing.subscribe(check)]
 
   const onRing = (at: Screen): boolean => ringUnder(view, at)
 
-  /** What a press means; null when it is none of ours. */
-  const intentOf = (press: Pointer): Intent | null => {
-    const { handle, tag, point } = view.under(press)
-    if (handle) return null
+  /** What of the house is there, whether it is selected, and whether a press on it is its own although the ring passes over it. */
+  const thingAt = ({ tag, point }: Under, { shiftKey }: Pointer) => {
     const { doc } = useHouse.getState()
-    const { selected } = useUI.getState()
+    const ui = useUI.getState()
+    const { selected } = ui
     const picked = !tag ? undefined : 'selection' in tag ? tag.selection : point ? roomSelectionAt(doc, tag.room.levelId, point) : undefined
     const member = picked !== undefined && selected.some((one) => sameSelection(doc, one, picked))
-    // A lone opening, column, stair, shape or piece of furniture keeps its own drag, also where its small ring passes over it.
-    const ownDrag = member && selected.length === 1 && ['opening', 'column', 'stair', 'shape', 'furniture'].includes(picked.kind)
-    if (!(ownDrag && !press.shiftKey) && onRing(press)) return { kind: 'turn' }
+    // A lone opening, column, stair, shape or piece of furniture keeps its own drag; v57: without Edit mode everything selected
+    // keeps its press, for there the ring stands round it all the time.
+    const ownDrag = selected.length === 1 && ['opening', 'column', 'stair', 'shape', 'furniture'].includes(picked?.kind ?? '') && !shiftKey
+    return { picked, member, keeps: member && (ownDrag || !isEditing(ui)) }
+  }
+
+  /** What a press means; null when it is none of ours. */
+  const intentOf = (press: Pointer): Intent | null => {
+    const under = view.under(press)
+    const { handle, ring, tag } = under
+    // v57: with Shift a press is never a ring's: a click adds what is there, a drag draws the box.
+    const adds = addHeld(press)
+    if (handle || (ring && !adds)) return null
+    const { doc } = useHouse.getState()
+    const { selected } = useUI.getState()
+    const { picked, member, keeps } = thingAt(under, press)
+    if (!keeps && !adds && onRing(press)) return { kind: 'turn' }
     // v20 rule 6: in Orbit one finger on empty ground turns the view, so it draws no box there.
     if (!tag) return isTouch() && useUI.getState().cameraMode === 'orbit' ? null : { kind: 'box' }
     if (!picked) return null
@@ -176,7 +205,7 @@ export function createGestures(view: View) {
       Math.hypot(press.x - lastTap.x, press.y - lastTap.y) < doublePx()
     const levelId = levelOfSelection(doc, picked)
     const slides = member && kindSlides && !again && levelId && !isEmptyClip(extractGroup(doc, selected).clip) ? { levelId } : null
-    const toggle = addHeld(press) ? picked : null
+    const toggle = adds ? picked : null
     return slides || toggle ? { kind: 'object', slides, toggle } : null
   }
 
@@ -263,8 +292,8 @@ export function createGestures(view: View) {
       if (!intent) return false
       session = { from: { x: event.x, y: event.y }, intent, selected: useUI.getState().selected, doc: useHouse.getState().doc, moved: false, live: null }
       // A plain press on an object or on nothing goes on to the features, so that a click still
-      // selects or clears as it always did. The ring and Shift-click are ours from the start.
-      swallow = intent.kind === 'turn' || (intent.kind === 'object' && intent.toggle !== null)
+      // selects or clears as it always did; v57: also one on the ring, which is only turned by a drag. Shift-click is ours from the start.
+      swallow = intent.kind === 'object' && intent.toggle !== null
       return swallow
     },
 
@@ -280,7 +309,7 @@ export function createGestures(view: View) {
       if (!session.moved) {
         if (Math.hypot(event.x - session.from.x, event.y - session.from.y) <= clickSlop()) return false
         session.moved = true
-        swallow ||= session.intent.kind === 'box'
+        swallow ||= session.intent.kind !== 'object'
         session.live = session.intent.kind === 'box' ? null : begin(session)
         swallow ||= session.live !== null
       }
@@ -322,7 +351,9 @@ export function createGestures(view: View) {
     hover(event: Pointer): void {
       if (session) return
       // The ring first: raycasting the whole house on every move would be wasted away from it.
-      const ringHover = event.buttons === 0 && onRing(event) && !view.under(event).handle
+      const under = event.buttons === 0 && !addHeld(event) && onRing(event) ? view.under(event) : null
+      const ringHover = under !== null && !under.handle && !under.ring && !thingAt(under, event).keeps
+      hovered = ringHover ? turningRing() : null
       if (ringHover !== useGroupDrag.getState().ringHover) useGroupDrag.setState({ ringHover })
     },
 

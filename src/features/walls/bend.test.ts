@@ -29,8 +29,8 @@ describe('bulgeUnder', () => {
 
 describe('bendLabel', () => {
   it('gives the arc length and the bow', () => {
-    expect(bendLabel({ ...east, bulge: -2 })).toBe('6.28 m · bow 2 m')
-    expect(bendLabel({ ...east, bulge: 0.75 })).toBe('4.37 m · bow 0.75 m')
-    expect(bendLabel(east)).toBe('4 m · bow 0 m')
+    expect(bendLabel({ ...east, bulge: -2 })).toBe('2.00 m · 6.28 m long')
+    expect(bendLabel({ ...east, bulge: 0.75 })).toBe('0.75 m · 4.37 m long')
+    expect(bendLabel(east)).toBe('0.00 m · 4.00 m long')
   })
 })

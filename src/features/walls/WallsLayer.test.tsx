@@ -527,13 +527,13 @@ describe('bend handle', () => {
     await releaseOnWindow()
   }
 
-  // The bend handle is edit mode's (SPEC v9 Q7).
+  // The bend handle is edit mode's (SPEC v9 Q7), v57 and the lone wall's without it.
   beforeEach(() => useUI.setState({ editing: true }))
 
-  it('is not there out of edit mode, where the height arrow is', async () => {
+  it('is there out of edit mode too, beside the height arrow (v57 rule 17)', async () => {
     await select()
     await act(async () => useUI.getState().setEditing(false))
-    expect(handles()).toHaveLength(0)
+    expect(handles()).toHaveLength(1)
     await act(async () => useUI.getState().setEditing(true))
     expect(handles()).toHaveLength(1)
   })
@@ -703,8 +703,15 @@ describe('bend handle', () => {
     initial.walls.w.bulge = 2
     await select(initial)
     const top: World = [0, WALL_HEIGHT, -2]
+    // v57: with only its second press here (the first selected the wall) it is no double-click of the handle's.
     await send('Down', top, 1)
     await letGo(top)
+    await send('DoubleClick', top)
+    expect(doc().walls.w.bulge).toBe(2)
+    for (let press = 0; press < 2; press++) {
+      await send('Down', top, 1)
+      await letGo(top)
+    }
     await send('DoubleClick', top)
     expect(doc().walls.w.bulge).toBe(0)
     expect(labels()).toEqual(['Bend wall'])

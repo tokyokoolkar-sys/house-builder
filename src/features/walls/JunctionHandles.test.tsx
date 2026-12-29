@@ -3,25 +3,32 @@ import { act } from 'react'
 import * as THREE from 'three'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { COLOR_INVALID, COLOR_POP, HANDLE_COLOR, WALL_CUT_HEIGHT, WALL_HEIGHT } from '../../core/constants'
+import { DEFAULT_FINISH } from '../../core/finishes'
 import { extractGroup } from '../../core/group'
 import { cancelPlacing, startPlacing } from '../../core/groupActions'
 import { useHouse } from '../../core/store'
 import { emitToolKey } from '../../core/toolKeys'
 import type { HouseDoc, Id } from '../../core/types'
 import { useUI } from '../../core/ui'
+import { heldNumbers, numberOf } from '../../scene/arrowTestKit'
 import { GroundCatcher } from '../../scene/GroundCatcher'
 import { groundSubscribers } from '../../scene/groundPointer'
 import { createView } from '../../scene/group/view'
+import { enterView, leaveView } from '../view/view'
+import { newFollower } from '../follow/pairs'
+import { newRoof } from '../roofs/room'
 import { newShape } from '../shapes/shapeRules'
+import { distance } from '../../core/geometry'
+import { arcLength, polyline } from './arc'
+import { onLot } from './graph'
+import { endForLength, lengthsTo, MIN_WALL, moveJunction } from './junction'
 import { useCutStore } from './cutStore'
 import { addOpening, docWith } from './testDocs'
+import { wallMidpoint } from './wallMath'
 import { WallsLayer } from './WallsLayer'
 
-// Drives R3F's real event system, with a renderer that draws nothing. The length label is DOM, which
-// there is none of here: the stand-in keeps its text where a test can read it.
-vi.mock('@react-three/drei', () => ({
-  Html: ({ children }: { children: string }) => <group name="label" userData={{ text: children }} />,
-}))
+// Drives R3F's real event system, with a renderer that draws nothing.
+vi.mock('@react-three/drei', () => ({ Html: () => null }))
 extend(THREE as unknown as Parameters<typeof extend>[0])
 Reflect.set(globalThis, 'IS_REACT_ACT_ENVIRONMENT', true)
 
@@ -150,13 +157,6 @@ const ghostColours = () => {
   })
   return [...colours]
 }
-const labelText = () => {
-  const found: string[] = []
-  store.getState().scene.traverse((o) => {
-    if (o.name === 'label') found.push(o.userData.text)
-  })
-  return found
-}
 
 /** An L of two walls meeting at (0, -4): n runs west from it, e south. */
 const corner = () => docWith({ n: [-6, -4, 0, -4], e: [0, -4, 0, 4] })
@@ -218,7 +218,7 @@ describe('where the dots are', () => {
     expect(dotPoints()).toEqual(['-6,-4', '-6,4', '0,-4', '0,4'])
   })
 
-  it('is edit mode only, under the select tool only', async () => {
+  it('is edit mode only for several walls, under the select tool only', async () => {
     await open(corner(), ['n', 'e'])
     await act(async () => useUI.getState().setEditing(false))
     expect(dots()).toHaveLength(0)
@@ -265,6 +265,228 @@ describe('where the dots are', () => {
     const heights = Object.fromEntries(dots().map((d) => [`${d.position.x},${d.position.z}`, d.position.y]))
     // n rises 6.2 m to the top of level 1: its far end and the corner it shares with the 3 m wall e.
     expect(heights).toEqual({ '-6,-4': 6.2, '0,-4': 6.2, '0,4': WALL_HEIGHT })
+  })
+})
+
+// v57 (SPEC v57 rules 16 and 17): the wall selected alone has its ends without edit mode, among its other handles.
+describe('without edit mode', () => {
+  const bends = () => {
+    let shown = 0
+    store.getState().scene.traverse((o) => void (o.name === 'bend-handle' && o.visible && shown++))
+    return shown
+  }
+
+  beforeEach(() => useUI.setState({ editing: false }))
+
+  it('gives one wall its two ends, and several none', async () => {
+    await open(corner(), ['n'])
+    expect(dotPoints()).toEqual(['-6,-4', '0,-4'])
+    await act(async () => useUI.getState().setSelected(['n', 'e'].map((id) => ({ kind: 'wall', id }))))
+    expect(dots()).toHaveLength(0)
+  })
+
+  it('has none in View mode, under another tool, while a group is placed, or on what is locked or hidden', async () => {
+    await open(corner(), ['n'])
+    await act(async () => startPlacing({ clip: extractGroup(doc(), []).clip, verb: 'Paste', levels: {}, leftOut: 0 }))
+    expect(dots()).toHaveLength(0)
+    await act(async () => cancelPlacing())
+    await act(async () => useUI.setState({ tool: 'wall' }))
+    expect(dots()).toHaveLength(0)
+    await act(async () => useUI.setState({ tool: 'select' }))
+    expect(dots()).toHaveLength(2)
+    for (const flag of ['locked', 'hidden'] as const) {
+      const flagged = corner()
+      flagged.walls.n[flag] = true
+      await act(async () => {
+        useHouse.getState().load(flagged)
+        useUI.setState({ selected: [{ kind: 'wall', id: 'n' }], selection: { kind: 'wall', id: 'n' } })
+      })
+      expect(dots()).toHaveLength(0)
+    }
+    await act(async () => {
+      useHouse.getState().load(corner())
+      useUI.getState().setSelected([{ kind: 'wall', id: 'n' }])
+      enterView()
+    })
+    expect(dots()).toHaveLength(0)
+    await act(async () => leaveView())
+  })
+
+  it('moves the end both walls share in one undo step, and the wall that was selected stays selected', async () => {
+    await open(corner(), ['n'])
+    await pressDot(CORNER)
+    await pull(CORNER, [3, 2])
+    await release()
+    expect(doc().walls.n.b).toEqual({ x: 3, z: -2 })
+    expect(doc().walls.e.a).toEqual({ x: 3, z: -2 })
+    expect(labels()).toEqual(['Move wall point'])
+    expect(selectedIds()).toEqual(['n'])
+    expect(dotPoints()).toContain('3,-2')
+  })
+
+  it('selects every wall of the point in edit mode, as before', async () => {
+    await open(corner(), ['n'])
+    await act(async () => useUI.getState().setEditing(true))
+    await pressDot(CORNER)
+    await pull(CORNER, [3, 2])
+    await release()
+    expect(selectedIds()).toEqual(['e', 'n'])
+  })
+
+  it('keeps what was always there where the handles come too close: the ends and the bend wait', async () => {
+    // Seen from 20 m a metre is about 4 px here, so all of a 2 m wall is within the crowd's 40 px.
+    await open(docWith({ n: [-1, 0, 1, 0] }), ['n'])
+    await frame()
+    expect([dots().filter((dot) => dot.visible).length, bends()]).toEqual([0, 0])
+    // What waits is not caught either.
+    const waiting = dots()[0]
+    const ray = new THREE.Raycaster(new THREE.Vector3(waiting.position.x, 10, 0), new THREE.Vector3(0, -1, 0))
+    expect(ray.intersectObject(waiting)).toEqual([])
+  })
+
+  it('stands alone while it is held, and Escape gives the drag up and keeps the wall selected', async () => {
+    // Long enough that both its ends are there from 20 m up, with the height arrow gone to the middle for them.
+    await open(docWith({ n: [-11, 0, 11, 0] }), ['n'])
+    await frame()
+    await frame()
+    expect(dots().filter((dot) => dot.visible)).toHaveLength(2)
+    await pressDot([-11, 0])
+    await pull([-11, 0], [1, 1])
+    await frame()
+    expect([dots().filter((dot) => dot.visible).length, bends()]).toEqual([1, 0])
+    let consumed = false
+    await act(async () => void (consumed = emitToolKey('Escape')))
+    expect(consumed).toBe(true)
+    await release()
+    expect([labels(), selectedIds()]).toEqual([[], ['n']])
+  })
+})
+
+describe('the length at an end (SPEC v57 rules 14 and 16)', () => {
+  beforeEach(() => useUI.setState({ editing: false }))
+  const type = (name: string, size: number) => act(async () => numberOf(name).ask(size))
+
+  it('is told at both, and a typed one moves that end along the wall, in one undo step', async () => {
+    await open(docWith({ n: [-3, 1, 1, 4] }), ['n'])
+    expect([numberOf('end:a').reads(), numberOf('end:b').reads()]).toEqual(['5.00 m', '5.00 m'])
+    await type('end:b', 10)
+    expect(doc().walls.n).toMatchObject({ a: { x: -3, z: 1 }, b: { x: 5, z: 7 } })
+    await type('end:a', 5)
+    expect(doc().walls.n).toMatchObject({ a: { x: 1, z: 4 }, b: { x: 5, z: 7 } })
+    expect([labels(), selectedIds()]).toEqual([['Move wall point', 'Move wall point'], ['n']])
+  })
+
+  it('follows a dragged end, and tells both walls of a corner they share, its own first', async () => {
+    await open(corner(), ['e'])
+    await pressDot(CORNER)
+    expect(heldNumbers()).toEqual(['8.00 m'])
+    await pull(CORNER, [3, 0])
+    expect(heldNumbers()).toEqual(['8.54 m · 9 m'])
+    await release()
+    expect(numberOf('end:a').reads()).toBe('8.54 m')
+  })
+
+  it('takes the corner along where one is shared', async () => {
+    await open(corner(), ['n'])
+    await type('end:b', 7.5)
+    expect([doc().walls.n.b, doc().walls.e.a]).toEqual([{ x: 1.5, z: -4 }, { x: 1.5, z: -4 }])
+  })
+
+  it('is as long as a curved wall is, whose bow stays', async () => {
+    const curved = docWith({ n: [-3, 0, 3, 0] })
+    curved.walls.n.bulge = 2
+    await open(curved, ['n'])
+    expect(numberOf('end:b').reads()).toBe('7.64 m')
+    await type('end:b', 9)
+    expect(arcLength(doc().walls.n)).toBeCloseTo(9, 6)
+    expect(doc().walls.n).toMatchObject({ a: { x: -3, z: 0 }, b: { z: 0 }, bulge: 2 })
+  })
+
+  it('stops at the edge of the lot and at the shortest wall, and is refused in words where a door no longer fits', async () => {
+    await open(addOpening(docWith({ n: [-3, 0, 3, 0] }), 'o', 'n', 4, 'door'), ['n'])
+    await type('end:b', 2)
+    expect([labels(), toasts()]).toEqual([[], [expect.any(String)]])
+    await type('end:b', 50)
+    expect(doc().walls.n.b).toEqual({ x: 12, z: 0 })
+    await act(async () => useHouse.getState().load(docWith({ n: [-3, 0, 3, 0] })))
+    await act(async () => useUI.getState().setSelected([{ kind: 'wall', id: 'n' }]))
+    await type('end:b', 0)
+    expect(doc().walls.n.b.x).toBeCloseTo(-2.9)
+  })
+
+  it('of a curved wall stops where its bow would leave the lot, and at the shortest that is a wall still', async () => {
+    const near = () => {
+      const doc = docWith({ n: [-4, 10, 0, 10.4] })
+      doc.walls.n.bulge = -1.2
+      return doc
+    }
+    await open(near(), ['n'])
+    await type('end:b', 100)
+    expect([labels(), toasts()]).toEqual([['Move wall point'], []])
+    // Its end is on the lot by far; the bow is at the edge.
+    expect(doc().walls.n.b.x).toBeGreaterThan(1)
+    expect(Math.max(...polyline(doc().walls.n).map(({ z }) => z))).toBeCloseTo(12, 2)
+    await act(async () => useHouse.getState().undo())
+    await type('end:b', 0)
+    expect([labels(), toasts()]).toEqual([['Move wall point'], []])
+    expect(distance(doc().walls.n.a, doc().walls.n.b)).toBeCloseTo(MIN_WALL, 6)
+  })
+
+  it('takes no length the house then refuses, however the wall bows and wherever it stands', () => {
+    let seed = 7
+    const dice = (from: number, to: number) => from + ((to - from) * (seed = (seed * 16807) % 2147483647)) / 2147483647
+    let tried = 0
+    while (tried < 300) {
+      const house = docWith({ n: [dice(-12, 12), dice(-12, 12), dice(-12, 12), dice(-12, 12)] })
+      const own = house.walls.n
+      const chord = distance(own.a, own.b)
+      own.bulge = dice(-chord / 2, chord / 2)
+      if (chord < 0.5 || !onLot(house, own)) continue
+      tried++
+      for (const end of ['a', 'b'] as const) {
+        const { min, max } = lengthsTo(house, own, end)
+        expect(min).toBeLessThanOrEqual(arcLength(own))
+        expect(max).toBeGreaterThanOrEqual(arcLength(own) - 1e-6)
+        for (const part of [0, 0.3, 0.7, 1]) expect(moveJunction(house, 'ground', own[end], endForLength(own, end, min + (max - min) * part))).not.toHaveProperty('error')
+      }
+    }
+  })
+
+  it('is a point in edit mode, which has no length until it is dragged', async () => {
+    await open(corner(), ['n', 'e'])
+    await act(async () => useUI.getState().setEditing(true))
+    expect([numberOf('junction').reads(), numberOf('junction').typed()]).toEqual([null, false])
+  })
+})
+
+describe('how far a wall bows (SPEC v57 rules 14 and 16)', () => {
+  beforeEach(() => useUI.setState({ editing: false }))
+  const type = (size: number) => act(async () => numberOf('bend').ask(size))
+  /** a room of 4 by 4 m, its north wall named n, walked so that its right is inside, or its left */
+  const room = (north: [number, number, number, number]) => docWith({ n: north, e: [2, -2, 2, 2], s: [2, 2, -2, 2], w: [-2, 2, -2, -2] })
+
+  it('waits to be pointed at on a straight wall, and a typed bend goes out of the room, whichever way the wall was drawn', async () => {
+    for (const [north, bulge] of [[[-2, -2, 2, -2], 1], [[2, -2, -2, -2], -1]] as const) {
+      await open(room([...north]), ['n'])
+      expect([numberOf('bend').props.quiet, numberOf('bend').reads()]).toEqual([true, 'Bend 0.00 m'])
+      await type(1)
+      expect([Math.abs(doc().walls.n.bulge), wallMidpoint(doc().walls.n).z, labels()]).toEqual([Math.abs(bulge), -3, ['Bend wall']])
+      if (north[0] < 0) await act(async () => root.unmount())
+    }
+  })
+
+  it('goes on the way the wall bows, up to a half circle, and 0 makes it straight', async () => {
+    const curved = docWith({ n: [-3, 0, 3, 0] })
+    curved.walls.n.bulge = -1
+    await open(curved, ['n'])
+    expect([numberOf('bend').props.quiet, numberOf('bend').reads()]).toEqual([false, 'Bend 1.00 m'])
+    await type(1.25)
+    expect(doc().walls.n.bulge).toBe(-1.25)
+    await type(9)
+    expect(doc().walls.n.bulge).toBe(-3)
+    await type(0)
+    expect(doc().walls.n.bulge).toBe(0)
+    expect(labels()).toEqual(['Bend wall', 'Bend wall', 'Bend wall'])
   })
 })
 
@@ -318,7 +540,7 @@ describe('dragging a dot', () => {
     await pull(CORNER, [3, 2])
     // Held: a see-through ghost of the walls as they would stand, their lengths, the dot at the new point.
     expect(ghostColours()).toEqual([COLOR_POP])
-    expect(labelText()).toEqual(['9.22 m · 6.71 m'])
+    expect(heldNumbers()).toEqual(['9.22 m · 6.71 m'])
     expect(dotPoints()).toContain('3,-2')
     expect(doc().walls.n.b).toEqual({ x: 0, z: -4 })
     await release()
@@ -326,7 +548,7 @@ describe('dragging a dot', () => {
     expect(doc().walls.e.a).toEqual({ x: 3, z: -2 })
     expect(labels()).toEqual(['Move wall point'])
     expect(ghostColours()).toEqual([])
-    expect(labelText()).toEqual([])
+    expect(heldNumbers()).toEqual([])
     expect(toasts()).toEqual([])
     // The selection holds the walls that now carry the point, and so does the dot there.
     expect(selectedIds()).toEqual(['e', 'n'])
@@ -596,5 +818,39 @@ describe('a dragged dot snaps to the objects (SPEC v11 rule 2)', () => {
     await pull(CORNER, [0.25, 2.15])
     await release()
     expect(doc().walls.n.b).toEqual({ x: 0.25, z: -1.75 })
+  })
+
+  it('nor those that are not selected (v57): a shared corner goes as short a way as it is pulled', async () => {
+    useUI.setState({ gridSizes: { wall: 0.25, shape: 0.5 }, editing: false })
+    await open(corner(), ['n'])
+    await pressDot(CORNER)
+    await pull(CORNER, [0.25, 2.15])
+    await release()
+    expect(doc().walls.n.b).toEqual({ x: 0.25, z: -1.75 })
+    expect(doc().walls.e.a).toEqual({ x: 0.25, z: -1.75 })
+  })
+})
+
+// v57: an end pulled in a house whose other parts are made from that wall, or drawn along it.
+describe('an end of a wall that others go by', () => {
+  it('takes what follows the wall along, leaves the roof and the floor drawn there, and is one undo step', async () => {
+    useUI.setState({ editing: false })
+    const before = docWith({ s: [0, 0, 4, 0], e: [4, 0, 4, 4], n: [4, 4, 0, 4], w: [0, 4, 0, 0] })
+    const nodes = [{ x: 0, z: 0 }, { x: 4, z: 0 }, { x: 4, z: 4 }, { x: 0, z: 4 }]
+    before.floors.drawn = { id: 'drawn', levelId: 'ground', nodes, height: 0, finish: DEFAULT_FINISH.floor('oak'), sideFinish: DEFAULT_FINISH.wall() }
+    before.roofs.r = newRoof('r', { nodes, bulges: [0, 0, 0, 0] }, { levelId: 'ground', style: 'flat', pitchDeg: 30, pitchDegB: 30, ridgeAlongFirstEdge: true, overhang: 0.5, baseOffset: 0, slabThickness: 0.2 })
+    await open(before, ['s'])
+    await act(async () => useHouse.getState().commit('Follow', (draft) => void (draft.followers = { F: newFollower('F', 'wall-floor', 's', 'left') })))
+    const strip = () => Object.values(doc().floors).find((floor) => floor.follower === 'F')!
+    const [stored, long] = [doc(), Math.max(...strip().nodes.map(({ x }) => x))]
+    await pressDot([4, 0])
+    await pull([4, 0], [2, 0])
+    await release()
+    expect([doc().walls.s.b, doc().walls.e.a]).toEqual([{ x: 6, z: 0 }, { x: 6, z: 0 }])
+    expect(Math.max(...strip().nodes.map(({ x }) => x))).toBeGreaterThan(long + 1.5)
+    expect([doc().floors.drawn, doc().roofs.r]).toEqual([stored.floors.drawn, stored.roofs.r])
+    expect(labels()).toEqual(['Follow', 'Move wall point'])
+    await act(async () => useHouse.getState().undo())
+    expect(doc()).toEqual(stored)
   })
 })

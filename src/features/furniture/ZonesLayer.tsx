@@ -14,6 +14,7 @@ import { useClearances } from './clearancesStore'
 import { useFurnitureDrag } from './furnitureDrag'
 import { useFurnitureGhost } from './furnitureGhostStore'
 import { furnitureCorners, furnitureLift } from './furniturePose'
+import { useFurnitureSizing } from './furnitureSizing'
 import { zonesOf } from './zones'
 
 /**
@@ -56,6 +57,9 @@ function withDragged(view: HouseDoc, dragged: Furniture | null): HouseDoc {
   return { ...view, furniture: { ...view.furniture, [dragged.id]: dragged } }
 }
 
+/** v57: and with those that are pulled larger as the pull draws them. */
+const withSized = (view: HouseDoc, sized: Readonly<Record<string, Furniture>> | null): HouseDoc => (sized ? { ...view, furniture: { ...view.furniture, ...sized } } : view)
+
 /** The house with the furniture tool's ghost in it (not yet placed), so its zones show and clash before the click. */
 function withGhost(view: HouseDoc, ghost: Furniture | null): HouseDoc {
   return ghost ? { ...view, furniture: { ...view.furniture, [ghost.id]: ghost } } : view
@@ -66,12 +70,13 @@ export function ZonesLayer() {
   const active = useActiveLevel()
   const view = useView((v) => v)
   const dragged = useFurnitureDrag((s) => s.drag?.piece ?? null)
+  const sized = useFurnitureSizing((s) => s.sized)
   const ghost = useFurnitureGhost((s) => s.ghost)
   const selectedId = useUI((s) => (s.selection?.kind === 'furniture' ? s.selection.id : null))
 
   const drawn = useMemo(() => {
-    const shown = withGhost(withDragged(view, dragged), ghost)
-    const own = new Set([dragged?.id, ghost?.id, selectedId].filter((id): id is string => !!id))
+    const shown = withGhost(withDragged(withSized(view, sized), dragged), ghost)
+    const own = new Set([dragged?.id, ghost?.id, selectedId, ...Object.keys(sized ?? {})].filter((id): id is string => !!id))
     if (!on && own.size === 0) return null
     const clashes = clashesOf(shown, active.id)
     const plain: { outline: { x: number; z: number }[]; y: number }[] = []
@@ -93,7 +98,7 @@ export function ZonesLayer() {
       }
     }
     return { plain: quadsGeometry(plain), red: quadsGeometry(red), bodies: edgesGeometry(bodies) }
-  }, [on, view, dragged, ghost, selectedId, active.id, active.base])
+  }, [on, view, dragged, sized, ghost, selectedId, active.id, active.base])
 
   useEffect(
     () => () => {

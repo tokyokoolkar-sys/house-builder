@@ -9,6 +9,7 @@ import type { RoofShape, Vec2 } from '../../core/types'
 import type { EdgeFace } from './edgeSupports'
 import { dormerFootprints } from './dormers'
 import { placeDormerAt, useDormerPlacing } from './dormerEdit'
+import { letGoDormer } from './heldDormer'
 import { RoofDormers } from './RoofDormers'
 import { useUI } from '../../core/ui'
 import { closingError } from './draft'
@@ -91,6 +92,8 @@ function RoofMesh({ roof, top, underLevel, inert }: { roof: RoofShape; top: numb
     // v17: with "Add dormer" armed on this roof, the click places one there instead (SPEC v17 rule 12).
     if (useDormerPlacing.getState().roofId === roof.id) return void placeDormerAt(roof.id, { x: event.point.x, z: event.point.z })
     useUI.getState().setSelection({ kind: 'roof', id: roof.id })
+    // v57: a click on the roof beside its held dormer is for the roof, which is selected already.
+    letGoDormer()
   }
 
   const look: MeshLook = {

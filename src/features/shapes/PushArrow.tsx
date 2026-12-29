@@ -3,6 +3,7 @@
 import { useEffect, useRef } from 'react'
 import { ArrowHandle, HANDLE_GAP_PX } from '../../scene/ArrowHandle'
 import type { Point3 } from '../../scene/arrowMath'
+import { ALWAYS, type HandleCrowd } from '../../scene/handleCrowd'
 import { sizeText } from '../../scene/typedSize'
 import { setCutDragging } from './cut/cutStore'
 import { pushed, pushLabel, pushRule, type CutInto } from './push'
@@ -32,9 +33,11 @@ export interface PushArrowProps {
   label: string
   /** the value being dragged, while held: where the arrow is drawn */
   held: number | null
+  /** v57: the other handles of the shape, which wait for it where they come too close */
+  crowd?: HandleCrowd
 }
 
-export function PushArrow({ centre, out, rise = 0, value, into, bend, onDrag, onEnd, label, held }: PushArrowProps) {
+export function PushArrow({ centre, out, rise = 0, value, into, bend, onDrag, onEnd, label, held, crowd }: PushArrowProps) {
   const dragging = useRef(false)
   const releasing = useRef(false)
   // A let-go button is told apart from a drag given up, which ends the arrow's drag with the same null. Heard in the
@@ -65,6 +68,8 @@ export function PushArrow({ centre, out, rise = 0, value, into, bend, onDrag, on
   return (
     <ArrowHandle
       name="push"
+      crowd={crowd}
+      rank={ALWAYS}
       at={{ x: centre.x + out.x * reach, y: centre.y + out.y * reach, z: centre.z + out.z * reach }}
       direction={out}
       gapPx={HANDLE_GAP_PX}

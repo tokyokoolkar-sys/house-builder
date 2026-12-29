@@ -1,19 +1,25 @@
 // Selecting several objects and moving them together (SPEC v8 Q11–Q15): Shift-click, the box,
-// sliding the group and, in edit mode (SPEC v9 Q7), the turning ring. The rules are in group/gestures;
+// sliding the group and the turning ring (v57: without Edit mode too). The rules are in group/gestures;
 // this wires them to the pointer and draws what they say.
 import { useThree } from '@react-three/fiber'
-import { useEffect, useMemo, useRef } from 'react'
+import { useEffect, useRef, useSyncExternalStore } from 'react'
 import { COLOR_POP } from '../core/constants'
-import { usePlacing } from '../core/groupActions'
+import { rotateGroup, usePlacing } from '../core/groupActions'
 import { useHouse } from '../core/store'
+import { giveUpDrags } from '../core/pointer'
 import { useToolKey } from '../core/toolKeys'
-import { useEditing, useUI } from '../core/ui'
-import { createGestures, groupClip, useGroupDrag, type Gestures, type Pointer } from './group/gestures'
-import { ringOf, type Rect } from './group/math'
-import { TurnRing } from './group/TurnRing'
+import { useUI } from '../core/ui'
+import { useColumnDrag } from '../features/columns/columnDrag'
+import { useFurnitureDrag } from '../features/furniture/furnitureDrag'
+import { useFurnitureSizing } from '../features/furniture/furnitureSizing'
+import { normalDeg } from '../features/furniture/furnitureKinds'
+import { useHeldDormer } from '../features/roofs/heldDormer'
+import { useStairDrag } from '../features/stairs/stairDrag'
+import { createGestures, turningRing, useGroupDrag, type Gestures, type Pointer } from './group/gestures'
+import { isAway, type Rect } from './group/math'
+import { TurnRing, type RingAngle } from './group/TurnRing'
 import { createView } from './group/view'
 import { GroupGhost } from './GroupGhost'
-import { unfollowed } from '../features/follow/group'
 
 const pointerOf = (event: PointerEvent): Pointer => ({
   x: event.clientX,
@@ -62,9 +68,17 @@ function useGestures() {
       if (event.target !== canvas && event.target !== element) return
       if (own.down(pointerOf(event))) event.stopPropagation()
     }
+    const turning = () => useGroupDrag.getState().drag?.kind === 'turn'
+    let givingUp = false
     // A move or release can land anywhere once a drag is under way, so these are on the window.
     const move = (event: PointerEvent) => {
+      const before = turning()
       if (own.move(pointerOf(event))) event.stopPropagation()
+      if (before || !turning()) return
+      // v57: the press went on to what lies under the ring, which must not go along with it now.
+      givingUp = true
+      giveUpDrags(event.pointerId)
+      givingUp = false
     }
     const hover = (event: PointerEvent) => own.hover(pointerOf(event))
     // The release goes on to everyone: the camera and R3F have to see their pointer end.
@@ -72,7 +86,9 @@ function useGestures() {
     const click = (event: MouseEvent) => {
       if (own.click()) event.stopPropagation()
     }
-    const lost = () => void own.cancel()
+    const lost = () => {
+      if (!givingUp) own.cancel()
+    }
     element.addEventListener('pointerdown', down, true)
     element.addEventListener('pointermove', hover, true)
     element.addEventListener('click', click, true)
@@ -95,30 +111,45 @@ function useGestures() {
     }
   }, [get, canvas, element])
 
-  // The select tool's own Escape also clears the selection, as it does under an arrow's drag.
+  // The select tool's own Escape also clears the selection.
   useToolKey('Escape', () => gestures.current?.cancel() ?? false)
+  // v57: a turn is asked first, as every handle is, so that the ring's selection stays when it is given up.
+  useToolKey('Escape', () => useGroupDrag.getState().drag?.kind === 'turn' && gestures.current?.cancel(), true)
+}
+
+/** What the turning ring follows. */
+function subscribeToRing(changed: () => void): () => void {
+  const stops = [useUI.subscribe(changed), useHouse.subscribe(changed), usePlacing.subscribe(changed), useHeldDormer.subscribe(changed)]
+  return () => stops.forEach((stop) => stop())
+}
+
+/** v57 (SPEC v57 rule 14): the angle of what is selected, which only a piece or a plant alone has; the rest are turned by so much. */
+function useOwnAngle(): RingAngle | undefined {
+  const id = useUI(({ selected }) => (selected.length === 1 && selected[0].kind === 'furniture' ? selected[0].id : null))
+  const now = useHouse(({ doc }) => (id === null ? undefined : doc.furniture[id]?.rotationDeg))
+  return now === undefined ? undefined : { now, stored: normalDeg, onTurn: (degrees) => rotateGroup((degrees * Math.PI) / 180) }
 }
 
 export function GroupLayer() {
   useGestures()
-  const doc = useHouse((s) => s.doc)
-  const selected = useUI((s) => (s.tool === 'select' ? s.selected : null))
-  const placing = usePlacing((s) => s.placing !== null)
-  const editing = useEditing()
   const drag = useGroupDrag((s) => s.drag)
   const lit = useGroupDrag((s) => s.ringHover)
-  const ring = useMemo(() => {
-    // v48 (SPEC v48 rule 6): a follower's parts have no turn of their own; the ring is the rest's.
-    const movable = selected ? unfollowed(doc, selected) : []
-    return editing && movable.length > 0 && !placing ? ringOf(doc, groupClip(doc, movable)) : null
-  }, [doc, selected, placing, editing])
+  const ring = useSyncExternalStore(subscribeToRing, turningRing)
+  const angle = useOwnAngle()
+  // v57: a column, a stair or a piece of furniture carried off or changed by its own drag is shown elsewhere; the ring is there again
+  // once it stands. A press alone changes nothing, or every click on the thing would make the ring flicker.
+  const column = useColumnDrag(({ drag }) => drag !== null && (!drag.grip || isAway(drag.column, drag.doc.columns[drag.id])))
+  const stair = useStairDrag(({ drag }) => drag !== null && (!!drag.arrow || isAway(drag.stair, drag.doc.stairs[drag.stair.id])))
+  const furniture = useFurnitureDrag(({ drag }) => drag !== null && isAway(drag.piece, drag.doc.furniture[drag.id]))
+  const sized = useFurnitureSizing((s) => s.sized !== null)
+  const carried = column || stair || furniture || sized
   // While the group slides, the ring goes along with the ghost.
   const offset = drag?.placement.offset
   const shown = ring && offset ? { ...ring, centre: { x: ring.centre.x + offset.x, z: ring.centre.z + offset.z } } : ring
   return (
     <>
       {drag ? <GroupGhost clip={drag.clip} placement={drag.placement} invalid={drag.invalid} landed={drag.landed} replaces /> : null}
-      {shown ? <TurnRing ring={shown} lit={lit} degrees={drag?.kind === 'turn' ? drag.degrees : null} /> : null}
+      {shown && !carried ? <TurnRing thin ring={shown} lit={lit} degrees={drag?.kind === 'turn' ? drag.degrees : null} angle={angle} /> : null}
     </>
   )
 }

@@ -24,7 +24,7 @@ function CutawayTracker() {
   return null
 }
 
-/** The bend handle of the selected wall, in edit mode only (SPEC v9 Q7). */
+/** The bend handle of the selected wall in edit mode (SPEC v9 Q7); without it the wall has its bend among its arrows (WallArrows). */
 function SelectedWallHandle() {
   const id = useUI((s) => (isEditing(s) && s.selection?.kind === 'wall' ? s.selection.id : null))
   const wall = useHouse((s) => (id === null ? undefined : s.doc.walls[id]))

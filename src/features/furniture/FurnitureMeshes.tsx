@@ -14,13 +14,14 @@ import { useView } from '../../core/view'
 import { useIsHidden } from '../../core/visibility'
 import { surfaceMaterial } from '../finishes/materials'
 import { beginFurnitureDrag, dragFurnitureTo, endFurnitureDrag, pastClickSlop, useFurnitureDrag } from './furnitureDrag'
-import { furnitureGeometry, geometryKey } from './furnitureGeometry'
 import { pieceRaycast } from './furniturePick'
 import { PLANT_MATERIAL } from '../plants/plantGeometry'
 import { isPlant } from './plants'
 import { defaultFurnitureFinish, isLightKind } from './furnitureKinds'
 import { LIGHT_MATERIAL } from './lights'
 import { drawnHeight, furnitureLift, furnitureYaw } from './furniturePose'
+import { useFurnitureSizing } from './furnitureSizing'
+import { useBody, usePlantsGrowing } from './plantSizing'
 import { clickSlop } from '../../core/pointer'
 
 const noRaycast = () => null
@@ -29,8 +30,9 @@ const gripPlane = new Plane(new Vector3(0, 1, 0), 0)
 const hit = new Vector3()
 
 function FurnitureMesh({ piece }: { piece: Furniture }) {
-  // While the piece is dragged, it is drawn where the drag has it.
-  const drawn = useFurnitureDrag((s) => (s.drag?.id === piece.id ? s.drag.piece : piece))
+  // While the piece is dragged, or pulled larger, it is drawn as the drag has it.
+  const sized = useFurnitureSizing((s) => s.sized?.[piece.id])
+  const drawn = useFurnitureDrag((s) => (s.drag?.id === piece.id ? s.drag.piece : (sized ?? piece)))
   const place = useLevelPlace(piece.levelId)
   // The platform under its centre, as the house is shown (a platform's copy holds a piece's copy).
   const lift = useView((view) => furnitureLift(view, drawn))
@@ -44,10 +46,7 @@ function FurnitureMesh({ piece }: { piece: Furniture }) {
   const glows = useLook() === 'new' && isLightKind(drawn.kind)
   const selecting = tool === 'select' && place.relation !== 'above'
   const measuring = tool === 'measure' && place.relation !== 'above'
-  // Nothing is made for a piece that is not shown: a plant takes some milliseconds to grow.
-  const shape = { ...drawn, height: bodyHeight }
-  const key = geometryKey(shape)
-  const geometry = useMemo(() => (hidden ? undefined : furnitureGeometry(shape)), [key, hidden]) // eslint-disable-line react-hooks/exhaustive-deps
+  const drawnBody = useBody(piece.id, { ...drawn, height: bodyHeight }, hidden)
   // Picked by its body box, so a press on an open part (a bowl, between legs) still lands on the piece; v52: a plant by
   // its hull, so its crown does not take every click under it.
   const pickBody = useMemo(() => pieceRaycast({ ...drawn, height: bodyHeight }), [drawn.kind, drawn.width, drawn.depth, bodyHeight]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -75,7 +74,8 @@ function FurnitureMesh({ piece }: { piece: Furniture }) {
     dragFurnitureTo({ x: hit.x, z: hit.z })
   }
 
-  if (!geometry) return null
+  if (!drawnBody) return null
+  const { geometry, stretch } = drawnBody
   // v19: a plant's colours are its own, in its vertices (SPEC v19 rule 8).
   const body = isPlant(drawn.kind) ? PLANT_MATERIAL : surfaceMaterial('trim', drawn.finish ?? defaultFurnitureFinish(drawn.kind))
   return (
@@ -83,7 +83,7 @@ function FurnitureMesh({ piece }: { piece: Furniture }) {
       position={[drawn.at.x, place.base + lift, drawn.at.z]}
       rotation={[0, furnitureYaw(drawn), 0]}
       // three.js draws a mesh scaled by -1 with its faces' winding turned, so its outside stays outside.
-      scale={[drawn.mirrored ? -1 : 1, 1, 1]}
+      scale={[drawn.mirrored ? -stretch[0] : stretch[0], stretch[1], stretch[2]]}
       geometry={geometry}
       material={glows ? [body, LIGHT_MATERIAL] : body}
       castShadow
@@ -102,6 +102,7 @@ const MemoFurnitureMesh = memo(FurnitureMesh, (before, after) => JSON.stringify(
 
 export function FurnitureMeshes() {
   const furniture = useView((v) => v.furniture)
+  usePlantsGrowing()
   // A drag in progress is dropped when the meshes go (a level or tool change unmounts nothing here, the layer does).
   useEffect(() => () => endFurnitureDrag(false), [])
   return Object.values(furniture).map((piece) => <MemoFurnitureMesh key={piece.id} piece={piece} />)

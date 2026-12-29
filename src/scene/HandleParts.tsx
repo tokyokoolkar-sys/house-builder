@@ -1,10 +1,11 @@
 // What the handles are made of: the drawing with its dark rim, and the invisible box that takes the pointer.
 import type { ThreeEvent } from '@react-three/fiber'
 import type { Ref } from 'react'
-import { BoxGeometry, ConeGeometry, CylinderGeometry, Euler, Mesh, Quaternion, TorusGeometry, Vector3, type BufferGeometry, type Intersection, type Object3D, type Raycaster } from 'three'
+import { BoxGeometry, ConeGeometry, CylinderGeometry, Euler, Quaternion, TorusGeometry, type BufferGeometry, type Mesh } from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { HANDLE_RIM_COLOR, HANDLE_RIM_OPACITY } from './handleLook'
 import type { HandleEvents } from './handleSession'
+import { raycastFirst } from './pickFirst'
 
 type Triple = [x: number, y: number, z: number]
 
@@ -57,26 +58,6 @@ export function HandleDrawing({ pieces, color }: { pieces: readonly HandlePiece[
       </mesh>
     </>
   )
-}
-
-const centre = new Vector3()
-
-/** Whether an object is drawn: neither it nor anything it hangs from is hidden. */
-function isShown(object: Object3D | null): boolean {
-  return object === null || (object.visible && isShown(object.parent))
-}
-
-/**
- * Handles are drawn over everything, so they are picked before everything; among them the nearest centre wins. One left
- * out of its crowd (handleCrowd) is not caught either: three.js casts rays at what is hidden as well.
- */
-function raycastFirst(this: Mesh, raycaster: Raycaster, intersects: Intersection[]): void {
-  if (!isShown(this)) return
-  const own: Intersection[] = []
-  Mesh.prototype.raycast.call(this, raycaster, own)
-  if (!own.length) return
-  const miss = raycaster.ray.distanceToPoint(this.getWorldPosition(centre))
-  intersects.push({ ...own[0], distance: miss / 1000 })
 }
 
 interface HandleCatchProps {

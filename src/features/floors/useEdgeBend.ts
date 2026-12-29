@@ -10,6 +10,7 @@ import { useHouse } from '../../core/store'
 import { useToolKey } from '../../core/toolKeys'
 import type { FloorShape, HouseDoc, Void } from '../../core/types'
 import { useUI } from '../../core/ui'
+import { usePressedTwice } from '../../scene/pressedTwice'
 import { snapRoofBend } from '../roofs/draft'
 import { edgeBulgeUnder, shapeBendStep } from '../roofs/handles'
 import { edgeOf } from '../roofs/outline'
@@ -83,7 +84,10 @@ export function useEdgeBend<T extends Bendable>(floor: T, enabled: boolean, kind
     setBend(next)
   }
 
+  const pressed = usePressedTwice()
+  // v57: only when both presses were on this handle: the first may have been the click that selected the floor.
   const straighten = (index: number) => {
+    if (!pressed.twice(index)) return
     const straight = bendFloorEdge(floor, index, 0, useHouse.getState().doc)
     if (typeof straight !== 'string') commitBend(floor, straight, kind)
   }
@@ -92,6 +96,7 @@ export function useEdgeBend<T extends Bendable>(floor: T, enabled: boolean, kind
     onPointerDown: (event) => {
       if (event.button !== 0) return
       event.stopPropagation()
+      pressed.press(index)
       session.current?.end(false)
       const target = event.target as Element
       target.setPointerCapture(event.pointerId)
