@@ -1,5 +1,4 @@
 // v57 (SPEC v57 rules 8 to 10): everything the game can place or paint with has one picture in its part's strip.
-import { existsSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { COLUMN_SECTIONS, FREE_SHAPE_KINDS, OPENING_FILLS, OPENING_PRESETS, OPENING_PRESETS_LIST, OPENING_SHAPES, ROOF_STYLES } from '../../core/constants'
 import { glassFixed, openingShape } from '../../core/openingShape'
@@ -59,12 +58,6 @@ describe('the pictures of every part', () => {
       expect(new Set(runs).size).toBe(runs.length)
     }
     expect([...new Set(FURNITURE_PICTURES.map(({ group }) => group))]).toEqual(FURNITURE_ROOMS.filter((room) => room !== 'Outdoor'))
-  })
-
-  // Made by scripts/part-pictures.mjs. Skipped until they are: the lists come first, so that the bar can be built on them.
-  it.skip('find their files in public/pictures', () => {
-    const missing = Object.values(PART_PICTURES).flat().filter(({ file }) => !existsSync(`public/pictures/${file}.webp`))
-    expect(missing.map(({ file }) => file)).toEqual([])
   })
 })
 
