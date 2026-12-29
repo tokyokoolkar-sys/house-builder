@@ -5,6 +5,7 @@ import { loadManifold } from '../../core/csg'
 import { useHouse } from '../../core/store'
 import { useToolKey } from '../../core/toolKeys'
 import { useEditing, useUI } from '../../core/ui'
+import { useHandleCrowd, type HandleCrowd } from '../../scene/handleCrowd'
 import { ShapeArrows } from './ShapeArrows'
 import { endShapeDrag, useShapeDrag } from './shapeDrag'
 import { JoinMeshes } from './join/JoinMeshes'
@@ -26,7 +27,7 @@ function useCutLibrary() {
  * Mounted under the select tool only: for one shape selected alone, build mode's arrows (SPEC v10 Q11) with the flat ring
  * (SPEC v57 rule 17), or edit mode's rings (Q12). Leaving the tool, switching mode or selecting something else drops a drag in progress.
  */
-function SelectedShape() {
+function SelectedShape({ crowd }: { crowd: HandleCrowd }) {
   // Esc takes back a drag in progress. The select tool's own Escape also clears the selection, as for columns.
   useToolKey('Escape', () => {
     if (!useShapeDrag.getState().drag) return false
@@ -42,7 +43,7 @@ function SelectedShape() {
   if (editing) return <ShapeRings key={shape.id} shape={shape} />
   return (
     <Fragment key={shape.id}>
-      <ShapeArrows shape={shape} />
+      <ShapeArrows shape={shape} crowd={crowd} />
       <ShapeRings shape={shape} flat />
     </Fragment>
   )
@@ -51,12 +52,14 @@ function SelectedShape() {
 export function ShapesLayer() {
   const tool = useUI((s) => s.tool)
   useCutLibrary()
+  // v57: one for both, as a prism's push arrow and its lift are two of one shape's handles.
+  const crowd = useHandleCrowd()
   return (
     <>
       <ShapeMeshes />
       <JoinMeshes />
-      {tool === 'select' ? <SelectedShape /> : null}
-      {tool === 'select' ? <WallShapeHandles /> : null}
+      {tool === 'select' ? <SelectedShape crowd={crowd} /> : null}
+      {tool === 'select' ? <WallShapeHandles crowd={crowd} /> : null}
       {tool === 'shape' ? <ShapeTool /> : null}
     </>
   )
