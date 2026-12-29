@@ -7,7 +7,7 @@ import { arcOf } from '../walls/arc'
 import { bendsWithWall } from './spec'
 import { bentOpeningParts } from './bentOpening'
 import { FRAME_DEPTH, openingParts } from './openingModel'
-import { ghostDepth, specProblem } from './placement'
+import { specProblem } from './placement'
 import { fitToWall } from './spec'
 
 const RADIUS = 6 / Math.PI
@@ -67,11 +67,6 @@ describe('rules for glass on a curve', () => {
 
   it('still keeps glass off the wall ends', () => {
     expect(specProblem(docOn(half), 'w', { ...wide, width: 5.9 }, 3)).toBe('Too close to the wall end')
-  })
-
-  it('draws the ghost box no deeper than a frame for bending glass', () => {
-    expect(ghostDepth(half, 3, 5.8, true)).toBe(FRAME_DEPTH)
-    expect(ghostDepth(half, 3, 5.8)).toBeGreaterThan(FRAME_DEPTH)
   })
 
   it('exports the predicate beside the spec rules', () => {

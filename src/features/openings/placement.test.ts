@@ -1,11 +1,10 @@
 import { Ray, Vector3 } from 'three'
-import { OPENING_PRESETS, WALL_THICKNESS } from '../../core/constants'
-import { FRAME_DEPTH } from './openingModel'
+import { OPENING_PRESETS } from '../../core/constants'
 import { describe, expect, it } from 'vitest'
 import { emptyDoc } from '../../core/doc'
 import type { HouseDoc, Opening, OpeningPreset, Wall } from '../../core/types'
 import { openingPlacement, wallClosestAlong, wallLength, wallPointAt } from '../walls'
-import { centreHeight, ghostDepth, offsetAtPoint, offsetUnderRay, snapOffset, spanOf, specProblem } from './placement'
+import { centreHeight, offsetAtPoint, offsetUnderRay, snapOffset, spanOf, specProblem } from './placement'
 
 // Hand-built documents: this folder's tests do not reach into the walls folder's test helpers.
 const eastWall = (length: number): Wall => ({
@@ -196,28 +195,5 @@ describe('centreHeight', () => {
   it('is the sill plus half the height', () => {
     expect(centreHeight(OPENING_PRESETS.door)).toBeCloseTo(1.05)
     expect(centreHeight(OPENING_PRESETS.windowSmall)).toBeCloseTo(1.6)
-  })
-})
-
-describe('ghostDepth', () => {
-  it('is the frame depth on a straight wall', () => {
-    expect(ghostDepth(eastWall(6), 3, 0.9)).toBeCloseTo(FRAME_DEPTH)
-  })
-
-  it('grows by twice the bow on a curve, so the box covers both wall faces', () => {
-    const wall = arcWall(5, 2.5) // a half circle of radius 2.5
-    const width = 1.6
-    const bow = 2.5 * (1 - Math.cos(width / 2 / 2.5))
-    const offset = wallLength(wall) / 2
-    expect(ghostDepth(wall, offset, width)).toBeCloseTo(FRAME_DEPTH + 2 * bow)
-    // Every point of the wall's middle line under the opening lies inside the box, with the wall's half thickness to spare.
-    const { center, rotationY } = openingPlacement(wall, offset, width)
-    const half = ghostDepth(wall, offset, width) / 2
-    for (let t = -width / 2; t <= width / 2; t += 0.1) {
-      const p = wallPointAt(wall, offset + t)
-      // the box's local z: across the chord
-      const across = (p.x - center.x) * Math.sin(rotationY) + (p.z - center.z) * Math.cos(rotationY)
-      expect(Math.abs(across) + WALL_THICKNESS / 2).toBeLessThanOrEqual(half + 1e-9)
-    }
   })
 })

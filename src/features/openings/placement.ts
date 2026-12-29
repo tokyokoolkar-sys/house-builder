@@ -13,12 +13,10 @@ import {
 import { levelHeight } from '../../core/levels'
 import { FREE_STEP, snapsOff } from '../../core/noSnap'
 import type { HouseDoc, Id, Opening, OpeningFill, OpeningSpec, Vec2, Wall } from '../../core/types'
-import { distance } from '../../core/geometry'
 import { openingShape } from '../../core/openingShape'
-import { openingPlacement, wallClosestAlong, wallLength, wallPointAt } from '../walls'
+import { wallClosestAlong, wallLength } from '../walls'
 import { shownMetres } from './limit'
 import { placeProblem, topLimitOf } from './stand'
-import { frameDepth } from './openingModel'
 
 /** Float noise allowed at the edges, so a size or span that lands exactly on a limit counts as inside. */
 const EPSILON = 1e-9
@@ -122,19 +120,6 @@ export function askedOpening(doc: HouseDoc, wallId: Id, spec: OpeningSpec, offse
   const own = ignoreId ? doc.openings[ignoreId] : undefined
   const base = own ?? { id: '', flip: false, frame: { kind: 'painted', color: '#ffffff' }, leaf: { kind: 'wood', color: '#b98a5e' } }
   return { ...base, ...spec, id: own?.id ?? '', wallId, offset } as Opening
-}
-
-/**
- * How deep the ghost box is drawn. On a curve the box sits on the opening's chord,
- * while the wall bows away from it by up to the bow at the middle; deepening the
- * box by twice that bow keeps both wall faces inside it, so a ghost that does not
- * fit still shows on both sides instead of hiding in the wall. A bent opening follows the arc, so it has no bow.
- */
-export function ghostDepth(wall: Wall, offset: number, width: number, bends = false, opening: Pick<Opening, 'depth'> = {}): number {
-  const depth = frameDepth(wall, opening)
-  if (bends) return depth
-  const bow = distance(openingPlacement(wall, offset, width).center, wallPointAt(wall, offset))
-  return depth + 2 * bow
 }
 
 /** Height of an opening's centre: where a drag reads the pointer. */
