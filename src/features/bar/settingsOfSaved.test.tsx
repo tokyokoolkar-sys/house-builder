@@ -44,7 +44,8 @@ const row = () => names(markup(<Toolbar />))
 const strip = () => markup(<Strip />)
 const framed = () => /data-look="([^"]*)"[^>]*aria-current="true"/.exec(strip())?.[1] ?? null
 const waiting = () => usePlacing.getState().placing
-const key = (name: string, shiftKey = false) => handleKeyDown({ key: name, shiftKey, ctrlKey: false, metaKey: false, altKey: false, repeat: false, target: null, preventDefault() {} })
+const key = (name: string, held: { shiftKey?: boolean; ctrlKey?: boolean } = {}) =>
+  handleKeyDown({ key: name, shiftKey: false, ctrlKey: false, metaKey: false, altKey: false, repeat: false, target: null, preventDefault() {}, ...held })
 /** As the click does it (PlacingLayer). */
 const place = (at: { x: number; z: number }) => {
   const { clip, verb, levels, turns = 0 } = waiting()!
@@ -102,7 +103,7 @@ describe('a copy or a saved part to place', () => {
     copyWaits()
     key('r')
     key('r')
-    key('R', true)
+    key('R', { shiftKey: true })
     expect(waiting()!.turns).toBe(1)
     press(<HandLine />, 'Turn')
     expect(waiting()!.turns).toBe(2)
@@ -130,7 +131,7 @@ describe('a copy or a saved part to place', () => {
     const doc = house()
     addOpening(doc, 'e', 'w', 0.7, 'windowSmall')
     open(doc, DOOR, { kind: 'opening', id: 'e' })
-    duplicate()
+    key('d', { ctrlKey: true })
     expect([waiting(), useUI.getState().toasts.map(({ message }) => message)]).toEqual([null, ['Doors and windows go with their wall']])
   })
 })
