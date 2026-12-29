@@ -315,7 +315,7 @@ The user built a whole house on the live version (v54) and wrote down what went 
 | W8 | More kinds of roof edge, alike all round the house, still adjustable | Overhang per edge, slab thickness and one finish for the ends. Agreed already: edges with gutters, and chimneys | Roofs |
 | W9 | Windows that follow the roof: pull one side higher for a slanted window or a triangle | Rectangle, arch and round only | Doors and windows |
 | W10 | A garage door | None; it can only be faked with a Niche or a cut | Doors and windows |
-| W11 | More doors: frameless, taller and so on | Door and double door, one frame | Doors and windows |
+| W11 | More doors: frameless, taller and so on. After trying them (2026-12-29): the glass door needs detail such as a handle, and perhaps sliding doors | Door and double door, one frame, a 5 cm brass cube for a handle; the glass door slides by the rules and is drawn as a window | Doors and windows; what comes sooner is being asked |
 | W12 | More railings, and much better models | v55 brings four finished styles beside Plain; more kinds after it | v55, then more |
 | W13 | Brick that looks like brick (normal maps or parallax) | Photo textures have normal maps in the New look. Parallax was measured in v33 and left out: cheap, but plain only from close by (DECISIONS "v33 result"). The user asks for it, so it opens again, with pictures of both | Looks |
 | W14 | Facades placed by themselves, with no wall behind | Only as a railing of the kind Screen, up to 6 m; it closes no room | Looks |
