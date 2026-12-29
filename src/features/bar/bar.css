@@ -224,7 +224,8 @@
   background: var(--sage);
 }
 
-.hud :is(.bar-more, .bar-wide, .bar-pop) {
+/* The browser's own bar is white, and squares off the round corners at its side. */
+.hud :is(.bar-more, .bar-wide, .bar-pop, .top-panel, .level-card) {
   scrollbar-width: thin;
   scrollbar-color: var(--ink-soft) transparent;
 }
@@ -253,7 +254,7 @@
 @media (max-width: 1679.98px) {
   .hud .bar-more {
     bottom: var(--above-toolbar);
-    max-height: calc(100% - var(--above-toolbar) - 190px);
+    max-height: calc(100% - var(--above-toolbar) - var(--under-levels, 190px));
   }
 }
 
@@ -354,8 +355,8 @@
   box-shadow: 0 0 0 8px var(--cream);
 }
 
-/* Beside More's scroll bar there is no room for eight. */
-.bar-more .finish-chips {
+/* Beside a scroll bar there is no room for eight. */
+:is(.bar-more, .level-card) .finish-chips {
   grid-template-columns: repeat(auto-fill, 40px);
 }
 
@@ -523,7 +524,7 @@
   min-width: min(480px, calc(100% - 2 * var(--edge)));
 }
 
-.strip:has(#strip-says:not(:empty)):has(.strip-buttons) {
+.strip:has(#strip-says:not(:empty)):has(.strip-buttons, .strip-remove) {
   min-width: min(760px, calc(100% - 2 * var(--edge)));
 }
 
@@ -555,6 +556,15 @@
   font-size: 14px;
   line-height: 1.3;
   color: var(--ink-soft);
+}
+
+/* The name a person gave gives way, not what the strip says. */
+.strip-head:has(.strip-remove) p {
+  min-width: 45%;
+}
+
+.hud .strip-remove {
+  min-width: 72px;
 }
 
 /* The names it jumps to, and how much one click takes: they may go on to a line of their own. */

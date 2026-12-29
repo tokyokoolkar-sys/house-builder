@@ -1,6 +1,6 @@
 // The storeys (SPEC v57 rule 31): "+ Storey", then their names from the top down. A press on one makes it the one in view; on the lit one it
 // opens its card (height, where it starts, delete). PageUp/PageDown also switch. Where a storey starts is in the card and the tooltip.
-import { useCallback, useEffect, useRef, type KeyboardEvent } from 'react'
+import { useCallback, useEffect, useRef, type KeyboardEvent, type ReactNode } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import { LEVEL_HEIGHT_MAX, LEVEL_HEIGHT_MIN, LEVEL_HEIGHT_STEP, MAX_LEVELS } from '../core/constants'
 import {
@@ -81,6 +81,9 @@ function levelLockedCount(doc: HouseDoc, id: Id): number {
   return count
 }
 
+/** Why the button over it is grey: a tooltip does not open on one. */
+const Why = ({ children }: { children: ReactNode }) => <p className="level-why">{children}</p>
+
 function LevelCard({ id, onDeleted }: { id: Id; onDeleted: () => void }) {
   const name = useHouse((s) => levelName(s.doc, id))
   const { index, height } = useActiveLevel()
@@ -114,11 +117,11 @@ function LevelCard({ id, onDeleted }: { id: Id; onDeleted: () => void }) {
       >
         Add storey above
       </button>
+      {addProblem ? <Why>{addProblem}</Why> : null}
       <button
         type="button"
         className="option-button level-delete"
         disabled={index === 0}
-        title={index === 0 ? 'The ground stays' : undefined}
         onClick={() => {
           deleteLevel(id)
           // Closed for good, so an undo that brings the level back does not bring the card back too.
@@ -127,6 +130,7 @@ function LevelCard({ id, onDeleted }: { id: Id; onDeleted: () => void }) {
       >
         {locked > 0 ? `Delete storey · ${locked} locked` : 'Delete storey'}
       </button>
+      {index === 0 ? <Why>The ground stays</Why> : null}
     </section>
   )
 }
@@ -183,6 +187,7 @@ export function LevelPicker() {
         >
           + Storey
         </button>
+        {full ? <Why>{MAX_LEVELS} at most</Why> : null}
         {ids
           .map((id, index) => {
             const isActive = id === active.id

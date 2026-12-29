@@ -2,7 +2,6 @@
 // ghost and lands on a click. Also adding a point by double-click (Q19).
 // Both listen to the DOM, not to meshes: walls and openings stop their own events, and a click that
 // places a group must never reach them.
-import { Html } from '@react-three/drei'
 import { useThree } from '@react-three/fiber'
 import { useEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import { insertClip, type Placement } from '../core/group'
@@ -11,11 +10,12 @@ import { levelBase, useActiveLevel } from '../core/levels'
 import { fineHeld } from '../core/noSnap'
 import { useHouse } from '../core/store'
 import { useUI } from '../core/ui'
-import { LABEL_LIFT, labelStyle } from '../features/walls/label'
+import { LABEL_LIFT } from '../features/walls/label'
 import { GroupGhost } from './GroupGhost'
 import { doubleClick, type FirstPress } from './placing/doubleClick'
 import { groupOffset, placedBy } from './placing/offset'
 import { planPoint, rayAt } from './placing/ray'
+import { SceneLabel } from './SceneLabel'
 import { clickSlop, doubleTap, fromFinger, isTouch, tapAllowed } from '../core/pointer'
 
 interface Pointer {
@@ -91,11 +91,9 @@ function PlacingGhost({ placing, last }: { placing: Placing; last: RefObject<Poi
   return (
     <>
       <GroupGhost clip={clip} placement={placement} levels={levels} invalid={!landed} landed={landed} itself />
-      {/* Red says that it cannot go there, and this why. zIndexRange keeps it under the HUD. */}
+      {/* Red says that it cannot go there, and this why. */}
       {'error' in landing ? (
-        <Html position={[centre.x + offset!.x, levelBase(doc, active.id) + active.height + LABEL_LIFT, centre.z + offset!.z]} center zIndexRange={[0, 0]} style={labelStyle}>
-          {landing.error}
-        </Html>
+        <SceneLabel at={[centre.x + offset!.x, levelBase(doc, active.id) + active.height + LABEL_LIFT, centre.z + offset!.z]}>{landing.error}</SceneLabel>
       ) : null}
     </>
   )

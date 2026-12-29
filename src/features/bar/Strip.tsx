@@ -172,6 +172,7 @@ function Panel({ strip, thing }: { strip: Shown; thing: BarThing | null }) {
   const pictures = thing ? thingPictures(doc, thing) : next
   const empty = pictures.length === 0
   if (empty && (thing || !own?.none)) return null
+  const nameInHand = pictures.find((picture) => picture.look === inHand)?.name
   const groups = [...new Set(pictures.flatMap(({ group }) => group ?? []))]
   const title = thing ? `Change ${thisThing(doc, thing)}` : (own?.title ?? `New ${own?.noun}`)
   const ready = holding ? how : (own?.idle ?? ANOTHER)
@@ -186,10 +187,11 @@ function Panel({ strip, thing }: { strip: Shown; thing: BarThing | null }) {
           {groups.length > 1 ? <Jumps groups={groups} inView={inView} line={line} /> : null}
           {!thing && holding && own?.choices && (inHand === null || own.chosenFor?.(inHand) !== false) ? <ChoiceButtons choices={own.choices} /> : null}
           {!thing && holding && own?.Before ? <own.Before /> : null}
-          {!thing && part && own?.remove && pictures.some((picture) => picture.look === inHand) ? (
+          {!thing && part && own?.remove && nameInHand !== undefined ? (
             <button
               type="button"
-              className="strip-button"
+              className="strip-button strip-remove"
+              title={`Delete ${nameInHand}`}
               onClick={(event) => {
                 // It goes with the picture: the keys stay in the strip, on the one beside.
                 const framed = event.detail === 0 ? line.current?.querySelector('.picture[aria-current="true"]') : null
@@ -198,7 +200,7 @@ function Panel({ strip, thing }: { strip: Shown; thing: BarThing | null }) {
                 removeNew(part.id, inHand!)
               }}
             >
-              Delete {pictures.find((picture) => picture.look === inHand)!.name}
+              Delete {nameInHand}
             </button>
           ) : null}
           {!thing && holding && part?.useKeys ? <KeyButtons useKeys={part.useKeys} /> : null}

@@ -1,4 +1,4 @@
-// The sun, the site and the light (SPEC v21 21c, v51): only the New look draws them, and Plan is drawn without it, so elsewhere they are off.
+// The sun, the site and the light (SPEC v21 21c, v51): only the New look draws them, and Plan has a light of its own, so elsewhere they are off.
 import { useAtmosphere, useAtmosphereStore } from '../core/atmosphere'
 import { useBounce, useBounceStore } from '../core/bounce'
 import { LATITUDE_MAX } from '../core/constants'
@@ -100,7 +100,7 @@ export function LightRows() {
   const bounce = useBounce()
   return (
     <fieldset className="top-light" disabled={!drawn}>
-      {drawn ? null : <p>{plan ? 'Plan is drawn without light and shadow.' : 'The Classic look has one light. These are for the New look.'}</p>}
+      {drawn ? null : <p>{plan ? 'Plan has its own light. These are for the other views.' : 'The Classic look has one light. These are for the New look.'}</p>}
       <MoodRow />
       <label className="top-slide">
         <span>Time</span>

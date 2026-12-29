@@ -1,8 +1,8 @@
 // What the knife draws (SPEC v10 Q15, Q16): the outline on its face in white as it is clicked, the point under
 // the pointer in pop, all of it red where a click would be refused; once closed, the push arrow at its centre and,
 // while that is held, the prism it would make. The pointer reaches the knife through ShapeTool.
-import { Html } from '@react-three/drei'
 import { Line } from '../../../scene/lines/Line'
+import { SceneLabel } from '../../../scene/SceneLabel'
 import { useEffect, useMemo } from 'react'
 import { BufferAttribute, BufferGeometry, DoubleSide, Quaternion, Shape, ShapeGeometry, Vector2, Vector3 } from 'three'
 import { COLOR_INVALID, COLOR_POP, HANDLE_COLOR } from '../../../core/constants'
@@ -20,7 +20,7 @@ import { faceOf, faceOut, facePath, faceWorld, type Face } from './face'
 import { knifeDrawn, knifePush, knifeStep, outlineInto, useKnife } from './knifeStore'
 import { hasRoom } from './seat'
 import { knifePrism, outlineCentre, outlineSize } from './outline'
-import { formatMetres, labelStyle } from '../../walls/label'
+import { formatMetres } from '../../walls/label'
 import { useShapeTool } from '../shapeToolStore'
 
 /** the outline floats this far out of its face, so what it is on never hides it */
@@ -85,9 +85,9 @@ function SizeLabel({ face, points, round }: { face: Face; points: readonly Vec2[
   // Its own sides: on a cone it leans on the sheet it is drawn on.
   const side = (i: number) => formatMetres(Math.hypot(points[i + 1].x - points[i].x, points[i + 1].z - points[i].z))
   return (
-    <Html position={faceWorld(face, outlineCentre(points), LIFT)} center zIndexRange={[0, 0]} style={labelStyle}>
+    <SceneLabel at={faceWorld(face, outlineCentre(points), LIFT)}>
       {round ? `\u2300 ${formatMetres(outlineSize(points).x)}` : `${side(0)} \u00d7 ${side(1)}`}
-    </Html>
+    </SceneLabel>
   )
 }
 
