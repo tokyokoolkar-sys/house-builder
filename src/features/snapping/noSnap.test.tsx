@@ -81,6 +81,7 @@ const TOOLS: Record<string, string> = {
   'src/features/stairs/StairArrows.tsx': 'sizes: the fine step; its bends go by whole steps of the stair, which are its own',
   'src/features/furniture/FurnitureTool.tsx': 'snapWithTurn',
   'src/features/furniture/furnitureDrag.ts': 'snapWithTurn',
+  'src/features/furniture/FurnitureArrows.tsx': 'sizes: the fine step',
   'src/features/openings/PlaceController.tsx': 'snapOffset, and no corner takes hold',
   'src/features/openings/OpeningMeshes.tsx': 'snapAlongRun, and no corner takes hold',
   'src/features/openings/ResizeHandles.tsx': 'a side: sizedAlong, and no corner takes hold',
