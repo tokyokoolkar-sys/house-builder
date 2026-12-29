@@ -1,10 +1,10 @@
 // Test helper: runs the functions of a generated WGSL text on numbers, so a test can ask a shader what it answers rather
 // than how it is spelt. It knows what our own shaders use: numbers, vectors, let/var, if, for, calls. Whole numbers (1u) are
-// bigints, so they divide as the card's do, but never wrap round. Everything else a shader reads (textures, uniforms,
+// bigints, so they divide as the card's do, but never wrap round. Atomics of workgroup memory are read and stored in turn. Everything else a shader reads (textures, uniforms,
 // workgroup arrays) the test gives by name; a function given by name stands in for the shader's own. What it does not know
 // it throws at (matrices, a name declared again inside a block); it does not check types, which is the browser's to do.
 
-type Value = number | bigint | boolean | Value[] | { [field: string]: Value }
+export type Value = number | bigint | boolean | Value[] | { [field: string]: Value }
 type Scope = Map<string, Value>
 type Run = (scope: Scope) => Value
 /** what a statement ended with: nothing, continue, break, or a return and its value */
@@ -49,6 +49,8 @@ const BUILT_IN: Record<string, (...of: never[]) => unknown> = {
   select: (no: Value, yes: Value, which: Value) => (Array.isArray(which) ? which.map((w, i) => (w ? (yes as Value[])[i] : (no as Value[])[i])) : which ? yes : no),
   all: (a: Value) => (a as Value[]).every(Boolean),
   any: (a: Value) => (a as Value[]).some(Boolean),
+  atomicLoad: ([of, at]: [Value[], Value]) => of[Number(at)],
+  atomicStore: ([of, at]: [Value[], Value], x: Value) => (of[Number(at)] = x),
 }
 
 type Two = (a: never, b: never) => Value
@@ -110,6 +112,14 @@ export function runWgsl(wgsl: string, given: Given = {}) {
     const word = words[at++]
     if (word === '-') return ((of) => (scope: Scope) => both(((a: number, b: number) => a * b) as Two, of(scope), -1))(atom())
     if (word === '!') return ((of) => (scope: Scope) => !of(scope))(atom())
+    // &name[ i ], as the atomics take it: the array and the place in it.
+    if (word === '&') {
+      const name = words[at++]
+      need('[')
+      const index = expression()
+      need(']')
+      return (scope) => [given[name] as Value, index(scope)]
+    }
     let of: Run
     if (word === '(') {
       of = expression()

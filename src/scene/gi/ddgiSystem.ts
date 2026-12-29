@@ -1204,6 +1204,13 @@ function refreshMesh(mesh: Object3D) {
   ;(mesh as unknown as { dispatchEvent(event: { type: string }): void }).dispatchEvent({ type: 'dispose' })
 }
 
+/** How far the first and the last probe of each axis stand from where they stood: every other's way lies between. */
+function moveOf(from: ProbeLayout, to: ProbeLayout): { first: Vector3; last: Vector3 } {
+  const end = ({ origin, spacing, counts }: ProbeLayout) => new Vector3(...counts).subScalar(1).multiply(spacing).add(origin)
+  const apart = (a: Vector3, b: Vector3) => new Vector3(Math.abs(b.x - a.x), Math.abs(b.y - a.y), Math.abs(b.z - a.z))
+  return { first: apart(from.origin, to.origin), last: apart(end(from), end(to)) }
+}
+
 /** The next frame of the page (a timer where there are no frames, as in tests). */
 const nextFrame = (callback: () => void) => {
   if (typeof requestAnimationFrame === 'function') requestAnimationFrame(callback)
@@ -1279,6 +1286,8 @@ export class DDGISystem implements GlassHost {
   private waited = 0
   /** the clock time of the last edit's reset, and the probes it covers (EVERYWHERE for the whole volume) */
   private fastStart = -Infinity
+  /** the clock time of the last move of the grid the probes kept their light in (see carries) */
+  private movedAt = -Infinity
   private readonly fastRegion = new Box3()
   /** v51: the part of fastRegion an edit changed, without the lamps and the light's catch-up (see extraRays) */
   private readonly changed = new Box3()
@@ -2019,7 +2028,7 @@ export class DDGISystem implements GlassHost {
     this.uniforms.skyLevel.value = maxLod * SKY_ROUGHNESS * (2 - SKY_ROUGHNESS)
 
     const { rest, edited, fast } = this.blendTimes()
-    if (!fast) this.stillGrid()
+    if (!this.moveOpen()) this.stillGrid()
     const everywhere = fast && this.fastRegion.containsBox(EVERYWHERE)
     let hysteresis = Math.exp(-dt / (everywhere ? edited : rest))
     let fastHysteresis = Math.exp(-dt / edited)
@@ -2063,6 +2072,11 @@ export class DDGISystem implements GlassHost {
     kernels.copyDistance.count = counts.copyDistance
     try {
       this.renderer.compute([kernels.trace, kernels.blend, kernels.copyIrradiance, kernels.copyDistance])
+      // The blend has marked the probes a surface passed: asked again, their own quick blend would hide it.
+      if (u.movedNow.value) {
+        u.movedNow.value = 0
+        u.movedKeep.value = 1
+      }
       this.frames++
       this.warm += dt
       this.advanceSwitch()
@@ -2509,6 +2523,7 @@ export class DDGISystem implements GlassHost {
   private async rebuild(meshes: Mesh[], panes: Mesh[] | null = null, giSignature = meshSignature(meshes), plants: Mesh[] = []) {
     this.building = true
     const start = performance.now()
+    let kept = false
     try {
       const traced = giSignature !== this.giSignature
       const root = this.sources.content()
@@ -2563,7 +2578,8 @@ export class DDGISystem implements GlassHost {
       this.writeSurfaces(bvh)
       this.goLive(bvh, proxy, panes !== null)
       const relaid = !sameLayout(layout, this.layout)
-      const kept = relaid && this.carries(layout)
+      // Not when the whole house counts as changed (a first build, or one after a build that failed).
+      kept = relaid && region !== null && !region.containsBox(EVERYWHERE) && this.carries(layout)
       if (relaid) this.applyLayout(layout, kept)
       if (traced) this.markRooms()
       this.lastBvhBlockMs = Math.max(this.lastProxyMs + repaintMs, bvh.longestSlice + (performance.now() - surfacesStart))
@@ -2580,7 +2596,8 @@ export class DDGISystem implements GlassHost {
       this.bvh?.dispose()
       this.bvh = null
       this.goLive(null, null, false)
-      // Built again from scratch next time, the whole volume taking the quick blend.
+      // Built again from scratch next time, the whole volume taking the quick blend; from nothing if it had moved.
+      if (kept) this.fresh = true
       this.records = new Map()
       this.giSignature = ''
     } finally {
@@ -2752,37 +2769,41 @@ export class DDGISystem implements GlassHost {
    * other within a fast window count together, so many small ones carry no light further than one large one would.
    */
   private carries(next: ProbeLayout): boolean {
-    const { origin, spacing, counts } = this.layout
-    const { moved, movedSpacing } = this.uniforms
-    const already = this.fastOpen()
-    return [0, 1, 2].every((axis) => {
-      if (next.counts[axis] !== counts[axis]) return false
-      const last = counts[axis] - 1
-      const first = next.origin.getComponent(axis) - origin.getComponent(axis)
-      const step = next.spacing.getComponent(axis) - spacing.getComponent(axis)
-      const before = already ? moved.value.getComponent(axis) + last * movedSpacing.value.getComponent(axis) : 0
-      return before + Math.max(Math.abs(first), Math.abs(first + step * last)) <= CARRY_SHARE * spacing.getComponent(axis)
-    })
+    const { spacing, counts } = this.layout
+    const { first, last } = moveOf(this.layout, next)
+    const { moved, movedLast } = this.uniforms
+    const open = this.moveOpen()
+    const way = (before: Vector3, axis: number, by: Vector3) => (open ? before.getComponent(axis) : 0) + by.getComponent(axis)
+    return [0, 1, 2].every((axis) => next.counts[axis] === counts[axis] && Math.max(way(moved.value, axis, first), way(movedLast.value, axis, last)) <= CARRY_SHARE * spacing.getComponent(axis))
+  }
+
+  /** Whether the probes a surface passed are still settling: a window of an edit since the last move they kept their light in. */
+  private moveOpen(): boolean {
+    return this.clock - this.movedAt < this.fastWindowMs / 1000
   }
 
   /** No probe has moved under its light, or those a surface passed have settled. */
   private stillGrid() {
-    this.uniforms.moved.value.set(0, 0, 0)
-    this.uniforms.movedSpacing.value.set(0, 0, 0)
+    const u = this.uniforms
+    u.moved.value.set(0, 0, 0)
+    u.movedLast.value.set(0, 0, 0)
+    u.movedNow.value = 0
+    u.movedKeep.value = 0
+    this.movedAt = -Infinity
   }
 
   private applyLayout(layout: ProbeLayout, kept = false) {
-    const was = this.layout
+    if (!kept || !this.moveOpen()) this.stillGrid()
+    const u = this.uniforms
+    if (kept) {
+      const { first, last } = moveOf(this.layout, layout)
+      u.moved.value.add(first)
+      u.movedLast.value.add(last)
+      u.movedNow.value = 1
+      this.movedAt = this.clock
+    }
     this.layout = layout
     const { origin, spacing, counts } = layout
-    const u = this.uniforms
-    // Moves add up while the window of the one before is open: a probe a surface passed then is still settling.
-    if (!kept || !this.fastOpen()) this.stillGrid()
-    if (kept) {
-      const add = (to: Vector3, a: Vector3, b: Vector3) => to.set(to.x + Math.abs(a.x - b.x), to.y + Math.abs(a.y - b.y), to.z + Math.abs(a.z - b.z))
-      add(u.moved.value, origin, was.origin)
-      add(u.movedSpacing.value, spacing, was.spacing)
-    }
     u.origin.value.copy(origin)
     u.spacing.value.copy(spacing)
     u.counts.value.set(counts[0], counts[1], counts[2])

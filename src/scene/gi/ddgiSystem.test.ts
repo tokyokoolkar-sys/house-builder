@@ -856,17 +856,18 @@ describe('the traced glass in the BVH (v35 P1, design A)', () => {
     system.setEnabled(true)
     await build(false)
     scene.environment = new Texture()
-    type Frame = { clock: number; engaged: boolean; kernels: unknown; traceKey(): string; catchUp(): void; reset(region?: Box3, kind?: string): void; uniforms: VolumeUniforms }
+    type Frame = { clock: number; warm: number; engaged: boolean; kernels: unknown; traceKey(): string; catchUp(): void; reset(region?: Box3, kind?: string): void; uniforms: VolumeUniforms }
     const s = system as unknown as Frame
     const pass = () => ({ count: 0, dispose() {} })
-    s.kernels = { key: s.traceKey(), ready: true, sky: { value: scene.environment }, trace: pass(), blend: pass(), copyIrradiance: pass(), copyDistance: pass() }
+    const passes = (of: Frame) => ({ key: of.traceKey(), ready: true, sky: { value: scene.environment }, trace: pass(), blend: pass(), copyIrradiance: pass(), copyDistance: pass() })
+    s.kernels = passes(s)
     system.setDtOverride(25)
     await beforeFirst?.(root, build)
     // The first frame after a build keeps nothing of what was.
     system.frame()
     const u = s.uniforms
     const holds = (x: number, y: number, z: number) => new Box3(u.fastMin.value, u.fastMax.value).containsPoint(new Vector3(x, y, z))
-    return { system, s, u, camera, holds, root, build }
+    return { system, s, u, camera, holds, root, build, passes }
   }
   const box = (x0: number, x1: number) => new Box3(new Vector3(x0, 0, -1), new Vector3(x1, 2, 1))
 
@@ -1000,27 +1001,42 @@ describe('the traced glass in the BVH (v35 P1, design A)', () => {
 
   /** The house shown and at rest, a wall's top at 2.2 m (probes 0.45 m apart upward), to be lifted by so many metres. */
   async function lifted() {
-    const { system, s, u, holds, root, build } = await shown(new Vector3(0, 1.6, 0))
+    const house = await shown(new Vector3(0, 1.6, 0))
+    const { system, s, u, holds, root, build } = house
     s.engaged = true
     const last = root.children[2]
     const lift = async (by: number) => {
       last.position.y += by
       await build(false)
     }
+    /** nothing left of the changes before: a window long past */
+    const rest = () => {
+      s.clock += 10
+      system.frame()
+    }
     await lift(0.2)
     system.frame()
-    s.clock = 10
-    system.frame()
+    rest()
     /** what the next frame keeps of a probe far from the wall, and whether it has the extra rays there */
     const far = () => {
       system.frame()
       return { keeps: u.hysteresis.value, extra: holds(500, 0, 500) }
     }
-    return { system, s, u, lift, far }
+    /** what the blend is given in the next frame, as its pass runs: the first and last probes' ways, and whether it asks and keeps */
+    const given = () => {
+      const { renderer } = system as unknown as { renderer: { compute(): void } }
+      let of = { first: [0], last: [0], now: 0, keep: 0, blend: 0 }
+      renderer.compute = () => (of = { first: u.moved.value.toArray(), last: u.movedLast.value.toArray(), now: u.movedNow.value, keep: u.movedKeep.value, blend: u.movedHysteresis.value })
+      system.frame()
+      return of
+    }
+    return { ...house, lift, rest, far, given }
   }
+  const NOWHERE = [0, 0, 0]
+  const at = (y: number) => [0, expect.closeTo(y, 9), 0]
 
   it('a grid moved by less than a probe can tell keeps their light: only what changed is lit anew', async () => {
-    const { system, s, u, lift, far } = await lifted()
+    const { system, u, lift, far } = await lifted()
     const counts = u.probeCounts.value.toArray()
     const spacing = u.probeSpacing.value.y
     const maps = system.resets
@@ -1032,29 +1048,55 @@ describe('the traced glass in the BVH (v35 P1, design A)', () => {
     expect(system.resets).toBe(maps + 1)
     expect(far()).toEqual({ keeps: Math.exp(-0.025 / system.tauSlow), extra: false })
     expect(u.fastHysteresis.value).toBeCloseTo(Math.exp(-0.025 / system.tauFast), 9)
-    // How far each has moved is told to the blend, which finds those a surface passed: they settle quickly.
-    expect(u.moved.value.toArray()).toEqual([0, 0, 0])
-    expect(u.movedSpacing.value.x).toBe(0)
-    expect(u.movedSpacing.value.y).toBeCloseTo(0.01 / (counts[1] - 1), 9)
-    expect(u.movedHysteresis.value).toBeCloseTo(Math.exp(-0.025 / 0.045), 9)
-    s.clock += 1
-    system.frame()
-    expect(u.movedSpacing.value.toArray()).toEqual([0, 0, 0])
+    system.dispose()
+  })
+
+  it('the blend looks for the probes a surface passed in the first frame after a move, and keeps them quick for a window', async () => {
+    const { system, s, lift, rest, given, passes } = await lifted()
+    const quick = expect.closeTo(Math.exp(-0.025 / 0.045), 9)
+    expect(given()).toMatchObject({ first: NOWHERE, last: NOWHERE, now: 0, keep: 0 })
+    await lift(0.004)
+    expect(given()).toEqual({ first: NOWHERE, last: at(0.004), now: 1, keep: 0, blend: quick })
+    expect([given(), given()]).toEqual(Array(2).fill({ first: NOWHERE, last: at(0.004), now: 0, keep: 1, blend: quick }))
+    // Another move meanwhile, down again: how far it went counts, and those marked before stay so.
+    await lift(-0.003)
+    expect(given()).toEqual({ first: NOWHERE, last: at(0.007), now: 1, keep: 1, blend: quick })
+    // The window runs from the last move.
+    s.clock += 0.7
+    expect(given()).toMatchObject({ now: 0, keep: 1 })
+    s.clock += 0.1
+    expect(given()).toMatchObject({ last: NOWHERE, now: 0, keep: 0 })
+    // Its passes still being made, no light runs: the question waits for the first frame that does.
+    await lift(0.004)
+    s.kernels = { ...(s.kernels as object), ready: false }
+    for (let n = 0; n < 50; n++) system.frame()
+    s.kernels = passes(s)
+    expect(given()).toMatchObject({ last: at(0.004), now: 1, keep: 0 })
+    expect(given()).toMatchObject({ last: at(0.004), now: 0, keep: 1 })
+    // The next begins anew, also when no frame saw the window close and a lamp has opened one of its own since.
+    rest()
+    await lift(0.004)
+    given()
+    s.clock += 0.9
+    s.reset(box(3, 5), 'lamp')
+    await lift(0.004)
+    expect(given()).toMatchObject({ last: at(0.004), now: 1, keep: 0 })
     system.dispose()
   })
 
   it('a grid moved further, or of another number of probes, is lit anew all over', async () => {
-    for (const by of [0.02, -0.02, 0.4]) {
+    // A fortieth of the spacing is 11.25 mm here.
+    for (const [by, kept] of [[0.011, true], [-0.011, true], [0.0125, false], [-0.0125, false], [0.02, false], [0.4, false]] as const) {
       const { system, lift, far } = await lifted()
       const probes = system.probes
       await lift(by)
       expect(system.probes === probes).toBe(by < 0.4)
-      expect(far()).toEqual({ keeps: 0, extra: true })
+      expect(far()).toEqual(kept ? { keeps: Math.exp(-0.025 / system.tauSlow), extra: false } : { keeps: 0, extra: true })
       system.dispose()
     }
   })
 
-  it('the first build starts from nothing, also when its grid moves a little before the first frame', async () => {
+  it('the first build starts from nothing, also when its grid moves a little before the first frame, and the wait for it is not lengthened', async () => {
     for (const by of [0, 0.01]) {
       const { system, u, holds } = await shown(new Vector3(0, 1.6, 0), [], async (root, build) => {
         root.children[2].position.y += 0.2
@@ -1062,26 +1104,92 @@ describe('the traced glass in the BVH (v35 P1, design A)', () => {
         root.children[2].position.y += by
         await build(false)
       })
-      expect([u.hysteresis.value, u.fastHysteresis.value, holds(500, 0, 500)]).toEqual([0, 0, true])
+      expect([u.hysteresis.value, u.fastHysteresis.value, u.movedHysteresis.value, holds(500, 0, 500)]).toEqual([0, 0, 0, true])
       system.dispose()
     }
+    // Not shown yet: what it has blended so far counts on over a small move, and not over a large one.
+    const { system, s, lift } = await lifted()
+    s.engaged = false
+    for (const [by, counts] of [[0.005, true], [0.1, false]] as const) {
+      s.warm = 0.5
+      await lift(by)
+      expect(s.warm).toBe(counts ? 0.5 : 0)
+    }
+    system.dispose()
   })
 
-  it('small moves one after another count together; after a rest they start from nothing again', async () => {
-    const { system, s, u, lift, far } = await lifted()
-    const kept = async () => {
-      await lift(0.004)
+  it('small moves one after another count together, up or down; after a rest they start from nothing again', async () => {
+    const { system, u, lift, rest, far } = await lifted()
+    const kept = async (by: number) => {
+      await lift(by)
       return far().keeps > 0
     }
-    expect([await kept(), await kept(), await kept()]).toEqual([true, true, false])
-    expect(u.movedSpacing.value.toArray()).toEqual([0, 0, 0])
-    s.clock = 20
-    system.frame()
-    expect([await kept(), await kept()]).toEqual([true, true])
-    s.clock = 30
-    system.frame()
-    expect(await kept()).toBe(true)
+    expect([await kept(0.004), await kept(-0.004), await kept(0.004)]).toEqual([true, true, false])
+    expect(u.movedLast.value.toArray()).toEqual(NOWHERE)
+    rest()
+    expect([await kept(0.004), await kept(0.004)]).toEqual([true, true])
+    rest()
+    expect(await kept(0.004)).toBe(true)
     system.dispose()
+  })
+
+  it('a side wall moved outwards moves the near end of the grid alone, and only that way is counted', async () => {
+    const { system, root, build, u, rest, far, given } = await lifted()
+    const out = async (by: number) => {
+      root.children[0].position.x -= by
+      await build(false)
+    }
+    // Off the round lengths, where a millimetre more would ask for one probe more.
+    await out(0.2)
+    far()
+    rest()
+    const [counts, limit] = [u.probeCounts.value.toArray(), 0.025 * u.probeSpacing.value.x]
+    const step = 0.3 * limit
+    for (const n of [1, 2, 3]) {
+      await out(step)
+      expect(given()).toMatchObject({ first: [expect.closeTo(n * step, 9), 0, 0], last: [expect.closeTo(0, 9), 0, 0] })
+      expect(u.hysteresis.value).toBeGreaterThan(0)
+    }
+    await out(step)
+    expect(far()).toEqual({ keeps: 0, extra: true })
+    expect(u.probeCounts.value.toArray()).toEqual(counts)
+    system.dispose()
+  })
+
+  it('a grid that keeps its light asks the plan for the rooms where the probes stand now, and lights a repaint of the same commit anew too', async () => {
+    const { system, root, camera, lift, rest, far, holds } = await lifted()
+    // The wall to paint out of reach of the one lifted (an edit's region reaches 6 m past it).
+    root.children[0].position.x = -14
+    await lift(0)
+    far()
+    rest()
+    const asked: number[] = []
+    system.setSources({ content: () => root, camera: () => camera, rooms: (layout) => asked.push(layout.spacing.y) })
+    ;((root.children[0] as Mesh).material as MeshStandardMaterial).color.setRGB(1, 0, 0)
+    await lift(0.01)
+    expect(far()).toMatchObject({ extra: false })
+    expect(asked).toEqual([system.hook().spacing[1]])
+    expect([holds(-14, 1, 0), holds(4, 1, 0)]).toEqual([true, true])
+    system.dispose()
+  })
+
+  it('after a build that failed the probes start from nothing on a moved grid, however little it moved', async () => {
+    for (const fails of ['tracing', 'rooms'] as const) {
+      const { system, s, root, camera, lift, far, passes } = await lifted()
+      const inside = inner(system) as unknown as { bvh: { refresh(): Promise<boolean> } }
+      if (fails === 'tracing') inside.bvh.refresh = () => Promise.reject(new Error('no memory'))
+      const rooms = () => {
+        if (fails === 'rooms') throw new Error('no plan')
+      }
+      system.setSources({ content: () => root, camera: () => camera, rooms })
+      await lift(0.005)
+      expect(system.lastError).toMatch(/no/)
+      system.setSources({ content: () => root, camera: () => camera })
+      await lift(fails === 'tracing' ? 0.005 : 0)
+      s.kernels = passes(s)
+      expect(far(), fails).toEqual({ keeps: 0, extra: true })
+      system.dispose()
+    }
   })
 
   it("the probes' and the glass rays' object records differ only in the proxy's visible word (0 against PROXY_VISIBLE)", async () => {
