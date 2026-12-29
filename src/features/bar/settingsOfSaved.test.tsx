@@ -1,6 +1,6 @@
 // SPEC v57 rules 1, 4, 5, 8, 9, 12 and 36 for Saved and for what waits to be placed.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { copyText, duplicate } from '../../core/clipboard'
+import { copyText, duplicate, pasteText } from '../../core/clipboard'
 import { DEFAULT_FINISH } from '../../core/finishes'
 import { cancelPlacing, clipCentre, commitClip, usePlacing } from '../../core/groupActions'
 import { handleKeyDown } from '../../core/keyboard'
@@ -9,6 +9,8 @@ import type { HouseDoc, Selection } from '../../core/types'
 import { useUI } from '../../core/ui'
 import { Toolbar } from '../../hud/Toolbar'
 import { placedBy } from '../../scene/placing/offset'
+import { useOpeningSettings } from '../openings/openingSettings'
+import { placeOpeningAt } from '../openings/placeOpening'
 import { LAST_KEY, useParts, type Part } from '../repeat/parts'
 import { addOpening, docWith } from '../walls/testDocs'
 import { pressName, takePart, useBar } from './barStore'
@@ -178,6 +180,25 @@ describe('saved parts', () => {
     }
   })
 
+  it('one that was deleted by a slip comes back in its old place, also the last of them, and once only', () => {
+    pressName('saved', 1)
+    press(<Strip />, 'Front')
+    press(<Strip />, 'Delete Front')
+    const [toast] = useUI.getState().toasts
+    expect([toast.message, toast.action!.label]).toEqual(['Deleted Front', 'Bring it back'])
+    toast.action!.run()
+    toast.action!.run()
+    expect(useParts.getState().parts.map(({ id }) => id)).toEqual(['a', 'b'])
+    for (const name of ['Back', 'Front']) {
+      press(<Strip />, name)
+      press(<Strip />, `Delete ${name}`)
+    }
+    expect(row()).not.toContain('Saved')
+    useUI.getState().toasts.at(-1)!.action!.run()
+    expect(useParts.getState().parts.map(({ id }) => id)).toEqual(['a'])
+    expect(row()).toContain('Saved')
+  })
+
   it('the name is there while there is one, and goes with the last, its strip too', () => {
     expect(row().slice(0, -2).at(-1)).toBe('Saved')
     pressName('saved', 1)
@@ -241,6 +262,35 @@ describe('saved parts', () => {
     useHouse.getState().commit('Add storey', (draft) => void draft.levels.push({ ...draft.levels[0], id: 'up' }))
     press(<Strip />, 'Tower')
     expect(framed()).toBe('t')
+  })
+
+  it('a door by itself keeps its own colours, whatever the next new door has, which stays as it was (v57)', () => {
+    const doc = house()
+    Object.assign(doc.openings.d, { frame: { kind: 'metal', color: 'ink' }, leaf: { kind: 'painted', color: 'forest' } })
+    const text = copyText(doc, [DOOR])!.text
+    const placed = (offset: number) => {
+      placeOpeningAt('w', offset)
+      const { frame, leaf } = Object.values(useHouse.getState().doc.openings).at(-1)!
+      return { frame, leaf }
+    }
+    const own = { frame: doc.openings.d.frame, leaf: doc.openings.d.leaf }
+    open(docWith({ w: [0, 0, 12, 0] }))
+    takePart('door')
+    const used = structuredClone(useOpeningSettings.getState())
+    const plain = placed(2)
+    expect(plain).not.toEqual(own)
+    pasteText(text)
+    // The other name and back: what was pasted is still that.
+    takePart('window')
+    takePart('door')
+    expect(placed(5)).toEqual(own)
+    // Given up, it leaves nothing behind, and neither does its undo.
+    pasteText(text)
+    key('Escape')
+    useHouse.getState().undo()
+    takePart('door')
+    expect(placed(8)).toEqual(plain)
+    expect(useOpeningSettings.getState().door).toEqual(used.door)
   })
 
   it('a door by itself waits on a wall under its own tool, and is Saved’s until another name is pressed', () => {

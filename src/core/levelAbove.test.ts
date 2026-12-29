@@ -71,9 +71,9 @@ describe('addLevelAbove between two levels', () => {
     const built = emptyDoc()
     built.levels.push({ id: 'l1', height: 2.7 }, { id: 'l2', height: 2.7, base: 4.1 })
     house().load(built)
-    expect(addLevelAboveProblem(doc(), 'ground')).toContain('would be too close to the level under it')
+    expect(addLevelAboveProblem(doc(), 'ground')).toContain('would be too close to the storey under it')
     expect(addLevelAbove('ground')).toBe(false)
-    expect(toasts()).toEqual([expect.stringContaining('would be too close to the level under it')])
+    expect(toasts()).toEqual([expect.stringContaining('would be too close to the storey under it')])
     expect(doc().levels).toHaveLength(3)
   })
 
@@ -82,7 +82,7 @@ describe('addLevelAbove between two levels', () => {
     built.levels.push({ id: 'l1', height: 2.7 }, { id: 'l2', height: 2.7 }, { id: 'l3', height: 2.7 })
     house().load(built)
     expect(addLevelAbove('ground')).toBe(false)
-    expect(toasts()).toEqual(['A house has at most 4 levels'])
+    expect(toasts()).toEqual(['A house has at most 4 storeys'])
   })
 })
 

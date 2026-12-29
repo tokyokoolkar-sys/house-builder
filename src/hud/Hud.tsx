@@ -1,10 +1,11 @@
+import { useEffect } from 'react'
 import { useUI } from '../core/ui'
 import { SlicePicker } from '../features/view/SlicePicker'
-import { ActionCluster } from './ActionCluster'
 import { TexturePanel } from '../features/catalog/TexturePanel'
 import { ChallengeBrief } from '../features/sitediagram/ChallengeBrief'
 import { measured } from '../features/bar/barLayout'
 import { BarKeys } from '../features/bar/BarKeys'
+import { startOnEmptyLot } from '../features/bar/firstRoom'
 import { More } from '../features/bar/More'
 import { SelectionBar } from '../features/bar/SelectionBar'
 import { Strip } from '../features/bar/Strip'
@@ -16,15 +17,17 @@ import { LevelPicker } from './LevelPicker'
 import { OptionsCard } from './OptionsCard'
 import { Toasts } from './Toasts'
 import { Toolbar } from './Toolbar'
+import { TopBar } from './TopBar'
 import { WalkHud } from './WalkHud'
 
 const hud = measured('hud')
 
 export function Hud() {
   const viewing = useUI((s) => s.viewing !== null)
+  useEffect(startOnEmptyLot, [])
   return (
     <div className="hud" ref={hud}>
-      <ActionCluster />
+      <TopBar />
       {viewing ? <SlicePicker /> : <LevelPicker />}
       <BarKeys />
       {viewing ? null : <SelectionBar />}

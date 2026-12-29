@@ -239,7 +239,7 @@ describe('pasting', () => {
     doc.walls.t.levelId = 'up'
     const { clip } = extractGroup(doc, walls(['t']))
     expect(insertClip(doc, clip, move(0, 4), { freshIds: true })).not.toHaveProperty('error')
-    expect(insertClip(docWith({}), clip, move(0, 4), { freshIds: true })).toEqual({ error: 'The level this goes on is no longer there' })
+    expect(insertClip(docWith({}), clip, move(0, 4), { freshIds: true })).toEqual({ error: 'The storey this goes on is no longer there' })
     expect(insertClip(docWith({}), clip, move(0, 4), { freshIds: true, levels: { up: 'ground' } })).not.toHaveProperty('error')
   })
 

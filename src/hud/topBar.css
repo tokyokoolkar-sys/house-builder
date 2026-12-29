@@ -1,0 +1,297 @@
+/* v57 (SPEC v57 rules 27 to 33): the top bar, its panels and the storeys. Cream as the row of names; words of 16 px, and nothing under 14. */
+.top-bar {
+  position: absolute;
+  top: var(--edge);
+  right: var(--edge);
+  /* its panels lie over all that stands beside a thing or in a corner */
+  z-index: 2;
+  /* it ends beside the storeys */
+  max-width: calc(100% - 2 * var(--edge) - 148px);
+  padding: 6px;
+  border-radius: 18px;
+  background: var(--cream);
+  box-shadow: var(--shadow);
+  font-size: 18px;
+}
+
+.top-bar .side-line {
+  align-items: center;
+  gap: 2px;
+  padding: 0;
+}
+
+.hud .top-word {
+  flex: none;
+  height: 44px;
+  padding: 0 14px;
+  border-radius: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.hud .top-word[aria-pressed='true'] {
+  background: var(--sage);
+}
+
+.hud .top-word[aria-expanded='true'] {
+  box-shadow: inset 0 0 0 2px var(--ink);
+}
+
+/* Inside the line, which cuts off what stands out of it. */
+.hud .top-word:focus-visible {
+  outline-offset: -3px;
+}
+
+.top-gap {
+  flex: none;
+  width: 1px;
+  height: 28px;
+  margin: 0 6px;
+  background: rgb(36 27 19 / 0.16);
+}
+
+.top-panel {
+  position: absolute;
+  top: calc(100% + 10px);
+  right: var(--from-right, 0px);
+  display: grid;
+  gap: 10px;
+  width: max-content;
+  max-width: calc(100vw - 2 * var(--edge));
+  /* down to the row of names, and no further */
+  max-height: calc(100vh - 2 * var(--edge) - 66px - var(--above-toolbar));
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  padding: 16px;
+  border-radius: 20px;
+  background: var(--cream);
+  box-shadow: var(--shadow);
+  font-size: 16px;
+  transform-origin: 100% 0;
+  animation: bar-fade-in var(--bar-in);
+}
+
+.top-panel[data-wide] {
+  grid-template-columns: 1fr 1fr;
+  align-items: start;
+  gap: 18px 32px;
+  width: min(880px, 100vw - 2 * var(--edge));
+}
+
+.top-panel p {
+  margin: 0;
+  line-height: 1.4;
+  color: var(--ink-soft);
+}
+
+.top-panel h2 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.top-group {
+  display: grid;
+  align-content: start;
+  gap: 6px;
+  min-width: 0;
+}
+
+.top-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 44px;
+}
+
+.top-row > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.top-row small {
+  display: block;
+  font-size: 14px;
+  color: var(--ink-soft);
+}
+
+.top-row .option-row {
+  flex: none;
+  flex-wrap: nowrap;
+}
+
+.hud .top-panel .option-button {
+  min-height: 40px;
+  padding: 4px 12px;
+  font-size: 16px;
+  white-space: nowrap;
+}
+
+.top-choices {
+  display: grid;
+  gap: 6px;
+  min-width: 180px;
+}
+
+/* A name, a slider or a box, and what the slider says. */
+.top-slide {
+  display: grid;
+  grid-template-columns: 96px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  min-height: 44px;
+}
+
+.top-slide input {
+  font: inherit;
+}
+
+.top-slide input[type='range'] {
+  width: 100%;
+  min-height: 40px;
+  accent-color: var(--pop);
+}
+
+.top-slide input[type='number'] {
+  width: 6em;
+  min-height: 40px;
+  padding: 0 8px;
+  border: 1px solid rgb(36 27 19 / 0.3);
+  border-radius: 8px;
+  background: rgb(255 255 255 / 0.6);
+  color: var(--ink);
+}
+
+.top-slide input[type='checkbox'] {
+  width: 20px;
+  height: 20px;
+  accent-color: var(--ink);
+}
+
+.top-slide output {
+  min-width: 3.6em;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.top-light {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.top-light:disabled .top-slide {
+  opacity: 0.5;
+}
+
+.top-moods .option-button {
+  flex: 1 1 auto;
+}
+
+.top-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+}
+
+.top-panel .project-row {
+  width: min(400px, 100vw - 2 * var(--edge) - 32px);
+}
+
+/* The house as a file, and Clear the lot, stand off from the projects. */
+.top-file {
+  padding-top: 14px;
+  border-top: 1px solid rgb(36 27 19 / 0.16);
+}
+
+/* The storeys, top left, from the top down; the lit one's card opens beside them. */
+.level-picker {
+  position: absolute;
+  top: var(--edge);
+  left: var(--edge);
+  z-index: 2;
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.level-stack {
+  display: grid;
+  gap: 2px;
+  padding: 6px;
+  border-radius: 18px;
+  background: var(--cream);
+  box-shadow: var(--shadow);
+  font-size: 18px;
+}
+
+.hud .level-button {
+  height: 44px;
+  padding: 0 14px;
+  border-radius: 12px;
+  font-weight: 600;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.hud .level-button[aria-pressed='true'] {
+  background: var(--pop-deep);
+  color: var(--cream);
+}
+
+.hud .level-picker .level-card {
+  width: 320px;
+  max-height: calc(100vh - 2 * var(--edge) - var(--above-toolbar));
+  overflow: hidden auto;
+}
+
+.hud .level-picker .level-card h2 {
+  font-size: 16px;
+}
+
+@media (hover: hover) {
+  .hud .top-word:hover:not(:disabled, [aria-pressed='true']),
+  .hud .level-button:hover:not(:disabled, [aria-pressed='true']) {
+    background: var(--sand);
+  }
+}
+
+@media (max-width: 1919.98px) {
+  .top-bar,
+  .level-stack {
+    font-size: 16px;
+  }
+}
+
+@media (max-width: 1279.98px) {
+  .hud .top-word {
+    padding: 0 9px;
+  }
+
+  .top-gap {
+    margin: 0 2px;
+  }
+}
+
+/* No room for two groups beside each other, nor to stand under its own word. */
+@media (max-width: 940px) {
+  .top-panel {
+    right: 0;
+  }
+
+  .top-panel[data-wide] {
+    grid-template-columns: minmax(0, 1fr);
+    width: min(440px, 100vw - 2 * var(--edge));
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .top-panel {
+    animation-name: bar-grow;
+  }
+}

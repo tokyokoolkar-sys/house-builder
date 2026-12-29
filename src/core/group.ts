@@ -394,7 +394,7 @@ export interface InsertOptions {
 }
 
 const OFF_LOT = 'Everything must stay on the lot'
-const NO_LEVEL = 'The level this goes on is no longer there'
+const NO_LEVEL = 'The storey this goes on is no longer there'
 export const QUARTER_ONLY = 'Stairs and square columns turn in quarter turns'
 
 /**

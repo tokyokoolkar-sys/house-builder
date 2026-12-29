@@ -27,9 +27,6 @@ export function touchAlone(): boolean {
   return matches('(any-pointer: coarse)') && !matches('(any-pointer: fine)')
 }
 
-/** The look a press of the switch asks for. */
-export const otherLook = (look: Look): Look => (look === 'new' ? 'classic' : 'new')
-
 /**
  * The look drawn: Classic in Plan and Elevation, whatever is chosen (SPEC v21 rule 1). The camera mode is the
  * editing or viewing one, so a View mode's Elevation is Classic too.

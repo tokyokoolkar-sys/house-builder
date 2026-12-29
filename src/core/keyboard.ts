@@ -153,18 +153,12 @@ function onThePage(target: EventTarget | null): boolean {
 }
 
 /**
- * Whether a Tab pressed here is edit mode's: on the page, or on the Edit button itself, so that a click on it does not take
- * Tab away. On any other control of the HUD, Tab is the browser's, to move the focus on.
- */
-const tabIsEditMode = (target: EventTarget | null) => onThePage(target) || asElement(target)?.dataset?.editModeSwitch !== undefined
-
-/**
  * Tab switches edit mode under the select tool (SPEC v9 Q2, Q14), except while a group is being placed or
- * the focus is on a HUD control other than the Edit button. Anywhere else Tab is the browser's, to move the focus.
+ * the focus is on a control of the HUD. There Tab is the browser's, to move the focus on.
  */
 function tabKey(event: KeyPress): void {
   const ui = useUI.getState()
-  if (ui.tool !== 'select' || usePlacing.getState().placing || !tabIsEditMode(event.target)) return
+  if (ui.tool !== 'select' || usePlacing.getState().placing || !onThePage(event.target)) return
   event.preventDefault()
   // Held down, it stays where the first press put it.
   if (!event.repeat) ui.setEditing(!ui.editing)

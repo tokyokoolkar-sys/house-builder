@@ -1,5 +1,5 @@
-// v35 "Traced glass" (SPEC v35 rule 1): its row in the Sun popover, right under Bounced light, on WebGPU (the renderer is
-// stood in for here; the WebGL popover has neither row, see SunButton.test). Greyed while Bounced light is Off, with the
+// v35 "Traced glass" (SPEC v35 rule 1): its row in Display, right under Bounced light, on WebGPU (the renderer is
+// stood in for here; WebGL has neither row, see LightRows.test). Greyed while Bounced light is Off, with the
 // stored choice kept and shown.
 import { renderToStaticMarkup } from 'react-dom/server'
 import type { ReactElement } from 'react'
@@ -8,7 +8,7 @@ import { useBounceStore } from '../core/bounce'
 import { useLookStore } from '../core/look'
 import { useTracedGlassStore } from '../core/tracedGlass'
 import { useUI } from '../core/ui'
-import { SunPopover, TracedGlassRow } from './ActionCluster'
+import { LightRows, TracedGlassRow } from './LightRows'
 
 vi.mock('../scene/renderer', () => ({ rendererChoice: () => 'webgpu' }))
 
@@ -27,7 +27,7 @@ function html(element: ReactElement): string {
 }
 
 /** the setting rows' labels, in order */
-const rows = (markup: string) => [...markup.matchAll(/<div class="popover-row setting-row"[^>]*><span>([^<]*)<\/span>/g)].map((match) => match[1])
+const rows = (markup: string) => [...markup.matchAll(/<div class="top-row"[^>]*><span[^>]*>([^<]*)</g)].map((match) => match[1])
 /** each option button of the row: [label, pressed, disabled, title] */
 const buttons = (markup: string) =>
   [...markup.matchAll(/<button([^>]*)>([^<]*)<\/button>/g)].map(([, attributes, label]) => [
@@ -45,13 +45,13 @@ beforeEach(() => {
 })
 
 describe('the Traced glass row', () => {
-  it('sits right under Bounced light in the Sun popover', () => {
-    expect(rows(html(<SunPopover onClose={() => {}} />))).toEqual(['Atmosphere', 'Bounced light', 'Traced glass', 'Photo textures'])
+  it('sits right under Bounced light in the light', () => {
+    expect(rows(html(<LightRows />))).toEqual(['Atmosphere', 'Bounced light', 'Traced glass'])
   })
 
   it('offers Off and On, Off by default, with Bounced light On', () => {
     const markup = html(<TracedGlassRow />)
-    expect(markup).toContain('<span>Traced glass</span>')
+    expect(rows(markup)).toEqual(['Traced glass'])
     expect(markup).not.toContain('title=')
     expect(buttons(markup)).toEqual([
       ['Off', true, false, null],
@@ -68,7 +68,7 @@ describe('the Traced glass row', () => {
     useTracedGlassStore.setState({ tracedGlass: 'on' })
     useBounceStore.setState({ bounce: 'off' })
     const markup = html(<TracedGlassRow />)
-    expect(markup).toMatch(/<div class="popover-row setting-row" title="Needs Bounced light">/)
+    expect(markup).toContain('<small>Needs Bounced light</small>')
     expect(buttons(markup)).toEqual([
       ['Off', false, true, 'Needs Bounced light'],
       ['On', true, true, 'Needs Bounced light'],

@@ -4,6 +4,7 @@
 import { useView } from './view'
 import { useHouse } from './store'
 import { bucket, isHidden, isLocked, KINDS, levelOf, repeatOf, selectableIn, selectionFlag, things, type Flag, type Flagged, type VisKind } from './lockFlags'
+import { storeyName } from './levels'
 import type { FreeShape, HouseDoc, Id, Opening, Selection } from './types'
 import { setSelectableFilter, useUI } from './ui'
 import { virtualOf } from './virtual'
@@ -119,7 +120,7 @@ export function listFlagged(doc: HouseDoc): Listed[] {
     if (!hidden && !locked) return
     const index = levelId === undefined ? -1 : doc.levels.findIndex((level) => level.id === levelId)
     // The level's name as levels.ts gives it (not imported: levels.ts reads the store when it loads).
-    const label = index >= 0 ? name + ' · ' + (index === 0 ? 'Ground' : 'Level ' + index) : name
+    const label = index >= 0 ? name + ' · ' + storeyName(index) : name
     found.push({ row: { selection, label, hidden, locked }, level: index < 0 ? Infinity : index, kind })
   }
   KINDS.forEach((kind, order) => {

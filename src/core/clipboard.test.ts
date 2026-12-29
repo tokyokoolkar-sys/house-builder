@@ -135,7 +135,7 @@ describe('levels', () => {
     const { text } = copyText(house(), group)!
     useUI.setState({ activeLevelId: 'l2' })
     pasteText(text)
-    expect(messages()).toEqual(['This house needs 1 more level above the active one to paste this'])
+    expect(messages()).toEqual(['This house needs 1 more storey above this one to paste this'])
     expect(placing()).toBeNull()
   })
 

@@ -1,32 +1,23 @@
-// The Hidden and locked list (SPEC v14 rule 15): each hidden or locked object with Show and Unlock, and Show all
-// and Unlock all at the top. The top bar's Hidden and locked button opens it; it is the only way back to these.
-import { useEffect, useMemo, useRef } from 'react'
-import { useHouse } from '../core/store'
-import { clearFlags, listFlagged } from '../core/visibility'
-import { outsidePress, escapeCloses } from './listDismiss'
+// The hidden and locked things (SPEC v14 rule 15), in Display since v57: each with Show and Unlock, and Show all and Unlock all at the top.
+// It is the only way back to these.
+import type { MouseEvent } from 'react'
+import { clearFlags, type Listed } from '../core/visibility'
 
-export function HiddenList({ onClose }: { onClose: () => void }) {
-  const doc = useHouse((s) => s.doc)
-  const rows = useMemo(() => listFlagged(doc), [doc])
-  const panel = useRef<HTMLElement | null>(null)
-  useEffect(() => {
-    // The panel's parent is the anchor the button sits in.
-    const press = (event: PointerEvent) => {
-      if (outsidePress(panel.current?.parentElement ?? null, event.target)) onClose()
-    }
-    // Capture on the window: Escape is taken here before the tool's own handler sees it.
-    const key = (event: KeyboardEvent) => void escapeCloses(event, onClose)
-    document.addEventListener('pointerdown', press)
-    window.addEventListener('keydown', key, true)
-    return () => {
-      document.removeEventListener('pointerdown', press)
-      window.removeEventListener('keydown', key, true)
-    }
-  }, [onClose])
+/** The row goes as its button is pressed by a key: the focus goes on to the one beside it, or up to the panel's word. */
+function goOn({ detail, currentTarget }: MouseEvent<HTMLElement>): void {
+  if (detail !== 0) return
+  const row = currentTarget.closest('.top-row')
+  if (row && row.querySelectorAll('button').length > 1) return
+  const beside = [row?.nextElementSibling, row?.previousElementSibling].find((one) => one?.classList.contains('top-row'))
+  const next = beside?.querySelector('button') ?? currentTarget.closest('.top-bar')?.querySelector<HTMLElement>('[aria-expanded="true"]')
+  next?.focus()
+}
+
+export function HiddenList({ rows }: { rows: readonly Listed[] }) {
   const hidden = rows.filter((row) => row.hidden).map((row) => row.selection)
   const locked = rows.filter((row) => row.locked).map((row) => row.selection)
   return (
-    <section ref={panel} className="blur-popover parts-popover level-card" aria-label="Hidden and locked">
+    <>
       <div className="option-row">
         <button type="button" className="option-button" disabled={hidden.length === 0} onClick={() => clearFlags(hidden, 'hidden', 'Show all')}>
           Show all
@@ -36,22 +27,38 @@ export function HiddenList({ onClose }: { onClose: () => void }) {
         </button>
       </div>
       {rows.map((row) => (
-        <div key={`${row.selection.kind}:${row.selection.id}`} className="popover-row">
+        <div key={`${row.selection.kind}:${row.selection.id}`} className="top-row">
           <span>{row.label}</span>
           <div className="option-row">
             {row.hidden ? (
-              <button type="button" className="option-button" aria-label={`Show ${row.label}`} onClick={() => clearFlags([row.selection], 'hidden', 'Show')}>
+              <button
+                type="button"
+                className="option-button"
+                aria-label={`Show ${row.label}`}
+                onClick={(event) => {
+                  goOn(event)
+                  clearFlags([row.selection], 'hidden', 'Show')
+                }}
+              >
                 Show
               </button>
             ) : null}
             {row.locked ? (
-              <button type="button" className="option-button" aria-label={`Unlock ${row.label}`} onClick={() => clearFlags([row.selection], 'locked', 'Unlock')}>
+              <button
+                type="button"
+                className="option-button"
+                aria-label={`Unlock ${row.label}`}
+                onClick={(event) => {
+                  goOn(event)
+                  clearFlags([row.selection], 'locked', 'Unlock')
+                }}
+              >
                 Unlock
               </button>
             ) : null}
           </div>
         </div>
       ))}
-    </section>
+    </>
   )
 }

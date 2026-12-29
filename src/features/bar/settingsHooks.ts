@@ -12,8 +12,11 @@ interface Field {
 }
 /** The page being drawn, while one is: what its parts remember, by their place in it, its buttons, and its fields by name. */
 export interface Page {
+  marks?: boolean
   states: Map<string, unknown>
   buttons: Map<string, { press: () => void; disabled: boolean }>
+  /** all the buttons, each with its place here in `data-made`: for a row of which other rows have the same names */
+  order: { press: () => void; disabled: boolean }[]
   fields: Map<string, Field>
 }
 export const drawing: { page: Page | null } = { page: null }
@@ -27,15 +30,18 @@ const wordsIn = (children: unknown): string => {
 const made =
   (make: unknown): Run =>
   (type, given, ...rest) => {
+    let marked = given
     if (type === 'button' && drawing.page) {
       const props = given as { onClick?: (event: object) => void; disabled?: boolean; children?: ReactNode; 'aria-label'?: string }
       const press = () => props.onClick?.({ detail: 1, stopPropagation: () => {}, preventDefault: () => {} })
       const name = (props['aria-label'] ?? wordsIn(props.children)).trim()
+      drawing.page.order.push({ press, disabled: props.disabled === true })
+      marked = { ...props, 'data-made': drawing.page.order.length - 1 }
       // Of two with one name the upper: Stone is a finish and a colour.
       if (!drawing.page.buttons.has(name)) drawing.page.buttons.set(name, { press, disabled: props.disabled === true })
     }
     if (type === 'input') drawing.page?.fields.set((given as { 'aria-label'?: string })['aria-label'] ?? '', given as Field)
-    return (make as Run)(type, given, ...rest)
+    return (make as Run)(type, drawing.page?.marks ? marked : given, ...rest)
   }
 
 /** `vi.mock('react/jsx-dev-runtime', async (real) => (await import('./settingsHooks')).watchedElements(await real()))` */

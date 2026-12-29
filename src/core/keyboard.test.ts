@@ -479,7 +479,6 @@ describe('edit mode', () => {
     ['the page, with nothing focused', () => element('BODY')],
     ['the 3D view', () => element('CANVAS')],
     ["the 3D view's wrapper", () => element('DIV', { querySelector: (selector: string) => (selector === 'canvas' ? {} : null), dataset: {} })],
-    ['the Edit button, after a click on it', () => element('BUTTON', { dataset: { editModeSwitch: '' } })],
   ])('switches edit mode on and off from %s', (_where, setUp) => {
     const event = press('Tab', setUp())
     expect(editing()).toBe(true)

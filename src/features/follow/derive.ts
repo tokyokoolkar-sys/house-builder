@@ -55,7 +55,7 @@ export type Made =
  */
 export type Derived = Made & { reason?: string; hold?: true; room?: RoomWall[] }
 
-export const NO_LEVEL_ABOVE = 'Add a level above first'
+export const NO_LEVEL_ABOVE = 'Add a storey above first'
 export const DOES_NOT_FIT = 'Does not fit'
 export const NO_FREE_EDGE = 'No free edge'
 /** v49 (round 2 Q1): a room follower waiting at its last shape while its room is open (a wall gone, merged, opened). */

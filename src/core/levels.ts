@@ -225,11 +225,10 @@ export function tallestOpeningTop(doc: HouseDoc, id: Id): number {
   return top
 }
 
-/** The ground is "Ground"; the ones above are numbered from 1, as in "Level 1". */
-export const levelName = (doc: HouseDoc, id: Id): string => {
-  const index = levelIndex(doc, id)
-  return index <= 0 ? 'Ground' : `Level ${index}`
-}
+/** v57 (SPEC v57 rule 31): what a person calls the storeys, by their place from the ground up. */
+export const storeyName = (index: number): string => (index <= 0 ? 'Ground' : index === 1 ? 'Upstairs' : `Storey ${index + 1}`)
+
+export const levelName = (doc: HouseDoc, id: Id): string => storeyName(levelIndex(doc, id))
 
 /**
  * The metres a stair on this level climbs, from its level's floor to the floor of the level above:
@@ -305,7 +304,7 @@ export const currentLevel = (): ActiveLevel => activeLevel(useHouse.getState().d
 export function addLevel(): boolean {
   const { doc, commit } = useHouse.getState()
   if (doc.levels.length >= MAX_LEVELS) {
-    useUI.getState().toast(`A house has at most ${MAX_LEVELS} levels`)
+    useUI.getState().toast(`A house has at most ${MAX_LEVELS} storeys`)
     return false
   }
   const id = crypto.randomUUID()
@@ -337,7 +336,7 @@ function betweenLevels(doc: HouseDoc, id: Id, newId: Id): { problem: string } | 
   const high = levelBase(doc, above.id)
   const base = betweenBase(low, high)
   if (base - low < LEVEL_GAP_MIN - 1e-9 || high - base < LEVEL_GAP_MIN - 1e-9) {
-    return { problem: `${levelName(doc, id)} and the level above need ${LEVEL_GAP_MIN} m on each side of a new level` }
+    return { problem: `${levelName(doc, id)} and the storey above need ${LEVEL_GAP_MIN} m on each side of a new storey` }
   }
   // The room rounded down to the height step, so the new level's height is one the height field can show.
   const room = tidy(Math.floor(tidy(high - base - SLAB_THICKNESS) / LEVEL_HEIGHT_STEP + 1e-9) * LEVEL_HEIGHT_STEP)
@@ -353,8 +352,8 @@ function betweenLevels(doc: HouseDoc, id: Id, newId: Id): { problem: string } | 
 
 /** Why "Add level above" cannot be used on this level, as the button's title says, or null (rule 18). */
 export function addLevelAboveProblem(doc: HouseDoc, id: Id): string | null {
-  if (levelIndex(doc, id) < 0) return 'No such level'
-  if (doc.levels.length >= MAX_LEVELS) return `A house has at most ${MAX_LEVELS} levels`
+  if (levelIndex(doc, id) < 0) return 'No such storey'
+  if (doc.levels.length >= MAX_LEVELS) return `A house has at most ${MAX_LEVELS} storeys`
   if (!levelAbove(doc, id)) return null
   const plan = betweenLevels(doc, id, 'new level')
   return 'problem' in plan ? plan.problem : null
@@ -585,7 +584,7 @@ const stackedBase = (doc: HouseDoc, id: Id): number => levelBase({ levels: withB
 function stackProblem(doc: HouseDoc, levels: HouseDoc['levels']): string | null {
   const changed: HouseDoc = { ...doc, levels }
   const broken = newlyMisplaced(doc, changed)
-  if (broken) return `${levelName(changed, broken)} would be too close to the level under it; move it first`
+  if (broken) return `${levelName(changed, broken)} would be too close to the storey under it; move it first`
   // v44 (SPEC v44 F7): no opening that stood may stop standing.
   const stops = newlyBroken(doc, changed)
   if (stops) return brokenText(changed, stops)
@@ -599,7 +598,7 @@ export function levelHeightPlaceProblem(doc: HouseDoc, id: Id, height: number): 
   const next = tidy(Math.min(LEVEL_HEIGHT_MAX, Math.max(LEVEL_HEIGHT_MIN, height)))
   const levels = doc.levels.map((level) => (level.id === id ? { ...level, height: next } : level))
   const broken = newlyMisplaced(doc, { levels })
-  return broken ? `${levelName(doc, broken)} would be too close to the level under it; move it first` : null
+  return broken ? `${levelName(doc, broken)} would be too close to the storey under it; move it first` : null
 }
 
 /**
@@ -644,7 +643,7 @@ export function setLevelBase(id: Id, base: number): boolean {
   if (!range) return false
   const [min, max] = range
   if (max < min) {
-    useUI.getState().toast(`${levelName(doc, id)} has no room to move; change the levels around it first`)
+    useUI.getState().toast(`${levelName(doc, id)} has no room to move; change the storeys around it first`)
     return false
   }
   const next = tidy(Math.min(max, Math.max(min, Math.round(tidy(base / LEVEL_BASE_STEP)) * LEVEL_BASE_STEP)))

@@ -43,7 +43,7 @@
 
 .texture-panel-head h2 {
   margin: 0;
-  font-size: 15px;
+  font-size: 16px;
   font-weight: 700;
 }
 
@@ -63,7 +63,7 @@
   box-shadow: inset 0 0 0 1px rgb(36 27 19 / 0.18);
   color: var(--ink);
   font: inherit;
-  font-size: 14px;
+  font-size: 16px;
 }
 
 .texture-search::placeholder {
@@ -88,6 +88,12 @@
   white-space: nowrap;
 }
 
+/* SPEC v57 rule 33. */
+.hud .texture-panel .option-button:not(.texture-close) {
+  min-height: 40px;
+  font-size: 16px;
+}
+
 .texture-chip-count {
   font-weight: 500;
   color: var(--ink-soft);
@@ -98,7 +104,7 @@
   flex: 1 1 0;
   min-height: 0;
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(92px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(112px, 1fr));
   align-content: start;
   gap: 8px;
   overflow-y: auto;
@@ -146,14 +152,15 @@
   overflow: hidden;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
-  font-size: 11px;
+  font-size: 14px;
   font-weight: 600;
   line-height: 1.25;
+  overflow-wrap: anywhere;
 }
 
 .texture-empty {
   margin: 0;
-  font-size: 13px;
+  font-size: 16px;
   color: var(--ink-soft);
 }
 
@@ -184,7 +191,7 @@
   padding: 4px 10px 4px 4px;
   border-radius: 12px;
   background: var(--sand);
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 600;
   text-align: left;
 }
@@ -198,7 +205,7 @@
 }
 
 .options-card .texture-note {
-  font-size: 12px;
+  font-size: 14px;
   font-weight: 600;
 }
 

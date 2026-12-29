@@ -306,15 +306,15 @@
 }
 
 /* What the cards share is smaller there (12 px words, 28 px chips): here nothing is under 14 px and 40 px (rule 52). */
-.hud :is(.bar-more, .bar-wide, .bar-pop) :is(button, input, select, label, legend, p, span, output) {
+.hud :is(.bar-more, .bar-wide, .bar-pop, .level-card) :is(button, input, select, label, legend, p, span, output) {
   font-size: 14px;
 }
 
-.hud :is(.bar-more, .bar-wide) :is(button, select, input:not([type='checkbox'])) {
+.hud :is(.bar-more, .bar-wide, .level-card) :is(button, select, input:not([type='checkbox'])) {
   min-height: 40px;
 }
 
-.hud :is(.bar-more, .bar-wide, .bar-pop) :is(.option-button, .stepper input, .bar-choice, .texture-current, .pc-choice, .pc-picker-name) {
+.hud :is(.bar-more, .bar-wide, .bar-pop, .level-card) :is(.option-button, .stepper input, .bar-choice, .texture-current, .pc-choice, .pc-picker-name) {
   font-size: 16px;
 }
 

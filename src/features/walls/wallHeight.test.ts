@@ -62,7 +62,7 @@ describe("the wall card's heights", () => {
   })
 
   it('says which level top a height is, and nothing in between', () => {
-    expect([5.9, 9.1, 3, 6.2].map((height) => stopText(doc(), wall(), height))).toEqual(['Level 1 top, 5.9 m', 'Level 2 top, 9.1 m', null, null])
+    expect([5.9, 9.1, 3, 6.2].map((height) => stopText(doc(), wall(), height))).toEqual(['Upstairs top, 5.9 m', 'Storey 3 top, 9.1 m', null, null])
   })
 
   it('makes one commit per change, none when nothing changes', () => {
@@ -253,7 +253,7 @@ describe('stops with a level at a base of its own (v13 rule 9)', () => {
     expect(wall().heightTo).toBe('l2')
     setWallHeight('w', 7.2)
     expect(wall().heightTo).toBe('l1')
-    expect([6.1, 7.2].map((height) => stopText(doc(), wall(), height))).toEqual(['Level 2 top, 6.1 m', 'Level 1 top, 7.2 m'])
+    expect([6.1, 7.2].map((height) => stopText(doc(), wall(), height))).toEqual(['Storey 3 top, 6.1 m', 'Upstairs top, 7.2 m'])
   })
 
   it("reaches no higher than the stack's top", () => {
