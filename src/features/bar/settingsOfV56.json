@@ -4982,5 +4982,191 @@
    "Sun",
    "Cutaway mode: cutaway"
   ]
+ },
+ "wall with a lower band": {
+  "card: Lower band · Side A": [
+   "On",
+   "Off"
+  ],
+  "card: Band height": [
+   "Band height <text>"
+  ]
+ },
+ "wall with a facade that is no pattern": {
+  "card: Gap": [
+   "Gap <text>"
+  ],
+  "card: Depth": [
+   "Depth <text>"
+  ],
+  "card: Size": [
+   "Size <text>"
+  ],
+  "card: Spacing": [
+   "Spacing <text>"
+  ],
+  "card: Over openings": [
+   "On",
+   "Off"
+  ]
+ },
+ "wall that can follow the one beside it, edit mode": {
+  "card: Curve": [
+   "Make smooth"
+  ]
+ },
+ "wall, floor, roof or room that is followed": {
+  "card: Followed by": [
+   "(a follower)",
+   "Remove"
+  ]
+ },
+ "roof that does not follow its room": {
+  "card: Room": [
+   "Follow room"
+  ]
+ },
+ "joined shapes": {
+  "card": [
+   "Rotate left",
+   "Rotate right",
+   "Duplicate",
+   "Delete",
+   "Hide",
+   "Lock",
+   "Repeat",
+   "Save as part",
+   "Add",
+   "Mirror ←→",
+   "Mirror ↑↓",
+   "Join",
+   "Break apart"
+  ]
+ },
+ "shape on a wall, a floor or a roof": {
+  "card: On wall": [
+   "Detach"
+  ],
+  "card: On floor": [
+   "Detach"
+  ],
+  "card: On roof": [
+   "Detach"
+  ]
+ },
+ "shape on a slope": {
+  "card: Stands": [
+   "Square to roof",
+   "Upright"
+  ],
+  "card: Goes in": [
+   "Square to roof",
+   "Upright"
+  ]
+ },
+ "outline shape, a circle or a rectangle": {
+  "card: Diameter": [
+   "Diameter <text>"
+  ],
+  "card: Width": [
+   "Width <text>"
+  ],
+  "card: Height": [
+   "Height <text>"
+  ],
+  "card: Length": [
+   "Length <text>"
+  ]
+ },
+ "window in a roof": {
+  "card: Glass": [
+   "Glazed",
+   "Open"
+  ],
+  "card: Pattern": [
+   "None",
+   "Ribs",
+   "Blocks",
+   "Hammered"
+  ],
+  "card: Tint": [
+   "Clear",
+   "Grey",
+   "Bronze",
+   "Green",
+   "Blue"
+  ],
+  "card: Frosted": [
+   "Frosted <text>"
+  ],
+  "card: Thickness": [
+   "Thin",
+   "Single",
+   "Laminated",
+   "Double",
+   "Triple",
+   "Block",
+   "Custom"
+  ],
+  "card: Size": [
+   "Size <text>"
+  ],
+  "card: Block": [
+   "Square",
+   "Rectangular"
+  ],
+  "card: Joint": [
+   "Joint <text>"
+  ]
+ },
+ "a copy or a saved part to place": {
+  "card": [
+   "Cancel placing",
+   "Rotate left",
+   "Rotate right"
+  ]
+ },
+ "being saved as a part": {
+  "card": [
+   "Part name <text>",
+   "Save",
+   "Cancel"
+  ]
+ },
+ "saved parts": {
+  "top": [
+   "Place a part",
+   "Delete a part"
+  ]
+ },
+ "hidden and locked things": {
+  "top": [
+   "Show all",
+   "Unlock all",
+   "Show a thing",
+   "Unlock a thing"
+  ]
+ },
+ "projects": {
+  "top": [
+   "New name for a project <text>"
+  ]
+ },
+ "reference image": {
+  "top": [
+   "Opacity <range>",
+   "X (m) <text>",
+   "Z (m) <text>",
+   "Turn (degrees) <text>",
+   "Lock <checkbox>",
+   "Hide <checkbox>",
+   "Set scale",
+   "Remove"
+  ]
+ },
+ "a challenge's brief": {
+  "other": [
+   "Close the brief"
+  ]
  }
 }
