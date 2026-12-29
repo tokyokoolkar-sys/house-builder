@@ -9,8 +9,10 @@ import { useHouse } from '../../core/store'
 import type { Selection, Vec2 } from '../../core/types'
 import { useUI } from '../../core/ui'
 import { useStickyKeys } from '../../core/stickyKeys'
+import { roomSelectionAt } from '../../features/rooms/roomFinish'
 import { addOpening, docWith } from '../../features/walls/testDocs'
-import { createGestures, useGroupDrag, type Gestures, type Pointer, type Under } from './gestures'
+import { enterView, leaveView } from '../../features/view/view'
+import { createGestures, turningRing, useGroupDrag, type Gestures, type Pointer, type Under } from './gestures'
 import { ringOf, type Screen } from './math'
 
 let gestures: Gestures
@@ -273,33 +275,93 @@ describe('the ring', () => {
   const radius = Math.hypot(4, 4) / 2 + 0.4
   const onRing = (deg: number, extra: Partial<Pointer> = {}) =>
     at(2 + radius * Math.cos((deg * Math.PI) / 180), 2 + radius * Math.sin((deg * Math.PI) / 180), extra)
-  // The ring is edit mode's (SPEC v9 Q7).
-  beforeEach(() => useUI.setState({ editing: true }))
+  /** the first wall's ring: centre (2, 0), radius 2.4 */
+  const onFirst = (extra: Partial<Pointer> = {}) => at(4.4, 0, extra)
 
-  it('is not there out of edit mode: a press where it would be is not taken', () => {
-    useUI.setState({ editing: false })
+  it('is there with Edit mode and without (v57 rule 17)', () => {
     select(wall('a'), wall('b'))
-    expect(gestures.down(onRing(0))).toBe(false)
-    gestures.hover(onRing(0, { buttons: 0 }))
-    expect(useGroupDrag.getState().ringHover).toBe(false)
+    expect(gestures.down(onRing(0))).toBe(true)
+    gestures.cancel()
+    useUI.setState({ editing: true })
+    expect(gestures.down(onRing(0))).toBe(true)
   })
 
-  it('is no longer lit once edit mode is left', () => {
-    select(wall('a'), wall('b'))
-    gestures.hover(onRing(0, { buttons: 0 }))
+  it('is not there under another tool, in View mode, with a group in the hand or round nothing', () => {
+    expect(turningRing()).toBeNull()
+    select(wall('a'))
+    expect(turningRing()).toMatchObject({ centre: { x: 2, z: 0 } })
+    startPlacing({ clip: selectedClip().clip, verb: 'Duplicate', levels: {}, leftOut: 0 })
+    expect(turningRing()).toBeNull()
+    cancelPlacing()
+    enterView()
+    expect(turningRing()).toBeNull()
+    leaveView()
+    useUI.getState().setTool('wall')
+    expect(turningRing()).toBeNull()
+  })
+
+  it('is not there for a door, a room, or what is hidden, locked or made by another part', () => {
+    const { doc } = house()
+    const roof = { id: 'r', levelId: 'ground', nodes: [{ x: 0, z: 0 }, { x: 4, z: 0 }, { x: 4, z: 4 }, { x: 0, z: 4 }] }
+    house().load({ ...doc, floors: { f: { ...roof, id: 'f', height: 0, finish: DEFAULT_FINISH.floor('oak'), sideFinish: DEFAULT_FINISH.wall(), follower: 'x' } }, followers: { x: { id: 'x', pair: 'wall-floor', source: 'a' } } } as never)
+    select(door)
+    expect(turningRing()).toBeNull()
+    select({ kind: 'floor', id: 'f' })
+    expect(turningRing()).toBeNull()
+    house().load(docWith({ n: [0, 0, 4, 0], e: [4, 0, 4, 4], s: [4, 4, 0, 4], w: [0, 4, 0, 0] }))
+    const room = roomSelectionAt(house().doc, 'ground', { x: 2, z: 2 })
+    expect(room).toBeDefined()
+    select(room!)
+    expect(turningRing()).toBeNull()
+    for (const flag of ['hidden', 'locked'] as const) {
+      house().load({ ...doc, walls: { ...doc.walls, a: { ...doc.walls.a, [flag]: true } } })
+      useUI.setState({ selected: [wall('a')], selection: wall('a') })
+      expect(turningRing()).toBeNull()
+    }
+  })
+
+  it('goes with the selection: another ring is not lit from the last', () => {
+    select(wall('a'))
+    gestures.hover(onFirst({ buttons: 0 }))
     expect(useGroupDrag.getState().ringHover).toBe(true)
-    useUI.getState().setEditing(false)
+    select(wall('b'))
     expect(useGroupDrag.getState().ringHover).toBe(false)
   })
 
-  it('drops a turn when edit mode is left under it', () => {
+  it('drops a turn when the tool changes under it', () => {
     select(wall('a'), wall('b'))
     gestures.down(onRing(0))
     gestures.move(onRing(88))
-    useUI.getState().setEditing(false)
+    useUI.getState().setTool('wall')
     expect(useGroupDrag.getState().drag).toBeNull()
     gestures.up(onRing(88, { buttons: 0 }))
     expect(house().past).toHaveLength(0)
+  })
+
+  it('leaves a press on what is selected to that, but in Edit mode', () => {
+    select(wall('a'))
+    under = on(wall('a'))
+    gestures.hover(onFirst({ buttons: 0 }))
+    expect(useGroupDrag.getState().ringHover).toBe(false)
+    drag(onFirst(), at(5.4, 0))
+    expect(house().past.map((e) => e.label)).toEqual(['Move 1 object'])
+    house().undo()
+    select(wall('a'))
+    useUI.setState({ editing: true })
+    expect(gestures.down(onFirst())).toBe(true)
+  })
+
+  it('goes over another thing', () => {
+    select(wall('a'))
+    under = on(wall('b'))
+    expect(gestures.down(onFirst())).toBe(true)
+  })
+
+  it('is taken within 6 px of its line, no farther: beside it a press is what it was', () => {
+    select(wall('a'))
+    expect(gestures.down(at(4.4 + 0.5, 0))).toBe(true)
+    gestures.cancel()
+    expect(gestures.down(at(4.4 + 0.7, 0))).toBe(false)
   })
 
   it('turns the group in 15° steps about its centre, one commit', () => {

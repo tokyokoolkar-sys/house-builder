@@ -1,6 +1,6 @@
 // Renders the shapes, the handles of a selected one under the select tool, and the shape tool while it is active.
 import { useIsUnhandled } from '../../core/visibility'
-import { useEffect } from 'react'
+import { Fragment, useEffect } from 'react'
 import { loadManifold } from '../../core/csg'
 import { useHouse } from '../../core/store'
 import { useToolKey } from '../../core/toolKeys'
@@ -23,8 +23,8 @@ function useCutLibrary() {
 }
 
 /**
- * Mounted under the select tool only: for one shape selected alone, build mode's arrows (SPEC v10 Q11) or edit
- * mode's rings (Q12). Leaving the tool, switching mode or selecting something else drops a drag in progress.
+ * Mounted under the select tool only: for one shape selected alone, build mode's arrows (SPEC v10 Q11) with the flat ring
+ * (SPEC v57 rule 17), or edit mode's rings (Q12). Leaving the tool, switching mode or selecting something else drops a drag in progress.
  */
 function SelectedShape() {
   // Esc takes back a drag in progress. The select tool's own Escape also clears the selection, as for columns.
@@ -39,7 +39,13 @@ function SelectedShape() {
   useEffect(() => () => endShapeDrag(false), [id, editing])
   const unhandled = useIsUnhandled('shape', shape)
   if (!shape || unhandled) return null
-  return editing ? <ShapeRings key={shape.id} shape={shape} /> : <ShapeArrows key={shape.id} shape={shape} />
+  if (editing) return <ShapeRings key={shape.id} shape={shape} />
+  return (
+    <Fragment key={shape.id}>
+      <ShapeArrows shape={shape} />
+      <ShapeRings shape={shape} flat />
+    </Fragment>
+  )
 }
 
 export function ShapesLayer() {

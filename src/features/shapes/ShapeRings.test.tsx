@@ -1,6 +1,6 @@
 // A selected shape's rings in edit mode (SPEC v10 Q12), dragged through R3F's real event system.
 import { act } from 'react'
-import { Vector3, type Object3D } from 'three'
+import { Raycaster, Vector3, type Mesh, type Object3D } from 'three'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { emptyDoc } from '../../core/doc'
 import { useHouse } from '../../core/store'
@@ -96,11 +96,11 @@ afterEach(async () => {
 })
 
 describe('which rings show', () => {
-  it('gives a free shape three rings in edit mode, and none in build mode or with two selected', async () => {
+  it('gives a free shape three rings in edit mode, only the flat one in build mode (v57), and none with two selected', async () => {
     await open()
     expect(rings()).toEqual(['pitch', 'roll', 'yaw'])
     await act(async () => useUI.getState().setEditing(false))
-    expect(rings()).toEqual([])
+    expect(rings()).toEqual(['yaw'])
     await act(async () => useUI.getState().setEditing(true))
     await act(async () => useUI.getState().setSelected([{ kind: 'shape', id: 's' }, { kind: 'shape', id: 't' }]))
     expect(rings()).toEqual([])
@@ -112,6 +112,41 @@ describe('which rings show', () => {
     expect(rings()).toEqual(['pitch', 'roll'])
     await rig.unmount()
     await open({ patch: { kind: 'prism', attach, outline: [{ x: -0.5, z: 0 }, { x: 0.5, z: 0 }, { x: 0, z: 1 }] } })
+    expect(rings()).toEqual([])
+  })
+})
+
+// v57 (SPEC v57 rules 16 and 17): without edit mode the flat ring stands round the shape's arrows.
+describe('the flat ring without edit mode', () => {
+  it('turns the shape in 15° steps, in one undo step', async () => {
+    await open({ editing: false })
+    above()
+    await turn('yaw', [1, 0, 1], 33)
+    expect(degrees('yaw')).toBeCloseTo(30, 6)
+    expect(history()).toEqual(['Turn shape'])
+  })
+
+  it('lets an arrow under the pointer go first, and stays a handle', async () => {
+    await open({ editing: false })
+    above()
+    const [ring] = rig.find((o): o is Mesh => o.name === 'ring:yaw')
+    const ray = new Raycaster()
+    const camera = rig.camera()
+    await rig.send('Move', onRing('yaw', [1, 0, 1], 0))
+    ray.camera = camera
+    ray.set(camera.position, new Vector3(...onRing('yaw', [1, 0, 1], 0)).sub(camera.position).normalize())
+    const hits = ray.intersectObject(ring)
+    expect(hits).toHaveLength(1)
+    // An arrow is caught at a thousandth of how far its middle is missed, in metres: always less than this.
+    expect(hits[0].distance).toBeGreaterThanOrEqual(0.01)
+    expect(hits[0].distance).toBeLessThan(0.02)
+  })
+
+  it('is not there on a locked shape, or on one that hangs on a wall', async () => {
+    await open({ editing: false, patch: { attach: { wallId: 'gone', offset: 1, side: 'left' } } })
+    expect(rings()).toEqual([])
+    await rig.unmount()
+    await open({ editing: false, patch: { locked: true } })
     expect(rings()).toEqual([])
   })
 })

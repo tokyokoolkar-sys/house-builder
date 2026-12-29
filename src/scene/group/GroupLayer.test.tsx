@@ -8,6 +8,7 @@ import { useHouse } from '../../core/store'
 import type { Selection } from '../../core/types'
 import { useUI } from '../../core/ui'
 import { stubCanvas } from '../../features/finishes/canvasStub'
+import { useColumnDrag } from '../../features/columns/columnDrag'
 import { ColumnsLayer } from '../../features/columns/ColumnsLayer'
 import { FloorsLayer } from '../../features/floors/FloorsLayer'
 import { StairsLayer } from '../../features/stairs/StairsLayer'
@@ -125,9 +126,22 @@ describe('GroupLayer', () => {
     expect(lines().length).toBeGreaterThan(0)
   })
 
-  it('draws no ring out of edit mode', async () => {
+  it('leaves the ring out while the column is shown elsewhere by its own drag (v57)', async () => {
+    await open({ kind: 'column', id: 'c' })
+    const { doc } = useHouse.getState()
+    const column = { ...doc.columns.c, at: { x: 3, z: 3 } }
+    await act(async () => useColumnDrag.setState({ drag: { id: 'c', kind: 'move', column, start: { x: 0, y: 0 }, grip: null, doc } }))
+    expect(lines()).toHaveLength(0)
+    await act(async () => useColumnDrag.setState({ drag: null }))
+    expect(lines().length).toBeGreaterThan(0)
+  })
+
+  it('draws the ring with Edit mode and without (v57 rule 17)', async () => {
     await open({ kind: 'column', id: 'c' }, { kind: 'wall', id: 'w' })
+    const editing = lines().length
     await act(async () => useUI.getState().setEditing(false))
+    expect(lines()).toHaveLength(editing)
+    await act(async () => useUI.getState().setTool('wall'))
     expect(lines()).toHaveLength(0)
   })
 

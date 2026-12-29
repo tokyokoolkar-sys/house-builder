@@ -4,16 +4,13 @@
 import { useFrame, useThree } from '@react-three/fiber'
 import { useEffect, useRef } from 'react'
 import { Mesh, Vector3, type Camera, type Material, type Object3D } from 'three'
-import { unfollowed } from '../follow/group'
 import { floorOutline } from '../floors/floorOutline'
 import { levelBase } from '../../core/levels'
 import { clickSlop } from '../../core/pointer'
 import { useHouse } from '../../core/store'
-import type { HouseDoc } from '../../core/types'
-import { isEditing, useUI } from '../../core/ui'
+import { useUI } from '../../core/ui'
 import { selectionHidden } from '../../core/visibility'
-import { groupClip, useGroupDrag } from '../../scene/group/gestures'
-import { ringOf } from '../../scene/group/math'
+import { turningRing, useGroupDrag } from '../../scene/group/gestures'
 import { meshesOf } from '../../scene/highlight/pickMeshes'
 import { barElement, giveOutline, layout, setDocked } from './barLayout'
 import { barPlace, type BarSpot, type ScreenRect } from './barPlace'
@@ -40,11 +37,9 @@ interface Extent {
   ring: Vector3[]
 }
 
-/** The turning ring, in edit mode. */
-function ringPoints(doc: HouseDoc): Vector3[] {
-  const ui = useUI.getState()
-  const movable = isEditing(ui) ? unfollowed(doc, ui.selected) : []
-  const ring = movable.length > 0 ? ringOf(doc, groupClip(doc, movable)) : null
+/** The turning ring. */
+function ringPoints(): Vector3[] {
+  const ring = turningRing()
   if (!ring) return []
   return Array.from({ length: RING_POINTS }, (_, i) => {
     const angle = (i / RING_POINTS) * Math.PI * 2
@@ -55,7 +50,7 @@ function ringPoints(doc: HouseDoc): Vector3[] {
 function extentOf(scene: Object3D): Extent {
   const { doc } = useHouse.getState()
   const { selection, selected } = useUI.getState()
-  const extent: Extent = { points: outermost(meshesOf(scene, doc, selection ? [selection] : selected)), handles: [], ring: ringPoints(doc) }
+  const extent: Extent = { points: outermost(meshesOf(scene, doc, selection ? [selection] : selected)), handles: [], ring: ringPoints() }
   // An opening is no mesh: its outline counts, for one without a railing too.
   const hole = selection?.kind === 'void' && !selectionHidden(selection) ? doc.voids[selection.id] : undefined
   if (hole) for (const { x, z } of floorOutline(hole)) extent.points.push(new Vector3(x, levelBase(doc, hole.levelId), z))

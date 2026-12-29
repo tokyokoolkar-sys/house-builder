@@ -1,4 +1,4 @@
-// The flat ring that turns the group (SPEC v8 Q13), in edit mode (SPEC v9 Q7) and the handle look: drawn
+// The flat ring that turns the group (SPEC v8 Q13), in the handle look: drawn
 // over everything, the same thickness on screen from anywhere. It only draws; the gestures say when it is held.
 // Given an axis, it lies across that axis instead, as a shape's pitch and roll rings do (SPEC v10 Q12).
 import { Html } from '@react-three/drei'
@@ -12,8 +12,10 @@ import type { Ring } from './math'
 
 /** pixels, whatever the distance */
 const WIDTH = 4
-/** its dark rim, a wider line behind it */
-const RIM_WIDTH = WIDTH + 3
+/** v57: until it is pointed at, for one that stands round whatever is selected (SPEC v57 rule 17) */
+const THIN_WIDTH = 1.5
+/** its dark rim, a line this many times as wide behind it */
+const RIM = 1.75
 const STEPS = 96
 /** off the floor, so its far side is not lost in it where something else draws with depth */
 const LIFT = 0.03
@@ -27,10 +29,13 @@ interface TurnRingProps {
   degrees: number | null
   /** the axis it turns about, when that is not straight up; it then stands at `ring.y` itself, not lifted off a floor */
   axis?: Point3
+  /** v57: thin until it is lit */
+  thin?: boolean
 }
 
-export function TurnRing({ ring, lit, degrees, axis }: TurnRingProps) {
+export function TurnRing({ ring, lit, degrees, axis, thin = false }: TurnRingProps) {
   const { radius } = ring
+  const width = thin && !lit && degrees === null ? THIN_WIDTH : WIDTH
   const points = useMemo(
     () =>
       Array.from({ length: STEPS + 1 }, (_, i) => {
@@ -49,7 +54,7 @@ export function TurnRing({ ring, lit, degrees, axis }: TurnRingProps) {
       <Line
         points={points}
         color={HANDLE_RIM_COLOR}
-        lineWidth={RIM_WIDTH}
+        lineWidth={width * RIM}
         transparent
         opacity={HANDLE_RIM_OPACITY}
         depthTest={false}
@@ -60,7 +65,7 @@ export function TurnRing({ ring, lit, degrees, axis }: TurnRingProps) {
       <Line
         points={points}
         color={handleColor(lit || degrees !== null)}
-        lineWidth={WIDTH}
+        lineWidth={width}
         transparent
         depthTest={false}
         depthWrite={false}

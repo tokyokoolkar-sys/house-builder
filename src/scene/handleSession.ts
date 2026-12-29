@@ -37,7 +37,7 @@ export interface HandleEvents {
  * Keeps the click a pull may end in from the scene. The handle need not be under the pointer by then: after Escape it goes back to
  * where it was, but until the next frame it is found where the drag had it, and what is behind it would be selected.
  */
-function keepClick(press: Pointer): void {
+export function keepClick(press: Pointer): void {
   const { target } = press.nativeEvent
   if (!(target instanceof EventTarget)) return
   // On the canvas: what listens there or in front of it (WalkRig, fingerGuards) hears it still, R3F on its wrapper does not.
