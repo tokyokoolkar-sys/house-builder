@@ -5,6 +5,7 @@ import { create } from 'zustand'
 import { extractGroup, insertClip, isEmptyClip, QUARTER_ONLY, type Clip, type Landed, type Placement } from '../../core/group'
 import { clipCentre, moveGroup, movingClip, rotateGroup, usePlacing } from '../../core/groupActions'
 import { activeLevel, levelBase } from '../../core/levels'
+import { fineHeld } from '../../core/noSnap'
 import { sameSelection, type PickTag } from '../../core/pick'
 import { useHouse } from '../../core/store'
 import type { HouseDoc, Id, Selection, Vec2 } from '../../core/types'
@@ -215,12 +216,12 @@ export function createGestures(view: View) {
     if (!now || !drag) return
     let next: Drag
     if (live.kind === 'slide') {
-      const offset = snapOffset({ x: now.x - live.grab.x, z: now.z - live.grab.z }, event.shiftKey)
+      const offset = snapOffset({ x: now.x - live.grab.x, z: now.z - live.grab.z }, fineHeld(event))
       const was = drag.placement.offset!
       if (offset.x === was.x && offset.z === was.z) return
       next = { ...drag, placement: { centre: { x: 0, z: 0 }, offset } }
     } else {
-      const degrees = turnDegrees(turnAngle(live.ring.centre, live.grab, now), event.shiftKey, live.quarterOnly)
+      const degrees = turnDegrees(turnAngle(live.ring.centre, live.grab, now), fineHeld(event), live.quarterOnly)
       if (drag.kind !== 'turn' || degrees === drag.degrees) return
       next = { ...drag, degrees, placement: { centre: clipCentre(live.clip), angle: (degrees * Math.PI) / 180 } }
     }

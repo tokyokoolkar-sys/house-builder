@@ -14,9 +14,10 @@ import { useCutGeometry } from '../shapes/cut/useCut'
 import { openingShape } from '../../core/openingShape'
 import { arcOf } from './arc'
 import { prismSurfaces, wallPrisms, type OpenEnd, type Prism, type Surface } from './footprint'
+import { clearPrisms, type Clear } from './clearance'
 import type { Band, WallEnd } from './joins'
 import { wallLength, wallRotationY } from './wallMath'
-import { boxesFor, boxSkin, faceFinishes, finishesAt, wallSkin, type RevealFace, type WallBox, type WallSkin } from './wallShape'
+import { boxesFor, boxSkin, faceFinishes, facePart, finishesAt, wallSkin, type RevealFace, type WallBox, type WallSkin } from './wallShape'
 import type { TopPoint } from './toRoof'
 
 export interface WallBodyProps {
@@ -41,11 +42,15 @@ export interface WallBodyProps {
   raised?: readonly TopPoint[] | null
   /** v16: the ends whose corner block is cut out for a corner window (SPEC v16 rule 10); always as prisms */
   open?: readonly OpenEnd[]
+  /** v56 (SPEC v56 rule 6): what of it is left out, inside another wall's opening through more than one storey; always as prisms */
+  clear?: readonly Clear[]
   /**
    * v42 (SPEC v42 P1): the side whose finish its unpainted ends and top wear (skinSide). Given, they are drawn in their
    * own finish and tagged as parts of their own; left out (a stand-in body), they are chalk, as every other face.
    */
   outside?: Side
+  /** v56 (SPEC v56 rule 1): the strip under an upper wall (stripWall): its top is under the wall, so it is no wall's top */
+  strip?: boolean
   /** v43 (SPEC v43 J2): the runs its faces take u from (useWallRuns); left out, its own */
   runs?: UprightRuns
 }
@@ -81,12 +86,6 @@ function SectionCaps({ prisms, cutHeight }: { prisms: readonly Prism[]; cutHeigh
 
 // Always passed to the meshes, never left undefined, so that an inert wall can become pickable again.
 const meshRaycast = Mesh.prototype.raycast
-
-/** What a face of `side` is at a stretch ending at `top`: the lower band where finishesAt shows it. */
-const partName = (wall: Wall, side: Side, top: number): PartName => {
-  const banded = finishesAt(wall, top)[side] === wall.band?.[side]?.finish
-  return side === 'left' ? (banded ? 'bandA' : 'sideA') : banded ? 'bandB' : 'sideB'
-}
 
 /**
  * Stand-in colours, one per part, so that prismSurfaces keeps each part in a group of its own. v42: the ends and top
@@ -180,13 +179,16 @@ function CutPrism({ wall, outside, prism, y, groups, mesh, runs = NO_RUNS }: { w
   useEffect(() => () => piece.dispose(), [piece])
   const key = `wall:${wall.id}:prism:${JSON.stringify(prism)}:${JSON.stringify(piece.groups)}:${runs.key}`
   const shown = useCutGeometry(key, piece, new Matrix4().makeTranslation(0, y, 0), {
-    faceGroup: (cutter) => Math.max(0, names.indexOf(partName(wall, wallSideOf(wall, cutter), prism.top))),
+    faceGroup: (cutter) => Math.max(0, names.indexOf(facePart(wall, wallSideOf(wall, cutter), prism.top))),
   })
   return <mesh geometry={shown} material={mesh.material} userData={mesh.userData} castShadow={mesh.shadows} receiveShadow={mesh.shadows} raycast={mesh.raycast} />
 }
 
-function Prisms({ wall, openings, cutHeight, ends, floor, materialFor, shadows, parts, raycast = meshRaycast, cutY, section, raised, open, outside, runs = NO_RUNS }: WallBodyProps) {
-  const prisms = useMemo(() => wallPrisms(wall, openings, cutHeight, ends, floor, raised, open), [wall, openings, cutHeight, ends, floor, raised, open])
+function Prisms({ wall, openings, cutHeight, ends, floor, materialFor, shadows, parts, raycast = meshRaycast, cutY, section, raised, open, clear, boxed, outside, strip, runs = NO_RUNS }: WallBodyProps & { boxed?: boolean }) {
+  const prisms = useMemo(() => {
+    const cleared = clearPrisms(wallPrisms(wall, openings, cutHeight, ends, floor, raised, open, boxed), clear ?? [])
+    return strip ? cleared.map((prism): Prism => ({ ...prism, topFace: undefined })) : cleared
+  }, [wall, openings, cutHeight, ends, floor, raised, open, clear, boxed, strip])
   const { finishes, groups } = useMemo(() => {
     const marks = markedSurfaces(prisms, wall, outside).map((surface) => surface.finish.color)
     const groups: Groups = { marks, names: marks.map((color) => MARKS[color] ?? null) }
@@ -319,6 +321,8 @@ export function WallBody(props: WallBodyProps) {
   // v16: a shaped opening's hole follows its curve, which only prisms can draw (SPEC v16 rule 6).
   const shaped = openings.some((opening) => openingShape(opening) !== 'rect')
   if (props.raised || shaped || props.open?.length || arcOf(wall) || typeof atA !== 'number' || typeof atB !== 'number') return <Prisms {...props} />
+  // v56: one that would be boxes, but for what is left out of it, keeps the boxes' recesses.
+  if (props.clear?.length) return <Prisms {...props} boxed />
 
   const length = wallLength(wall)
   const skin = outside && wallSkin(wall, outside)
@@ -326,7 +330,8 @@ export function WallBody(props: WallBodyProps) {
     <group position={[wall.a.x, 0, wall.a.z]} rotation-y={wallRotationY(wall)}>
       {boxesFor(wall, openings, cutHeight, [atA, atB], floor).map((box, i) => {
         // v42 (SPEC v42 P2): the faces that are the wall's ends and top, in their own finish while there is a skin.
-        const is = skin ? boxSkin(box, length, [atA, atB], cutHeight) : { plus: false, minus: false, top: false }
+        const faces = skin ? boxSkin(box, length, [atA, atB], cutHeight) : { plus: false, minus: false, top: false }
+        const is = props.strip ? { ...faces, top: false } : faces
         const [ends, top] = skin ? [skin.ends(box.top), skin.top(box.top)] : []
         return (
         <WallBoxMesh
@@ -337,7 +342,7 @@ export function WallBody(props: WallBodyProps) {
           skin={{ plus: is.plus ? ends : undefined, minus: is.minus ? ends : undefined, top: is.top ? top : undefined }}
           material={materialFor}
           // BoxGeometry's faces are +x, -x, +y, -y, +z (the right side) and -z (the left).
-          names={parts ? [is.plus ? 'ends' : null, is.minus ? 'ends' : null, is.top ? 'top' : null, null, partName(wall, 'right', box.top), partName(wall, 'left', box.top)] : undefined}
+          names={parts ? [is.plus ? 'ends' : null, is.minus ? 'ends' : null, is.top ? 'top' : null, null, facePart(wall, 'right', box.top), facePart(wall, 'left', box.top)] : undefined}
           shadows={shadows}
           raycast={raycast}
           cutY={cutY}

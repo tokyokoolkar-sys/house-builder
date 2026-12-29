@@ -18,6 +18,7 @@ import { roomsFor } from '../walls/useRooms'
 import { throughPieces } from '../openings/runs'
 import { floorOutline } from './floorOutline'
 import { besideStretches } from './besideWalls'
+import type { OwnedHole } from './slabFaces'
 
 /**
  * How far a slab's edge inside a wall rising through its level stops past that wall's inner face, into its body,
@@ -453,17 +454,23 @@ export function slabTest(doc: HouseDoc, levelId: Id): (p: Vec2) => boolean {
  * What the stairs of the level below cut out of this level's slabs: only those whose top reaches this floor (v13
  * rule 17). A stair that ends short of it cuts nothing; each cut is as tall as the stair rises.
  */
-export function stairHoles(doc: HouseDoc, levelId: Id): Vec2[][] {
+export const stairHoles = (doc: HouseDoc, levelId: Id): Vec2[][] => ownedStairHoles(doc, levelId).map(({ ring }) => ring)
+
+/** v56 (SPEC v56 rule 3): the same, each with its stair. */
+export function ownedStairHoles(doc: HouseDoc, levelId: Id): OwnedHole[] {
   const index = levelIndex(doc, levelId)
   if (index < 1) return []
   const below = doc.levels[index - 1]
   return Object.values(doc.stairs)
     .filter((stair) => stair.levelId === below.id && reachesAbove(doc, stair))
-    .map((stair) => stairFootprint(stair, stairRise(doc, stair)))
+    .map((stair) => ({ kind: 'stair', id: stair.id, ring: stairFootprint(stair, stairRise(doc, stair)) }))
 }
 
 /** What this level's own voids cut out of its slabs. */
-export function voidHoles(doc: HouseDoc, levelId: Id): Vec2[][] {
+export const voidHoles = (doc: HouseDoc, levelId: Id): Vec2[][] => ownedVoidHoles(doc, levelId).map(({ ring }) => ring)
+
+/** v56 (SPEC v56 rule 3): the same, each with its void. */
+export function ownedVoidHoles(doc: HouseDoc, levelId: Id): OwnedHole[] {
   const index = levelIndex(doc, levelId)
   if (index < 1) return []
   // Along a wall below, a void reaches the wall's far face: the wall stands up into the open
@@ -477,7 +484,7 @@ export function voidHoles(doc: HouseDoc, levelId: Id): Vec2[][] {
       const { ring, along } = splitAlong(tidyRing(outline), below)
       const normals = outwardNormals(ring)
       const edge = (i: number) => [ring[i], ring[(i + 1) % ring.length]] as const
-      return along.some(Boolean) ? grow(ring, (i) => (along[i] ? faceAlong(below, ...edge(i), normals[i]) : 0)) : tidyRing(outline)
+      return { kind: 'void', id: shape.id, ring: along.some(Boolean) ? grow(ring, (i) => (along[i] ? faceAlong(below, ...edge(i), normals[i]) : 0)) : tidyRing(outline) }
     })
 }
 
@@ -485,7 +492,7 @@ export function voidHoles(doc: HouseDoc, levelId: Id): Vec2[][] {
 export const slabHoles = (doc: HouseDoc, levelId: Id): Vec2[][] => [...stairHoles(doc, levelId), ...voidHoles(doc, levelId)]
 
 /** One piece of floor: its outer edge and the holes inside it. */
-interface Piece {
+export interface Piece {
   outline: Vec2[]
   holes: Vec2[][]
 }
@@ -534,7 +541,7 @@ function difference(outline: readonly Vec2[], holes: readonly Vec2[][]): { steps
  * touch, be concave, reach past the outline or run right across it. In what comes back no two edges
  * cross or lie on each other, outer rings wind with positive signedArea and holes the other way.
  */
-function cut(outline: readonly Vec2[], holes: readonly Vec2[][]): Piece[] {
+export function slabPieces(outline: readonly Vec2[], holes: readonly Vec2[][]): Piece[] {
   const { steps, polygons } = difference(outline, holes)
   // v43 (SPEC v43 J3): a corner the clipper was given goes back where it was, off its grid, so a side along a wall's
   // face stays in that face; only the corners it makes (where edges cross) keep the grid.
@@ -605,6 +612,8 @@ export interface SlabTriangles {
   groups: [{ start: number; count: number }, { start: number; count: number }]
   /** v43: some side was left out beside a wall (slabTriangles' `beside` or `through`), so the solid is open there */
   open: boolean
+  /** v56 (SPEC v56 rules 2 and 3): its sides on the plan, each whole, those left out too */
+  sides: [Vec2, Vec2][]
 }
 
 /**
@@ -622,6 +631,17 @@ export function slabTriangles(
   beside: readonly (readonly Vec2[])[] = [],
   through: readonly (readonly Vec2[])[] = [],
 ): SlabTriangles {
+  return slabSolid(slabPieces(outline, holes), bottom, top, beside, through)
+}
+
+/** slabTriangles of an outline its holes are already cut out of (slabPieces). */
+export function slabSolid(
+  pieces: readonly Piece[],
+  bottom: number,
+  top: number,
+  beside: readonly (readonly Vec2[])[] = [],
+  through: readonly (readonly Vec2[])[] = [],
+): SlabTriangles {
   const corners: number[] = []
   const corner = (p: Vec2, y: number) => corners.push(p.x, y, p.z)
   const side = (p: Vec2, q: Vec2, low: number, high: number) => {
@@ -632,7 +652,6 @@ export function slabTriangles(
     corner(q, high)
     corner(p, high)
   }
-  const pieces = cut(outline, holes)
   const floor = floorOf(pieces)
   for (const triangle of floor) for (const p of triangle) corner(p, top)
   const topCount = corners.length / 3
@@ -640,7 +659,8 @@ export function slabTriangles(
   for (const [a, b, c] of floor) for (const p of [a, c, b]) corner(p, bottom)
   const level = Math.max(bottom, 0)
   let open = false
-  for (const [p, q] of boundary(pieces)) {
+  const sides = boundary(pieces)
+  for (const [p, q] of sides) {
     const gone = top > level ? besideStretches(beside, p, q) : []
     const under = bottom < level ? besideStretches(through, p, q) : []
     if (!gone.length && !under.length) {
@@ -670,5 +690,6 @@ export function slabTriangles(
       { start: topCount, count: positions.length / 3 - topCount },
     ],
     open,
+    sides,
   }
 }

@@ -10,21 +10,23 @@ import { hasLevelAbove, levelTop, useLevelPlace } from '../../core/levels'
 import { useHouse } from '../../core/store'
 import type { HouseDoc, Id, Vec2, WallFinish } from '../../core/types'
 import { useUI } from '../../core/ui'
-import { useRoomLook, useSlabEdge } from '../finishes/roomFinishes'
+import { useRoomEdge, useRoomLook } from '../finishes/roomFinishes'
 import { selectRoomAt } from '../rooms/roomFinish'
 import { useCutSheet } from '../shapes/cut/targets'
 import { useCutGeometry } from '../shapes/cut/useCut'
 import { FLOOR_SKIN } from '../shapes/cut/cutters'
+import { windowsThroughFloor, type ThroughWindow } from '../openings/throughWindows'
 import { useRooms, type Room } from '../walls'
 import { CEILING_REST, CEILING_SOLID_THICKNESS, ceilingGeometry, ceilingSolid, holedFloorGeometry } from './ceilingGeometry'
 import { pitsInRoom } from './groundPits'
 import { useFloorGeometry, useSlabHoles } from './floorGeometry'
 import { floorMaterial, slabEdgeFor } from './materials'
 import { roomFloorHeights } from './platformGeometry'
-import { roomSlabCuts } from './fit'
+import { roomSlabCuts, windowCuts } from './fit'
 import { glassRoom, slabOutline, tallInto } from './slab'
 import { HoledSlab } from './SlabMesh'
 import { pickData } from '../../core/pick'
+import { useGridFloor } from '../../scene/gridFloors'
 import { clickSlop } from '../../core/pointer'
 
 const noRaycast = () => null
@@ -73,8 +75,18 @@ function RoomFloor({ room, y }: { room: Room; y: number }) {
   const shown = useCutSheet(`room:${room.id}`, room.polygon, y, geometry, 0, pits)
   const pick = useRoomPick(GROUND_LEVEL_ID)
   const { floor } = useRoomLook(GROUND_LEVEL_ID, room)
+  useGridFloor(`room:${GROUND_LEVEL_ID}:${room.id}`, { levelId: GROUND_LEVEL_ID, outline: room.polygon, holes: pits, top: y, finish: floor })
   const tag = pickData({ room: { levelId: GROUND_LEVEL_ID, id: room.id }, part: 'floor' })
   return <mesh geometry={shown} material={floorMaterial(floor)} receiveShadow userData={tag} {...pick} />
+}
+
+/** v56 (SPEC v56 rule 6): the openings that go on through a level's floor, the same array while they are the same. */
+function useWindowsThrough(levelId: Id): ThroughWindow[] {
+  const key = useHouse((s) => {
+    const through = windowsThroughFloor(s.doc, levelId)
+    return through.length ? JSON.stringify(through.map(({ body }) => ({ body }))) : ''
+  })
+  return useMemo(() => (key ? (JSON.parse(key) as ThroughWindow[]) : []), [key])
 }
 
 interface RoomSlabProps {
@@ -92,11 +104,24 @@ interface RoomSlabProps {
 function RoomSlab({ levelId, base, room, cuts, top, outline }: RoomSlabProps) {
   const pick = useRoomPick(levelId)
   const { floor } = useRoomLook(levelId, room)
-  // The level's own edge finish, else the ceiling colour of the room below.
-  const edge = useSlabEdge(levelId, room.polygon)
-  // The edge and underside are one material, which the brush paints as the level's slab edge.
-  const tag = pickData({ room: { levelId, id: room.id }, parts: ['floor', 'slabEdge'] })
-  return <HoledSlab outline={outline} cuts={cuts} voids top={top} base={base} levelId={levelId} material={floor} edge={edge} userData={tag} {...pick} />
+  // Its own edge finish, its level's, else the ceiling colour of the room below (v56: but for the walls standing on it).
+  const { finish, painted } = useRoomEdge(levelId, room)
+  useGridFloor(`room:${levelId}:${room.id}`, { levelId, outline, holes: cuts, top, finish: floor })
+  return (
+    <HoledSlab
+      outline={outline}
+      cuts={cuts}
+      voids
+      top={top}
+      base={base}
+      levelId={levelId}
+      material={floor}
+      edge={finish}
+      painted={painted}
+      tag={{ room: { levelId, id: room.id }, parts: ['floor', 'slabEdge'] }}
+      {...pick}
+    />
+  )
 }
 
 /** How far a ceiling hangs below the slab's underside, so the two do not fight for the same pixels. */
@@ -107,7 +132,10 @@ const CEILING_DROP = 0.004
  * underside. Only the brush picks it. `above` is the floor of the level over the room.
  */
 function RoomCeiling({ levelId, aboveId, room, ceiling, above, nest }: { levelId: Id; aboveId: Id; room: Room; ceiling: WallFinish; above: number; nest: number }) {
-  const holes = useSlabHoles(aboveId, room.polygon)
+  const cutOut = useSlabHoles(aboveId, room.polygon)
+  // v56 (SPEC v56 rule 6): it stops at the wall's face along an opening through the floor over it, as that floor does.
+  const windows = useWindowsThrough(aboveId)
+  const holes = useMemo(() => [...cutOut, ...windowCuts(windows, room.polygon, 0)], [cutOut, windows, room.polygon])
   // The brush paints it; the measure tool's rays land on it (SPEC v14 rule 12).
   const painting = useUI((s) => s.tool === 'paint' || s.tool === 'measure')
   const geometry = useMemo(() => ceilingGeometry(room.polygon, holes), [room.polygon, holes])
@@ -191,6 +219,7 @@ function LevelSlabs({ levelId }: { levelId: Id }) {
   const heights = useNestedHeights(rooms)
   const tall = useHouse(useShallow((s) => tallInto(s.doc, levelId)))
   const allWalls = useHouse((s) => s.doc.walls)
+  const windows = useWindowsThrough(levelId)
   const glass = useHouse(useShallow((s) => rooms.map((room) => glassRoom(s.doc, levelId, room))))
   // v42 (SPEC v42 rule F3): each room's slab less where its neighbours' stand, so no two lie over one strip.
   const slabs = useMemo(() => {
@@ -203,8 +232,8 @@ function LevelSlabs({ levelId }: { levelId: Id }) {
         glass[i],
       ),
     }))
-    return outlines.map((own, i) => ({ outline: own.slab, cuts: roomSlabCuts(outlines, i) }))
-  }, [rooms, tall, allWalls, glass])
+    return outlines.map((own, i) => ({ outline: own.slab, cuts: [...roomSlabCuts(outlines, i), ...windowCuts(windows, own.slab)] }))
+  }, [rooms, tall, allWalls, glass, windows])
   if (relation === 'above') return null
   return (
     <group position-y={base} userData={pickData({ room: { levelId } })}>

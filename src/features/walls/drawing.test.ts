@@ -77,6 +77,13 @@ describe('dragEnd', () => {
     expect(dragEnd(LOT24, 'wall', at(-3, -10), at(-9, -16))).toEqual(at(-5, -12))
   })
 
+  it('keeps to hundredths a wall begun with Alt held and ended without it', () => {
+    expect(dragEnd(LOT24, 'wall', at(-7.27, 8.13), at(-2.61, 8.2))).toEqual(at(-2.27, 8.13))
+    expect(dragEnd(LOT24, 'wall', at(-7.27, 8.13), at(-2.2, 3.1))).toEqual(at(-2.27, 3.13))
+    // Off the ray's own axis a start is kept to the last digit: a wall from a corner goes on straight from it.
+    expect(dragEnd(LOT24, 'wall', at(0.1 + 0.2, 1 / 3), at(3.2, 0.4)).z).toBe(1 / 3)
+  })
+
   it('goes nowhere for a pointer back at the start', () => {
     expect(dragEnd(LOT24, 'wall', at(2, 2), at(2.2, 2.1))).toEqual(at(2, 2))
     expect(dragEnd(LOT24, 'wall', at(2, 2), at(2, 2))).toEqual(at(2, 2))

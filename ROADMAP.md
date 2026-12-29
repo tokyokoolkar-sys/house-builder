@@ -293,21 +293,21 @@ The user built a whole house on the live version (v54) and wrote down what went 
 
 | # | Fault | Today | Where it goes |
 |---|---|---|---|
-| F1 | Paint and textures are a mess around holes, most of all at the slabs | Two causes. The foot of an upper wall, one slab thick, is always drawn in the default white where no slab lies against it (`WallMeshes`, `RestPieces`), and no card or brush reaches it. And every slab of a storey shares one paint for its outside edge, its underside and the rim of every hole (`Level.slabEdge`): painting one rim paints them all | First |
-| F2 | (found) Pieces stand in front of the glass of a window two storeys high | Only the wall that carries the window is cut. The walls that meet it at the corner and the slab's edge are not | First |
+| F1 | Paint and textures are a mess around holes, most of all at the slabs | Two causes. The foot of an upper wall, one slab thick, is always drawn in the default white where no slab lies against it (`WallMeshes`, `RestPieces`), and no card or brush reaches it. And every slab of a storey shares one paint for its outside edge, its underside and the rim of every hole (`Level.slabEdge`): painting one rim paints them all | Done with v56 |
+| F2 | (found) Pieces stand in front of the glass of a window two storeys high | Only the wall that carries the window is cut. The walls that meet it at the corner and the slab's edge are not | Done with v56 |
 | F3 | (found) A low flat roof's edge runs on along a slantwise wall of the taller part and ends in a point | As the rules say: only a pitched roof's edge stops at a taller wall (SPEC v49 rule 11, v51 rule 14); a flat roof's overhang runs on until it meets the wall. Whether it should is the user's taste | Roofs, with W8 |
-| F4 | (found) A balcony floor does not lie straight along a slantwise wall | At a corner a point can catch where one wall's face crosses the dashed line on past another wall, a few centimetres beside the corner the two faces make (`pickSnap`; replayed). The corner of the faces should win | First |
-| F5 | The grid cannot be seen where a floor lies | The grid is drawn 5 mm over the level and the tops of the floors lie at 10 mm or more, so they cover it | First |
+| F4 | (found) A balcony floor does not lie straight along a slantwise wall | At a corner a point can catch where one wall's face crosses the dashed line on past another wall, a few centimetres beside the corner the two faces make (`pickSnap`; replayed). The corner of the faces should win | Done with v56 |
+| F5 | The grid cannot be seen where a floor lies | The grid is drawn 5 mm over the level and the tops of the floors lie at 10 mm or more, so they cover it | Done with v56 |
 | F6 | Roofs still flicker where they meet (z-fighting) | Two roofs can have a face in one plane, and nothing cuts them against each other. The user knows that fusing is not built yet | With fusing |
-| F7 | The railing of an opening in a floor cannot be changed | Live: on or off, and its finish. v55: click it and pick a style and handrail from the pictures | Done in v55 |
+| F7 | The railing of an opening in a floor cannot be changed | Live: on or off, and its finish. v55: click it and pick a style and handrail from the pictures | Done, live with v55 |
 
 ## Wishes
 
 | # | Wish | Today | Where it goes |
 |---|---|---|---|
-| W1 | Lower roof pitch | 15° is the least, 60° the most. Gable, shed, butterfly and hip build without an error far below that; how they look and meet walls, beams and dormers there is not checked yet | First |
-| W2 | Roofs that reach further out | 1 m is the most | First |
-| W3 | Taller doors | Doors stop at 2.6 m; windows go up to 6 m in the card | First |
+| W1 | Lower roof pitch | 15° is the least, 60° the most. Gable, shed, butterfly and hip build without an error far below that; how they look and meet walls, beams and dormers there is not checked yet | Done with v56: from 5° |
+| W2 | Roofs that reach further out | 1 m is the most | Done with v56: to 2 m |
+| W3 | Taller doors | Doors stop at 2.6 m; windows go up to 6 m in the card | Done with v56: to 4 m |
 | W4 | Hold a key and nothing snaps; more freedom when placing walls, better snapping | Ctrl stops the catching on other parts, but every point still lands on the grid (walls 0.25, 0.5 or 1 m; shapes 0.1, 0.25 or 0.5 m). The user suggests Alt; Alt picks a finish up in the paint tool, and the fusing plan has Alt + drag for moving one wall alone, so moving one wall alone gets another way: Alt it is (the user, 2026-12-28) | The key first; the rest with fusing |
 | W5 | Paint one side of a wall or all its sides at once; walls first, a better painting mode | The brush paints one part at a time. Near it in the plan for the new screen: Shift paints a whole room or the whole outside. One side or all sides of a wall is new | New screen |
 | W6 | See the storey above while working on the one below, so that a roof is easier to place | Everything above the storey in hand is hidden. In the plan for the new screen: with a roof in hand the whole house shows, and whatever can be seen can be clicked on any storey. Showing the storey above at other times is new | New screen |
@@ -323,7 +323,7 @@ The user built a whole house on the live version (v54) and wrote down what went 
 
 ## Order (agreed 2026-12-28)
 
-1. **v55, the stairs**, goes live once the user says so.
+1. **v55, the stairs**: live since 2026-12-28 (main 8236ae8).
 2. **v56, repairs and limits**: F1, F2, F4, F5, W1, W2, W3 and the key of W4. Its questions are answered (DECISIONS "Repairs and limits, round 1").
 3. **v57, the new screen** (agreed 2026-12-27), with W5 and W6.
 4. **v58, fusing** (agreed), with F6 and the rest of W4.

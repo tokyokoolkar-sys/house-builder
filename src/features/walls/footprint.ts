@@ -60,7 +60,7 @@ function section(wall: Wall, length: number, along: number): [left: Vec2, right:
 }
 
 /** The part of the outline inside the half plane. */
-function clip(corners: Corner[], { nx, nz, min }: HalfPlane, edge: FaceKind = 'chalk'): Corner[] {
+export function clip(corners: Corner[], { nx, nz, min }: HalfPlane, edge: FaceKind = 'chalk'): Corner[] {
   const depth = (p: Vec2) => nx * p.x + nz * p.z - min
   const kept: Corner[] = []
   corners.forEach((from, i) => {
@@ -129,6 +129,8 @@ export function wallPrisms(
   raised?: readonly TopPoint[] | null,
   /** v16: the heights, from the wall's bottom, over which an end's corner block is left out for a corner window */
   open: readonly OpenEnd[] = [],
+  /** v56: the faces round a recess wear the side it opens to, as the boxes' do; left out, only beside a shaped opening */
+  recessed = false,
 ): Prism[] {
   const length = arcLength(wall)
   const atA = asJoin(ends[0], wall, false, length)
@@ -137,7 +139,7 @@ export function wallPrisms(
   // A raised wall is built up to its highest top, and each piece that reaches it is cut down to the line over it.
   const height = raised ? Math.max(cutHeight, ...raised.map((p) => p.top)) : cutHeight
   // v16: a wall with a shaped opening is drawn only as prisms, so they wear the reveals the boxes would (SPEC v12 rule 12).
-  const reveals = openings.some((opening) => openingShape(opening) !== 'rect')
+  const reveals = recessed || openings.some((opening) => openingShape(opening) !== 'rect')
 
   const boxes: Piece[] = wallBoxes(length, openings, height, [0, 0], floor, bandSplits(wall))
   const blocks = cornerBlocks(boxes, length, floor, height, [atA.reach, atB.reach], open, bandSplits(wall))

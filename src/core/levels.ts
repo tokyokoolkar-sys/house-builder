@@ -15,8 +15,10 @@ import {
 import { dropMissingMembers } from '../features/repeat/members'
 import { liesAlong } from '../features/walls/arc'
 import { carryParapets, roofTopOnLevel } from './parapets'
+import { carryRims } from './slabPaint'
 import { useHouse } from './store'
 import type { HouseDoc, Id, Level, Stair, Wall } from './types'
+import { isPublishedList } from './untouched'
 import { useUI } from './ui'
 import { brokenText, keepOpenings, newlyBroken, newlyThrough, reachesText } from '../features/openings/stand'
 
@@ -38,13 +40,25 @@ export function levelOf(doc: HouseDoc, id: Id): Level {
  * rests on each one's wall tops (v6), added up. The slab fills [base - SLAB_THICKNESS, base].
  * v13: a level with a `base` of its own starts there, and the stacked levels above it count from it.
  */
-export function levelBase(doc: Pick<HouseDoc, 'levels'>, id: Id): number {
-  const index = Math.max(0, doc.levels.findIndex((level) => level.id === id))
+export function levelBase({ levels }: Pick<HouseDoc, 'levels'>, id: Id): number {
+  const index = Math.max(0, levels.findIndex((level) => level.id === id))
+  const known = stacks.get(levels)
+  if (known) return known.bases[index]
+  if (!isPublishedList(levels)) return baseAt(levels, index)
+  const bases = levels.map((_, i) => baseAt(levels, i))
+  stacks.set(levels, { bases, top: Math.max(...levels.map(({ height }, i) => tidy(bases[i] + height))) })
+  return bases[index]
+}
+
+/** v56: the storeys of a published house, added up once: every wall, window and slab asks for them, thousands of times a change. */
+const stacks = new WeakMap<readonly Level[], { bases: readonly number[]; top: number }>()
+
+function baseAt(levels: readonly Level[], index: number): number {
   // The same additions in the same order as before v13, so a stacked house keeps its exact numbers.
   let sum = 0
   for (let i = 1; i <= index; i++) {
-    const own = doc.levels[i].base
-    sum = own ?? sum + doc.levels[i - 1].height + SLAB_THICKNESS
+    const own = levels[i].base
+    sum = own ?? sum + levels[i - 1].height + SLAB_THICKNESS
   }
   return tidy(sum)
 }
@@ -111,7 +125,7 @@ export function levelContents(doc: HouseDoc, id: Id): number {
 
 /** Metres from the lot to the top of the highest level. */
 /** The highest level top; v13: with levels at heights of their own, a lower level can reach higher. */
-export const stackTop = (doc: HouseDoc): number => Math.max(...doc.levels.map((level) => levelTop(doc, level.id)))
+export const stackTop = (doc: HouseDoc): number => stacks.get(doc.levels)?.top ?? Math.max(...doc.levels.map((level) => levelTop(doc, level.id)))
 
 /**
  * Metres from the wall's own level's floor to its top. Its level's wall height, unless it is tall:
@@ -363,7 +377,11 @@ export function addLevelAbove(id: Id): boolean {
     useUI.getState().toast(plan.problem)
     return false
   }
-  commit('Add level', (draft) => void (draft.levels = plan.levels))
+  commit('Add level', (draft) => {
+    draft.levels = plan.levels
+    // v56: a cut through the slab above the new level keeps its rim's paint there.
+    carryRims(doc, draft)
+  })
   useUI.getState().setActiveLevel(plan.level.id)
   return true
 }
@@ -433,6 +451,8 @@ export function deleteLevel(id: Id): boolean {
         if (item.levelId === id) delete items[item.id]
       }
     }
+    // v56 (SPEC v56 rule 3): the paint of a cut's rim goes with the slab it was in, and stays with the others.
+    carryRims(doc, draft)
     // v13 rule 15: a repeat drops the members that went with the level, and goes when none is left.
     dropMissingMembers(draft)
   })

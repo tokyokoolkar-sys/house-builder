@@ -14,7 +14,7 @@ import { selectionPanel, tools } from './tools'
 /** Shown for tools that have nothing to choose. v55: the stair's and the railing's words are in their strip (SPEC v55 rule 38). */
 const HINTS: Record<Exclude<ToolId, 'stair' | 'railing'>, string> = {
   select: 'Click a wall, opening, floor, room, roof, column or stair to select it. Del removes it. Tab shows its points; right-click one to remove it.',
-  wall: 'Drag to draw a straight wall. Ends snap to the grid.',
+  wall: 'Drag to draw a straight wall. Ends snap to the grid; hold Alt and nothing snaps.',
   room: 'Drag a rectangle to raise four walls.',
   opening: 'Hover a wall and click to place. R flips it.',
   floor: 'Tap or click to set points. Done (or Enter) closes the shape.',

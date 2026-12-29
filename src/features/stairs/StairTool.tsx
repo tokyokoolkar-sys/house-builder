@@ -5,6 +5,7 @@ import { Html } from '@react-three/drei'
 import { useFrame } from '@react-three/fiber'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { bottomOf, stairRise, useActiveLevel } from '../../core/levels'
+import { snapsOff } from '../../core/noSnap'
 import { fromFinger, tapAllowed } from '../../core/pointer'
 import { useHouse } from '../../core/store'
 import { useToolKey } from '../../core/toolKeys'
@@ -160,7 +161,7 @@ export function StairTool() {
   useFrame(() => {
     const held = press.current
     const point = held?.to ?? (lifted.current || useUI.getState().pointerWorld === null ? null : pointer.current)
-    const inputs = [point?.x, point?.z, held?.from, held?.way, chosenWay, ctrlKey.current, useHouse.getState().doc, useStairSettings.getState()]
+    const inputs = [point?.x, point?.z, held?.from, held?.way, chosenWay, ctrlKey.current, snapsOff(), useHouse.getState().doc, useStairSettings.getState()]
     if (inputs.every((value, i) => value === seen.current[i]) && seen.current.length > 0) return
     seen.current = inputs
     if (!point) return setGhost(null)

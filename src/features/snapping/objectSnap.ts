@@ -1,7 +1,6 @@
 // Object snapping (SPEC v11, v42 S1-S6): what a pointer can catch on the house, and which catch wins. Pure.
 // Tools ask `pickSnap` first and fall back to their grid when it returns null.
 import { levelBelow, wallsOnLevel } from '../../core/levels'
-import { straightFaces } from '../../core/wallFaces'
 import type { FloorShape, HouseDoc, Id, RoofShape, Vec2, Void, Wall } from '../../core/types'
 import { wallMidpoint } from '../walls'
 import { arcLength, arcOf, circleCircle, closestAlong, lineCircle, pointAt, type Curve } from '../walls/arc'
@@ -11,6 +10,7 @@ import { drawnRoof, resolveSmooth } from '../roofs/smoothPoints'
 import { drawnOutline } from '../floors/flush'
 import { roundAlongside, roundnessOf, roundsSlab } from '../floors/roundness'
 import { slabArcs } from '../roofs/surface'
+import { wallCorners, type FaceCorner, type WallCorners } from './wallCorners'
 
 /** Snapping reaches this far on screen, in CSS pixels (SPEC v11 Q4). */
 export const SNAP_PIXELS = 12
@@ -25,7 +25,16 @@ export type SnapMark = 'end' | 'mid' | 'corner' | 'line' | 'face' | 'edge' | 'gu
 type LineMark = 'line' | 'face' | 'edge' | 'guide'
 
 export type SnapTarget =
-  | { kind: 'point'; at: Vec2; mark: 'end' | 'mid' | 'corner'; owner: Id }
+  | {
+      kind: 'point'
+      at: Vec2
+      mark: 'end' | 'mid' | 'corner'
+      owner: Id
+      /** v56 (SPEC v56 rule 7): the walls' faces that make this corner; absent for a part's own corner */
+      faces?: FaceCorner['faces']
+      /** v56: a wall end others join: this far round it, walls' lines make no crossing to catch, only their corner */
+      clear?: number
+    }
   /**
    * A wall's line, a face or a part's edge is the segment a–b. A guide is the line through a and b: all of it, or
    * with `beyond` only past its ends (where it is the wall's line carried on, outside the wall).
@@ -37,6 +46,8 @@ export type SnapTarget =
       mark: LineMark
       owner: Id
       beyond?: boolean
+      /** v56 (SPEC v56 rule 7): a wall's line, face or guide: its ends where other walls join it */
+      joined?: readonly Vec2[]
       /** v46: a piece of a part's rounded outline: two pieces of one outline never make a crossing to catch */
       chain?: true
     }
@@ -89,7 +100,7 @@ function drawnEdges(shape: FloorShape | RoofShape | Void): { nodes: Vec2[]; bulg
 /**
  * Everything on a level a point can catch: the ends, midpoints and lines of its walls (and of the walls of the level
  * below, v42 S3; walls rising into the level count, as they do for rooms), the faces of every straight one, a guide
- * past each straight one's ends, and the corners and edges of its floors, roofs, voids and railings.
+ * past each straight one's ends, v56 the corners the faces make, and the corners and edges of its floors, roofs, voids and railings.
  */
 /** per house: each rounding part's rounded outline (roundedEdges), asked on every pointer move; a stored house never changes */
 const roundedMemo = new WeakMap<HouseDoc, Map<Id, Vec2[] | null>>()
@@ -119,19 +130,33 @@ export function snapTargets(doc: HouseDoc, levelId: Id, options: TargetOptions =
   const own = wallsOnLevel(doc, levelId)
   const under = levelBelow(doc, levelId)
   const below = under ? wallsOnLevel(doc, under.id).filter((wall) => !own.includes(wall)) : []
+  // v56 (SPEC v56 rule 7): the corners as drawn, for what catches the walls' faces.
+  const made = walls ? null : wallCorners(doc, levelId)
+  const madeBelow = !walls && under && below.length ? wallCorners(doc, under.id) : null
+  const cornersOf = (all: WallCorners | null) => {
+    for (const { at, faces } of all?.corners ?? []) {
+      const owners = faces.map(({ wall }) => wall)
+      if (!owners.some((id) => skip.has(id))) targets.push({ kind: 'point', at, mark: 'corner', owner: owners[0], faces })
+    }
+  }
+  cornersOf(made)
+  cornersOf(madeBelow)
   for (const wall of [...own, ...below]) {
     if (skip.has(wall.id)) continue
-    targets.push({ kind: 'point', at: wall.a, mark: 'end', owner: wall.id })
-    targets.push({ kind: 'point', at: wall.b, mark: 'end', owner: wall.id })
+    const corners = own.includes(wall) ? made : madeBelow
+    const clear = corners?.joints.get(wall.id) ?? [null, null]
+    const joined = [wall.a, wall.b].filter((_, end) => clear[end] !== null)
+    ;[wall.a, wall.b].forEach((at, end) => targets.push({ kind: 'point', at, mark: 'end', owner: wall.id, ...(clear[end] === null ? {} : { clear: clear[end] }) }))
     targets.push({ kind: 'point', at: wallMidpoint(wall), mark: 'mid', owner: wall.id })
     // A bulge too small to bend the wall (arcOf null) leaves it straight: its line and guide (faces only if it has them).
     if (arcOf(curveOf(wall))) {
       targets.push({ kind: 'arc', curve: curveOf(wall), mark: 'line', owner: wall.id })
       continue
     }
-    if (!walls) for (const [a, b] of straightFaces(wall) ?? []) targets.push({ kind: 'line', a, b, mark: 'face', owner: wall.id })
-    targets.push({ kind: 'line', a: wall.a, b: wall.b, mark: 'line', owner: wall.id })
-    targets.push({ kind: 'line', a: wall.a, b: wall.b, mark: 'guide', owner: wall.id, beyond: true })
+    const joins = joined.length ? { joined } : {}
+    for (const [a, b] of corners?.faces.get(wall.id) ?? []) targets.push({ kind: 'line', a, b, mark: 'face', owner: wall.id, ...joins })
+    targets.push({ kind: 'line', a: wall.a, b: wall.b, mark: 'line', owner: wall.id, ...joins })
+    targets.push({ kind: 'line', a: wall.a, b: wall.b, mark: 'guide', owner: wall.id, beyond: true, ...joins })
   }
   if (walls) return targets
   const shapes = [...Object.values(doc.floors), ...Object.values(doc.roofs), ...Object.values(doc.voids)]
@@ -249,19 +274,26 @@ function onPiece(q: Vec2 | null, target: Lined): Vec2 | null {
 /** A target's line or curve, as a hit carries it. */
 const shapeOf = (target: Lined): Pick<SnapHit, 'line' | 'curve'> => (target.kind === 'arc' ? { curve: target.curve } : { line: [target.a, target.b] })
 
+/** v56 (SPEC v56 rule 7): the lines of two walls that share a corner: what they make there is the corner's own points. */
+const shareCorner = (m: Lined, n: Lined): boolean =>
+  m.kind === 'line' && n.kind === 'line' && !!m.joined && !!n.joined && m.joined.some((p) => n.joined!.some((q) => dist(p, q) < 1e-6))
+
 /**
  * The catch for a pointer at p, within `radius` metres, or null (the tool then uses its grid).
  * 1. Points win over lines: the nearest point in reach, ties going to end, then corner, then midpoint.
  * 2. Along a wall, its line wins over a face whenever both are in reach (v42 S2): a face catches only zoomed in.
- * 3. Else, where two lines in reach cross (a wall's line meeting another's, say), when that crossing is in reach too.
+ * 3. Else, where two lines in reach cross (a wall's line meeting another's, say), when that crossing is in reach too;
+ *    v56 (SPEC v56 rule 7), but for a wall's at a corner, where only the corner itself is one.
  * 4. Else the nearest line in reach; at one distance a wall's line, then a face, then a part's edge, then a guide.
  */
 export function pickSnap(p: Vec2, targets: readonly SnapTarget[], radius: number): SnapHit | null {
   let point: { hit: SnapHit; d: number; rank: number } | null = null
   let lines: { target: Lined; at: Vec2; d: number }[] = []
+  const clear: { at: Vec2; clear: number }[] = []
   for (const target of targets) {
     if (target.kind === 'point') {
       const d = dist(p, target.at)
+      if (target.clear !== undefined && d <= radius + target.clear) clear.push({ at: target.at, clear: target.clear })
       if (d > radius) continue
       const rank = POINT_RANK[target.mark]
       if (!point || d < point.d - 1e-9 || (Math.abs(d - point.d) <= 1e-9 && rank < point.rank)) {
@@ -283,10 +315,13 @@ export function pickSnap(p: Vec2, targets: readonly SnapTarget[], radius: number
     for (let j = i + 1; j < lines.length; j++) {
       const [first, second] = [lines[i].target, lines[j].target]
       if (first.kind === 'line' && second.kind === 'line' && first.chain && second.chain && first.owner === second.owner) continue
+      if (shareCorner(first, second)) continue
       const at = onPiece(onPiece(meeting(first, second, p), first), second)
       if (!at) continue
       const d = dist(p, at)
-      if (d <= radius && (!best || d < best.d)) best = { at, d, first, second }
+      if (d > radius || (best && d >= best.d)) continue
+      if ((first.mark !== 'edge' || second.mark !== 'edge') && clear.some((corner) => dist(corner.at, at) <= corner.clear)) continue
+      best = { at, d, first, second }
     }
   }
   if (best) {

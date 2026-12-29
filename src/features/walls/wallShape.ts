@@ -1,6 +1,8 @@
 // A wall as boxes: around its openings' holes, and joined cleanly to its neighbours.
 import { DEFAULT_FINISH } from '../../core/finishes'
 import { openingShape, shapeOutline } from '../../core/openingShape'
+import { SLAB_THICKNESS } from '../../core/constants'
+import type { PartName } from '../../core/pick'
 import type { Id, Opening, OpeningSpec, Side, Vec2, Wall, WallFinish } from '../../core/types'
 import { faceToward } from '../../core/wallFaces'
 import { arcOf } from './arc'
@@ -366,6 +368,22 @@ export function finishesAt(wall: Wall, top: number): Record<Side, WallFinish> {
     return band && top <= band.height + TOLERANCE ? band.finish : wall.finish[which]
   }
   return { left: side('left'), right: side('right') }
+}
+
+/** What a face of `side` is at a stretch ending at `top`: the lower band where finishesAt shows it. */
+export const facePart = (wall: Wall, side: Side, top: number): PartName => {
+  const banded = finishesAt(wall, top)[side] === wall.band?.[side]?.finish
+  return side === 'left' ? (banded ? 'bandA' : 'sideA') : banded ? 'bandB' : 'sideB'
+}
+
+/**
+ * v56 (SPEC v56 rule 1): an upper wall as the strip under its floor is painted, a slab high from its own bottom: each side
+ * in the finish of the wall's foot, its lower band's where it has one, however low the band.
+ */
+export function stripWall(wall: Wall): Wall {
+  if (!wall.band) return wall
+  const { left, right } = wall.band
+  return { ...wall, band: { ...(left && { left: { ...left, height: SLAB_THICKNESS } }), ...(right && { right: { ...right, height: SLAB_THICKNESS } }) } }
 }
 
 /** One wall end at a junction. */

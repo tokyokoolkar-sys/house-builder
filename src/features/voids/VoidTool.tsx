@@ -17,7 +17,7 @@ import { curvesOnLot, floorOutline } from '../floors/floorOutline'
 import { useFloorGeometry } from '../floors/floorGeometry'
 import { previewMaterial } from '../floors/materials'
 import { addNode, canClose, closesShape, landNode, refusal, sameSpot } from '../floors/shape'
-import { clearSnapMark, useSnapRadius } from '../snapping'
+import { clearSnapMark, useClosingReach, useSnapRadius } from '../snapping'
 import { addVoid, circleVoid, GROUND_REFUSAL, MIN_VOID_RADIUS, SMALL_CIRCLE } from './voidEdits'
 import { clickSlop, tapAllowed } from '../../core/pointer'
 
@@ -116,9 +116,12 @@ function PointsTool() {
     clearSnapMark()
   }
 
+  const { base } = useActiveLevel()
+  const reachAt = useClosingReach()
   // The raw point decides closing: a click within the radius of the first node closes, snapped or not.
-  const { base, cursor } = useVoidPointer((snapped, point) => {
-    if (closesShape(nodes, point) || closesShape(nodes, snapped)) close()
+  const { cursor } = useVoidPointer((snapped, point) => {
+    const reach = reachAt(nodes[0], base)
+    if (closesShape(nodes, point, reach) || closesShape(nodes, snapped, reach)) close()
     else setNodes(addNode(nodes, snapped))
   })
 

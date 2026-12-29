@@ -4,6 +4,7 @@
 import { act, type ReactNode } from 'react'
 import { Object3D, Vector3 } from 'three'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { MANSARD_OVERHANG_MAX, ROOF_OVERHANG_MAX, ROOF_PITCH_MIN } from '../../core/constants'
 import { DEFAULT_FINISH } from '../../core/finishes'
 import { emptyDoc } from '../../core/doc'
 import { OFF_LOT, PULL_STOPPED } from '../../core/pullEdge'
@@ -289,9 +290,9 @@ describe('pulling a side arrow', () => {
 describe('pulling a wedge', () => {
   it("changes that edge's overhang and no other, in one undo step, and remembers the edge for the card", async () => {
     await open(roof())
-    // The wedge's own limit is 1 m: pull past it.
+    // Pull past the wedge's own limit.
     await pull('wedge:0', [[0, 0, -3]])
-    expect(stored().overhangs).toEqual([1, 0.3, 0.3, 0.3])
+    expect(stored().overhangs).toEqual([ROOF_OVERHANG_MAX, 0.3, 0.3, 0.3])
     expect(stored().nodes).toEqual(rect(-3, -2, 3, 2))
     expect(history()).toEqual(['Change roof overhang'])
     expect(useRoofDraft.getState().selectedEdge).toEqual({ roofId: 'r', index: 0 })
@@ -309,8 +310,8 @@ describe('pulling a wedge', () => {
 
   it("moves every edge's overhang together on a cone", async () => {
     await open(cone())
-    await pull('wedge:0', [[-3, 0, -3], [-Math.SQRT1_2, 0, -Math.SQRT1_2]])
-    expect(stored().overhangs).toEqual([1, 1])
+    await pull('wedge:0', [[-3, 0, -3], [-4, 0, -4]])
+    expect(stored().overhangs).toEqual([ROOF_OVERHANG_MAX, ROOF_OVERHANG_MAX])
     expect(history()).toEqual(['Change roof overhang'])
   })
 
@@ -322,6 +323,17 @@ describe('pulling a wedge', () => {
     await rig.send('Move', [from[0], from[1], from[2] - 0.2], 1)
     expect(labels()).toEqual(['0.50 m'])
     await release([from[0], from[1], from[2] - 0.2])
+  })
+
+  it("on a mansard stops at a mansard's own limit, and reads that while held (SPEC v17 rule 11)", async () => {
+    await open(roof({ style: 'mansard', pitchDeg: 70, pitchDegB: 70, pitchDegUpper: 30, breakHeight: 1.2, overhangs: [0, 0, 0, 0] }))
+    const from = arrowCentre(rig, 'wedge:0')!
+    const out: World = [from[0], from[1], from[2] - 3]
+    await rig.send('Down', from, 1)
+    await rig.send('Move', out, 1)
+    expect(labels()).toEqual(['0.10 m'])
+    await release(out)
+    expect(stored().overhangs).toEqual([MANSARD_OVERHANG_MAX, 0, 0, 0])
   })
 })
 
@@ -345,7 +357,7 @@ describe('pulling the top arrow', () => {
     expect([stored().pitchDeg, stored().pitchDegB]).toEqual([30, 40])
   })
 
-  it('stops when either slope would leave 15 to 60 degrees', async () => {
+  it('stops when either slope would leave the pitches a roof may have', async () => {
     await open(gable())
     aside(4.5)
     await pull('top', [[0, 1, 0], [0, 6, 0]])
@@ -353,7 +365,7 @@ describe('pulling the top arrow', () => {
     expect([stored().pitchDeg, stored().pitchDegB]).toEqual([50, 60])
     await act(async () => useHouse.getState().undo())
     await pull('top', [[0, -1, 0], [0, -6, 0]])
-    expect([stored().pitchDeg, stored().pitchDegB]).toEqual([15, 25])
+    expect([stored().pitchDeg, stored().pitchDegB]).toEqual([ROOF_PITCH_MIN, ROOF_PITCH_MIN + 10])
   })
 
   it('reads both new pitches while held', async () => {
@@ -643,7 +655,7 @@ describe('v49: the pitch handles (round 2 Q6, round 3 Q5)', () => {
     expect([stored().pitchDeg, stored().pitchDegB]).toEqual([60, 40])
     await act(async () => useHouse.getState().undo())
     await pull('pitch:a', [[0, -1, 0], [0, -9, 0]])
-    expect(stored().pitchDeg).toBe(15)
+    expect(stored().pitchDeg).toBe(ROOF_PITCH_MIN)
     await rig.unmount()
     await open(roof({ style: 'mansard', pitchDeg: 70, pitchDegB: 70, pitchDegUpper: 30, breakHeight: 1.2, overhangs: [0.1, 0.1, 0.1, 0.1] }))
     aside(4)
@@ -653,15 +665,15 @@ describe('v49: the pitch handles (round 2 Q6, round 3 Q5)', () => {
   })
 
   it('keeps a ball held while its slope narrows under MIN_REACH, and commits the drag once', async () => {
-    // A mansard broken high: its upper slope's ball is there at 60 and gone at 15 (shallower, less of it up the slope).
+    // A mansard broken high: its upper slope's ball is there at 60 and gone at the lowest (shallower, less of it up the slope).
     const shape = roof({ style: 'mansard', pitchDeg: 70, pitchDegB: 70, pitchDegUpper: 60, breakHeight: 4.3, overhangs: [0.1, 0.1, 0.1, 0.1] })
     const kindsAt = (pitch: number) => pitchHandles(withPitch(shape, 'upper', pitch), 2.8).map((handle) => handle.kind)
     expect(kindsAt(60)).toContain('upper')
-    expect(kindsAt(15)).not.toContain('upper')
+    expect(kindsAt(ROOF_PITCH_MIN)).not.toContain('upper')
     await open(shape)
     aside(4)
     await pull('pitch:upper', [[0, -1, 0], [0, -9, 0]])
-    expect(stored()).toMatchObject({ pitchDeg: 70, pitchDegUpper: 15 })
+    expect(stored()).toMatchObject({ pitchDeg: 70, pitchDegUpper: ROOF_PITCH_MIN })
     expect(history()).toEqual(['Change roof pitch'])
     expect(useRoofDraft.getState().edit).toBeNull()
     expect(arrows()).not.toContain('pitch:upper')

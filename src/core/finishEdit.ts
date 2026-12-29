@@ -2,6 +2,7 @@
 // through the same two functions, so each change is one undo step for one object and one part (Q15).
 import { BAND_DEFAULT, BAND_MAX, BAND_MIN, BAND_STEP, FLOOR_FINISH_KINDS, ROOF_FINISH_KINDS, STAIR_FINISH_KINDS, TRIM_FINISH_KINDS, WALL_FINISH_KINDS } from './constants'
 import { DEFAULT_FINISH, NATURAL, rememberCustom, withKind, type FinishFamily } from './finishes'
+import { clearOwnSlabPaints, hasOwnSlabPaints, rimKey } from './slabPaint'
 import { STYLE_COLOURS } from './stairStyles'
 import { useHouse } from './store'
 import { defaultFurnitureFinish } from '../features/furniture/furnitureKinds'
@@ -26,6 +27,8 @@ export interface FinishPart {
   write: (draft: HouseDoc, finish: AnyFinish) => void
   /** true while the doc stores nothing for it and `read` gives what stands in: then any pick is a change, even of that same finish */
   unset?: (doc: HouseDoc) => boolean
+  /** v56: true while some of what the part covers wears a paint of its own beside `read`: then any pick is a change too */
+  mixed?: (doc: HouseDoc) => boolean
   /**
    * v42: its stand-in is drawn whole, texture and all (a wall's ends wearing its outside face), so the card and a pick-up
    * show it so and a pick starts from it; left out, an unset part's stand-in counts without its texture (v40)
@@ -45,7 +48,7 @@ function apply(part: FinishPart, label: string, next: (current: AnyFinish) => An
   const unset = part.unset?.(doc) === true
   const current: AnyFinish = unset && !part.standInWhole ? { kind: read.kind, color: read.color } : read
   const finish = next(current)
-  if (!unset && sameFinish(finish, current)) return false
+  if (!unset && !part.mixed?.(doc) && sameFinish(finish, current)) return false
   commit(label, (draft) => {
     part.write(draft, { ...finish })
     if (color) draft.customColors = rememberCustom(draft.customColors, color)
@@ -441,11 +444,48 @@ export function resetWallSkin(id: Id, which: WallSkinPart): boolean {
 /** The level whose slab can have an edge finish: any but the ground. */
 const upperLevel = (doc: HouseDoc, id: Id) => doc.levels.slice(1).find((level) => level.id === id)
 
+/** What a part wears while it has no paint of its own: it must give the same object for the same doc, as `read` is used as a store selector. */
+type Shown = (doc: HouseDoc) => AnyFinish
+
 /**
- * The edge of the slab a level stands on, all of it as one part. `shown` is what it wears while unset;
- * it must give the same object for the same doc, as `read` is used as a store selector.
+ * v56 (SPEC v56 rules 2 to 4): the paint of one slab's edge or one hole's rim. While it has none a pick-up gives `shown`, texture and all:
+ * what is seen there.
  */
-export const slabEdgePart = (levelId: Id, shown: (doc: HouseDoc) => AnyFinish): FinishPart => ({
+const slabPaintPart = <T>(title: string, find: (doc: HouseDoc) => T | undefined, get: (object: T) => WallFinish | undefined, set: (object: T, finish: WallFinish) => void, shown: Shown): FinishPart => ({
+  ...part(title, 'wall', WALL_FINISH_KINDS, find, get, (object, finish) => set(object, finish as WallFinish)),
+  read: (doc) => {
+    const object = find(doc)
+    return object && (get(object) ?? shown(doc))
+  },
+  unset: (doc) => {
+    const object = find(doc)
+    return !object || !get(object)
+  },
+  standInWhole: true,
+})
+
+/** v56: the edge and underside of a flat drawn floor upstairs. */
+export const floorEdgePart = (id: Id, shown: Shown): FinishPart =>
+  slabPaintPart('Slab edge', (doc) => own(doc.floors, id), (floor) => floor.edge, (floor, finish) => void (floor.edge = finish), shown)
+
+/** v56: the rim of a drawn opening, and of a stair's. */
+export const voidRimPart = (id: Id, shown: Shown): FinishPart =>
+  slabPaintPart('Rim', (doc) => own(doc.voids, id), (shape) => shape.rim, (shape, finish) => void (shape.rim = finish), shown)
+export const stairRimPart = (id: Id, shown: Shown): FinishPart =>
+  slabPaintPart('Rim', (doc) => own(doc.stairs, id), (stair) => stair.rim, (stair, finish) => void (stair.rim = finish), shown)
+
+/** v56: the rim of the hole a cut makes in the slab of this level. */
+export const cutRimPart = (id: Id, levelId: Id, shown: Shown): FinishPart => {
+  // The key is read from the doc at hand: a level added under it moves it.
+  const find = (doc: HouseDoc) => {
+    const shape = own(doc.shapes, id)
+    return shape?.mode === 'cut' ? { shape, key: rimKey(doc, shape.levelId, levelId) } : undefined
+  }
+  return slabPaintPart('Rim', find, ({ shape, key }) => shape.rims?.[key], ({ shape, key }, finish) => void (shape.rims = { ...shape.rims, [key]: finish }), shown)
+}
+
+/** The edge of the slab a level stands on, all of it as one part. `shown` is what it wears while unset. */
+export const slabEdgePart = (levelId: Id, shown: Shown): FinishPart => ({
   ...part(
     'Slab edge',
     'wall',
@@ -461,11 +501,36 @@ export const slabEdgePart = (levelId: Id, shown: (doc: HouseDoc) => AnyFinish): 
   unset: (doc) => !upperLevel(doc, levelId)?.slabEdge,
 })
 
-/** Back to "Same as ceiling below": removes the level's edge finish. No commit when it has none. */
+/** v56 (SPEC v56 rule 4): the storey card's Slab edge: every edge and rim on the storey, those with a paint of their own too. */
+export const storeySlabEdgePart = (levelId: Id, shown: Shown): FinishPart => {
+  const edge = slabEdgePart(levelId, shown)
+  return {
+    ...edge,
+    write: (draft, finish) => {
+      clearOwnSlabPaints(draft, levelId)
+      edge.write(draft, finish)
+    },
+    mixed: (doc) => hasOwnSlabPaints(doc, levelId),
+  }
+}
+
+/** Whether anything on this storey's slabs is painted: the storey's edge, or an edge or a rim alone. */
+export const slabEdgePainted = (doc: HouseDoc, levelId: Id): boolean => {
+  const level = upperLevel(doc, levelId)
+  return !!level && (!!level.slabEdge || hasOwnSlabPaints(doc, levelId))
+}
+
+/**
+ * Back to "Same as walls and ceiling": takes off the level's edge finish and, v56, every single edge's and rim's of its own.
+ * No commit when nothing there is painted.
+ */
 export function resetSlabEdge(levelId: Id): boolean {
   const { doc, commit } = useHouse.getState()
-  if (!upperLevel(doc, levelId)?.slabEdge) return false
-  commit('Slab edge reset', (draft) => void delete upperLevel(draft, levelId)!.slabEdge)
+  if (!slabEdgePainted(doc, levelId)) return false
+  commit('Slab edge reset', (draft) => {
+    delete upperLevel(draft, levelId)!.slabEdge
+    clearOwnSlabPaints(draft, levelId)
+  })
   return true
 }
 

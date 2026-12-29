@@ -3,13 +3,14 @@
 // the spec its look (a door's leaf and handle, a window's frame and bars) are drawn
 // stronger, so R shows which face and hand a door takes.
 import { useEffect, useMemo } from 'react'
-import { MeshBasicMaterial } from 'three'
-import { COLOR_INVALID, COLOR_POP, INVALID_OPACITY } from '../../core/constants'
+import { BoxGeometry, Mesh, MeshBasicMaterial } from 'three'
+import { COLOR_INVALID, COLOR_POP, INVALID_OPACITY, OPENING_PRESETS } from '../../core/constants'
 import { DEFAULT_FINISH } from '../../core/finishes'
 import { bottomOf, levelBase } from '../../core/levels'
 import { useHouse } from '../../core/store'
 import type { GlassUnit, Opening, OpeningSpec } from '../../core/types'
 import { useUI } from '../../core/ui'
+import { shadersFor, whenAhead } from '../../scene/gi/shapesAhead'
 import { bendsWithWall, openingPlacement } from '../walls'
 import { useOpeningGhost } from './ghostStore'
 import { surfaceMaterial } from '../finishes/materials'
@@ -77,23 +78,37 @@ function useShown(): Shown | null {
 }
 
 const tints = new Map<string, MeshBasicMaterial>()
-const tintOnly = (tint: string) => {
-  let material = tints.get(tint)
+/** Kept, the volume's too (v56): with a material of its own for each showing its shader was made anew each time the ghost came back. */
+const tintOnly = (tint: string, opacity = PART_OPACITY) => {
+  const key = `${tint}:${opacity}`
+  let material = tints.get(key)
   if (!material) {
-    material = new MeshBasicMaterial({ color: tint, transparent: true, opacity: PART_OPACITY, depthWrite: false })
-    tints.set(tint, material)
+    material = new MeshBasicMaterial({ color: tint, transparent: true, opacity, depthWrite: false })
+    tints.set(key, material)
   }
   return material
 }
 
-/** One part of the ghost: in the finish a new opening would get, under the ghost's tint. */
+/** In the finish a new opening would get, under the ghost's tint. */
+function partMaterial(part: Pick<OpeningPart, 'material'>, spec: OpeningSpec, tint: string) {
+  // The handles are brass, which takes no finish: they show as the tint alone. v34: a unit's spacers show as the frame.
+  const finish = part.material === 'frame' || part.material === 'spacer' ? DEFAULT_FINISH.frame(spec.style) : DEFAULT_FINISH.leaf()
+  return part.material === 'brass' ? tintOnly(tint) : surfaceMaterial('trim', finish, { tint, opacity: PART_OPACITY })
+}
+
+/** v56: a mesh of every sort a ghost is drawn with, for their shaders to be made before the first one shows (shapesAhead). */
+function everySort(): Mesh[] {
+  const box = new BoxGeometry()
+  const specs = Object.values(OPENING_PRESETS)
+  const parts = specs.flatMap((spec) => (['frame', 'leaf', 'brass'] as const).map((material) => partMaterial({ material }, spec, COLOR_POP)))
+  return parts.map((material) => new Mesh(box, material))
+}
+
+/** One part of the ghost. */
 function GhostPart({ part, spec, tint }: { part: OpeningPart; spec: OpeningSpec; tint: string }) {
   const geometry = useMemo(() => partGeometry(part), [part])
   useEffect(() => () => geometry.dispose(), [geometry])
-  // The handles are brass, which takes no finish: they show as the tint alone. v34: a unit's spacers show as the frame.
-  const finish = part.material === 'frame' || part.material === 'spacer' ? DEFAULT_FINISH.frame(spec.style) : DEFAULT_FINISH.leaf()
-  const material = part.material === 'brass' ? tintOnly(tint) : surfaceMaterial('trim', finish, { tint, opacity: PART_OPACITY })
-  return <mesh position={partPosition(part)} geometry={geometry} material={material} raycast={noRaycast} />
+  return <mesh position={partPosition(part)} geometry={geometry} material={partMaterial(part, spec, tint)} raycast={noRaycast} />
 }
 
 /** One part of the ghost of a bent opening: only its frame, in the tint, the way a flat window's is. */
@@ -107,16 +122,14 @@ function BentGhostPart({ part, spec, tint }: { part: BentPart; spec: OpeningSpec
 function BentVolume({ part, tint, opacity }: { part: BentPart; tint: string; opacity: number }) {
   const geometry = useMemo(() => bentGeometry(part), [part])
   useEffect(() => () => geometry.dispose(), [geometry])
-  return (
-    <mesh geometry={geometry} raycast={noRaycast}>
-      <meshBasicMaterial color={tint} transparent opacity={opacity} depthWrite={false} />
-    </mesh>
-  )
+  return <mesh geometry={geometry} material={tintOnly(tint, opacity)} raycast={noRaycast} />
 }
 
 export function OpeningGhost() {
   const shown = useShown()
   const doc = useHouse((s) => s.doc)
+  // The first one of a visit was held up by its shaders, 0.3 s on the computer it was measured on.
+  useEffect(() => whenAhead(() => void shadersFor(...everySort()).catch((error: unknown) => console.warn('Making the shaders of a ghost ahead failed', error))), [])
   const wall = shown ? doc.walls[shown.opening.wallId] : undefined
   if (!shown || !wall) return null
 
@@ -157,14 +170,8 @@ export function OpeningGhost() {
   return (
     <group name="opening-ghost" position={[center.x, base, center.z]} rotation-y={rotationY}>
       <group position={[0, centreHeight(spec), 0]}>
-        <mesh position={[0, 0, site.frameZ]} raycast={noRaycast}>
+        <mesh position={[0, 0, site.frameZ]} material={tintOnly(tint, valid ? VALID_OPACITY : INVALID_OPACITY)} raycast={noRaycast}>
           <boxGeometry args={[spec.width, spec.height, ghostDepth(wall, offset, spec.width, false, { depth })]} />
-          <meshBasicMaterial
-            color={tint}
-            transparent
-            opacity={valid ? VALID_OPACITY : INVALID_OPACITY}
-            depthWrite={false}
-          />
         </mesh>
         {parts.map((part, i) => (
           <GhostPart key={i} part={part} spec={spec} tint={tint} />

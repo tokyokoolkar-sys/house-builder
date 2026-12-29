@@ -75,6 +75,33 @@ export function letGo<Step extends { doc: HouseDoc }>(steps: readonly Step[]): S
   return [...steps.slice(0, steps.length - run.length), ...run.map((step, i) => ({ ...step, doc: docs[i] }))]
 }
 
+const published = new WeakSet<HouseDoc>()
+const publishedLists = new WeakSet<object>()
+
+/** Under the tests a published house cannot be written to: a write throws. */
+export function sealInTests(value: unknown): void {
+  if (import.meta.env.MODE !== 'test' || typeof value !== 'object' || value === null || Object.isFrozen(value)) return
+  Object.freeze(value)
+  Object.values(value).forEach(sealInTests)
+}
+
+/** v56: this house is the one the app shows from now on, and is not written to again (see isPublished). */
+export function publish(doc: HouseDoc): HouseDoc {
+  published.add(doc)
+  for (const list of Object.values(doc)) if (typeof list === 'object' && list !== null) publishedLists.add(list)
+  sealInTests(doc)
+  return doc
+}
+
+/**
+ * Whether a house was published, by the store or as the view of such a one: nothing writes to it (sealInTests), so what was
+ * read from it once holds for good. A working copy may change between two reads, and is to be looked through each time.
+ */
+export const isPublished = (doc: HouseDoc): boolean => published.has(doc)
+
+/** Whether a list (its walls, its storeys) is one of a published house: that is not written to either, and may stand in a copy of the house. */
+export const isPublishedList = (list: object): boolean => publishedLists.has(list)
+
 interface Shown {
   doc: HouseDoc
   view: HouseDoc

@@ -82,6 +82,16 @@ export interface VolumeUniforms {
   fastHysteresis: UniformNode<'float', number>
   fastMin: UniformNode<'vec3', Vector3>
   fastMax: UniformNode<'vec3', Vector3>
+  /**
+   * How far the grid has moved under light the probes kept (DDGISystem.carries), axis by axis and never negative: its
+   * first probe and its last. The probes a surface passed on the way are marked (ddgi_passedBy) in the one frame where
+   * movedNow is 1, the first after the move, and blend with movedHysteresis for as long as movedKeep is 1.
+   */
+  moved: UniformNode<'vec3', Vector3>
+  movedLast: UniformNode<'vec3', Vector3>
+  movedNow: UniformNode<'float', number>
+  movedKeep: UniformNode<'float', number>
+  movedHysteresis: UniformNode<'float', number>
   /** how many lamps the lamp buffer holds this frame (0..MAX_LAMPS) */
   lampCount: UniformNode<'uint', number>
   /** the longest distance a distance map keeps */
@@ -142,6 +152,11 @@ export function volumeUniforms(): VolumeUniforms {
     fastHysteresis: uniform(0.97),
     fastMin: uniform(new Vector3()),
     fastMax: uniform(new Vector3()),
+    moved: uniform(new Vector3()),
+    movedLast: uniform(new Vector3()),
+    movedNow: uniform(0),
+    movedKeep: uniform(0),
+    movedHysteresis: uniform(0.97),
     lampCount: uniform(0, 'uint'),
     maxDistance: uniform(2),
     toSun: uniform(new Vector3(0, 1, 0)),
@@ -631,6 +646,7 @@ export function blendKernel(maps: ProbeMaps, rays: StorageBufferAttribute, u: Vo
   const directions = workgroupArray('vec4', MAX_RAYS)
   const quarters = workgroupArray('vec4', BLEND_GROUP)
   const skyQuarters = workgroupArray('float', BLEND_GROUP)
+  const passed = workgroupArray('uint', 1).toAtomic()
   const irradianceSlot = slotFn('Irradiance', IRRADIANCE_TEXELS, IRR_TILE, IRRADIANCE_SIZE.width)
   const distanceSlot = slotFn('Distance', DISTANCE_TEXELS, DIST_TILE, DISTANCE_SIZE.width)
   const QUARTERS = BLEND_GROUP / (IRRADIANCE_TEXELS * IRRADIANCE_TEXELS)
@@ -651,14 +667,47 @@ export function blendKernel(maps: ProbeMaps, rays: StorageBufferAttribute, u: Vo
       return 0.0;
     }
   `
-  // The hysteresis of this thread's probe: the fast one inside the edited region.
+  // The hysteresis of this thread's probe: the fast one inside the edited region, a quick one where a surface passed it
+  // (mark, see ddgi_passedBy).
   const probeHysteresis = wgsl`
-    fn ddgi_probeHysteresis( probe: u32, origin: vec3f, spacing: vec3f, countsF: vec3f, hysteresis: f32, fastHysteresis: f32, fastMin: vec3f, fastMax: vec3f ) -> f32 {
+    fn ddgi_probeHysteresis( probe: u32, origin: vec3f, spacing: vec3f, countsF: vec3f, hysteresis: f32, movedHysteresis: f32, fastHysteresis: f32, fastMin: vec3f, fastMax: vec3f, mark: f32 ) -> f32 {
       let counts = vec3u( countsF );
       let cell = vec3u( probe % counts.x, ( probe / counts.x ) % counts.y, probe / ( counts.x * counts.y ) );
       let at = origin + vec3f( cell ) * spacing;
       let inside = all( at >= fastMin ) && all( at <= fastMax );
-      return select( hysteresis, fastHysteresis, inside );
+      return select( select( hysteresis, movedHysteresis, mark > 1.5 ), fastHysteresis, inside );
+    }
+  `
+  // The probes keep their light when the grid moves a little, but not one that came out of a slab or went through a
+  // wall: what it holds is from the other side. Such a surface, whatever its slope, was no further from the probe along
+  // its own normal than the probe moved along that: so each thread asks it of its own direction. Two and a half times the
+  // move, as a texel is the mean of a cone and 1/256 m is the finest a ray's distance is kept. One whose room changed
+  // with the move (rooms) holds the other's sky, and counts too.
+  // Asked once, of the map as it was before the move, for the quick blend writes over it: the answer is kept beside the
+  // distances (2: passed, 1: not) for as long as movedKeep says.
+  const passedBy = wgsl`
+    fn ddgi_passedBy( index: u32, countsF: vec3f, moved: vec3f, movedLast: vec3f, now: f32, inRoom: f32 ) -> f32 {
+      if ( now < 0.5 ) {
+        return 0.0;
+      }
+      let n = ${DISTANCE_TEXELS}u;
+      let local = index % ${BLEND_GROUP}u;
+      let probe = index / ${BLEND_GROUP}u;
+      let counts = vec3u( countsF );
+      let cell = vec3u( probe % counts.x, ( probe / counts.x ) % counts.y, probe / ( counts.x * counts.y ) );
+      let way = mix( moved, movedLast, vec3f( cell ) / max( countsF - vec3f( 1.0 ), vec3f( 1.0 ) ) );
+      let toward = ${octDecode}( ( vec2f( vec2u( local % n, local / n ) ) + 0.5 ) / f32( n ) * 2.0 - 1.0 );
+      let before = ${distance}[ ${distanceSlot}( probe, local ) ];
+      if ( before.x < 2.5 * dot( abs( toward ), way ) || before.z != inRoom ) {
+        atomicStore( &${passed}[ 0 ], 1u );
+      }
+      return 0.0;
+    }
+  `
+  const markOf = wgsl`
+    fn ddgi_mark( index: u32, keep: f32 ) -> f32 {
+      let before = ${distance}[ ${distanceSlot}( index / ${BLEND_GROUP}u, index % ${BLEND_GROUP}u ) ].w;
+      return select( 1.0, 2.0, atomicLoad( &${passed}[ 0 ] ) > 0u || ( keep > 0.5 && before > 1.5 ) );
     }
   `
   // A texel that holds a non-finite value is written afresh (with this frame's value, or nothing if no ray reached it):
@@ -675,7 +724,7 @@ export function blendKernel(maps: ProbeMaps, rays: StorageBufferAttribute, u: Vo
     }
   `
   const blendDistance = wgsl`
-    fn ddgi_blendDistance( index: u32, rayCount: u32, h: f32, maxDistance: f32, inRoom: f32 ) -> vec4f {
+    fn ddgi_blendDistance( index: u32, rayCount: u32, h: f32, maxDistance: f32, inRoom: f32, mark: f32 ) -> vec4f {
       let n = ${DISTANCE_TEXELS}u;
       let local = index % ${BLEND_GROUP}u;
       let texel = vec2u( local % n, local / n );
@@ -697,7 +746,7 @@ export function blendKernel(maps: ProbeMaps, rays: StorageBufferAttribute, u: Vo
       let previous = ${distance}[ ${distanceSlot}( index / ${BLEND_GROUP}u, local ) ];
       let reached = total > 1e-4;
       let next = ${settle}( vec4f( previous.xy, 0.0, 1.0 ), vec4f( sum / max( total, 1e-8 ), 0.0, 1.0 ), reached, h );
-      return vec4f( next.xy, inRoom, 1.0 );
+      return vec4f( next.xy, inRoom, mark );
     }
   `
   const quarterIrradiance = wgsl`
@@ -745,7 +794,7 @@ export function blendKernel(maps: ProbeMaps, rays: StorageBufferAttribute, u: Vo
   return Fn(() => {
     const probe = instanceIndex.div(BLEND_GROUP)
     const local = instanceIndex.mod(BLEND_GROUP)
-    // These two write workgroup memory and return nothing of use: a call whose value is kept in a variable is what
+    // These write workgroup memory and return nothing of use: a call whose value is kept in a variable is what
     // makes three write it out (a void call put on the stack is dropped from the shader).
     const count = probeRays({
       probe,
@@ -758,21 +807,25 @@ export function blendKernel(maps: ProbeMaps, rays: StorageBufferAttribute, u: Vo
       baseRays: u.baseRays,
     }).toVar()
     load({ index: instanceIndex, stride: u.rayCount, rayCount: count, rotation: u.rotation }).toVar()
+    const inRoom = rooms.element(probe)
+    passedBy({ index: instanceIndex, countsF: u.probeCounts, moved: u.moved, movedLast: u.movedLast, now: u.movedNow, inRoom }).toVar()
     workgroupBarrier()
+    const mark = markOf({ index: instanceIndex, keep: u.movedKeep }).toVar()
     const h = probeHysteresis({
       probe,
       origin: u.probeOrigin,
       spacing: u.probeSpacing,
       countsF: u.probeCounts,
       hysteresis: u.hysteresis,
+      movedHysteresis: u.movedHysteresis,
       fastHysteresis: u.fastHysteresis,
       fastMin: u.fastMin,
       fastMax: u.fastMax,
+      mark,
     }).toVar()
-    const inRoom = rooms.element(probe)
     distance
       .element(distanceSlot({ probe, texel: local }))
-      .assign(blendDistance({ index: instanceIndex, rayCount: count, h, maxDistance: u.maxDistance, inRoom }))
+      .assign(blendDistance({ index: instanceIndex, rayCount: count, h, maxDistance: u.maxDistance, inRoom, mark }))
     quarterIrradiance({ index: instanceIndex, rayCount: count, sky: skyFor({ inRoom, roomSky: u.rayRoomSky }) }).toVar()
     workgroupBarrier()
     If(local.lessThan(IRRADIANCE_TEXELS * IRRADIANCE_TEXELS), () => {

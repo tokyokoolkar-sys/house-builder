@@ -12,8 +12,9 @@ import { besideKey, floorsBeside, flushOutline, grownOutline, overWallsBelow } f
 import { useStairDrag } from '../stairs/stairDrag'
 import { segmentToPolygon } from '../stairs/stairRules'
 import { freeAtTop } from '../walls/joins'
-import { floorWallBodiesKey, throughWallBodiesKey } from './besideWalls'
-import { restingWalls, slabTriangles, stairHoles, voidHoles } from './slab'
+import { floorWallBodies, floorWallBodiesKey, nearSides, throughWallBodies } from './besideWalls'
+import { ownedStairHoles, ownedVoidHoles, restingWalls, slabPieces, slabSolid, type Piece } from './slab'
+import type { OwnedHole } from './slabFaces'
 import { roundnessOf } from './roundness'
 import { blendedOutline, blendKey, followsDrag, type BlendAsked } from './blend'
 import { draggedOther, useBlendDrag } from './blendDrag'
@@ -136,30 +137,47 @@ export function useHoledTop(outline: readonly Vec2[], holes: readonly Vec2[][], 
 }
 
 /** Groups: [0] the top, [1] the edge and underside. With `beside`, null when no side gives way to a wall there. */
-function slabGeometry(outline: readonly Vec2[], holes: readonly Vec2[][], top: number, bottom: number): BufferGeometry
-function slabGeometry(outline: readonly Vec2[], holes: readonly Vec2[][], top: number, bottom: number, beside: readonly Vec2[][], through: readonly Vec2[][]): BufferGeometry | null
-function slabGeometry(outline: readonly Vec2[], holes: readonly Vec2[][], top: number, bottom: number, beside?: readonly Vec2[][], through: readonly Vec2[][] = []): BufferGeometry | null {
-  const { positions, uvs, groups, open } = slabTriangles(outline, holes, bottom, top, beside, through)
+function slabGeometry(pieces: readonly Piece[], top: number, bottom: number): BufferGeometry
+function slabGeometry(pieces: readonly Piece[], top: number, bottom: number, beside: readonly Vec2[][], through: readonly Vec2[][]): BufferGeometry | null
+function slabGeometry(pieces: readonly Piece[], top: number, bottom: number, beside?: readonly Vec2[][], through: readonly Vec2[][] = []): BufferGeometry | null {
+  const { positions, uvs, groups, open, sides } = slabSolid(pieces, bottom, top, beside, through)
   if (beside && !open) return null
   const geometry = new BufferGeometry()
   geometry.setAttribute('position', new BufferAttribute(positions, 3))
   geometry.setAttribute('uv', new BufferAttribute(uvs, 2))
   groups.forEach(({ start, count }, materialIndex) => geometry.addGroup(start, count, materialIndex))
+  // v56 (SPEC v56 rules 2 and 3): what its upright faces are told apart by (slabFaces.ts).
+  geometry.userData.sides = sides
   geometry.computeVertexNormals()
   return geometry
+}
+
+/** What of an outline its holes leave, and its text (derived state, as useKeyed's). */
+export interface SlabPlan {
+  key: string
+  pieces: Piece[]
+}
+
+/**
+ * The outline of a slab less its holes, the same object while what is left is the same. v56: a room beside it that changed at
+ * its far side is another hole and the same slab.
+ */
+export function useSlabPlan(outline: readonly Vec2[], holes: readonly Vec2[][]): SlabPlan {
+  const asked = JSON.stringify([outline, holes])
+  const key = useMemo(() => {
+    const [ring, cut] = JSON.parse(asked) as [Vec2[], Vec2[][]]
+    return JSON.stringify(slabPieces(ring, cut))
+  }, [asked])
+  return useMemo(() => ({ key, pieces: JSON.parse(key) as Piece[] }), [key])
 }
 
 /**
  * A slab measured from its level's floor: it hangs SLAB_THICKNESS below and its top stands at `top`,
  * the same hair above the floor as on the ground (AUTO_FLOOR_Y and up). Its underside rests on the wall
- * tops of the level below (v6: levelBase is their top plus the slab). Rebuilt when the outline's or a hole's coordinates change.
+ * tops of the level below (v6: levelBase is their top plus the slab). Rebuilt when what is left of its outline changes.
  */
-export function useSlabGeometry(outline: readonly Vec2[], holes: readonly Vec2[][], top = AUTO_FLOOR_Y, bottom = -SLAB_THICKNESS): BufferGeometry {
-  const key = JSON.stringify([outline, holes])
-  const geometry = useMemo(() => {
-    const [ring, cut] = JSON.parse(key) as [Vec2[], Vec2[][]]
-    return slabGeometry(ring, cut, top, bottom)
-  }, [key, top, bottom])
+export function useSlabGeometry({ pieces }: SlabPlan, top = AUTO_FLOOR_Y, bottom = -SLAB_THICKNESS): BufferGeometry {
+  const geometry = useMemo(() => slabGeometry(pieces, top, bottom), [pieces, top, bottom])
   useEffect(() => () => geometry.dispose(), [geometry])
   return geometry
 }
@@ -169,19 +187,16 @@ export function useSlabGeometry(outline: readonly Vec2[], holes: readonly Vec2[]
  * floorWallBodies); null while none gives way, when the closed one is drawn.
  */
 export function useOpenSlabGeometry(
-  outline: readonly Vec2[],
-  holes: readonly Vec2[][],
+  { pieces }: SlabPlan,
   beside: readonly Vec2[][],
   top = AUTO_FLOOR_Y,
   bottom = -SLAB_THICKNESS,
   through: readonly Vec2[][] = NO_BODIES,
 ): BufferGeometry | null {
-  const key = JSON.stringify([outline, holes])
   const geometry = useMemo(() => {
     if (!beside.length && !through.length) return null
-    const [ring, cut] = JSON.parse(key) as [Vec2[], Vec2[][]]
-    return slabGeometry(ring, cut, top, bottom, beside, through)
-  }, [key, top, bottom, beside, through])
+    return slabGeometry(pieces, top, bottom, beside, through)
+  }, [pieces, top, bottom, beside, through])
   useEffect(() => () => geometry?.dispose(), [geometry])
   return geometry
 }
@@ -192,10 +207,18 @@ export function useFloorWallBodies(levelId?: Id, height?: number): Vec2[][] {
   return useMemo(() => (key ? (JSON.parse(key) as Vec2[][]) : NO_BODIES), [key])
 }
 
-/** v43 (SPEC v43 J3): throughWallBodies of this level, the same array while they are the same; none when left out. */
-export function useThroughWallBodies(levelId?: Id): Vec2[][] {
-  const key = useHouse((s) => (levelId === undefined ? '' : throughWallBodiesKey(s.doc, levelId)))
-  return useMemo(() => (key ? (JSON.parse(key) as Vec2[][]) : NO_BODIES), [key])
+const standingNear = nearSides()
+const passingNear = nearSides()
+
+/**
+ * v43 (SPEC v43 J3): of the walls standing on this level's floor (floorWallBodies) and of those drawn through its slabs
+ * (throughWallBodies) the ones a slab with these sides may give way to, each the same array while they are the same; none when the
+ * level is left out.
+ */
+export function useBodiesNear(levelId: Id | undefined, sides: readonly (readonly [Vec2, Vec2])[]): { beside: Vec2[][]; through: Vec2[][] } {
+  const beside = useHouse((s) => (levelId === undefined ? NO_BODIES : standingNear(floorWallBodies(s.doc, levelId), sides)))
+  const through = useHouse((s) => (levelId === undefined ? NO_BODIES : passingNear(throughWallBodies(s.doc, levelId), sides)))
+  return { beside, through }
 }
 
 /** a hole this near an outline, in metres, may still meet it: the clipper works in whole millimetres */
@@ -214,9 +237,9 @@ function touches(outline: readonly Vec2[], hole: readonly Vec2[]): boolean {
 }
 
 /** What is cut out of each level of one house, worked out once for everything drawn on it: its voids do not wait on a held stair. */
-let cutOut: { doc: HouseDoc; voids: Map<Id, Vec2[][]>; stairs: Map<Id, { held: Stair | null; holes: Vec2[][] }> } | null = null
+let cutOut: { doc: HouseDoc; voids: Map<Id, OwnedHole[]>; stairs: Map<Id, { held: Stair | null; holes: OwnedHole[] }> } | null = null
 
-function levelHoles(levelId: Id, withVoids: boolean): Vec2[][] {
+function levelHoles(levelId: Id, withVoids: boolean): OwnedHole[] {
   const { doc } = useHouse.getState()
   if (cutOut?.doc !== doc) cutOut = { doc, voids: new Map(), stairs: new Map() }
   // v55 (SPEC v55 rule 31): the stair an arrow holds as it is shown, for the level its hole is in; every other stair as it is.
@@ -224,12 +247,12 @@ function levelHoles(levelId: Id, withVoids: boolean): Vec2[][] {
   const held = drag?.arrow && doc.stairs[drag.stair.id] && levelAbove(doc, drag.stair.levelId)?.id === levelId ? drag.stair : null
   let stairs = cutOut.stairs.get(levelId)
   if (!stairs || stairs.held !== held) {
-    stairs = { held, holes: stairHoles(held ? { ...doc, stairs: { ...doc.stairs, [held.id]: held } } : doc, levelId) }
+    stairs = { held, holes: ownedStairHoles(held ? { ...doc, stairs: { ...doc.stairs, [held.id]: held } } : doc, levelId) }
     cutOut.stairs.set(levelId, stairs)
   }
   if (!withVoids) return stairs.holes
   let voids = cutOut.voids.get(levelId)
-  if (!voids) cutOut.voids.set(levelId, (voids = voidHoles(doc, levelId)))
+  if (!voids) cutOut.voids.set(levelId, (voids = ownedVoidHoles(doc, levelId)))
   return [...stairs.holes, ...voids]
 }
 
@@ -240,15 +263,19 @@ function onHoles(listener: () => void): () => void {
 
 /**
  * The stair holes in this level's slabs, and with `withVoids` everything cut out of its rooms' slabs; with an outline only those
- * that touch it. The same array while they are the same: the caller is drawn again only when one of them changes.
+ * that touch it. The same array while they are the same: the caller is drawn again only when one of them changes. v56: each with
+ * what makes it.
  */
-export function useLevelHoles(levelId: Id, withVoids: boolean, outline?: readonly Vec2[]): Vec2[][] {
+export function useLevelHoles(levelId: Id, withVoids: boolean, outline?: readonly Vec2[]): OwnedHole[] {
   const key = useSyncExternalStore(onHoles, () => {
     const holes = levelHoles(levelId, withVoids)
-    return JSON.stringify(outline ? holes.filter((hole) => touches(outline, hole)) : holes)
+    return JSON.stringify(outline ? holes.filter(({ ring }) => touches(outline, ring)) : holes)
   })
-  return useMemo(() => JSON.parse(key) as Vec2[][], [key])
+  return useMemo(() => JSON.parse(key) as OwnedHole[], [key])
 }
 
 /** Everything cut out of this level's room slabs: stair holes and voids. */
-export const useSlabHoles = (levelId: Id, outline?: readonly Vec2[]): Vec2[][] => useLevelHoles(levelId, true, outline)
+export function useSlabHoles(levelId: Id, outline?: readonly Vec2[]): Vec2[][] {
+  const holes = useLevelHoles(levelId, true, outline)
+  return useMemo(() => holes.map(({ ring }) => ring), [holes])
+}

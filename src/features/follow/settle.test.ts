@@ -56,12 +56,12 @@ describe('Floor above (SPEC v48 rule 15)', () => {
     expect(madeBy(more, 'F')[0].nodes).toHaveLength(5)
   })
 
-  it('keeps its id, finish, hide and lock as the source changes', () => {
+  it('keeps its id, finish, slab edge (v56), hide and lock as the source changes', () => {
     const doc = following(house())
     const id = madeBy(doc, 'F')[0].id
-    const painted = step(doc, (draft) => Object.assign(draft.floors[id], { finish: { kind: 'tile', color: '#ffffff' }, hidden: true, locked: true }))
+    const painted = step(doc, (draft) => Object.assign(draft.floors[id], { finish: { kind: 'tile', color: '#ffffff' }, edge: { kind: 'brick', color: 'sage' }, hidden: true, locked: true }))
     const moved = step(painted, (draft) => void (draft.floors.f.nodes[2] = at(5, 5)))
-    expect(madeBy(moved, 'F')).toEqual([expect.objectContaining({ id, finish: { kind: 'tile', color: '#ffffff' }, hidden: true, locked: true })])
+    expect(madeBy(moved, 'F')).toEqual([expect.objectContaining({ id, finish: { kind: 'tile', color: '#ffffff' }, edge: { kind: 'brick', color: 'sage' }, hidden: true, locked: true })])
   })
 
   it('takes no Smooth points, Smooth blend or Roundness of its own (rule 20)', () => {

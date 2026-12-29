@@ -91,7 +91,11 @@ export interface Level {
    * SLAB_THICKNESS). `HouseDoc.levels` is always sorted by base (core/levels `levelBase`). Never on the ground.
    */
   base?: number
-  /** the edge of the slab this level stands on; absent = the ceiling of the room below. Never on the ground */
+  /**
+   * the edges of all the slabs and drawn floors of this level, and the rims of the holes in them, where one has no paint of its
+   * own (v56: RoomFinish.edge, FloorShape.edge, and `rim` of a hole); absent = the wall standing on it, else the ceiling of the
+   * room below. Never on the ground
+   */
   slabEdge?: WallFinish
 }
 /** v12: a stair's plan. l = a quarter turn on a landing, u = a half turn on a landing, spiral = round a post. */
@@ -149,6 +153,8 @@ export interface Stair {
   frame?: TrimFinish
   /** v55 (SPEC v55 rule 15): with a style, which of its two colours a hand chose; absent = neither */
   picked?: PickedColours
+  /** v56 (save v36, SPEC v56 rule 3): the rim of the hole it cuts in the floor above; absent = as the edge of the slab it is in */
+  rim?: WallFinish
   /** v25 (save v20, SPEC V20): metres of tread depth, 0.23..0.30 in 0.01 steps; absent = STAIR_TREAD (0.28) */
   going?: number
   /** v14: not drawn, though it still counts for joins, rooms, slabs and cuts; absent = shown */
@@ -417,6 +423,8 @@ export interface FloorShape {
   height: number
   /** a platform's sides */
   sideFinish: WallFinish
+  /** v56 (save v36, SPEC v56 rule 2): a flat floor upstairs: its slab's edge and underside; absent = its level's (Level.slabEdge) */
+  edge?: WallFinish
   /** v14: not drawn, though it still counts for joins, rooms, slabs and cuts; absent = shown */
   hidden?: true
   /** v14: drawn, but never selectable; absent = unlocked */
@@ -441,6 +449,8 @@ export interface Void {
   railingStyle?: StairStyle
   railingRail?: TrimFinish
   railingPicked?: PickedColours
+  /** v56 (save v36, SPEC v56 rule 3): its rim, the upright face inside it; absent = as the edge of the slab it is in */
+  rim?: WallFinish
   /** v14: not drawn, though it still counts for joins, rooms, slabs and cuts; absent = shown */
   hidden?: true
   /** v14: drawn, but never selectable; absent = unlocked */
@@ -506,7 +516,7 @@ export interface RoofShape {
   beams?: { spacing: number; size: number; finish: TrimFinish }
   /** v17 mansard: metres above the wall line where the steep lower slope breaks; absent = MANSARD_BREAK_DEFAULT */
   breakHeight?: number
-  /** v17 mansard: the upper slope's pitch, degrees, 15..60 (the lower one is pitchDeg); absent = MANSARD_UPPER_DEFAULT */
+  /** v17 mansard: the upper slope's pitch, degrees, ROOF_PITCH_MIN..ROOF_PITCH_MAX (the lower one is pitchDeg); absent = MANSARD_UPPER_DEFAULT */
   pitchDegUpper?: number
   /** v17: dormers standing out of the roof's faces (SPEC v17 rule 12); absent = none */
   dormers?: Dormer[]
@@ -728,6 +738,8 @@ export interface RoomFinish {
   floor: FloorFinish
   /** the underside of the slab above, and that slab's edge */
   ceiling: WallFinish
+  /** v56 (save v36, SPEC v56 rule 2): the edge and underside of the slab the room stands on; absent = its level's (Level.slabEdge) */
+  edge?: WallFinish
 }
 
 /**
@@ -815,6 +827,12 @@ export interface FreeShape {
   open?: true
   glass?: Glass
   unit?: GlassUnit
+  /**
+   * v56 (save v36, SPEC v56 rule 3): a cut only: the rims of the holes it makes in slabs, one for each slab it goes through: by
+   * how many levels that slab's stands over its own (0 = the slab it stands on), so that a copy on another level keeps
+   * them; absent = as the edge of the slab
+   */
+  rims?: Record<string, WallFinish>
   /** v14: not drawn, though it still counts for joins, rooms, slabs and cuts; absent = shown */
   hidden?: true
   /** v14: drawn, but never selectable; absent = unlocked */
@@ -887,7 +905,7 @@ export interface Lot {
 }
 
 export interface HouseDoc {
-  version: 35 // v18: furniture; v19: the lot; v21: glass, the site; v22: room names; v23: the street context; v24: glass blocks, glass floors, hanging walls; v25: fixed glass, stair going; v34: glass thickness; v36: pattern facades, screens; v38: wraps round corners; v39: curved voids; v40: catalog textures; v42 (save v26): railings linked to an edge; v45 (save v27): the street's style; v46 (save v28): Smooth points, Smooth blend, Roundness; v47 (save v29): hex tiling; v48 (save v30): followers; v49 (save v31): roofs and floors that follow a room; v50 (save v32): shapes on floors and roofs; v52 (save v33): plants' shapes and seeds; v53 (save v34): the four kinds of street; v55 (save v35): landings and styles of stairs and railings
+  version: 36 // v18: furniture; v19: the lot; v21: glass, the site; v22: room names; v23: the street context; v24: glass blocks, glass floors, hanging walls; v25: fixed glass, stair going; v34: glass thickness; v36: pattern facades, screens; v38: wraps round corners; v39: curved voids; v40: catalog textures; v42 (save v26): railings linked to an edge; v45 (save v27): the street's style; v46 (save v28): Smooth points, Smooth blend, Roundness; v47 (save v29): hex tiling; v48 (save v30): followers; v49 (save v31): roofs and floors that follow a room; v50 (save v32): shapes on floors and roofs; v52 (save v33): plants' shapes and seeds; v53 (save v34): the four kinds of street; v55 (save v35): landings and styles of stairs and railings; v56 (save v36): the edges of single slabs and the rims of single holes
   /** ground first; never empty, and levels[0].id is GROUND_LEVEL_ID */
   levels: Level[]
   walls: Record<Id, Wall>

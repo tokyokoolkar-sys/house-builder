@@ -1,8 +1,8 @@
 // The one call every snapping tool makes (SPEC v11 rule 1): object snap or grid, and the marker.
+import { snapsOff, toCentimetre } from '../../core/noSnap'
 import { useHouse } from '../../core/store'
-import { useUI } from '../../core/ui'
 import type { Id, Vec2 } from '../../core/types'
-import { useSnapMark } from './markStore'
+import { objectSnapAllowed, useSnapMark } from './markStore'
 import { resolveSnap, snapTargets, type SnapProfile, type SnapTarget } from './objectSnap'
 
 export interface PlanSnapRequest {
@@ -32,7 +32,12 @@ export interface PlanSnapRequest {
  * the lot, as it did. Call `clearSnapMark` when the draft or drag ends or is cancelled.
  */
 export function snapPlanPoint(request: PlanSnapRequest): Vec2 {
-  const allowed = useUI.getState().objectSnap && !request.ctrlKey
+  // v56 (SPEC v56 rules 11 and 14): with Alt held neither, nor any mark.
+  if (snapsOff()) {
+    clearSnapMark()
+    return toCentimetre(request.point)
+  }
+  const allowed = objectSnapAllowed(request)
   const targets = !allowed
     ? []
     : (request.targets ?? [

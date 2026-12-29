@@ -279,13 +279,21 @@ const planeBin = (xi: number, zi: number, oi: number) => xi + 600 + 1201 * (zi +
 /** The last layRuns' ties between runs in one plane that one shift per run left out of agreement (a debug read). */
 export const tiesLeft: { at: Vec2; by: number }[] = []
 
+/** The most a side may turn from a face `near` gives for it: well past FACING, for a side cut short is turned a little by the clipper's grid. */
+const NEARLY = Math.cos(Math.PI / 6)
+/** what the clipper's grid may move an end of a side by, with room to spare */
+const HAIR = 0.003
+
 /** The laid faces, found by place. */
 export class RunLookup {
   private readonly grid = new Map<string, LaidFace[]>()
+  /** each face's box on the plan, as far as it reaches */
+  private readonly boxes: [x0: number, x1: number, z0: number, z1: number][] = []
 
   constructor(readonly faces: readonly LaidFace[]) {
     for (const face of faces) {
       const [a, b] = this.reach(face)
+      this.boxes.push([Math.min(a.x, b.x), Math.max(a.x, b.x), Math.min(a.z, b.z), Math.max(a.z, b.z)])
       const [x0, x1] = [Math.floor((Math.min(a.x, b.x) - PLANE) / CELL), Math.floor((Math.max(a.x, b.x) + PLANE) / CELL)]
       const [z0, z1] = [Math.floor((Math.min(a.z, b.z) - PLANE) / CELL), Math.floor((Math.max(a.z, b.z) + PLANE) / CELL)]
       for (let x = x0; x <= x1; x++)
@@ -304,6 +312,41 @@ export class RunLookup {
       { x: face.a.x - face.d.x * before, z: face.a.z - face.d.z * before },
       { x: face.b.x + face.d.x * after, z: face.b.z + face.d.z * after },
     ]
+  }
+
+  /**
+   * v56: every face `find` could give for a piece of one of these sides, or for one up to `inwards` metres in from it (a side
+   * from p to q looks along (p.z - q.z, q.x - p.x), as a slab's do): a lookup of these alone finds the same. A few more are among
+   * them, never one too few. In the order they are kept in, as a tie goes to the first.
+   */
+  near(sides: readonly (readonly [Vec2, Vec2])[], inwards: number): LaidFace[] {
+    const room = inwards + HAIR
+    const lines = sides.map(([p, q]) => {
+      const length = Math.hypot(q.x - p.x, q.z - p.z)
+      return { p, q, n: { x: (p.z - q.z) / length, z: (q.x - p.x) / length } }
+    })
+    const [xs, zs] = [sides.flatMap(([p, q]) => [p.x, q.x]), sides.flatMap(([p, q]) => [p.z, q.z])]
+    // A long side turned from a face by FACING lies off its plane where the two lie side by side.
+    const slack = room + PLANE + JOIN + Math.max(0, ...sides.map(([p, q]) => Math.hypot(q.x - p.x, q.z - p.z))) * Math.sin(Math.PI / 6)
+    const [x0, x1, z0, z1] = [Math.min(...xs) - slack, Math.max(...xs) + slack, Math.min(...zs) - slack, Math.max(...zs) + slack]
+    return this.faces.filter((face, i) => {
+      const box = this.boxes[i]
+      if (box[1] < x0 || box[0] > x1 || box[3] < z0 || box[2] > z1) return false
+      const plane = dot(face.n, face.a)
+      const [from, to] = this.reach(face).map((end) => dot(face.d, end))
+      const facing = lines.filter(({ n }) => dot(face.n, n) >= NEARLY)
+      // Asked apart: sides in line are laid as one piece, which may meet the plane at one of them and the face along another.
+      return (
+        facing.some(({ p, q }) => {
+          const [s, t] = [dot(face.n, p) - plane, dot(face.n, q) - plane]
+          return Math.min(s, t) - room <= PLANE && Math.max(s, t) + HAIR >= -PLANE
+        }) &&
+        facing.some(({ p, q }) => {
+          const [s, t] = [dot(face.d, p), dot(face.d, q)]
+          return Math.max(s, t) + room >= from - JOIN && Math.min(s, t) - room <= to + JOIN
+        })
+      )
+    })
   }
 
   /**

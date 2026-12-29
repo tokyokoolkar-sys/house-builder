@@ -2,7 +2,7 @@
 // intensity of 0 is allowed).
 import { Box3, BoxGeometry, Color, Group, InstancedMesh, Matrix4, Mesh, MeshStandardMaterial, PerspectiveCamera, PointLight, Scene, Texture, Vector3, type BufferGeometry } from 'three'
 import { validateBounds, type MeshBVH } from 'three-mesh-bvh'
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { DEFAULT_GLASS } from '../../core/constants'
 import { glassMaterial } from '../../features/glass/glassMaterial'
 import { drawWithOutline } from '../highlight/outlineAhead'
@@ -342,6 +342,347 @@ describe('the BVH buffers (v35)', () => {
     }
   })
 
+  it('v55: the tree over all meshes is split over pictures too, and none of it is traced before it is whole', async () => {
+    const pictures: (() => void)[] = []
+    vi.stubGlobal('document', { hidden: false })
+    vi.stubGlobal('requestAnimationFrame', (callback: () => void) => pictures.push(callback))
+    let clock = 0
+    const now = vi.spyOn(performance, 'now').mockImplementation(() => (clock += 10))
+    /** How many pictures a rebuild goes over. */
+    const rebuilt = async (bvh: GIBVH) => {
+      let done = false
+      void bvh.refresh().then((ok) => (done = ok))
+      let drawn = 0
+      while (!done && drawn < 1000) {
+        const picture = pictures.shift()
+        if (picture) drawn++
+        picture?.()
+        await new Promise((resolve) => setTimeout(resolve, 0))
+      }
+      return drawn
+    }
+    try {
+      const some = boxes(33)
+      const bvh = new GIBVH(some, { attributes: { position: 'vec4f' } })
+      bvh.allowed = new Set(some)
+      await rebuilt(bvh)
+      const before = (bvh as unknown as { bvh: unknown }).bvh
+      expect(before).toBeTruthy()
+      // Every mesh's own tree is kept: what is left is what to pack and the packing (two pieces a mesh), and before them the
+      // tree over all, which was in one piece with them: its clusters, and its 65 nodes with a look at the clock every 16.
+      const run = rebuilt(bvh)
+      for (let i = 0; i < 5; i++) await new Promise((resolve) => setTimeout(resolve, 1))
+      expect((bvh as unknown as { bvh: unknown }).bvh).toBe(before)
+      expect(await run).toBeGreaterThanOrEqual(2 * 33 + 2 + 4)
+      expect((bvh as unknown as { bvh: unknown }).bvh).not.toBe(before)
+    } finally {
+      now.mockRestore()
+      vi.unstubAllGlobals()
+    }
+  })
+
+  describe('v55: a rebuild while the house is being changed', () => {
+    let pictures: ((began?: number) => void)[] = []
+    let clock = 0
+    beforeEach(() => {
+      pictures = []
+      clock = 0
+      vi.stubGlobal('document', { hidden: false })
+      vi.stubGlobal('requestAnimationFrame', (callback: () => void) => pictures.push(callback))
+      // Every piece takes long enough to be the last of its picture.
+      vi.spyOn(performance, 'now').mockImplementation(() => (clock += 10))
+    })
+    afterEach(() => {
+      vi.restoreAllMocks()
+      vi.unstubAllGlobals()
+    })
+    const tasks = () => new Promise((resolve) => setTimeout(resolve, 0))
+    /** One picture drawn, and what waited for it done; false where nothing waited. */
+    const draw = async () => {
+      const picture = pictures.shift()
+      picture?.()
+      await tasks()
+      return picture !== undefined
+    }
+    const started = (some: Mesh[]) => {
+      const bvh = new GIBVH(some, { attributes: { position: 'vec4f' } })
+      bvh.allowed = new Set(some)
+      const run = { bvh, done: undefined as boolean | undefined }
+      void bvh.refresh().then((ok) => (run.done = ok))
+      return run
+    }
+    const finish = async (run: { done?: boolean }) => {
+      let drawn = 0
+      for (; run.done === undefined && drawn < 1000; drawn++) await draw()
+      return drawn
+    }
+    /** What the rays would trace now. */
+    const traced = (bvh: GIBVH) => {
+      const { kept } = bvh as unknown as { kept: Record<string, { attribute: { array: Uint32Array } }> }
+      return ['nodes', 'objects', 'geometry'].map((key) => [...kept[key].attribute.array])
+    }
+
+    it('lets pictures with a change in them go by, and does nothing until one comes without', async () => {
+      const still = await finish(started(boxes(4)))
+      const run = started(boxes(4))
+      await draw()
+      const build = vi.spyOn(run.bvh as unknown as { build: () => unknown }, 'build')
+      run.bvh.changing = () => true
+      for (let i = 0; i < 6; i++) expect(await draw()).toBe(true)
+      // The first of them had its piece coming before anyone knew of the change.
+      expect(build.mock.calls.length).toBe(0)
+      run.bvh.changing = () => false
+      await draw()
+      expect(build.mock.calls.length).toBe(1)
+      expect(7 + (await finish(run))).toBe(still + 5)
+      expect(run.done).toBe(true)
+    })
+
+    it('ends all the same when the changes never stop: the light still comes', async () => {
+      const still = await finish(started(boxes(4)))
+      const run = started(boxes(4))
+      run.bvh.changing = () => true
+      const drawn = await finish(run)
+      expect(run.done).toBe(true)
+      expect(run.bvh.ready).toBe(true)
+      expect(drawn).toBeGreaterThan(still)
+      // 150 ms of the clock above, which ticks at every look at it: twice a picture let go by.
+      expect(drawn).toBeLessThanOrEqual(still + 15)
+    })
+
+    it('waits for nothing on a hidden page', async () => {
+      vi.stubGlobal('document', { hidden: true })
+      const run = started(boxes(4))
+      run.bvh.changing = () => true
+      for (let i = 0; i < 100 && run.done === undefined; i++) await tasks()
+      expect(run.done).toBe(true)
+      expect(pictures.length).toBe(0)
+    })
+
+    it('stops where it stands when its house is gone, and writes nothing', async () => {
+      const run = started(boxes(4))
+      run.bvh.changing = () => true
+      for (let i = 0; i < 4; i++) await draw()
+      run.bvh.dispose()
+      await draw()
+      expect(run.done).toBe(false)
+      expect(run.bvh.ready).toBe(false)
+      expect(pictures.length).toBe(0)
+    })
+
+    it('takes a mesh as it is by then: a shape changed in place, a shape put in its place, another number of copies', async () => {
+      const make = () => {
+        const some: Mesh[] = boxes(4)
+        const copies = new InstancedMesh(new BoxGeometry(), new MeshStandardMaterial(), 5)
+        for (let i = 0; i < 5; i++) copies.setMatrixAt(i, new Matrix4().makeTranslation(i, 5, 0))
+        copies.count = 2
+        copies.updateMatrixWorld()
+        return [...some, copies] as Mesh[]
+      }
+      const change = (some: Mesh[]) => {
+        some[0].geometry.translate(0, 3, 0)
+        some[1].geometry = new BoxGeometry(2, 3, 4)
+        ;(some[4] as InstancedMesh).count = 5
+      }
+      const after = make()
+      change(after)
+      const fresh = started(after)
+      await finish(fresh)
+
+      const some = make()
+      const run = started(some)
+      // The meshes' own trees are built; a change while it waits for the tree over them.
+      const build = vi.spyOn(run.bvh as unknown as { build: () => unknown }, 'build')
+      for (let i = 0; i < 4; i++) await draw()
+      expect(build.mock.calls.length).toBe(4)
+      run.bvh.changing = () => true
+      for (let i = 0; i < 3; i++) await draw()
+      change(some)
+      run.bvh.changing = () => false
+      // Each changed shape in a picture of its own, not all in the one of the clusters.
+      let most = 0
+      while (run.done === undefined) {
+        const before = build.mock.calls.length
+        await draw()
+        most = Math.max(most, build.mock.calls.length - before)
+      }
+      expect(build.mock.calls.length).toBe(6)
+      expect(most).toBe(1)
+      expect(traced(run.bvh)).toEqual(traced(fresh.bvh))
+    })
+
+    it('is told of a change by the picture it stood in, or by a hand that moves on from one', async () => {
+      const at = { changed: -Infinity, moving: false }
+      const system = new DDGISystem(stubRenderer() as never, new Scene(), { content: () => null, changedAt: () => at.changed, handMoving: () => at.moving })
+      const { changing } = system as unknown as { changing: (picture: number) => boolean }
+      expect(changing(1000)).toBe(false)
+      at.changed = 1005
+      expect(changing(1000)).toBe(true)
+      expect(changing(1006)).toBe(false)
+      // Just after a change (the clock ticks 10), a hand still moving is taken to make the next one, but not for long.
+      clock = 1050
+      at.moving = true
+      expect(changing(1040)).toBe(true)
+      clock = 1200
+      expect(changing(1190)).toBe(false)
+      system.dispose()
+    })
+
+    it('counts the stillness from the change itself where it came while a rebuild ran', async () => {
+      const scene = new Scene()
+      const some = boxes(4).map((mesh) => Object.assign(mesh, { castShadow: true, receiveShadow: true }))
+      scene.add(...some)
+      const at = { changed: -Infinity }
+      const system = new DDGISystem(stubRenderer() as never, scene, { content: () => scene, changedAt: () => at.changed, inputHeld: () => true })
+      const inside = system as unknown as { building: boolean }
+      const look = () => {
+        clock += 50
+        system.frame()
+      }
+      system.setEnabled(true)
+      for (let i = 0; i < 60 && !inside.building; i++) look()
+      expect(inside.building).toBe(true)
+      some[0].position.x += 1
+      // As the picture that tells of it has it.
+      some[0].updateMatrixWorld()
+      at.changed = clock
+      for (let i = 0; i < 500 && inside.building; i++) await draw()
+      expect(system.bvhBuilds).toBe(1)
+      expect(clock - at.changed).toBeGreaterThan(200)
+      // It has stood still for long enough by now: the first look at it begins the next, and that ends the matter.
+      look()
+      expect(inside.building).toBe(true)
+      for (let i = 0; i < 500 && inside.building; i++) await draw()
+      expect(system.bvhBuilds).toBe(2)
+      for (let i = 0; i < 20; i++) look()
+      expect(inside.building).toBe(false)
+      // A change after it waits as ever.
+      some[0].position.x += 1
+      at.changed = clock
+      look()
+      expect(inside.building).toBe(false)
+      system.dispose()
+    })
+
+    const EVERY = new Box3(new Vector3(-1e8, -1e8, -1e8), new Vector3(1e8, 1e8, 1e8))
+    /** A house whose rebuild has begun, looked at every 50 ms: what it traces at the end is held to what a new build gives. */
+    const begun = () => {
+      const scene = new Scene()
+      const some = boxes(6).map((mesh) => Object.assign(mesh, { castShadow: true, receiveShadow: true }))
+      scene.add(...some)
+      const at = { changed: -Infinity }
+      const system = new DDGISystem(stubRenderer() as never, scene, { content: () => scene, changedAt: () => at.changed })
+      const inside = system as unknown as { building: boolean; bvh: GIBVH; fastRegion: Box3; clock: number }
+      const look = () => {
+        clock += 50
+        system.frame()
+      }
+      const end = async () => {
+        for (let i = 0; i < 500 && inside.building; i++) await draw()
+        expect(inside.building).toBe(false)
+      }
+      const settle = async () => {
+        for (let i = 0; i < 8; i++) {
+          look()
+          if (inside.building) await end()
+        }
+      }
+      system.setEnabled(true)
+      return { scene, some, at, system, inside, look, end, settle }
+    }
+
+    it.each([
+      ['moved', (mesh: Mesh) => void (mesh.position.x += 40), (mesh: Mesh) => void (mesh.position.x -= 40)],
+      ['hidden', (mesh: Mesh) => void (mesh.visible = false), (mesh: Mesh) => void (mesh.visible = true)],
+    ])('does not keep a mesh that was %s for a while as it ran, at any time, and is back as it was', { timeout: 30000 }, async (_, away, back) => {
+      const right = begun()
+      right.some[3].position.x += 0.1
+      await right.settle()
+      const wanted = traced(right.inside.bvh)
+      right.system.dispose()
+      let begunAgain = 0
+      let pictures = Infinity
+      for (const [from, to] of [0, 1, 2, 4].flatMap((start) => [1, 3, 100].map((length) => [start, start + length]))) {
+        if (from > pictures) break
+        const { some, system, inside, look, end, settle } = begun()
+        await settle()
+        // Past the first build's window, so that the next one's own region shows.
+        inside.clock = 100
+        // One in the middle, so that the house's bounds and the probes stay.
+        some[3].position.x += 0.1
+        for (let i = 0; i < 60 && !inside.building; i++) look()
+        for (let i = 0; i < to && (inside.building || ((pictures = i), false)); i++) {
+          if (i === from) {
+            away(some[2])
+            some[2].updateMatrixWorld()
+          }
+          await draw()
+        }
+        // Back while it runs, or only at its end.
+        if (to >= 100) await end()
+        back(some[2])
+        some[2].updateMatrixWorld()
+        await end()
+        const [builds, resets] = [system.bvhBuilds, system.resets]
+        inside.clock = 200
+        await settle()
+        expect(traced(inside.bvh), `away from picture ${from} to ${to}`).toEqual(wanted)
+        begunAgain += system.bvhBuilds - builds
+        expect(system.rebuildPending).toBe(false)
+        // Where the mesh had been, or stood hidden, the light is made anew: round it, not all over the house.
+        if (system.bvhBuilds > builds) {
+          expect(system.resets).toBeGreaterThan(resets)
+          expect(inside.fastRegion.containsBox(EVERY)).toBe(false)
+        }
+        system.dispose()
+      }
+      expect(begunAgain).toBeGreaterThan(0)
+    })
+
+    it('waits for a new change after a rebuild that another came into', async () => {
+      const { some, at, system, inside, look, end, settle } = begun()
+      await settle()
+      const change = () => {
+        some[0].position.x += 1
+        at.changed = clock
+      }
+      change()
+      for (let i = 0; i < 60 && !inside.building; i++) look()
+      expect(inside.building).toBe(true)
+      change()
+      some[0].updateMatrixWorld()
+      await end()
+      // Before the first look another edit, which the picture that is to tell of it has not drawn: it may have more to come.
+      some[1].position.x += 1
+      look()
+      expect(inside.building).toBe(false)
+      for (let i = 0; i < 6 && !inside.building; i++) look()
+      expect(inside.building).toBe(true)
+      await end()
+      system.dispose()
+    })
+
+    it('ends when Bounced light is switched off half-way, and lets the page rest', async () => {
+      const scene = new Scene()
+      scene.add(...boxes(4).map((mesh) => Object.assign(mesh, { castShadow: true, receiveShadow: true })))
+      const system = new DDGISystem(stubRenderer() as never, scene, { content: () => scene, changedAt: () => Infinity })
+      const inside = system as unknown as { building: boolean }
+      system.setEnabled(true)
+      for (let i = 0; i < 60 && !inside.building; i++) {
+        clock += 50
+        system.frame()
+      }
+      expect(inside.building).toBe(true)
+      for (let i = 0; i < 3; i++) await draw()
+      expect(inside.building).toBe(true)
+      expect(system.settled).toBe(false)
+      system.setEnabled(false)
+      for (let i = 0; i < 500 && inside.building; i++) await draw()
+      expect(inside.building).toBe(false)
+      system.dispose()
+    })
+  })
+
   it('a buffer that must grow keeps its storage node and swaps its value: no new trace kernel', async () => {
     type Kept = Record<'nodes' | 'objects' | 'geometry', { attribute: { array: Uint32Array; addEventListener(type: string, fn: () => void): void }; node: { value: unknown } }>
     const first = boxes(2)
@@ -502,7 +843,7 @@ describe('the traced glass in the BVH (v35 P1, design A)', () => {
   })
 
   /** Switched on, built and past the first window, the passes stood in for: a frame's settings read from its uniforms. */
-  async function shown(at: Vector3, corners: [number, number][] = []) {
+  async function shown(at: Vector3, corners: [number, number][] = [], beforeFirst?: (root: Group, build: (glass: boolean) => Promise<void>) => Promise<void>) {
     const { scene, root, system, build } = house()
     for (const [x, z] of corners) {
       const corner = wall(x)
@@ -515,16 +856,18 @@ describe('the traced glass in the BVH (v35 P1, design A)', () => {
     system.setEnabled(true)
     await build(false)
     scene.environment = new Texture()
-    type Frame = { clock: number; engaged: boolean; kernels: unknown; traceKey(): string; catchUp(): void; reset(region?: Box3, kind?: string): void; uniforms: VolumeUniforms }
+    type Frame = { clock: number; warm: number; engaged: boolean; kernels: unknown; traceKey(): string; catchUp(): void; reset(region?: Box3, kind?: string): void; uniforms: VolumeUniforms }
     const s = system as unknown as Frame
     const pass = () => ({ count: 0, dispose() {} })
-    s.kernels = { key: s.traceKey(), ready: true, sky: { value: scene.environment }, trace: pass(), blend: pass(), copyIrradiance: pass(), copyDistance: pass() }
+    const passes = (of: Frame) => ({ key: of.traceKey(), ready: true, sky: { value: scene.environment }, trace: pass(), blend: pass(), copyIrradiance: pass(), copyDistance: pass() })
+    s.kernels = passes(s)
     system.setDtOverride(25)
+    await beforeFirst?.(root, build)
     // The first frame after a build keeps nothing of what was.
     system.frame()
     const u = s.uniforms
     const holds = (x: number, y: number, z: number) => new Box3(u.fastMin.value, u.fastMax.value).containsPoint(new Vector3(x, y, z))
-    return { system, s, u, camera, holds }
+    return { system, s, u, camera, holds, root, build, passes }
   }
   const box = (x0: number, x1: number) => new Box3(new Vector3(x0, 0, -1), new Vector3(x1, 2, 1))
 
@@ -654,6 +997,205 @@ describe('the traced glass in the BVH (v35 P1, design A)', () => {
     system.frame()
     expect(holds(500, 0, 500)).toBe(true)
     system.dispose()
+  })
+
+  /** The house shown and at rest, a wall's top at 2.2 m (probes 0.45 m apart upward), to be lifted by so many metres. */
+  async function lifted() {
+    const house = await shown(new Vector3(0, 1.6, 0))
+    const { system, s, u, holds, root, build } = house
+    s.engaged = true
+    const last = root.children[2]
+    const lift = async (by: number) => {
+      last.position.y += by
+      await build(false)
+    }
+    /** nothing left of the changes before: a window long past */
+    const rest = () => {
+      s.clock += 10
+      system.frame()
+    }
+    await lift(0.2)
+    system.frame()
+    rest()
+    /** what the next frame keeps of a probe far from the wall, and whether it has the extra rays there */
+    const far = () => {
+      system.frame()
+      return { keeps: u.hysteresis.value, extra: holds(500, 0, 500) }
+    }
+    /** what the blend is given in the next frame, as its pass runs: the first and last probes' ways, and whether it asks and keeps */
+    const given = () => {
+      const { renderer } = system as unknown as { renderer: { compute(): void } }
+      let of = { first: [0], last: [0], now: 0, keep: 0, blend: 0 }
+      renderer.compute = () => (of = { first: u.moved.value.toArray(), last: u.movedLast.value.toArray(), now: u.movedNow.value, keep: u.movedKeep.value, blend: u.movedHysteresis.value })
+      system.frame()
+      return of
+    }
+    return { ...house, lift, rest, far, given }
+  }
+  const NOWHERE = [0, 0, 0]
+  const at = (y: number) => [0, expect.closeTo(y, 9), 0]
+
+  it('a grid moved by less than a probe can tell keeps their light: only what changed is lit anew', async () => {
+    const { system, u, lift, far } = await lifted()
+    const counts = u.probeCounts.value.toArray()
+    const spacing = u.probeSpacing.value.y
+    const maps = system.resets
+    await lift(0.01)
+    // The probes stand where today's house wants them, not where they stood.
+    expect(u.probeCounts.value.toArray()).toEqual(counts)
+    expect(u.probeSpacing.value.y).toBeCloseTo(spacing + 0.01 / (counts[1] - 1), 9)
+    expect(u.spacing.value.toArray()).toEqual(u.probeSpacing.value.toArray())
+    expect(system.resets).toBe(maps + 1)
+    expect(far()).toEqual({ keeps: Math.exp(-0.025 / system.tauSlow), extra: false })
+    expect(u.fastHysteresis.value).toBeCloseTo(Math.exp(-0.025 / system.tauFast), 9)
+    system.dispose()
+  })
+
+  it('the blend looks for the probes a surface passed in the first frame after a move, and keeps them quick for a window', async () => {
+    const { system, s, lift, rest, given, passes } = await lifted()
+    const quick = expect.closeTo(Math.exp(-0.025 / 0.045), 9)
+    expect(given()).toMatchObject({ first: NOWHERE, last: NOWHERE, now: 0, keep: 0 })
+    await lift(0.004)
+    expect(given()).toEqual({ first: NOWHERE, last: at(0.004), now: 1, keep: 0, blend: quick })
+    expect([given(), given()]).toEqual(Array(2).fill({ first: NOWHERE, last: at(0.004), now: 0, keep: 1, blend: quick }))
+    // Another move meanwhile, down again: how far it went counts, and those marked before stay so.
+    await lift(-0.003)
+    expect(given()).toEqual({ first: NOWHERE, last: at(0.007), now: 1, keep: 1, blend: quick })
+    // The window runs from the last move.
+    s.clock += 0.7
+    expect(given()).toMatchObject({ now: 0, keep: 1 })
+    s.clock += 0.1
+    expect(given()).toMatchObject({ last: NOWHERE, now: 0, keep: 0 })
+    // Its passes still being made, no light runs: the question waits for the first frame that does.
+    await lift(0.004)
+    s.kernels = { ...(s.kernels as object), ready: false }
+    for (let n = 0; n < 50; n++) system.frame()
+    s.kernels = passes(s)
+    // Nor is it lost when a pass fails.
+    ;(system as unknown as { renderer: { compute(): void } }).renderer.compute = () => {
+      throw new Error('no card')
+    }
+    system.frame()
+    expect(given()).toMatchObject({ last: at(0.004), now: 1, keep: 0 })
+    expect(given()).toMatchObject({ last: at(0.004), now: 0, keep: 1 })
+    // The next begins anew, also when no frame saw the window close and a lamp has opened one of its own since.
+    rest()
+    await lift(0.004)
+    given()
+    s.clock += 0.9
+    s.reset(box(3, 5), 'lamp')
+    await lift(0.004)
+    expect(given()).toMatchObject({ last: at(0.004), now: 1, keep: 0 })
+    system.dispose()
+  })
+
+  it('a grid moved further, or of another number of probes, is lit anew all over', async () => {
+    // A fortieth of the spacing is 11.25 mm here.
+    for (const [by, kept] of [[0.011, true], [-0.011, true], [0.0125, false], [-0.0125, false], [0.02, false], [0.4, false]] as const) {
+      const { system, lift, far } = await lifted()
+      const probes = system.probes
+      await lift(by)
+      expect(system.probes === probes).toBe(by < 0.4)
+      expect(far()).toEqual(kept ? { keeps: Math.exp(-0.025 / system.tauSlow), extra: false } : { keeps: 0, extra: true })
+      system.dispose()
+    }
+  })
+
+  it('the first build starts from nothing, also when its grid moves a little before the first frame, and the wait for it is not lengthened', async () => {
+    for (const by of [0, 0.01]) {
+      const { system, u, holds } = await shown(new Vector3(0, 1.6, 0), [], async (root, build) => {
+        root.children[2].position.y += 0.2
+        await build(false)
+        root.children[2].position.y += by
+        await build(false)
+      })
+      expect([u.hysteresis.value, u.fastHysteresis.value, u.movedHysteresis.value, holds(500, 0, 500)]).toEqual([0, 0, 0, true])
+      system.dispose()
+    }
+    // Not shown yet: what it has blended so far counts on over a small move, and not over a large one.
+    const { system, s, lift } = await lifted()
+    s.engaged = false
+    for (const [by, counts] of [[0.005, true], [0.1, false]] as const) {
+      s.warm = 0.5
+      await lift(by)
+      expect(s.warm).toBe(counts ? 0.5 : 0)
+    }
+    system.dispose()
+  })
+
+  it('small moves one after another count together, up or down; after a rest they start from nothing again', async () => {
+    const { system, u, lift, rest, far } = await lifted()
+    const kept = async (by: number) => {
+      await lift(by)
+      return far().keeps > 0
+    }
+    expect([await kept(0.004), await kept(-0.004), await kept(0.004)]).toEqual([true, true, false])
+    expect(u.movedLast.value.toArray()).toEqual(NOWHERE)
+    rest()
+    expect([await kept(0.004), await kept(0.004)]).toEqual([true, true])
+    rest()
+    expect(await kept(0.004)).toBe(true)
+    system.dispose()
+  })
+
+  it.each(['x', 'z'] as const)('a side wall moved outwards along %s moves the near end of the grid alone, and only that way is counted', async (axis) => {
+    const { system, root, build, u, rest, far, given } = await lifted()
+    const out = async (by: number) => {
+      root.children[0].position[axis] -= by
+      await build(false)
+    }
+    const along = (by: number) => ['x', 'y', 'z'].map((of) => expect.closeTo(of === axis ? by : 0, 9))
+    // Off the round lengths, where a millimetre more would ask for one probe more.
+    await out(0.2)
+    far()
+    rest()
+    const [counts, limit] = [u.probeCounts.value.toArray(), 0.025 * u.probeSpacing.value[axis]]
+    const step = 0.3 * limit
+    for (const n of [1, 2, 3]) {
+      await out(step)
+      expect(given()).toMatchObject({ first: along(n * step), last: along(0) })
+      expect(u.hysteresis.value).toBeGreaterThan(0)
+    }
+    await out(step)
+    expect(far()).toEqual({ keeps: 0, extra: true })
+    expect(u.probeCounts.value.toArray()).toEqual(counts)
+    system.dispose()
+  })
+
+  it('a grid that keeps its light asks the plan for the rooms where the probes stand now, and lights a repaint of the same commit anew too', async () => {
+    const { system, root, camera, lift, rest, far, holds } = await lifted()
+    // The wall to paint out of reach of the one lifted (an edit's region reaches 6 m past it).
+    root.children[0].position.x = -14
+    await lift(0)
+    far()
+    rest()
+    const asked: number[] = []
+    system.setSources({ content: () => root, camera: () => camera, rooms: (layout) => asked.push(layout.spacing.y) })
+    ;((root.children[0] as Mesh).material as MeshStandardMaterial).color.setRGB(1, 0, 0)
+    await lift(0.01)
+    expect(far()).toMatchObject({ extra: false })
+    expect(asked).toEqual([system.hook().spacing[1]])
+    expect([holds(-14, 1, 0), holds(4, 1, 0)]).toEqual([true, true])
+    system.dispose()
+  })
+
+  it('after a build that failed the probes start from nothing on a moved grid, however little it moved', async () => {
+    for (const fails of ['tracing', 'rooms'] as const) {
+      const { system, s, root, camera, lift, far, passes } = await lifted()
+      const inside = inner(system) as unknown as { bvh: { refresh(): Promise<boolean> } }
+      if (fails === 'tracing') inside.bvh.refresh = () => Promise.reject(new Error('no memory'))
+      const rooms = () => {
+        if (fails === 'rooms') throw new Error('no plan')
+      }
+      system.setSources({ content: () => root, camera: () => camera, rooms })
+      await lift(0.005)
+      expect(system.lastError).toMatch(/no/)
+      system.setSources({ content: () => root, camera: () => camera })
+      await lift(fails === 'tracing' ? 0.005 : 0)
+      s.kernels = passes(s)
+      expect(far(), fails).toEqual({ keeps: 0, extra: true })
+      system.dispose()
+    }
   })
 
   it("the probes' and the glass rays' object records differ only in the proxy's visible word (0 against PROXY_VISIBLE)", async () => {

@@ -3,7 +3,7 @@
 import { useMemo } from 'react'
 import { levelBelow, levelOf } from '../../core/levels'
 import { useHouse } from '../../core/store'
-import type { FloorFinish, HouseDoc, Id, Vec2, WallFinish } from '../../core/types'
+import type { FloorFinish, FloorShape, HouseDoc, Id, Vec2, WallFinish } from '../../core/types'
 import { DEFAULT_ROOM, roomAt, roomFinishFor } from '../rooms/roomFinish'
 import { roomsFor } from '../walls/useRooms'
 import type { Room } from '../walls/rooms'
@@ -69,6 +69,24 @@ export function slabEdgeFinish(doc: HouseDoc, levelId: Id, polygon: readonly Vec
   return DEFAULT_ROOM.ceiling
 }
 
+/** v56 (SPEC v56 rule 2): what the edge of an upper room's slab wears, and whether that is a paint of its own or its storey's, which goes before a wall's. */
+export interface SlabEdge {
+  finish: WallFinish
+  painted: boolean
+}
+
+/** v56: the room's own edge, else its storey's or what stands in for it (slabEdgeFinish). */
+export function roomEdge(doc: HouseDoc, levelId: Id, room: Room): SlabEdge {
+  const own = levelBelow(doc, levelId) ? roomFinishFor(doc, levelId, room)?.edge : undefined
+  return { finish: own ?? slabEdgeFinish(doc, levelId, room.polygon), painted: !!(own ?? levelOf(doc, levelId).slabEdge) }
+}
+
+/** v56: a flat drawn floor's own edge, else its storey's, else the chalk of an unpainted wall. */
+export function floorEdge(doc: HouseDoc, floor: Pick<FloorShape, 'edge' | 'levelId'>): SlabEdge {
+  const own = floor.edge ?? doc.levels.find((level) => level.id === floor.levelId)?.slabEdge
+  return { finish: own ?? DEFAULT_ROOM.ceiling, painted: !!own }
+}
+
 /** A selector's answer as text, so that it is the same string until the finish itself changes. */
 function useStable<T>(read: (doc: HouseDoc) => T): T {
   const key = useHouse((s) => JSON.stringify(read(s.doc)))
@@ -78,6 +96,8 @@ function useStable<T>(read: (doc: HouseDoc) => T): T {
 /** The room's floor and ceiling; the same object until one of them changes. */
 export const useRoomLook = (levelId: Id, room: Room): RoomLook => useStable((doc) => roomLook(doc, levelId, room))
 
-/** The finish of the edge of this upper room's slab. */
-export const useSlabEdge = (levelId: Id, polygon: readonly Vec2[]): WallFinish =>
-  useStable((doc) => slabEdgeFinish(doc, levelId, polygon))
+/** What the edge of this upper room's slab wears. */
+export const useRoomEdge = (levelId: Id, room: Room): SlabEdge => useStable((doc) => roomEdge(doc, levelId, room))
+
+/** What a drawn floor's edge wears. */
+export const useFloorEdge = (floor: FloorShape): SlabEdge => useStable((doc) => floorEdge(doc, floor))

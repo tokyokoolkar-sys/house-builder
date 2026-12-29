@@ -25,6 +25,8 @@ export interface Beam {
 const EPS = 1e-4
 /** half a plain wall: an edge's outer face with no wall under it */
 const HALF_WALL = WALL_THICKNESS / 2
+/** m: the ridge beam ends this far behind the gable wall's outer face, which would flicker with its end */
+const BEHIND_FACE = 0.01
 
 /** Beam centres for the roof's beams, or none: no beams without them, under a flat ceiling, or on another style. */
 export function beamsOf(doc: HouseDoc, drawnRoof: RoofShape): Beam[] {
@@ -45,10 +47,15 @@ export function beamsOf(doc: HouseDoc, drawnRoof: RoofShape): Beam[] {
   const outers = effectiveOuters(roof.nodes, faces) ?? roof.nodes.map(() => HALF_WALL)
   const rafters = rafterBeams(roofSurfaces(doc, roof), held, set.spacing, set.size, footprints, taken, outers, faces)
   if (roof.style !== 'gable') return rafters
-  // The ridge beam ends its end's overhang in from the end, as drawn, and never past a taller wall's face (v49), which
-  // lies `stop` out from the drawn edge; the frame's end, as far out as the wall under the edge is thicker than a plain one.
-  const ridge = { ...roof, overhangs: drawnRoof.overhangs.map((overhang, i) => (edges[i]?.stop === undefined ? overhang : Math.max(overhang, outers[i] - HALF_WALL - edges[i].stop!))) }
-  return [...rafters, ...ridgeBeams(doc, ridge, set.size, [...footprints, ...taken], faces)]
+  // v56: the ridge beam runs from wall to wall, whatever the overhangs: to just behind the outer face of the wall under each
+  // end, or to the face of a taller wall the end stops at (v49), which lies `stop` out from the drawn edge. The frame ends as
+  // far out as that wall is thicker than a plain one. Of a roof drawn flat, which has no such ends, it stays under the slab.
+  const flat = drawnStyle(roof) === 'flat'
+  const insets = drawnRoof.overhangs.map((overhang, i) => {
+    const stop = edges[i]?.stop
+    return stop !== undefined ? outers[i] - HALF_WALL - stop : flat ? overhang : BEHIND_FACE - HALF_WALL
+  })
+  return [...rafters, ...ridgeBeams(doc, roof, insets, set.size, [...footprints, ...taken], faces)]
 }
 
 /** The shortest piece of a beam left after a dormer or a taller wall takes some of it (metres): shorter is dropped (SPEC v17 rule 12). */
@@ -211,13 +218,14 @@ function edgeOf(inside: (u: number) => boolean, from: number, to: number): numbe
   return inner
 }
 
-/** The gable's ridge beam, from one rake's outer face to the other, under the ridge, in the pieces no dormer takes. */
-function ridgeBeams(doc: HouseDoc, roof: RoofShape, size: number, footprints: readonly (readonly Vec2[])[], faces?: readonly EdgeFace[]): Beam[] {
+/** The gable's ridge beam, under the ridge, in the pieces no dormer takes. `insets`: per edge, how far in from the frame's end it ends there. */
+function ridgeBeams(doc: HouseDoc, roof: RoofShape, insets: readonly number[], size: number, footprints: readonly (readonly Vec2[])[], faces?: readonly EdgeFace[]): Beam[] {
   const base = levelTop(doc, roof.levelId) + roof.baseOffset
   // On the face outline, as the gable is built: its ridge moves toward a thicker eave wall (SPEC R2 rule P3).
   const nodes = faceOutline(roof.nodes, faces)
   const frame = gableFrame(nodes, roof.pitchDeg, roof.ridgeAlongFirstEdge, base)
-  const ends = gableOverhangs(nodes, frame, roof.overhangs).ends
+  const ends = gableOverhangs(nodes, frame, insets).ends
+  if (ends[0] + ends[1] > 2 * frame.halfAlong - MIN_BEAM_PIECE) return []
   const { ridgeAcross } = gableProfile(frame.halfAcross, roof.pitchDeg, roof.pitchDegB)
   const onRidge = (s: number) => add(add(frame.centre, scale(frame.across, ridgeAcross)), scale(frame.axis, s))
   const a = onRidge(-frame.halfAlong + ends[0])

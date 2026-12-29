@@ -213,6 +213,28 @@ describe('a wall’s rest', () => {
     expect(throughWallBodies(house(), 'l1')).toEqual([])
   })
 
+  it('keeps every corner of a wall bent only a little, however blunt', () => {
+    const doc = house()
+    Object.assign(addWall(doc, 'bent', 'l1', at(2, 1), at(6, 1)).walls.bent, { bulge: 0.004 })
+    const [[outline]] = wallRests(doc).get('bent')!
+    // Its corners stand 0.3 m apart at most, many of them a hundredth of a millimetre off the line past them.
+    const steps = outline.map((p, i) => Math.hypot(outline[(i + 1) % outline.length].x - p.x, outline[(i + 1) % outline.length].z - p.z))
+    expect(Math.max(...steps)).toBeLessThan(0.3)
+  })
+
+  it('leaves no hair in front of the slab’s edge along a wall a little askew', () => {
+    // A house of the review of v56: a hair 3 m long and a thousandth of a millimetre wide was left, 0.2 m high.
+    const doc = house()
+    doc.levels = [{ id: 'ground', height: 3 }, { id: 'up', height: 2.8, base: 3.4 }]
+    doc.walls = {}
+    const lines = { n1: [-3.84, -0.55, -0.99, -0.51], w: [-3.84, -0.55, -3.85, 2.115, -0.0236], askew: [-3.85, 2.115, -0.91, 2.132], n2: [-0.99, -0.51, 1.82, -0.53], s2: [-0.91, 2.132, 1.87, 2.26, 0.0134], e: [1.82, -0.53, 1.87, 2.26] }
+    for (const [id, [ax, az, bx, bz, offset]] of Object.entries(lines)) Object.assign(addWall(doc, id, 'up', at(ax, az), at(bx, bz)).walls[id], offset ? { offset } : {})
+    const left = wallRests(doc).get('askew')!
+    // What is left is the corner past the slab, some millimetres across, and none of it along the wall.
+    const xs = left.flatMap(([outline]) => outline.map(({ x }) => x))
+    expect(Math.max(...xs) - Math.min(...xs)).toBeLessThan(0.01)
+  })
+
   it('leaves a glass room and its neighbour sharing no strip of slab, whichever comes first', () => {
     for (const glassAt of [at(-1.5, 0), at(1.5, 0)]) {
       const doc = addWall(house(), 'mid', 'l1', at(0, -2), at(0, 2))

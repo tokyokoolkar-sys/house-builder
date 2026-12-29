@@ -5,11 +5,13 @@ import { pointInPolygon } from '../../core/geometry'
 import { levelIndex } from '../../core/levels'
 import { isHidden } from '../../core/lockFlags'
 import type { FloorShape, HouseDoc, Id, Vec2 } from '../../core/types'
+import { byText } from '../../core/byText'
 import { restOf } from '../../core/untouched'
+import { windowsThroughFloor, type ThroughWindow } from '../openings/throughWindows'
 import { roomsFor } from '../walls/useRooms'
 import { floorOutline } from './floorOutline'
 import { drawnOutline, overlapsRoom } from './flush'
-import { glassRoom, roomWalls, slabOutline, tallInto } from './slab'
+import { glassRoom, roomWalls, SLAB_PROUD, slabOutline, tallInto } from './slab'
 
 /** Per doc (v55: but for its stairs and railings, which are not read), each level's slab outlines: every solid railing, drawn floor and roof of the level asks on every change. */
 const slabsOf = new WeakMap<object, Map<Id, Vec2[][]>>()
@@ -56,6 +58,8 @@ export function floorCuts(doc: HouseDoc, floor: FloorShape): Vec2[][] {
     const patch = isPatch(doc, floor)
     const cuts: Vec2[][] = []
     if (floor.height === 0 && !patch) cuts.push(...levelSlabOutlines(doc, floor.levelId))
+    // v56 (SPEC v56 rule 6): and what lies inside an opening that goes on through this floor.
+    if (floor.height === 0) cuts.push(...windowCuts(windowsThroughFloor(doc, floor.levelId), drawnOf(doc, floor)))
     let later = false
     for (const other of Object.values(doc.floors)) {
       if (other.id === floor.id) {
@@ -118,12 +122,56 @@ function onRing(p: Vec2, ring: readonly Vec2[]): boolean {
   })
 }
 
+/** the area of a slab in an opening, m², under which nothing of it stands there: what the clipper's grid may leave */
+const NOTHING = 1e-6
+/** how far past a wall's face a slab is cut away there, so that no sliver is left along it */
+const PAST = 0.001
+
+/**
+ * v56 (SPEC v56 rule 6): what is cut out of a slab or a floor of this outline where it lies in the wall of an opening that goes
+ * on through its level's floor (windowsThroughFloor): the stub its edge leaves there beside a wall, say. Its edge along the
+ * opening stays where slabOutline puts it, `lip` inside the wall's face. None for a slab that lies in none.
+ */
+export function windowCuts(windows: readonly ThroughWindow[], outline: readonly Vec2[], lip = SLAB_PROUD): Vec2[][] {
+  return windows.flatMap(({ body }) => {
+    // The sides it lies along, read past each face at the middle of the opening.
+    const [a, b, c, d] = body[Math.floor(body.length / 2)]
+    const beyond = (p: Vec2, q: Vec2, from: Vec2) => {
+      const [middle, across] = [{ x: (p.x + q.x) / 2, z: (p.z + q.z) / 2 }, { x: p.x - from.x, z: p.z - from.z }]
+      const length = Math.hypot(across.x, across.z)
+      return pointInPolygon({ x: middle.x + (across.x / length) * 0.01, z: middle.z + (across.z / length) * 0.01 }, outline)
+    }
+    const [left, right] = [beyond(a, b, d), beyond(d, c, a)]
+    return body.flatMap((ring) => {
+      const moved = (p: Vec2, away: Vec2, by: number): Vec2 => {
+        const length = Math.hypot(p.x - away.x, p.z - away.z)
+        return { x: p.x + ((p.x - away.x) / length) * by, z: p.z + ((p.z - away.z) / length) * by }
+      }
+      const [l, r] = [left ? -lip : PAST, right ? -lip : PAST]
+      const cut = [moved(ring[0], ring[3], l), moved(ring[1], ring[2], l), moved(ring[2], ring[1], r), moved(ring[3], ring[0], r)]
+      return shared(outline, cut) > NOTHING ? [cut] : []
+    })
+  })
+}
+
+/** The area two outlines share, m²; none when the clipper gives up. */
+function shared(a: readonly Vec2[], b: readonly Vec2[]): number {
+  if (!touches(boxOf(a), boxOf(b))) return 0
+  const grid = (ring: readonly Vec2[]): [number, number][] => ring.map((p) => [Math.round(p.x * GRID), Math.round(p.z * GRID)])
+  const area = (ring: readonly (readonly [number, number])[]) => Math.abs(ring.reduce((sum, [x, z], i) => sum + x * ring[(i + 1) % ring.length][1] - ring[(i + 1) % ring.length][0] * z, 0)) / 2
+  try {
+    return polygonClipping.intersection([grid(a)], [grid(b)]).reduce((sum, [outer, ...holes]) => sum + area(outer) - holes.reduce((all, hole) => all + area(hole), 0), 0) / GRID ** 2
+  } catch {
+    return 0
+  }
+}
+
 /** 0.1 mm steps, as the slab's finer grid: whole numbers keep the clipper from giving up. */
 const GRID = 10000
 let warned = false
 
-/** The outer rings of a less b. A piece's hole would be b's inside, which only a nested b has, so holes are left out. */
-function minus(a: readonly Vec2[], b: readonly Vec2[]): Vec2[][] {
+/** The outer rings of a less b. A piece's hole would be b's inside, which only a nested b has, so holes are left out. v56: kept (byText). */
+const minus = byText((a: readonly Vec2[], b: readonly Vec2[]): Vec2[][] => {
   const grid = (ring: readonly Vec2[]): [number, number][] => ring.map((p) => [Math.round(p.x * GRID), Math.round(p.z * GRID)])
   try {
     return polygonClipping.difference([grid(a)], [grid(b)]).map(([outer]) => outer.slice(1).map(([x, z]) => ({ x: x / GRID, z: z / GRID })))
@@ -132,7 +180,7 @@ function minus(a: readonly Vec2[], b: readonly Vec2[]): Vec2[][] {
     warned = true
     return []
   }
-}
+})
 
 /**
  * What is cut out of one room's slab where it meets the level's other rooms (SPEC v42 rule F3): a neighbour's room
@@ -143,10 +191,12 @@ function minus(a: readonly Vec2[], b: readonly Vec2[]): Vec2[][] {
  */
 export function roomSlabCuts(rooms: readonly { polygon: readonly Vec2[]; slab: readonly Vec2[] }[], index: number): Vec2[][] {
   const own = rooms[index]
+  const box = boxOf([...own.polygon, ...own.slab])
   return rooms.flatMap((other, j) => {
-    if (j === index) return []
+    // v56: a room clear of this one cuts nothing and lies in neither: the clipper went through the whole storey for each of its slabs.
+    if (j === index || !touches(box, boxOf([...other.polygon, ...other.slab]))) return []
     if (nestedIn(other.polygon, own.polygon)) return [[...other.slab]]
     if (nestedIn(own.polygon, other.polygon)) return []
-    return j < index ? [[...other.polygon], ...minus(other.slab, own.polygon)] : [[...other.polygon]]
+    return j < index ? [[...other.polygon], ...minus(other.slab, own.polygon).map((ring) => [...ring])] : [[...other.polygon]]
   })
 }

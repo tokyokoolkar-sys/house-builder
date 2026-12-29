@@ -16,7 +16,7 @@ import { pullBackFromPlainEnds } from '../features/openings/cornerEnd'
 import { keepOpenings } from '../features/openings/stand'
 import { recordsOf } from './collections'
 import { useLastPointer } from './pointer'
-import { changedLists, keepUntouched, letGo, sharesTheRest, startAnew } from './untouched'
+import { changedLists, keepUntouched, letGo, publish, sealInTests, sharesTheRest, startAnew } from './untouched'
 import { settleWraps } from '../features/facade/wrap/settle'
 import { followEdges } from '../features/railings/railingFollow'
 import { dropStaleFollowers } from '../features/follow/links'
@@ -93,7 +93,7 @@ function dropObject(draft: HouseDoc, { kind, id }: Selection): void {
 }
 
 export const useHouse = create<HouseState>()((set, get) => ({
-  doc: emptyDoc(),
+  doc: publish(emptyDoc()),
   ...stacks([], []),
 
   commit: (label, mutate) => {
@@ -141,7 +141,7 @@ export const useHouse = create<HouseState>()((set, get) => ({
     // Where the lists are shared the history keeps the house itself: nothing writes to a published one (the tests freeze them), and
     // an undo that brings back the very house it was finds all that was worked out for it. Else a copy, without all that.
     const steps = [...past, { label, doc }].slice(-HISTORY_LIMIT)
-    set({ doc: next, ...stacks(sharing ? steps : letGo(steps), []) })
+    set({ doc: publish(next), ...stacks(sharing ? steps : letGo(steps), []) })
     // v49 (round 1 Q4): a roof that follows, reshaped so a dormer no longer fits, says so as a roof's own edit does.
     if (settled.removedDormers) useUI.getState().toast(removedDormersMessage(settled.removedDormers))
   },
@@ -152,7 +152,7 @@ export const useHouse = create<HouseState>()((set, get) => ({
     if (!entry) return
     useUI.getState().setHoveredNode(null)
     useUI.getState().setPickedNode(null)
-    set({ doc: entry.doc, ...stacks(past.slice(0, -1), [...future, { label: entry.label, doc }]) })
+    set({ doc: publish(entry.doc), ...stacks(past.slice(0, -1), [...future, { label: entry.label, doc }]) })
   },
 
   redo: () => {
@@ -161,7 +161,7 @@ export const useHouse = create<HouseState>()((set, get) => ({
     if (!entry) return
     useUI.getState().setHoveredNode(null)
     useUI.getState().setPickedNode(null)
-    set({ doc: entry.doc, ...stacks([...past, { label: entry.label, doc }], future.slice(0, -1)) })
+    set({ doc: publish(entry.doc), ...stacks([...past, { label: entry.label, doc }], future.slice(0, -1)) })
   },
 
   load: (doc) => {
@@ -181,7 +181,7 @@ export const useHouse = create<HouseState>()((set, get) => ({
     followEdges(null, loaded)
     // v50: a shape on a floor or a roof stands at its height as this app draws it.
     settleHosted(null, loaded)
-    set({ doc: loaded, ...stacks([], []) })
+    set({ doc: publish(loaded), ...stacks([], []) })
   },
 
   deleteWall: (id) => {
@@ -330,16 +330,8 @@ export const useHouse = create<HouseState>()((set, get) => ({
   },
 }))
 
-// Under the tests a published house cannot be written to: a write throws.
-if (import.meta.env.MODE === 'test') {
-  const freeze = (value: unknown): void => {
-    if (typeof value !== 'object' || value === null || Object.isFrozen(value)) return
-    Object.freeze(value)
-    Object.values(value).forEach(freeze)
-  }
-  freeze(useHouse.getState().doc)
-  useHouse.subscribe((state) => freeze(state.doc))
-}
+// Nor to one a test put there itself.
+if (import.meta.env.MODE === 'test') useHouse.subscribe((state) => sealInTests(state.doc))
 
 // Whatever removed it (delete, undo, a feature's commit), a missing object cannot stay selected.
 useHouse.subscribe((state) => {

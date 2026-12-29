@@ -49,6 +49,8 @@ Then open <http://localhost:5190>. Your house is saved in the browser as you wor
 | `PageUp` / `PageDown` | Go up or down a level |
 | `Delete` | Delete the selection |
 | `Ctrl+Z` / `Ctrl+Y` | Undo / redo |
+| `Alt` held while placing or dragging | Nothing snaps: it goes by the centimetre, and what moves by steps takes the fine step |
+| `Alt` + click with Paint | Pick a finish up |
 | `Esc` | Cancel the current drawing |
 | Stair: press, then drag the way it climbs | Place a stair (`R` turns it, `Shift` places more than one) |
 | Digits, `.`, `x` while drawing | Type a size (`4.2` for a wall, `4x3` for a room); `Enter` places it |

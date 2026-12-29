@@ -36,7 +36,6 @@ import { float, renderGroup, storage, uniform } from 'three/tsl'
 import { StorageBufferAttribute, StructTypeNode, type ComputeNode, type Node, type WebGPURenderer } from 'three/webgpu'
 import { MeshBVH, SAH } from 'three-mesh-bvh'
 import { BYTES_PER_NODE, NOT_INTERSECTED, STOP_TRAVERSAL, UINT32_PER_NODE } from 'three-mesh-bvh/src/core/Constants.js'
-import { ClusteredBVH } from 'three-mesh-bvh/src/webgpu/ClusteredBVH.js'
 import { getRaycastFirstHitFn } from 'three-mesh-bvh/src/webgpu/shapecastFns/getRaycastFirstHitFn.js'
 import { getSampleTrianglePointFn } from 'three-mesh-bvh/src/webgpu/shapecastFns/getSampleTrianglePointFn.js'
 import { getShapecastFn } from 'three-mesh-bvh/src/webgpu/shapecastFns/getShapecastFn.js'
@@ -63,6 +62,7 @@ import {
   wgslTagFn,
 } from 'three-mesh-bvh/webgpu'
 import { surfaceAlbedo } from './albedo'
+import { ClusterTree } from './clusterTree'
 import { isWithin, sweepAfter } from '../afterCompile'
 import { outlinesLost } from '../highlight/outlineAhead'
 import { REASSIGNED_BY_VIEW } from '../sky/LightPool'
@@ -185,6 +185,13 @@ const EXTRA_RAYS_PROBES = 2500
 /** v51: the quick tau (s) of that catch-up, for all probes alike: over TAU_FAST_S by what the rays they go without add in flicker */
 const TAU_CATCH_UP_S = 0.045
 /**
+ * a new grid keeps the probes' light when none of them has moved further than this share of the spacing (see carries).
+ * In the 40-room house (1.5 m apart) the few probes at the edge of a sunny patch are then up to 11 of 255 off for a
+ * second or two where the top rose by 3 cm (0.02), 19 by 5 cm and 28 by 7; starting anew leaves more of them further off,
+ * at random, for as long.
+ */
+const CARRY_SHARE = 0.025
+/**
  * the scene is checked for changes this often (ms): an edit is first seen up to this late, which counts against the
  * one second an edit has to show (a check is about 1.3 ms on the 40-room house)
  */
@@ -203,6 +210,18 @@ const SETTLE_MS = 200
 const QUICK_MS = 120
 /** a rebuild builds the changed geometries' BVHs in slices of about this long (ms), the frames drawing in between */
 const SLICE_MS = 8
+/** v55: and splits the tree over all of them, once the longest piece by far, in slices of this long (ms) */
+const TREE_SLICE_MS = 5
+/**
+ * v55: a rebuild under way does nothing in a picture that follows one with a change in it, as the next one is likely to have one
+ * too; all in all it lets pictures go by for no longer than this (ms), so that someone who never stops sees new light as well, and
+ * the light of a short stop comes at most 0.25 s later for it (holdLag.test.ts)
+ */
+const HOLD_MS = 150
+/** v55: a hand that moves with the button down is taken to go on with the change for this long (ms) after the last one it made */
+const HAND_MS = 150
+/** v55: how often a rebuild looks again for shapes that changed while it built the others, before it goes on */
+const SHAPE_PASSES = 3
 /** a buffer that must grow is made this much larger than it needs, so the next edit seldom grows it again */
 const HEADROOM = 1.5
 /** a sun that turns further than this (degrees) is a sun step */
@@ -363,14 +382,17 @@ const SUPERSEDED = Symbol('superseded')
 const nextTask = () => new Promise<void>((resolve) => setTimeout(resolve, 0))
 /** a page hidden while it waited draws no picture, and nobody sees one held up */
 const NO_PICTURE_MS = 100
-/** v55: once the coming picture is drawn (at once where none are), so that two pieces of a rebuild never stand in one picture. */
-const nextPicture = () => {
-  if (typeof requestAnimationFrame !== 'function' || document.hidden) return nextTask()
-  return new Promise<void>((resolve) => {
-    const late = setTimeout(resolve, NO_PICTURE_MS)
-    requestAnimationFrame(() => {
+/**
+ * v55: once the coming picture is drawn (at once where none are), so that two pieces of a rebuild never stand in one picture.
+ * Gives when that picture began, or null where none was drawn.
+ */
+const nextPicture = (): Promise<number | null> => {
+  if (typeof requestAnimationFrame !== 'function' || document.hidden) return nextTask().then(() => null)
+  return new Promise((resolve) => {
+    const late = setTimeout(() => resolve(null), NO_PICTURE_MS)
+    requestAnimationFrame((began = performance.now()) => {
       clearTimeout(late)
-      setTimeout(resolve, 0)
+      setTimeout(() => resolve(began), 0)
     })
   })
 }
@@ -386,7 +408,7 @@ interface PackedState {
   bvh: unknown
   _packedObjects: { object: Object3D; instanceId: number; group: number; data: GeometryData | null; primitiveRange: null }[]
   _updateId: number
-  _getTransformMap(bvh: ClusteredBVH): Map<string, RecordInfo>
+  _getTransformMap(bvh: ClusterTree): Map<string, RecordInfo>
 }
 
 const _inverse = new Matrix4()
@@ -462,9 +484,9 @@ function opaqueAnyHitFn(view: { storage: { objects: unknown }; fns: { getTriangl
  * BVHComputeData for a scene that is edited while it is traced. Three changes from the library:
  * - its update (`update` below) is the library's (BVHComputeData.update in three-mesh-bvh 0.10.1, pinned), done in
  *   slices: the changed geometries' BVHs, the cluster tree, then the geometry and node packing, waiting for the next
- *   picture whenever a slice has run SLICE_MS, and the buffers swapped in one step at the end. One update in one go held the
- *   main thread for about 55 ms on the 40-room house even when one wall had changed; its longest piece is now the
- *   cluster tree (about 25 ms). Each geometry's BVH is kept across updates (the library clears its own cache). v36: a
+ *   picture whenever a slice has run SLICE_MS (v55: and past those that are changing, see HOLD_MS), and the buffers swapped in one step at the end. One update in one go held the
+ *   main thread for about 55 ms on the 40-room house even when one wall had changed. v55: the cluster tree, its longest
+ *   piece, is split in slices too (ClusterTree). Each geometry's BVH is kept across updates (the library clears its own cache). v36: a
  *   mesh of one material has one root over its whole geometry (indirect, see oneRoot), not one per group.
  * - the packed data goes into buffers it keeps (with headroom), and the storage members always point at those, so the
  *   compiled trace kernel stays bound to the same GPU buffers and need not be built again after an edit (the library
@@ -493,6 +515,10 @@ export class GIBVH extends BVHComputeData {
   ready = false
   /** the longest the last update ran without yielding (ms) */
   longestSlice = 0
+  /** v55: whether the house is being changed, told when the picture just drawn began: an update then lets the next one go by */
+  changing: (picture: number) => boolean = () => false
+  /** v55: called in one step with each reading of where the meshes stand: the tree's bounds, and at the end the records */
+  reading: () => void = () => {}
   /** v35: objects packed but hidden from the probes (the glass proxy): visible in the glass records only */
   extra: Object3D[] = []
   /** v52: as `extra`, but solid to the glass rays (the plants' stand-ins, giMeshes) */
@@ -571,40 +597,55 @@ export class GIBVH extends BVHComputeData {
 
   private async sliced(state: PackedState, updateId: number) {
     let longest = 0
+    let held = 0
     let start = performance.now()
     const current = () => {
       if (updateId !== state._updateId) throw SUPERSEDED
     }
-    const pause = async () => {
+    const pause = async (limit = SLICE_MS) => {
       current()
       const spent = performance.now() - start
-      if (spent < SLICE_MS) return
+      if (spent < limit) return
       longest = Math.max(longest, spent)
-      await nextPicture()
+      let picture = await nextPicture()
       current()
+      while (picture !== null && held < HOLD_MS && this.changing(picture)) {
+        const from = performance.now()
+        picture = await nextPicture()
+        current()
+        held += performance.now() - from
+      }
       start = performance.now()
     }
 
     // 1. The BVHs of geometries that are new or changed (the library's walk: the given meshes and their children).
     // v36: the grouped ones first, as a grouped build drops the geometry's one-root BVH (see build).
+    // v55: and once more for those that changed during a pause, which the cluster tree would otherwise build in its one piece.
     const root = this.getRootObject()
-    const grouped = new Set<BufferGeometry>()
-    const indirect = new Set<BufferGeometry>()
     let total = 0
-    root.traverse((object) => {
-      const mesh = object as PlainMesh
-      if (!mesh.isMesh) return
-      total++
-      if (!isPlainMesh(mesh)) return
-      ;(oneRoot(mesh) ? indirect : grouped).add(mesh.geometry)
-    })
-    for (const [geometries, oneRooted] of [[grouped, false], [indirect, true]] as const) {
-      for (const geometry of geometries) {
-        if (this.upToDate(geometry, oneRooted)) continue
-        current()
-        this.build(geometry, oneRooted)
-        await pause()
+    for (let pass = 0, fresh = true; fresh && pass < SHAPE_PASSES; pass++) {
+      const grouped = new Set<BufferGeometry>()
+      const indirect = new Set<BufferGeometry>()
+      total = 0
+      fresh = false
+      root.traverse((object) => {
+        const mesh = object as PlainMesh
+        if (!mesh.isMesh) return
+        total++
+        if (!isPlainMesh(mesh)) return
+        ;(oneRoot(mesh) ? indirect : grouped).add(mesh.geometry)
+      })
+      for (const [geometries, oneRooted] of [[grouped, false], [indirect, true]] as const) {
+        for (const geometry of geometries) {
+          if (this.upToDate(geometry, oneRooted)) continue
+          current()
+          this.build(geometry, oneRooted)
+          fresh = true
+          await pause()
+        }
       }
+      // The clusters take about 4 ms on the 40-room house: a piece of their own, unless next to nothing was done yet.
+      await pause(1)
     }
     // Non-plain meshes (skinned, morphed, batched) go through the library's own getBVH, which may build.
     const bvhOf = (object: Object3D, instanceId: number, target: Range) => {
@@ -613,13 +654,12 @@ export class GIBVH extends BVHComputeData {
       return found as unknown as BVHRoots | null
     }
 
-    // 2. The cluster tree over every object (one piece: the library builds it in one call). Each object's BVH and range
+    // 2. The cluster tree over every object: its clusters in one piece, then split in slices. Each object's BVH and range
     // are kept as the tree got them: the tree's node ids point into those BVHs' roots, so the packing below must use the
     // same ones even if an edit during a pause has since given a mesh new geometry (asking again would build a new BVH,
     // whose roots the ids do not fit, and block the page while it builds).
     const used = new Map<Object3D, { bvh: BVHRoots | null; range: Range }[]>()
-    current()
-    const bvh = new ClusteredBVH(root, {
+    const bvh = new ClusterTree(root, {
       strategy: SAH,
       getBVH: (object: Object3D, instance: number) => {
         const range: Range = { start: 0, count: 0, vertexStart: 0, vertexCount: 0 }
@@ -631,6 +671,11 @@ export class GIBVH extends BVHComputeData {
       },
       primitiveLimit: total < 3 ? Infinity : 64,
     })
+    this.reading()
+    await pause(1)
+    // Asked after every node, it looks at the clock after every sixteenth: a look costs about as much as a small node.
+    let asked = 0
+    while (!bvh.split(() => ++asked % 16 === 0 && performance.now() - start >= TREE_SLICE_MS)) await pause(TREE_SLICE_MS)
     await pause()
 
     // 3. What to pack: each geometry once, each referenced cluster subtree once (as the library does, with maps).
@@ -722,6 +767,7 @@ export class GIBVH extends BVHComputeData {
     current()
 
     // 6. In one step: the TLAS, the records from the current matrices, and the kept buffers refilled.
+    this.reading()
     for (const info of primitiveInfo) info.nodeOffset = info.subtree.base
     appendBVHData(bvh, primitiveInfo, 0, bvhNodesBuffer)
     const packedObjects: PackedState['_packedObjects'] = []
@@ -1012,6 +1058,12 @@ function worldBox(mesh: Mesh, target: Box3): Box3 {
   return target.copy(mesh.geometry.boundingBox as Box3).applyMatrix4(mesh.matrixWorld)
 }
 
+/** Whether a mesh is drawn, as its record for the rays reads it. */
+function isShown(mesh: Mesh): boolean {
+  for (let up: Object3D | null = mesh; up; up = up.parent) if (!up.visible) return false
+  return true
+}
+
 /** A changed region widened by FAST_REGION_MARGIN, or the whole volume when it holds it. */
 const widened = (region: Box3): Box3 => (region.containsBox(EVERYWHERE) ? EVERYWHERE.clone() : region.expandByScalar(FAST_REGION_MARGIN))
 
@@ -1065,13 +1117,22 @@ export interface DDGISources {
   camera?: () => Camera | null
   /** a pressed pointer or a repeating key: an edit seen now may be a drag, so it waits for the scene to settle */
   inputHeld?: () => boolean
+  /** v55: whether a pressed pointer has just moved */
+  handMoving?: () => boolean
+  /** v55: when something of the house was last drawn changed (performance.now()) */
+  changedAt?: () => number
   /** v54: writes which probes of this layout stand in a room (1) and which out of doors (0); absent = none does */
   rooms?: (layout: ProbeLayout, into: Float32Array) => void
 }
 
 const noCamera = () => null
 const notHeld = () => false
+const neverChanged = () => -Infinity
 const noRooms = () => {}
+/** no signature of a scene: what the rays trace was read while a mesh stood elsewhere than the rebuild began with (seeMoved) */
+const MOVED = 'moved'
+const NO_BUILD = { signature: '', changedAt: 0 }
+const NO_SOURCES = { camera: noCamera, inputHeld: notHeld, handMoving: notHeld, changedAt: neverChanged, rooms: noRooms }
 
 /** A material the probes light: three's standard and physical materials, unless it has an environment of its own. */
 function takesProbes(material: Material): boolean {
@@ -1141,6 +1202,13 @@ function spreadByShadowKey(meshes: Mesh[], batch: number): Mesh[] {
  */
 function refreshMesh(mesh: Object3D) {
   ;(mesh as unknown as { dispatchEvent(event: { type: string }): void }).dispatchEvent({ type: 'dispose' })
+}
+
+/** How far the first and the last probe of each axis stand from where they stood: every other's way lies between. */
+function moveOf(from: ProbeLayout, to: ProbeLayout): { first: Vector3; last: Vector3 } {
+  const end = ({ origin, spacing, counts }: ProbeLayout) => new Vector3(...counts).subScalar(1).multiply(spacing).add(origin)
+  const apart = (a: Vector3, b: Vector3) => new Vector3(Math.abs(b.x - a.x), Math.abs(b.y - a.y), Math.abs(b.z - a.z))
+  return { first: apart(from.origin, to.origin), last: apart(end(from), end(to)) }
 }
 
 /** The next frame of the page (a timer where there are no frames, as in tests). */
@@ -1218,6 +1286,8 @@ export class DDGISystem implements GlassHost {
   private waited = 0
   /** the clock time of the last edit's reset, and the probes it covers (EVERYWHERE for the whole volume) */
   private fastStart = -Infinity
+  /** the clock time of the last move of the grid the probes kept their light in (see carries) */
+  private movedAt = -Infinity
   private readonly fastRegion = new Box3()
   /** v51: the part of fastRegion an edit changed, without the lamps and the light's catch-up (see extraRays) */
   private readonly changed = new Box3()
@@ -1255,6 +1325,8 @@ export class DDGISystem implements GlassHost {
   /** the meshes whose render data the switch is still to make again, a batch a frame */
   private refreshing: Mesh[] = []
   private compiling = false
+  /** v55: the scene as the last rebuild left it and when it had changed, if it did meanwhile, until it is looked at again (checkScene) */
+  private lastBuild = NO_BUILD
   /**
    * counts the turnings on and off (and dispose): a compile ahead belongs to the turning on it started in, and one
    * still running after an Off (and maybe an On again) is stale: it neither marks the compile done nor starts a switch
@@ -1306,7 +1378,7 @@ export class DDGISystem implements GlassHost {
     private readonly scene: Scene,
     content: DDGISources | (() => Object3D | null),
   ) {
-    this.sources = { camera: noCamera, inputHeld: notHeld, rooms: noRooms, ...(typeof content === 'function' ? { content } : content) }
+    this.sources = { ...NO_SOURCES, ...(typeof content === 'function' ? { content } : content) }
     this.applyLayout(this.layout)
   }
 
@@ -1487,7 +1559,7 @@ export class DDGISystem implements GlassHost {
   }
 
   setSources(sources: DDGISources) {
-    this.sources = { camera: noCamera, inputHeld: notHeld, rooms: noRooms, ...sources }
+    this.sources = { ...NO_SOURCES, ...sources }
   }
 
   get probes(): number {
@@ -1500,7 +1572,7 @@ export class DDGISystem implements GlassHost {
    * window is open widens the region.
    */
   reset(region: Box3 = EVERYWHERE, kind: FastKind = 'edit') {
-    const open = this.clock - this.fastStart < this.fastWindowS()
+    const open = this.fastOpen()
     if (open && !this.fastRegion.isEmpty()) this.fastRegion.union(region)
     else this.fastRegion.copy(region)
     if (!open) this.changed.makeEmpty()
@@ -1517,6 +1589,10 @@ export class DDGISystem implements GlassHost {
    */
   private catchUp() {
     this.reset(EVERYWHERE, 'catchUp')
+  }
+
+  private fastOpen(): boolean {
+    return this.clock - this.fastStart < this.fastWindowS()
   }
 
   /** How long the open fast window lasts (s): an edit's, or a sun drag's catch-up. */
@@ -1952,6 +2028,7 @@ export class DDGISystem implements GlassHost {
     this.uniforms.skyLevel.value = maxLod * SKY_ROUGHNESS * (2 - SKY_ROUGHNESS)
 
     const { rest, edited, fast } = this.blendTimes()
+    if (!this.moveOpen()) this.stillGrid()
     const everywhere = fast && this.fastRegion.containsBox(EVERYWHERE)
     let hysteresis = Math.exp(-dt / (everywhere ? edited : rest))
     let fastHysteresis = Math.exp(-dt / edited)
@@ -1965,6 +2042,7 @@ export class DDGISystem implements GlassHost {
     const u = this.uniforms
     u.hysteresis.value = hysteresis
     u.fastHysteresis.value = fastHysteresis
+    u.movedHysteresis.value = Math.min(hysteresis, Math.exp(-dt / Math.max(edited, TAU_CATCH_UP_S)))
     const extra = fast ? this.extraRays(everywhere) : null
     if (extra && !extra.isEmpty()) {
       u.fastMin.value.copy(extra.min)
@@ -1994,6 +2072,11 @@ export class DDGISystem implements GlassHost {
     kernels.copyDistance.count = counts.copyDistance
     try {
       this.renderer.compute([kernels.trace, kernels.blend, kernels.copyIrradiance, kernels.copyDistance])
+      // The blend has marked the probes a surface passed: asked again, their own quick blend would hide it.
+      if (u.movedNow.value) {
+        u.movedNow.value = 0
+        u.movedKeep.value = 1
+      }
       this.frames++
       this.warm += dt
       this.advanceSwitch()
@@ -2172,7 +2255,13 @@ export class DDGISystem implements GlassHost {
   }
 
   get rebuildPending(): boolean {
-    return this.pending !== null || this.building
+    return this.pending !== null || this.building || (this.signature === MOVED && !this.disposed)
+  }
+
+  /** v55: whether the picture that began at `picture` had a change of the house in it, or the hand is about to make one. */
+  private readonly changing = (picture: number): boolean => {
+    const at = this.sources.changedAt()
+    return at >= picture || (this.sources.handMoving() && performance.now() - at < HAND_MS)
   }
 
   /** The hemisphere fill off while the probes give the diffuse light; R3F makes a new light when its args change. */
@@ -2340,13 +2429,12 @@ export class DDGISystem implements GlassHost {
     // changed it once more: two rebuilds per cutaway toggle in the view-state harness. Updating twice in a frame is
     // the same matrices, about 0.3 ms for the 40-room house.
     if (this.scene.matrixWorldAutoUpdate) this.scene.updateMatrixWorld()
-    const plants: Mesh[] = []
-    const meshes = giMeshes(this.scene, plants)
-    // v35: with traced glass wanted, the glass panes are a second half of the signature, kept apart: a change of glass
-    // only rebuilds without resetting the probes (see rebuild). v52: so are the plants, which only the glass rays meet.
-    const panes = this.glassWanted ? glassPanes(this.scene) : null
-    const giSignature = meshSignature(meshes)
-    const signature = panes ? `${giSignature}|${glassSignature(panes)}|${meshSignature(plants)}` : giSignature
+    const { meshes, plants, panes, giSignature, signature } = this.traceable()
+    // v55: a change made while the last rebuild ran is as old as it is, not as this first look at it after it: the stillness
+    // that is waited for has begun with the change. So a rebuild that let pictures go by does not put the next one off too.
+    // One made since is new, whatever came before it.
+    const since = signature === this.lastBuild.signature ? this.lastBuild.changedAt : now
+    this.lastBuild = NO_BUILD
     if (signature === this.signature) {
       this.pending = null
       this.refreshSurfaces()
@@ -2357,17 +2445,43 @@ export class DDGISystem implements GlassHost {
       // A single edit (the scene still before it, nothing held) is rebuilt once nothing more has changed for QUICK_MS:
       // one edit or view switch can reach the scene over a few React commits, and each would otherwise be a rebuild of
       // its own. Anything else waits for SETTLE_MS of stillness.
-      const still = now - this.lastChangeAt >= SETTLE_MS
-      this.lastChangeAt = now
+      const still = since - this.lastChangeAt >= SETTLE_MS
+      this.lastChangeAt = since
       const quick = still && !this.sources.inputHeld() && this.signature !== ''
-      this.pending = { signature, since: now, quick }
-      return
-    } else if (now - this.pending.since < (this.pending.quick ? QUICK_MS : SETTLE_MS)) {
-      return
+      this.pending = { signature, since, quick }
     }
+    if (now - this.pending.since < (this.pending.quick ? QUICK_MS : SETTLE_MS)) return
     this.pending = null
     this.signature = signature
     void this.rebuild(meshes, panes, giSignature, plants)
+  }
+
+  /** What the rays are to trace, and its signature, as the scene's matrices now have it. */
+  private traceable() {
+    const plants: Mesh[] = []
+    const meshes = giMeshes(this.scene, plants)
+    // v35: with traced glass wanted, the glass panes are a second half of the signature, kept apart: a change of glass
+    // only rebuilds without resetting the probes (see rebuild). v52: so are the plants, which only the glass rays meet.
+    const panes = this.glassWanted ? glassPanes(this.scene) : null
+    const giSignature = meshSignature(meshes)
+    const signature = panes ? `${giSignature}|${glassSignature(panes)}|${meshSignature(plants)}` : giSignature
+    return { meshes, plants, panes, giSignature, signature }
+  }
+
+  /**
+   * v55: whether a rebuild now reading these meshes finds one that is not as it was when the rebuild began (`signature`),
+   * or is hidden. Nothing else would tell once it is back: the scene is then the one the rebuild was begun for, and the
+   * light would keep it where it was for good. So the signature is let go, and each mesh found elsewhere keeps the bounds of
+   * both places without its key, which is what the next rebuild's light is made anew round (changedRegion).
+   */
+  private seeMoved(meshes: Mesh[], signature: string): boolean {
+    if (meshSignature(meshes) === signature && meshes.every(isShown)) return false
+    this.signature = MOVED
+    for (const mesh of meshes) {
+      const record = this.records.get(mesh)
+      if (record && (record.key !== meshKey(mesh) || !isShown(mesh))) this.records.set(mesh, { key: '', box: worldBox(mesh, new Box3()).union(record.box) })
+    }
+    return true
   }
 
   /**
@@ -2409,6 +2523,7 @@ export class DDGISystem implements GlassHost {
   private async rebuild(meshes: Mesh[], panes: Mesh[] | null = null, giSignature = meshSignature(meshes), plants: Mesh[] = []) {
     this.building = true
     const start = performance.now()
+    let kept = false
     try {
       const traced = giSignature !== this.giSignature
       const root = this.sources.content()
@@ -2441,11 +2556,19 @@ export class DDGISystem implements GlassHost {
       if (this.disposed) return
       if (!this.bvh) this.bvh = new GIBVH(meshes, { attributes: { position: 'vec4f' } })
       const bvh = this.bvh
+      bvh.changing = this.changing
       bvh.extra = proxy ? [proxy.mesh] : []
       bvh.plants = panes ? plants : []
       bvh.objects = bvh.extra.length || bvh.plants.length ? [...meshes, ...bvh.plants, ...bvh.extra] : meshes
       bvh.shading = panes !== null
       bvh.allowed = new Set(meshes)
+      const plantSignature = meshSignature(plants)
+      let moved = false
+      bvh.reading = () => {
+        if (this.seeMoved(meshes, giSignature)) moved = true
+        // The panes are merged already, where they stood as it began; the plants are read as the meshes are.
+        if (panes) this.seeMoved(plants, plantSignature)
+      }
       const done = await bvh.refresh()
       // Superseded: dispose (an unmount) bumped the update id, or the BVH was replaced. Nothing to write or report.
       if (!done || this.disposed || this.bvh !== bvh) return
@@ -2454,14 +2577,16 @@ export class DDGISystem implements GlassHost {
       const surfacesStart = performance.now()
       this.writeSurfaces(bvh)
       this.goLive(bvh, proxy, panes !== null)
-      const moved = !sameLayout(layout, this.layout)
-      if (moved) this.applyLayout(layout)
+      const relaid = !sameLayout(layout, this.layout)
+      // Not when the whole house counts as changed (a first build, or one after a build that failed).
+      kept = relaid && region !== null && !region.containsBox(EVERYWHERE) && this.carries(layout)
+      if (relaid) this.applyLayout(layout, kept)
       if (traced) this.markRooms()
       this.lastBvhBlockMs = Math.max(this.lastProxyMs + repaintMs, bvh.longestSlice + (performance.now() - surfacesStart))
       this.bvhBuilds++
       this.lastBvhMs = performance.now() - start
-      this.giSignature = giSignature
-      if (region && moved) this.reset(EVERYWHERE)
+      this.giSignature = moved ? MOVED : giSignature
+      if (region && relaid && !kept) this.reset(EVERYWHERE)
       else if (region && repainted) this.reset(region.union(repainted))
       else if (region || repainted) this.reset((region ?? repainted) as Box3)
     } catch (error) {
@@ -2471,11 +2596,14 @@ export class DDGISystem implements GlassHost {
       this.bvh?.dispose()
       this.bvh = null
       this.goLive(null, null, false)
-      // Built again from scratch next time, the whole volume taking the quick blend.
+      // Built again from scratch next time, the whole volume taking the quick blend; from nothing if it had moved.
+      if (kept) this.fresh = true
       this.records = new Map()
       this.giSignature = ''
     } finally {
       this.building = false
+      const changedAt = this.sources.changedAt()
+      this.lastBuild = changedAt > start && !this.disposed ? { signature: this.traceable().signature, changedAt } : NO_BUILD
     }
   }
 
@@ -2634,10 +2762,48 @@ export class DDGISystem implements GlassHost {
     this.maps.rooms.needsUpdate = true
   }
 
-  private applyLayout(layout: ProbeLayout) {
+  /**
+   * Whether the probes keep their light on a new grid: as many of them, and none further from where it stood than
+   * CARRY_SHARE of the spacing. The house's top rising by a centimetre (a stair's rail, pulled) moves every probe by less,
+   * and what each holds is as good there; starting anew lit the whole house again for it, noisily. Moves that follow each
+   * other within a fast window count together, so many small ones carry no light further than one large one would.
+   */
+  private carries(next: ProbeLayout): boolean {
+    const { spacing, counts } = this.layout
+    const { first, last } = moveOf(this.layout, next)
+    const { moved, movedLast } = this.uniforms
+    const open = this.moveOpen()
+    const way = (before: Vector3, axis: number, by: Vector3) => (open ? before.getComponent(axis) : 0) + by.getComponent(axis)
+    return [0, 1, 2].every((axis) => next.counts[axis] === counts[axis] && Math.max(way(moved.value, axis, first), way(movedLast.value, axis, last)) <= CARRY_SHARE * spacing.getComponent(axis))
+  }
+
+  /** Whether the probes a surface passed are still settling: a window of an edit since the last move they kept their light in. */
+  private moveOpen(): boolean {
+    return this.clock - this.movedAt < this.fastWindowMs / 1000
+  }
+
+  /** No probe has moved under its light, or those a surface passed have settled. */
+  private stillGrid() {
+    const u = this.uniforms
+    u.moved.value.set(0, 0, 0)
+    u.movedLast.value.set(0, 0, 0)
+    u.movedNow.value = 0
+    u.movedKeep.value = 0
+    this.movedAt = -Infinity
+  }
+
+  private applyLayout(layout: ProbeLayout, kept = false) {
+    if (!kept || !this.moveOpen()) this.stillGrid()
+    const u = this.uniforms
+    if (kept) {
+      const { first, last } = moveOf(this.layout, layout)
+      u.moved.value.add(first)
+      u.movedLast.value.add(last)
+      u.movedNow.value = 1
+      this.movedAt = this.clock
+    }
     this.layout = layout
     const { origin, spacing, counts } = layout
-    const u = this.uniforms
     u.origin.value.copy(origin)
     u.spacing.value.copy(spacing)
     u.counts.value.set(counts[0], counts[1], counts[2])
@@ -2646,6 +2812,7 @@ export class DDGISystem implements GlassHost {
     u.probeCounts.value.set(counts[0], counts[1], counts[2])
     u.probeCount.value = this.probes
     u.maxDistance.value = spacing.length() * MAX_DISTANCE_CELLS
+    if (kept) return
     this.fresh = true
     // The probes start again from one frame of data: the materials wait for a whole fast window of blending, as after
     // enabling, before they switch to them.

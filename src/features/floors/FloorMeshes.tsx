@@ -3,10 +3,8 @@ import type { ThreeElements, ThreeEvent } from '@react-three/fiber'
 import { Line } from '../../scene/lines/Line'
 import { memo, useEffect, useMemo } from 'react'
 import { BufferGeometry, Mesh, Vector3, type Intersection, type Raycaster } from 'three'
-import { useShallow } from 'zustand/react/shallow'
 import { GROUND_LEVEL_ID, HANDLE_COLOR } from '../../core/constants'
 import { useLevelPlace } from '../../core/levels'
-import { useHouse } from '../../core/store'
 import { useView } from '../../core/view'
 import type { FloorShape, HoveredNode, Vec2 } from '../../core/types'
 import { useEditing, useUI } from '../../core/ui'
@@ -14,6 +12,7 @@ import { handleColor } from '../../scene/handleLook'
 import { HandleRim } from '../../scene/HandleRim'
 import { SmoothRing } from '../../scene/SmoothRing'
 import { useLevelRuns } from '../finishes/levelRuns'
+import { useFloorEdge } from '../finishes/roomFinishes'
 import { uprightFaceUVs } from '../finishes/uv'
 import { useCutPlatform, useCutSheet } from '../shapes/cut/targets'
 import { wallMaterial } from '../walls/materials'
@@ -38,6 +37,7 @@ import { useIsHidden } from '../../core/visibility'
 import { clickSlop, doubleTap, fromFinger, tappedNode } from '../../core/pointer'
 import { useSmoothSwitch } from './useSmoothSwitch'
 import { EdgePlus } from '../../scene/placing/EdgePlus'
+import { useGridFloor } from '../../scene/gridFloors'
 
 const HANDLE_RADIUS = 0.16
 
@@ -198,8 +198,8 @@ function FloorView({ floor }: { floor: FloorShape }) {
   // The measure tool reads its own rays against the floor (SPEC v14 rule 12); the floor's clicks stay the select tool's.
   const measuring = useUI((s) => s.tool === 'measure') && relation !== 'above'
   const rooms = useRooms(floor.levelId)
-  // Chalk (SlabMesh's own) until the level's slab edge is set.
-  const edge = useHouse(useShallow((s) => s.doc.levels.find((level) => level.id === floor.levelId)?.slabEdge))
+  // Its own edge finish, its level's, else chalk (v56: but for the walls standing on it).
+  const edge = useFloorEdge(floor)
   // v14: a hidden floor draws nothing, outline and points included.
   const hidden = useIsHidden('floor', floor)
   // Points are edit mode's (SPEC v9 Q7); leaving it hides them, which abandons a drag.
@@ -258,6 +258,8 @@ function FloorView({ floor }: { floor: FloorShape }) {
   const cutTop = useHoledTop(flushed, cuts, sheetTop, geometry)
   const patchOn = usePatchSlabs(floor, preview)
   const patchBody = useMemo(() => [...cuts, ...patchOn], [cuts, patchOn])
+  const shown = relation !== 'above' && !hidden
+  useGridFloor(`floor:${floor.id}`, shown ? { levelId: floor.levelId, outline: flushed, holes: cuts, top: sheetTop, finish: floor.finish } : null)
   const rim = useMemo(() => (floor.height < 0 ? pitRim(rooms, flushed) : 0), [floor.height, rooms, flushed])
   // v46 (SPEC v46 rule 25): a floor that rounds is outlined as drawn, rounded.
   const ring = roundnessOf(floor) > 0 ? flushed : nodes
@@ -270,7 +272,7 @@ function FloorView({ floor }: { floor: FloorShape }) {
     useUI.getState().setSelection({ kind: 'floor', id: floor.id })
   }
 
-  if (relation === 'above' || hidden) return null
+  if (!shown) return null
   const surface: Surface = {
     onClick: selecting ? select : undefined,
     // Always passed, so that an inert floor can become pickable again.
@@ -291,8 +293,8 @@ function FloorView({ floor }: { floor: FloorShape }) {
         <>
           {/* v42 (SPEC v42 rule F3): a patch upstairs is a pad on the level's slabs, its underside on the level's floor,
               and past them a slab of its own under the pad; any other floor a slab from a slab's thickness down. */}
-          <HoledSlab outline={flushed} cuts={cuts} top={sheetTop} bottom={patchOn.length ? 0 : undefined} base={base} levelId={floor.levelId} material={floor.finish} edge={edge} userData={pickData({ parts: ['top', 'slabEdge'] })} {...surface} />
-          {patchOn.length ? <HoledSlab outline={flushed} cuts={patchBody} top={0} base={base} levelId={floor.levelId} material={floor.finish} edge={edge} userData={pickData({ parts: [null, 'slabEdge'] })} {...surface} /> : null}
+          <HoledSlab outline={flushed} cuts={cuts} top={sheetTop} bottom={patchOn.length ? 0 : undefined} base={base} levelId={floor.levelId} material={floor.finish} edge={edge.finish} painted={edge.painted} tag={{ parts: ['top', 'slabEdge'] }} {...surface} />
+          {patchOn.length ? <HoledSlab outline={flushed} cuts={patchBody} top={0} base={base} levelId={floor.levelId} material={floor.finish} edge={edge.finish} painted={edge.painted} tag={{ parts: [null, 'slabEdge'] }} {...surface} /> : null}
         </>
       )}
       {drag || bend || pulled ? (

@@ -66,6 +66,24 @@ describe('the input hold', () => {
     expect(input.held()).toBe(false)
   })
 
+  it('v55: tells for a moment that a pressed pointer moved, not one that only passes over', () => {
+    let clock = 1000
+    const now = vi.spyOn(performance, 'now').mockImplementation(() => clock)
+    page.dispatchEvent(pointer('pointermove'))
+    expect(input.moving()).toBe(false)
+    page.dispatchEvent(pointer('pointerdown'))
+    expect(input.moving()).toBe(false)
+    page.dispatchEvent(pointer('pointermove'))
+    clock += 90
+    expect(input.moving()).toBe(true)
+    // Let go, it has moved a moment ago all the same.
+    page.dispatchEvent(pointer('pointerup'))
+    expect(input.moving()).toBe(true)
+    clock += 20
+    expect(input.moving()).toBe(false)
+    now.mockRestore()
+  })
+
   it('stops listening once stopped', () => {
     input.stop()
     page.dispatchEvent(pointer('pointerdown'))

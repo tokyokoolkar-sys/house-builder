@@ -47,7 +47,7 @@ export function probeLayout(bounds: Box3, maxProbes = MAX_PROBES): ProbeLayout {
   return { origin: min, spacing, counts }
 }
 
-/** Two layouts that put the probes in the same places (a new one means the old probes' light is meaningless). */
+/** Two layouts that put the probes in the same places (on another they keep their light only after a small move, DDGISystem.carries). */
 export function sameLayout(a: ProbeLayout, b: ProbeLayout): boolean {
   return (
     a.counts[0] === b.counts[0] &&

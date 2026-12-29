@@ -225,6 +225,11 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
+.popover-hint {
+  margin: 0;
+  font-size: 13px;
+}
+
 /* Three sizes a row need more room than blur's two buttons. */
 .hud .grid-popover {
   width: 320px;

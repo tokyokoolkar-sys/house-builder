@@ -7,6 +7,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { PerspectiveCamera, Quaternion, Vector2, Vector3, type Camera } from 'three'
 import { EYE_HEIGHT, STEP_UP } from '../../core/constants'
 import { useHouse } from '../../core/store'
+import { isTypingTarget } from '../../core/typing'
 import { useUI } from '../../core/ui'
 import { setViewSlice, toggleViewRoofs } from '../../features/view/view'
 import { heldKeys, startCameraKeys } from '../cameraKeys'
@@ -34,12 +35,6 @@ interface Found {
 type Held = Record<'ArrowUp' | 'ArrowDown' | 'ArrowLeft' | 'ArrowRight', boolean>
 const NO_ARROWS: Held = { ArrowUp: false, ArrowDown: false, ArrowLeft: false, ArrowRight: false }
 const isArrow = (key: string): key is keyof Held => Object.hasOwn(NO_ARROWS, key)
-
-// Same test as isTypingTarget in core/keyboard.ts: keys typed into a field do not walk.
-function isTypingTarget(target: EventTarget | null): boolean {
-  const element = target as Partial<HTMLElement> | null
-  return element?.tagName === 'INPUT' || element?.tagName === 'TEXTAREA' || element?.isContentEditable === true
-}
 
 /** The yaw that looks the way the orbit camera looked (from it towards its target), level. */
 function facing(found: Found, camera: Camera): number {
@@ -195,7 +190,7 @@ export function WalkRig() {
     const onLockError = () => useWalk.setState({ dragLook: true })
 
     const onKeyDown = (event: KeyboardEvent) => {
-      if (!isArrow(event.key) || event.ctrlKey || event.metaKey || event.altKey || isTypingTarget(event.target)) return
+      if (!isArrow(event.key) || event.ctrlKey || event.metaKey || isTypingTarget(event.target)) return
       // The page must not scroll while the arrows walk.
       event.preventDefault()
       arrows.current[event.key] = true

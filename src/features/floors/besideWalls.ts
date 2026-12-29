@@ -1,6 +1,7 @@
 // v43 (SPEC v43 J3): where the walls standing on an upper level's floor meet that level's slabs. A slab's side gives way
 // above the floor to the walls' faces there, and a wall's rest (the slab-thick piece it stands on) to the slab under it.
 import { byList } from '../../core/byList'
+import { byText } from '../../core/byText'
 import { SLAB_THICKNESS } from '../../core/constants'
 import polygonClipping, { type Polygon } from 'polygon-clipping'
 import { pointInPolygon, signedArea } from '../../core/geometry'
@@ -12,14 +13,17 @@ import { houseView } from '../../core/view'
 import { roomLook } from '../finishes/roomFinishes'
 import { openCornerEnds } from '../openings/corner'
 import { holesOf, throughPieces } from '../openings/runs'
+import { tallWindowPieces } from '../openings/throughWindows'
 import { wallSides } from '../../core/wallFaces'
-import { polyline } from '../walls/arc'
+import { arcLength, leftNormalAt, pointAt } from '../walls/arc'
+import { clearOf, clearPrisms } from '../walls/clearance'
 import { solidOutlines } from '../railings/railingBody'
 import { drawnStyle, FLAT_THICKNESS } from '../roofs/roofGeometry'
 import { flatRoofOutline } from '../roofs/surface'
 import { wallPrisms, type OpenEnd, type Prism } from '../walls/footprint'
 import { wallBands, type Band } from '../walls/joins'
 import { roomsFor } from '../walls/useRooms'
+import { alongStations } from '../walls/wallMath'
 import { drawnOf, levelSlabOutlines } from './fit'
 import { stairHoles, voidHoles } from './slab'
 
@@ -37,7 +41,7 @@ interface Standing {
 const standingOf = new WeakMap<object, Map<Id, Standing[]>>()
 
 /** The walls of a level standing on its floor (not on a platform), each with its lowest band. */
-function standing(view: HouseDoc, levelId: Id): Standing[] {
+export function standing(view: HouseDoc, levelId: Id): Standing[] {
   const rest = restOf(view)
   let levels = standingOf.get(rest)
   if (!levels) standingOf.set(rest, (levels = new Map()))
@@ -77,7 +81,8 @@ function wallBodies(view: HouseDoc, levelId: Id, height: number): WallBodies {
     const own = standing(view, levelId)
       .filter(({ wall }) => !isHidden(view, 'wall', wall))
       .flatMap(({ wall, band }) =>
-        wallPrisms(wall, holesOf(view, wall.id), Math.min(height, band.top), band.ends, 0, null, open.get(wall.id) ?? [])
+        // v56 (SPEC v56 rule 6): less what stands inside another wall's opening through more than one storey.
+        clearPrisms(wallPrisms(wall, holesOf(view, wall.id), Math.min(height, band.top), band.ends, 0, null, open.get(wall.id) ?? []), clearOf(view, wall))
           .filter(solid)
           .map((prism) => prism.corners.map(({ x, z }) => ({ x, z }))),
       )
@@ -200,6 +205,32 @@ export function besideStretches(bodies: readonly (readonly Vec2[])[], p: Vec2, q
   return merged
 }
 
+const boxesOf = new WeakMap<readonly Vec2[][], Box[]>()
+
+/**
+ * v56: picks of these bodies the ones that can take a stretch of one of these sides (besideStretches leaves the others out by the
+ * same boxes), and gives the same array while they are the same: a wall moved elsewhere in the storey leaves a slab as it was.
+ */
+export function nearSides(): (bodies: Vec2[][], sides: readonly (readonly [Vec2, Vec2])[]) => Vec2[][] {
+  const kept = new WeakMap<readonly (readonly [Vec2, Vec2])[], { from: Vec2[][]; key: string; found: Vec2[][] }>()
+  return (bodies, sides) => {
+    const was = kept.get(sides)
+    if (was?.from === bodies) return was.found
+    let boxes = boxesOf.get(bodies)
+    if (!boxes) boxesOf.set(bodies, (boxes = bodies.map(boxOf)))
+    const lines = sides.map((side): Box => {
+      const [x0, z0, x1, z1] = boxOf(side)
+      return [x0 - BESIDE_TOUCH, z0 - BESIDE_TOUCH, x1 + BESIDE_TOUCH, z1 + BESIDE_TOUCH]
+    })
+    const all = boxOf(lines.flatMap(([x0, z0, x1, z1]) => [{ x: x0, z: z0 }, { x: x1, z: z1 }]))
+    const near = bodies.filter((_, i) => overlaps(boxes[i], all) && lines.some((line) => overlaps(boxes[i], line)))
+    const key = JSON.stringify(near)
+    const found = was?.key === key ? was.found : near
+    kept.set(sides, { from: bodies, key, found })
+    return found
+  }
+}
+
 /** a glass floor (as materials' isGlassFloor, kept out of this geometry) */
 const isGlass = (finish: FloorFinish) => finish.kind === 'glass'
 
@@ -251,41 +282,45 @@ function levelRests(view: HouseDoc, levelId: Id, stairs: Vec2[][]): Map<Id, Rest
       .filter((floor) => floor.levelId === levelId && floor.height === 0 && floor.nodes.length >= 3 && !isHidden(view, 'floor', floor) && !isGlass(floor.finish))
       // The outline each floor is drawn with, worked out once per doc (drawnOf): the floors' meshes ask for it too.
       .map((floor) => drawnOf(view, floor))
-    const tall = [...throughWallBodies(view, levelId), ...terraces(view, levelId), ...windowBodies(throughPieces(view, levelId))]
-    const on = (p: Vec2) =>
-      (outlines.some((o) => pointInPolygon(p, o)) && !holes.some((h) => pointInPolygon(p, h))) ||
-      (drawn.some((o) => pointInPolygon(p, o)) && !stairs.some((h) => pointInPolygon(p, h))) ||
-      tall.some((ring) => pointInPolygon(p, ring))
-    // What fills the strip, worked out for the first wall only partly on it; null when the clipper gave up on it.
-    let cover: Vec2[][][] | null | undefined
-    const covering = () => {
-      if (cover === undefined) {
-        const [rooms, floors] = [minus(outlines, holes), minus(drawn, stairs)]
-        cover = rooms && floors ? [...rooms, ...floors, ...tall.map((ring) => [ring])] : null
-      }
-      return cover
-    }
-    // Every outline that bounds what fills it: one entering a piece between the points it is tested at (a void
-    // narrower than SAMPLE) leaves part of it bare.
-    const bounds = [...outlines, ...holes, ...drawn, ...stairs, ...tall].map((ring) => ({ ring, box: boxOf(ring) }))
-    const bare = (piece: readonly Vec2[]) => {
-      const box = boxOf(piece)
-      return bounds.some((bound) => overlaps(bound.box, box) && enters(bound.ring, piece))
-    }
+    const tall = [...throughWallBodies(view, levelId), ...terraces(view, levelId), ...windowBodies([...throughPieces(view, levelId), ...tallWindowPieces(view, levelId)])]
+    // v56: each wall asks only the rings by it, and is asked for again only when one of them or the wall itself is another: all of the
+    // storey's walls were clipped by all of its rings whenever one wall moved.
+    const asked = [outlines, holes, drawn, stairs, tall].map((rings) => rings.map((ring) => ({ ring, box: boxOf(ring) })))
     for (const { wall, band } of walls) {
-      const pieces = wallPrisms(wall, [], SLAB_THICKNESS, band.ends, 0).map((prism) => prism.corners)
+      const pieces = wallPrisms(wall, [], SLAB_THICKNESS, band.ends, 0).map((prism) => prism.corners.map(({ x, z }) => ({ x, z })))
       if (!pieces.length) continue
-      const hits = pieces.flatMap((ring) => samplesIn(ring).map(on))
-      if (hits.every(Boolean) && !pieces.some(bare)) found.set(wall.id, [])
-      else if (hits.some(Boolean)) {
-        const filled = covering()
-        const left = filled && minus(pieces, [], filled)
-        if (left) found.set(wall.id, left)
-      }
+      const box = boxOf(pieces.flat())
+      const [slabs, open, floors, stairwells, bodies] = asked.map((rings) => rings.filter((one) => overlaps(one.box, box)).map(({ ring }) => ring.map(({ x, z }) => ({ x, z }))))
+      const left = restLeft(pieces, { slabs, open, floors, stairwells, bodies })
+      if (left) found.set(wall.id, left)
     }
   }
   return found
 }
+
+/** What may fill a rest's strip by a wall, rings on the plan: slabs less what is open in them, floors less their stairwells, and bodies. */
+interface Filling {
+  slabs: Vec2[][]
+  open: Vec2[][]
+  floors: Vec2[][]
+  stairwells: Vec2[][]
+  bodies: Vec2[][]
+}
+
+/** What is left of a wall's rest, given as its convex `pieces`; null when all of it is, or the clipper gave up on it. */
+const restLeft = byText((pieces: Vec2[][], filling: Filling): RestLeft | null => {
+  const { slabs, open, floors, stairwells, bodies } = filling
+  const inOne = (rings: readonly Vec2[][], p: Vec2) => rings.some((ring) => pointInPolygon(p, ring))
+  const hits = pieces.flatMap(samplesIn).map((p) => (inOne(slabs, p) && !inOne(open, p)) || (inOne(floors, p) && !inOne(stairwells, p)) || inOne(bodies, p))
+  if (!hits.some(Boolean)) return null
+  // Every outline that bounds what fills it: one entering a piece between the points it is tested at (a void
+  // narrower than SAMPLE) leaves part of it bare.
+  const bounds = Object.values(filling).flat()
+  if (hits.every(Boolean) && !pieces.some((piece) => bounds.some((ring) => enters(ring, piece)))) return []
+  const [rooms, drawn] = [minus(slabs, open), minus(floors, stairwells)]
+  const left = rooms && drawn && minus(pieces, [], [...rooms, ...drawn, ...bodies.map((ring) => [ring])])
+  return left && left.map(([outline, ...inner]) => [withoutHairs(outline), ...inner]).filter(([outline]) => outline.length)
+})
 
 /** The walls whose rest gives way in whole (wallRests with nothing left). */
 export function coveredRests(doc: HouseDoc): Set<Id> {
@@ -300,6 +335,40 @@ export function wallRestKey(doc: HouseDoc, wallId: Id): string {
 
 /** the clipper's grid, per metre: a tenth of a millimetre */
 const GRID = 10000
+/** two corners each put on that grid come off by half its diagonal at most: what is narrower than both together may be no more than that */
+const HAIR = Math.SQRT2 / GRID
+
+/** How wide a triangle is, across its longest side. */
+function triangleWidth(p: Vec2, q: Vec2, r: Vec2): number {
+  const longest = Math.max(Math.hypot(q.x - p.x, q.z - p.z), Math.hypot(r.x - q.x, r.z - q.z), Math.hypot(p.x - r.x, p.z - r.z))
+  return longest && Math.abs((q.x - p.x) * (r.z - p.z) - (q.z - p.z) * (r.x - p.x)) / longest
+}
+
+/**
+ * v56: the outline of a piece left of a rest without the hairs the clipper leaves along an edge askew to its grid, on their own or as
+ * a tail of the piece; empty when it was no more than that. On the plan they are nothing, but they stand as high as the slab: metres
+ * of the wall's colour a hair in front of the slab's edge. A corner goes when it is the tip of a sliver narrower than HAIR,
+ * and not when it is blunt: those of a wall bent a little would all go, one after the other.
+ */
+function withoutHairs(outline: readonly Vec2[]): Vec2[] {
+  const left = [...outline]
+  for (let i = 0, kept = 0; kept < left.length; ) {
+    if (left.length < 3) return []
+    const at = i % left.length
+    const [before, corner, after] = [left.at(at - 1)!, left[at], left[(at + 1) % left.length]]
+    const [p, q] = [before, after].map(({ x, z }) => ({ x: x - corner.x, z: z - corner.z }))
+    if (p.x * q.x + p.z * q.z > 0 && triangleWidth(before, corner, after) <= HAIR) {
+      left.splice(at, 1)
+      // The one before it may be a tip now.
+      i = at + left.length - 1
+      kept = 0
+    } else {
+      i = at + 1
+      kept++
+    }
+  }
+  return left
+}
 
 /**
  * The union of `rings` less the union of `holes` and of the polygons `less`, as polygons (an outline and its holes,
@@ -353,20 +422,15 @@ function windowBodies(pieces: readonly Wall[]): Vec2[][] {
   return pieces.flatMap((wall) => {
     const sides = wallSides(wall)
     const [left, right] = [sides.left + BESIDE_TOUCH, sides.right + BESIDE_TOUCH]
-    const points = polyline(wall)
-    return points.slice(1).flatMap((b, k) => {
-      const a = points[k]
-      const length = Math.hypot(b.x - a.x, b.z - a.z)
-      if (length < 1e-9) return []
-      // The left normal of a→b (u.z, -u.x), as wallSides reads its left.
-      const n = { x: (b.z - a.z) / length, z: -(b.x - a.x) / length }
-      return [[
-        { x: a.x + n.x * left, z: a.z + n.z * left },
-        { x: b.x + n.x * left, z: b.z + n.z * left },
-        { x: b.x - n.x * right, z: b.z - n.z * right },
-        { x: a.x - n.x * right, z: a.z - n.z * right },
-      ]]
+    const length = arcLength(wall)
+    if (length < 1e-9) return []
+    // v56 (SPEC v56 rule 6): each point by the normal there, as the wall's own pieces are, so that a curved one's meet with
+    // nothing left between them: the walls over them would leave a sliver of their rest at every joint.
+    const across = alongStations(wall, 0, length).map((s) => {
+      const [p, n] = [pointAt(wall, s), leftNormalAt(wall, s)]
+      return { left: { x: p.x + n.x * left, z: p.z + n.z * left }, right: { x: p.x - n.x * right, z: p.z - n.z * right } }
     })
+    return across.slice(1).map((b, k) => [across[k].left, b.left, b.right, across[k].right])
   })
 }
 
@@ -411,21 +475,9 @@ function lowerWallBodies(view: HouseDoc, levelId: Id, from: number, to: number, 
     const prisms = open
       ? wallPrisms(wall, holesOf(view, wall.id), band.top, band.ends, band.bottom, null, open.get(wall.id) ?? [])
       : wallPrisms(wall, holesOf(view, wall.id), band.top, band.ends, band.bottom)
-    for (const prism of prisms) if (solid(prism)) found.push(prism.corners.map(({ x, z }) => ({ x, z })))
+    for (const prism of clearPrisms(prisms, clearOf(view, wall))) if (solid(prism)) found.push(prism.corners.map(({ x, z }) => ({ x, z })))
   }
   return found
-}
-
-const throughKeysOf = new WeakMap<object, Map<Id, string>>()
-
-/** throughWallBodies as text, the same text while they are the same (for a hook's selector). */
-export function throughWallBodiesKey(doc: HouseDoc, levelId: Id): string {
-  const rest = restOf(houseView(doc))
-  let levels = throughKeysOf.get(rest)
-  if (!levels) throughKeysOf.set(rest, (levels = new Map()))
-  let key = levels.get(levelId)
-  if (key === undefined) levels.set(levelId, (key = JSON.stringify(throughWallBodies(doc, levelId))))
-  return key
 }
 
 type Box = [minX: number, minZ: number, maxX: number, maxZ: number]

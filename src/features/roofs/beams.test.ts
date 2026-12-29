@@ -80,8 +80,9 @@ describe('beams', () => {
     const doc = houseWith('gable', { overhangs: [0.3, 0.3, 0.3, 0.3] })
     for (const b of beamsFor(doc)) {
       for (const p of [b.a, b.b]) {
-        expect(p.x).toBeGreaterThanOrEqual(-1e-6)
-        expect(p.x).toBeLessThanOrEqual(6 + 1e-6)
+        // The ridge beam ends inside the gable walls (v56).
+        expect(p.x).toBeGreaterThan(-OUTER_HALF)
+        expect(p.x).toBeLessThan(6 + OUTER_HALF)
       }
     }
     // The drawn edge is the wall's centre line; its outer face is half a wall thickness out, and that is where a rafter stops.
@@ -89,6 +90,50 @@ describe('beams', () => {
     expect(Math.min(...zs)).toBeCloseTo(-WALL_THICKNESS / 2, 6)
     expect(Math.max(...zs)).toBeCloseTo(4 + WALL_THICKNESS / 2, 6)
     expect(beamsFor(doc)).toHaveLength(21)
+  })
+
+  // v56. The house is 6 m along its ridge, its gable walls stand on x 0 and 6.
+  describe.each([0, 17])('the ridge beam, the house turned by %i degrees', (degrees) => {
+    const angle = (degrees * Math.PI) / 180
+    const turn = ({ x, z }: Vec2): Vec2 => ({ x: x * Math.cos(angle) - z * Math.sin(angle), z: x * Math.sin(angle) + z * Math.cos(angle) })
+    /** Where the ridge beam's two ends lie along the ridge; the walls under the gables as thick as given, a taller wall on the far one if asked. */
+    function ridgeOf(overhangs: number[], { near = WALL_THICKNESS, far = WALL_THICKNESS, taller = 0 } = {}): number[] {
+      const doc = houseWith('gable', { overhangs, nodes: nodes.map(turn) })
+      for (const one of Object.values(doc.walls)) Object.assign(one, { a: turn(one.a), b: turn(one.b) })
+      Object.assign(doc.walls.w, { thickness: near })
+      Object.assign(doc.walls.e, { thickness: far })
+      if (taller) {
+        doc.levels.push({ id: 'up', height: 3 })
+        doc.walls.up = { ...structuredClone(doc.walls.e), id: 'up', levelId: 'up', thickness: taller }
+      }
+      const beams = beamsFor(doc)
+      for (const beam of beams) expect(beamMatrix(beam).every(Number.isFinite)).toBe(true)
+      const along = (p: { x: number; z: number }) => p.x * Math.cos(angle) + p.z * Math.sin(angle)
+      const ridge = beams.filter(({ a, b }) => Math.abs(along(a) - along(b)) > 1)
+      expect(ridge).toHaveLength(1)
+      expect(ridge[0].a.y).toBeCloseTo(ridge[0].b.y, 6)
+      return [ridge[0].a, ridge[0].b].map(along).sort((p, q) => p - q)
+    }
+    /** a centimetre behind the outer face of a gable wall this thick */
+    const behind = (thickness: number) => thickness / 2 - 0.01
+
+    it.each([[0, 0], [0.3, 0.3], [1, 1], [3, 3], [3.5, 3.5], [0, 1], [4, 0.2]])('runs from wall to wall with overhangs of %f and %f m at its ends', (near, far) => {
+      const [from, to] = ridgeOf([0.3, far, 0.3, near])
+      expect(from).toBeCloseTo(-behind(WALL_THICKNESS), 6)
+      expect(to).toBeCloseTo(6 + behind(WALL_THICKNESS), 6)
+    })
+
+    it('reaches as far into a thick gable wall and a thin one', () => {
+      const [from, to] = ridgeOf([0.3, 1, 0.3, 1], { near: 0.4, far: 0.08 })
+      expect(from).toBeCloseTo(-behind(0.4), 6)
+      expect(to).toBeCloseTo(6 + behind(0.08), 6)
+    })
+
+    it.each([0, 0.3, 1, 3.5])('ends at the face of a taller wall along one end, with an overhang of %f m', (overhang) => {
+      const [from, to] = ridgeOf(Array(4).fill(overhang), { taller: 0.3 })
+      expect(from).toBeCloseTo(-behind(WALL_THICKNESS), 6)
+      expect(to).toBeCloseTo(6 - 0.15, 6)
+    })
   })
 
   it('a shed gives one rafter per position across its high edge, and no ridge beam', () => {

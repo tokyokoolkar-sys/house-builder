@@ -7,6 +7,7 @@ import { useEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import { insertClip, type Placement } from '../core/group'
 import { cancelPlacing, clipCentre, commitClip, usePlacing, type Placing } from '../core/groupActions'
 import { levelBase } from '../core/levels'
+import { fineHeld } from '../core/noSnap'
 import { useHouse } from '../core/store'
 import { useUI } from '../core/ui'
 import { GroupGhost } from './GroupGhost'
@@ -34,7 +35,7 @@ function PlacingGhost({ placing, last }: { placing: Placing; last: RefObject<Poi
     const offsetAt = (pointer: Pointer) => {
       const { doc } = useHouse.getState()
       const point = planPoint(rayAt(pointer, canvas, camera), levelBase(doc, useUI.getState().activeLevelId))
-      return point && groupOffset(point, centre, pointer.shiftKey)
+      return point && groupOffset(point, centre, fineHeld(pointer))
     }
     const follow = (pointer: Pointer) => {
       const next = offsetAt(pointer)

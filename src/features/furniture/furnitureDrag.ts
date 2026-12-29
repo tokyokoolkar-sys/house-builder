@@ -65,7 +65,7 @@ export function dragFurnitureTo(ground: Vec2): void {
   const point = clampToLot(doc, { x: ground.x + drag.grip.offset.x, z: ground.z + drag.grip.offset.z })
   const { piece } = drag
   const size = { width: piece.width, depth: piece.depth }
-  const { placed, memory } = snapWithTurn(doc, piece.levelId, piece.kind, point, drag.rotationDeg, drag.turn, piece.id, size)
+  const { placed, memory } = snapWithTurn(doc, piece.levelId, piece.kind, point, drag.rotationDeg, drag.turn, piece.id, size, piece.rotationDeg)
   const at = clampToLot(doc, placed.at)
   if (at.x === piece.at.x && at.z === piece.at.z && placed.rotationDeg === piece.rotationDeg && memory === drag.turn) return
   useFurnitureDrag.setState({ drag: { ...drag, turn: memory, piece: { ...piece, at, rotationDeg: placed.rotationDeg } } })

@@ -2,6 +2,7 @@
 import {
   DOOR_MAX_HEIGHT,
   DOOR_MIN_HEIGHT,
+  NEW_DOOR_MAX_HEIGHT,
   OPENING_MIN_SIZE,
   OPENING_PRESETS,
   OPENING_PRESETS_LIST,
@@ -41,10 +42,13 @@ export function patchSpec(spec: OpeningSpec, patch: Partial<OpeningSpec>): Openi
   delete rest.shape
   const next = fitRise({ ...reshaped, ...rest })
   if (fill !== 'door' && fill !== 'doubleDoor') return next
+  // v56: a door keeps its height when its leaves change; a tall window becomes a door no taller than before v56, and so
+  // never one its own storey has no room for.
+  const tallest = spec.fill === 'door' || spec.fill === 'doubleDoor' ? DOOR_MAX_HEIGHT : NEW_DOOR_MAX_HEIGHT
   return fitRise({
     ...next,
     sill: 0,
-    height: Math.min(DOOR_MAX_HEIGHT, Math.max(DOOR_MIN_HEIGHT, next.height)),
+    height: Math.min(tallest, Math.max(DOOR_MIN_HEIGHT, next.height)),
     width: Math.max(DOOR_MIN_WIDTH[fill], next.width),
   })
 }

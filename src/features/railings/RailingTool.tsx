@@ -8,6 +8,7 @@ import { useFrame, useThree } from '@react-three/fiber'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Plane, Vector3, type Ray } from 'three'
 import { currentLevel, useActiveLevel } from '../../core/levels'
+import { snapsOff } from '../../core/noSnap'
 import { onLot } from '../../core/lot'
 import { useToolKey } from '../../core/toolKeys'
 import type { HouseDoc, Id, Vec2 } from '../../core/types'
@@ -115,6 +116,9 @@ export function RailingTool() {
   // Ctrl turns object snapping off; the frame loop has no event, so it reads the last move's.
   const ctrl = useRef(false)
 
+  /** Whether an edge takes hold of the pointer; v56 (SPEC v56 rule 11): nor with Alt held. */
+  const edgesOff = (ctrlKey: boolean) => ctrlKey || snapsOff()
+
   /** The height a railing drawn from this point stands at. */
   const heightFrom = (first: Vec2) => active.base + railingBaseAt(doc, active.id, first)
   /** what is drawn stands where its first point does, and the pointer is read there */
@@ -153,7 +157,7 @@ export function RailingTool() {
     Math.abs(heightFrom(at) - on.y) < SAME_HEIGHT
   const aim = (point: Vec2, ctrlKey: boolean): Aim => {
     const drawing = useRailingDraft.getState().points.length > 0
-    const close = drawing || ctrlKey ? null : near()
+    const close = drawing || edgesOff(ctrlKey) ? null : near()
     const at = close ? snapTo(close) : drawing ? snap(read(drawnAt) ?? point, drawnAt, ctrlKey) : firstAt(point, ctrlKey)
     const lit = edgeLit(close, { drawing, ctrlKey, corner: close !== null && isCorner(at, close) })
     // What is lit says enough: no mark of where a point would land.
@@ -166,7 +170,7 @@ export function RailingTool() {
    */
   const endOf = (held: Press): Vec2 => {
     const y = held.edge?.y ?? heightFrom(held.from)
-    const along = held.on && !ctrl.current ? near(y) : null
+    const along = held.on && !edgesOff(ctrl.current) ? near(y) : null
     const there = read(y)
     return shortenToLot(doc, held.from, along ? snapTo(along) : there ? snap(there, y, ctrl.current) : held.to)
   }
@@ -208,7 +212,7 @@ export function RailingTool() {
     // goes. An edge drawn off the lot itself, a roof's overhang, is none here.
     elsewhere: (event) => {
       if (press.current) return press.current.to
-      const on = points.length > 0 || event.nativeEvent.ctrlKey ? null : near()
+      const on = points.length > 0 || edgesOff(event.nativeEvent.ctrlKey) ? null : near()
       return on?.nodes.every((p) => onLot(doc, p)) ? on.nodes[0] : null
     },
     onDown: (point, event) => {

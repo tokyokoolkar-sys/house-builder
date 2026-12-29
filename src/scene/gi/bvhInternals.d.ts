@@ -8,6 +8,9 @@ declare module 'three-mesh-bvh/src/webgpu/ClusteredBVH.js' {
     primitiveBuffer: Uint32Array
     primitiveBufferStride: number
     _roots: ArrayBuffer[]
+    init(options: Record<string, unknown>): void
+    getRootRanges(): { offset: number; count: number }[]
+    computePrimitiveBounds(offset: number, count: number, target: Float32Array): Float32Array
     getObjectId(compositeId: number): number
     getInstanceId(compositeId: number): number
     getBVHRootIndex(compositeNodeId: number): number
@@ -58,7 +61,32 @@ declare module 'three-mesh-bvh/src/webgpu/shapecastFns/getSampleTrianglePointFn.
   export function getSampleTrianglePointFn(bvhData: unknown): unknown
 }
 
+declare module 'three-mesh-bvh/src/core/build/computeBoundsUtils.js' {
+  export function getBounds(primitiveBounds: Float32Array, offset: number, count: number, target: Float32Array, centroidTarget: Float32Array): void
+}
+
+declare module 'three-mesh-bvh/src/core/build/sortUtils.js' {
+  export function partition(buffer: Uint32Array, stride: number, primitiveBounds: Float32Array, offset: number, count: number, split: { axis: number; pos: number }): number
+}
+
+declare module 'three-mesh-bvh/src/core/build/splitUtils.js' {
+  export function getOptimalSplit(
+    nodeBounds: Float32Array,
+    centroidBounds: Float32Array,
+    primitiveBounds: Float32Array,
+    offset: number,
+    count: number,
+    strategy: number,
+  ): { axis: number; pos: number }
+}
+
+declare module 'three-mesh-bvh/src/utils/ArrayBoxUtilities.js' {
+  export function getLongestEdgeIndex(bounds: Float32Array): number
+}
+
 declare module 'three-mesh-bvh/src/core/Constants.js' {
+  export const DEFAULT_OPTIONS: Record<string, unknown>
+  export const IS_LEAFNODE_FLAG: number
   export const BYTES_PER_NODE: number
   export const UINT32_PER_NODE: number
   export const NOT_INTERSECTED: number
