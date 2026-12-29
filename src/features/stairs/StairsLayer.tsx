@@ -1,10 +1,11 @@
 // Renders the stairs and whichever controller the active tool needs.
-import { useIsUnhandled } from '../../core/visibility'
-import { useEffect } from 'react'
+import { useAnyUnhandled } from '../../core/visibility'
+import { useEffect, useMemo } from 'react'
 import { useActiveLevel } from '../../core/levels'
 import { useHouse } from '../../core/store'
 import { useToolKey } from '../../core/toolKeys'
-import { useEditing, useUI } from '../../core/ui'
+import { useUI } from '../../core/ui'
+import { useHandled } from '../../scene/handled'
 import { StairArrows } from './StairArrows'
 import { StairMeshes } from './StairMeshes'
 import { StairTool } from './StairTool'
@@ -26,13 +27,12 @@ function SelectedStair() {
   )
   useEffect(() => () => endStairDrag(false), [])
 
-  const id = useUI((s) => (s.selection?.kind === 'stair' ? s.selection.id : undefined))
-  const stair = useHouse((s) => (id ? s.doc.stairs[id] : undefined))
-  // Build mode's handles (SPEC v9 Q4). A stair turns by the card row's ↺ ↻, R and Shift+R, and edit mode's ring.
-  const editing = useEditing()
-  const unhandled = useIsUnhandled('stair', stair)
-  if (!stair || editing || unhandled) return null
-  return <StairArrows key={stair.id} stair={stair} />
+  // Build mode's handles (SPEC v9 Q4). A stair turns by the bar's ↺ ↻, R and Shift+R, and edit mode's ring.
+  const ids = useHandled('stair')
+  const stored = useHouse((s) => s.doc.stairs)
+  const stairs = useMemo(() => ids.flatMap((id) => stored[id] ?? []), [ids, stored])
+  const unhandled = useAnyUnhandled('stair', stairs)
+  return stairs.length > 0 && !unhandled ? <StairArrows key={stairs[stairs.length - 1].id} stairs={stairs} /> : null
 }
 
 export function StairsLayer() {

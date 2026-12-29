@@ -104,15 +104,24 @@ afterEach(async () => {
 const SIDES = (count: number) => Array.from({ length: count }, (_, i) => `arrow:side:${i}`)
 
 describe('build mode and edit mode', () => {
+  // v57 (SPEC v57 rule 14, before v9 Q4): what has no Points of its own keeps them.
   it.each<[string, Selection, string[]]>([
     // v12: a wall also has its thickness arrow (SPEC v12 rule 9); v57: and one for how high it stands (SPEC v57 rule 16).
     ['wall', { kind: 'wall', id: 'w' }, ['arrow:height', 'arrow:stands', 'arrow:thickness']],
-    ['floor', { kind: 'floor', id: 'f' }, ['arrow:height', ...SIDES(4)]],
-    ['void', { kind: 'void', id: 'v' }, SIDES(4)],
     ['column', { kind: 'column', id: 'c' }, ['arrow:height', 'arrow:stands', 'arrow:width']],
     // v55: and a bend over its one flight and the climb at its last step (SPEC v55 rules 26 and 30).
     ['stair', { kind: 'stair', id: 's' }, ['arrow:bend:0', 'arrow:climb', 'arrow:left', 'arrow:right']],
     ['door or window', { kind: 'opening', id: 'o' }, ['arrow:head', 'arrow:sill']],
+  ])('gives a %s its size arrows in build mode and in edit mode', async (_kind, selection, expected) => {
+    await open([selection])
+    expect(arrows().sort()).toEqual(expected.sort())
+    await edit(true)
+    expect(arrows().sort()).toEqual(expected.sort())
+  })
+
+  it.each<[string, Selection, string[]]>([
+    ['floor', { kind: 'floor', id: 'f' }, ['arrow:height', ...SIDES(4)]],
+    ['void', { kind: 'void', id: 'v' }, SIDES(4)],
     [
       'roof',
       { kind: 'roof', id: 'r' },
@@ -152,11 +161,19 @@ describe('build mode and edit mode', () => {
     expect([tori(), handles()]).toEqual([0, { ...NONE, ring: 2 }])
   })
 
-  it("keeps a door or window's resize handles to build mode", async () => {
+  it("keeps a door or window's resize handles in edit mode too (v57)", async () => {
     await open([{ kind: 'opening', id: 'o' }])
     expect(handles().resize).toBe(2)
     await edit(true)
-    expect(handles().resize).toBe(0)
+    expect(handles().resize).toBe(2)
+  })
+
+  it('draws the ends and the bend of a wall once in either mode (v57)', async () => {
+    await open([{ kind: 'wall', id: 'w' }])
+    const own = () => [named((n) => n === 'junction-handle').length, named((n) => n === 'bend-handle').length]
+    expect(own()).toEqual([2, 1])
+    await edit(true)
+    expect(own()).toEqual([2, 1])
   })
 
   it('gives a group the ring in both modes, and no arrows in either', async () => {

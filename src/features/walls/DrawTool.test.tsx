@@ -1,4 +1,5 @@
 import { act } from 'react'
+import { Box3 } from 'three'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { emptyDoc } from '../../core/doc'
 import { useHouse } from '../../core/store'
@@ -7,7 +8,7 @@ import { emitToolKey, emitTypedKey } from '../../core/toolKeys'
 import { useUI } from '../../core/ui'
 import { GroundCatcher } from '../../scene/GroundCatcher'
 import { groundSubscribers } from '../../scene/groundPointer'
-import { drag, mount, send, unmount } from '../sizes/pointerHarness'
+import { drag, mount, scene, send, unmount } from '../sizes/pointerHarness'
 import { useTypedSizeStore } from '../sizes/sizeStore'
 import { DrawTool } from './DrawTool'
 import { tangentAt } from './arc'
@@ -202,7 +203,7 @@ describe('Curve walls (SPEC v19 rule 2)', () => {
     useHouse.getState().commit('wall', (draft) => {
       draft.walls.w1 = levelWall('w1', [0, 0, 4, 0])
     })
-    useWallSettings.setState({ curve: true })
+    useWallSettings.setState({ look: 'curve' })
     await mount(<><GroundCatcher /><DrawTool kind="wall" /></>)
     await send('Down', [4, 0, 0], { buttons: 1 })
     await send('Move', [4, 0, 4], { buttons: 1 })
@@ -213,14 +214,14 @@ describe('Curve walls (SPEC v19 rule 2)', () => {
     expect(drawn[0].b).toEqual({ x: 4, z: 4 })
     // A semicircle leaving east, bowing to the left of its chord.
     expect(drawn[0].bulge).toBeCloseTo(2, 6)
-    useWallSettings.setState({ curve: false })
+    useWallSettings.setState({ look: 'wall' })
   })
 
   it('ends a Curve drag on the grid, not on the 45° ray, and leaves the free end along the wall', async () => {
     useHouse.getState().commit('wall', (draft) => {
       draft.walls.w1 = levelWall('w1', [-2, -1, 0, -1])
     })
-    useWallSettings.setState({ curve: true })
+    useWallSettings.setState({ look: 'curve' })
     await mount(<><GroundCatcher /><DrawTool kind="wall" /></>)
     // 3 m along and 1 m across from the wall's free end: (0, -1) to (3, 0).
     await send('Down', [0, 0, -1], { buttons: 1 })
@@ -236,27 +237,27 @@ describe('Curve walls (SPEC v19 rule 2)', () => {
     const leave = tangentAt(drawn[0], 0)
     expect(leave.x).toBeCloseTo(wallDir.x, 6)
     expect(leave.z).toBeCloseTo(wallDir.z, 6)
-    useWallSettings.setState({ curve: false })
+    useWallSettings.setState({ look: 'wall' })
   })
 
   it('lays a straight wall from anywhere else, even with Curve on', async () => {
     useHouse.getState().commit('wall', (draft) => {
       draft.walls.w1 = levelWall('w1', [0, 0, 4, 0])
     })
-    useWallSettings.setState({ curve: true })
+    useWallSettings.setState({ look: 'curve' })
     await mount(<><GroundCatcher /><DrawTool kind="wall" /></>)
     await drag([8, 0, 8], [8, 0, 4])
     const drawn = walls().filter((w) => w.id !== 'w1')
     expect(drawn).toHaveLength(1)
     expect(drawn[0].bulge).toBe(0)
-    useWallSettings.setState({ curve: false })
+    useWallSettings.setState({ look: 'wall' })
   })
 
   it('lays nothing and says so when the arc would turn more than 180°', async () => {
     useHouse.getState().commit('wall', (draft) => {
       draft.walls.w1 = levelWall('w1', [0, 0, 4, 0])
     })
-    useWallSettings.setState({ curve: true })
+    useWallSettings.setState({ look: 'curve' })
     useUI.setState({ toasts: [] })
     await mount(<><GroundCatcher /><DrawTool kind="wall" /></>)
     await send('Down', [4, 0, 0], { buttons: 1 })
@@ -264,6 +265,49 @@ describe('Curve walls (SPEC v19 rule 2)', () => {
     await send('Up', [2, 0, 0])
     expect(walls()).toHaveLength(1)
     expect(JSON.stringify(useUI.getState().toasts)).toContain('Too sharp for a curve')
-    useWallSettings.setState({ curve: false })
+    useWallSettings.setState({ look: 'wall' })
+  })
+})
+
+describe('the picture in the hand (SPEC v57 rules 8 and 9)', () => {
+  const ghosts = () => scene().getObjectsByProperty('name', 'wall-ghost')
+  const heights = () => ghosts().map((ghost) => {
+    const { min, max } = new Box3().setFromObject(ghost)
+    return [min.y, max.y].map((y) => +y.toFixed(3))
+  })
+  const draw = async () => {
+    await mount(<><GroundCatcher /><DrawTool kind="wall" /></>) // prettier-ignore
+    await send('Down', [0, 0, 0], { buttons: 1 })
+    await send('Move', [0, 0, -3], { buttons: 1 })
+  }
+  afterEach(() => useWallSettings.setState(useWallSettings.getInitialState()))
+
+  it('a wall is drawn as itself, as high as its storey', async () => {
+    await draw()
+    expect(heights()).toEqual([[0, currentLevel().height]])
+    await send('Up', [0, 0, -3])
+    expect(ghosts()).toEqual([])
+    expect(walls()).toEqual([expect.not.objectContaining({ low: expect.anything() })])
+  })
+
+  it('a low wall is 1 m high, in the hand and placed', async () => {
+    useWallSettings.setState({ look: 'low' })
+    await draw()
+    expect(heights()).toEqual([[0, 1]])
+    await send('Up', [0, 0, -3])
+    expect(walls()).toEqual([expect.objectContaining({ low: 1 })])
+  })
+
+  it('has the thickness and the side that were used last', async () => {
+    useWallSettings.setState({ thickness: 0.3, drawOn: 'left' })
+    await draw()
+    const { min, max } = new Box3().setFromObject(ghosts()[0])
+    const held = [min.x, max.x]
+    expect(max.x - min.x).toBeCloseTo(0.3)
+    await send('Up', [0, 0, -3])
+    const [placed] = walls()
+    expect(placed).toMatchObject({ thickness: 0.3 })
+    // Wholly on one side of the line.
+    expect(Math.min(...held.map(Math.abs))).toBeCloseTo(0)
   })
 })

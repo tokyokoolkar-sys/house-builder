@@ -4,11 +4,11 @@ import { recordsOf } from '../../core/collections'
 import { useHouse } from '../../core/store'
 import type { HouseDoc, Id, Selection, ToolId } from '../../core/types'
 import { useUI } from '../../core/ui'
-import { closeStrip, setMenu, setMore, useBar } from './barState'
+import { closeStrip, setMenu, setMore, setWide, useBar } from './barState'
 import { barThing, barThingOf } from './barThing'
 import { coloursOf } from './colours'
 import { heldNow, letGoHeld, subscribeHeld } from './held'
-import { partRecord, thingRecord } from './kinds'
+import { KINDS, partRecord, thingRecord } from './kinds'
 import type { ThingKind } from './kinds/record'
 import { nameOf, namesOfTool, type PartId } from './kinds/row'
 
@@ -17,7 +17,7 @@ export * from './barState'
 /** The bar's small picture: the pictures for its thing, and pressed again none (rule 38). */
 export function toggleChange(kind: ThingKind): void {
   const { strip } = useBar.getState()
-  useBar.setState({ menu: null, strip: strip?.mode === 'change' && strip.kind === kind ? null : { mode: 'change', kind } })
+  useBar.setState({ menu: null, wide: null, strip: strip?.mode === 'change' && strip.kind === kind ? null : { mode: 'change', kind } })
 }
 
 /** Whether this part is what a tool lays now: its own, or one that draws its things too. */
@@ -30,6 +30,9 @@ const lays = (id: PartId, tool: ToolId): boolean => {
 function partOf(tool: ToolId): PartId | null {
   const { part } = useBar.getState()
   if (part && lays(part, tool)) return part
+  // One that says of another's tool that what it lays now is its own goes before that tool's own.
+  const guest = KINDS.flatMap(({ parts }) => parts ?? []).find(({ tools, holds }) => tools?.includes(tool) && holds?.())
+  if (guest) return guest.id
   const own = namesOfTool(tool).map(({ id }) => id)
   return own.find((id) => lays(id, tool)) ?? own[0] ?? null
 }
@@ -44,7 +47,7 @@ function openNew(id: PartId): void {
   const { doc } = useHouse.getState()
   const record = partRecord(id)
   before = new Map(record?.places.map((placed) => [placed, idsOf(doc, placed)]))
-  useBar.setState({ menu: null, more: false, strip: record?.strip ? { mode: 'new', kind: id } : null })
+  useBar.setState({ menu: null, more: false, wide: null, strip: record?.strip ? { mode: 'new', kind: id } : null })
 }
 
 /** Taken anew: the first of its small buttons is lit (SPEC v57 rule 11). */
@@ -86,7 +89,7 @@ export function pressName(id: PartId, clicks: number): void {
 /** What View mode took out of the hand, while it is on. */
 let beforeView: { part: PartId | null; choice: string | null } | null = null
 
-const closeAll = () => useBar.setState({ menu: null, more: false, strip: null })
+const closeAll = () => useBar.setState({ menu: null, more: false, wide: null, strip: null })
 
 const sameThings = (a: readonly Selection[], b: readonly Selection[]) => a === b || JSON.stringify(a) === JSON.stringify(b)
 
@@ -117,7 +120,7 @@ useUI.subscribe((state, last) => {
   if (sameThings(state.selected, last.selected)) return
   const { strip } = useBar.getState()
   const stays = strip?.mode === 'new' && state.selected.every(justPlaced)
-  useBar.setState({ menu: null, more: false, strip: stays ? strip : null })
+  useBar.setState({ menu: null, more: false, wide: null, strip: stays ? strip : null })
 })
 
 /** Whether what is selected was one thing before the house changed and is several now, or the other way round: parts let go, or followed again. */
@@ -130,10 +133,10 @@ function partedSince(doc: HouseDoc): boolean {
 // What the bar opened is closed with it, whatever took it away (Unlink, an undo), and a list with its button: both would come
 // back open with the next one, and until then Esc would seem to do nothing.
 function settle(before?: HouseDoc): void {
-  const { menu, more, strip } = useBar.getState()
-  if (!menu && !more && strip?.mode !== 'change') return
+  const { menu, more, wide, strip } = useBar.getState()
+  if (!menu && !more && wide === null && strip?.mode !== 'change') return
   const thing = barThing()
-  if (!thing || (before && partedSince(before))) useBar.setState({ menu: null, more: false, strip: strip?.mode === 'new' ? strip : null })
+  if (!thing || (before && partedSince(before))) useBar.setState({ menu: null, more: false, wide: null, strip: strip?.mode === 'new' ? strip : null })
   else if (menu && !thingRecord(thing.kind)?.menus?.includes(menu) && !coloursOf(useHouse.getState().doc, thing, useBar.getState().sides).some((colour) => colour.menu === menu)) setMenu(null)
 }
 useUI.subscribe(() => settle())
@@ -145,7 +148,7 @@ function heldMoved(): void {
   if (now === held) return
   held = now
   const { strip } = useBar.getState()
-  useBar.setState({ menu: null, more: false, strip: strip?.mode === 'new' ? strip : null })
+  useBar.setState({ menu: null, more: false, wide: null, strip: strip?.mode === 'new' ? strip : null })
 }
 /** Hears the kinds of the list that are held; what it gives back ends that. */
 export const watchHeld = (): (() => void) => subscribeHeld(heldMoved)
@@ -164,15 +167,16 @@ useHouse.subscribe((state, last) => {
 })
 
 /**
- * Esc closes one thing at a time (rules 40 and 51): a list or picker, More, then with a tool in the hand what is begun, which is the
+ * Esc closes one thing at a time (rules 40 and 51): a list or picker, the wide panel, More, then with a tool in the hand what is begun, which is the
  * tool's own, or the hand is emptied; then the strip, and what is held. False when it is for others to use: the selection's, a part's that has no
  * strip (keyboard.ts empties the hand then), or, while the scene is pressed, whatever that press began.
  */
 export function pressEscape(scenePressed: boolean): boolean {
   if (scenePressed) return false
-  const { menu, more, strip, part } = useBar.getState()
+  const { menu, more, wide, strip, part } = useBar.getState()
   const record = partRecord(part)
   if (menu) setMenu(null)
+  else if (wide !== null) setWide(null)
   else if (more) setMore(false)
   else if (record?.strip) {
     if (record.begun?.()) return false

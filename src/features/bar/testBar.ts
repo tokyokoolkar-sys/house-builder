@@ -5,17 +5,27 @@ import { emptyDoc } from '../../core/doc'
 import { DEFAULT_FINISH } from '../../core/finishes'
 import { usePlacing } from '../../core/groupActions'
 import { useHouse } from '../../core/store'
+import { useStickyKeys } from '../../core/stickyKeys'
 import type { HouseDoc, Railing, Selection, Stair, Void } from '../../core/types'
 import { useUI } from '../../core/ui'
 import { useBar } from './barStore'
+import { useTextureChooser } from '../catalog/textureChooser'
+import { useSavedCells } from '../facade/editor/cellParts'
+import { useEditorView } from '../facade/editor/editorView'
+import { useCellEditor } from '../facade/editorStore'
+import { useParts } from '../repeat/parts'
 import { useRailingDraft } from '../railings/railingDraft'
 import { useRailingSettings } from '../railings/railingSettings'
 import { newFollower } from '../follow/pairs'
 import { screenFacade } from '../railings/screen/screenFace'
+import { useFloorDraft } from '../floors/floorDraft'
+import { useGarden } from '../site/gardenHand'
+import { useBrief } from '../sitediagram/briefStore'
 import { useStairSettings } from '../stairs/stairSettings'
+import { useWallSettings } from '../walls/wallSettings'
 
 export function markup(element: ReactElement): string {
-  const restore = [useHouse, useUI, useBar, usePlacing, useRailingSettings, useStairSettings, useRailingDraft].map((store) => {
+  const restore = [useHouse, useUI, useBar, usePlacing, useRailingSettings, useStairSettings, useRailingDraft, useWallSettings, useGarden, useFloorDraft, useBrief, useStickyKeys, useParts, useTextureChooser, useCellEditor, useEditorView, useSavedCells].map((store) => {
     const first = store.getInitialState() as object
     const saved = { ...first }
     Object.assign(first, store.getState())

@@ -100,8 +100,12 @@ function Panel({ chooser }: { chooser: TextureChooser }) {
   }, [chip, query])
   // Beside the card that opened it, before it is first painted.
   useLayoutEffect(() => {
-    const card = chooser.opener()?.closest('.options-card, .level-card')
-    if (card) section.current?.style.setProperty('--beside', `${Math.round(card.getBoundingClientRect().right + 12)}px`)
+    const [card, own] = [chooser.opener()?.closest('.options-card, .level-card'), section.current]
+    if (!card || !own) return
+    const { left, right } = card.getBoundingClientRect()
+    // v57: one at the right edge has its room on the other side.
+    const at = card.matches('.bar-wide') ? Math.max(16, left - 12 - own.offsetWidth) : right + 12
+    own.style.setProperty('--beside', `${Math.round(at)}px`)
   }, [chooser])
   // v57 (SPEC v57 rule 15): the numbers in the scene keep clear of it.
   useEffect(() => measured('textures')(section.current), [])

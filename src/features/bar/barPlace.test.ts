@@ -5,7 +5,7 @@ import { barPlace, CLEAR, EDGE_GAP, SIDE_GAP, STAY_PX, type BarPlaceInput, type 
 const view = { width: 1600, height: 900 }
 const bar = { width: 700, height: 52 }
 /** the top bar ends at 72, the row of tools begins at 808 */
-const base = { bar, view, left: 0, ceiling: 72, floor: 808, last: null }
+const base = { bar, view, left: 0, right: 1600, ceiling: 72, floor: 808, last: null }
 const box = (left: number, top: number, right: number, bottom: number) => ({ left, top, right, bottom })
 const DOCKED = { x: 450, y: 808 - EDGE_GAP - 52, spot: 'docked' }
 
@@ -21,7 +21,7 @@ describe('where the bar stands', () => {
 
   it('stands over the row of tools when the thing fills the view, is out of it or behind the camera, or the window is narrow', () => {
     for (const target of [box(100, 300, 1500, 400), box(1700, 300, 1900, 400), box(600, -300, 900, -20), box(600, 920, 900, 1200), null]) expect(barPlace({ ...base, target })).toEqual(DOCKED)
-    const narrow = barPlace({ ...base, view: { width: 1000, height: 700 }, floor: 608, target: box(400, 300, 600, 400) })
+    const narrow = barPlace({ ...base, view: { width: 1000, height: 700 }, right: 1000, floor: 608, target: box(400, 300, 600, 400) })
     expect(narrow).toEqual({ x: 150, y: 608 - EDGE_GAP - 52, spot: 'docked' })
   })
 
@@ -37,6 +37,16 @@ describe('where the bar stands', () => {
     expect(barPlace({ ...base, target: box(1500, 400, 1590, 500) }).x).toBe(1600 - 700 - SIDE_GAP)
     // Its top just over the window's foot: the bar stays over the tools all the same.
     expect(barPlace({ ...base, target: box(600, 880, 900, 1200) }).y).toBeLessThanOrEqual(DOCKED.y)
+  })
+
+  it('goes left of a brief that stands in the corner, and slides back to its place under it', () => {
+    const corner = { left: 1200, bottom: 300 }
+    const at = (y: number) => barPlace({ ...base, corner, target: box(1300, y + 52 + CLEAR, 1500, y + 80 + CLEAR) }).x
+    expect(at(200)).toBe(1200 - 700 - SIDE_GAP)
+    expect(at(300 + EDGE_GAP)).toBe(1200 - 700 - SIDE_GAP)
+    expect(at(500)).toBe(1600 - 700 - SIDE_GAP)
+    for (let y = 100; y < 600; y++) expect(Math.abs(at(y + 1) - at(y))).toBeLessThanOrEqual(5)
+    expect(barPlace({ ...base, corner, target: null })).toEqual(DOCKED)
   })
 
   it('a bar wider than its room starts at the left of it', () => {

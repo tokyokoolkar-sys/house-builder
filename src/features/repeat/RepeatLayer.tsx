@@ -11,10 +11,11 @@ import { pickData } from '../../core/pick'
 import { REPEAT_COUNT_MAX } from '../../core/constants'
 import { useHouse } from '../../core/store'
 import type { Column, FreeShape, HouseDoc, Id, Repeat, Step3, Vec2 } from '../../core/types'
-import { useEditing, useUI } from '../../core/ui'
+import { useUI } from '../../core/ui'
 import { virtualId } from '../../core/virtual'
 import { isHidden } from '../../core/visibility'
 import { ArrowHandle, HANDLE_GAP_PX } from '../../scene/ArrowHandle'
+import { commonReach, useHandled } from '../../scene/handled'
 import { ColumnGeometry } from '../columns/ColumnMeshes'
 import { visibleHeight } from '../columns/columnRules'
 import { surfaceMaterial } from '../finishes/materials'
@@ -140,13 +141,23 @@ function pullLine(doc: HouseDoc, repeat: Repeat): { at: Step3; direction: Step3 
   }
 }
 
-/** The selected repeat's arrow: dragging sets the count, a whole number of copies, at least 1; one commit on release. */
-function PullArrow({ repeat }: { repeat: Repeat }) {
+/**
+ * The selected repeat's arrow: dragging sets the count, a whole number of copies, at least 1; one commit on release. v57 (SPEC v57
+ * rule 26): of several it stands on the last, and all get or lose as many.
+ */
+function PullArrow({ repeats }: { repeats: readonly Repeat[] }) {
+  const repeat = repeats[repeats.length - 1]
   const doc = useHouse((s) => s.doc)
   const line = useMemo(() => pullLine(doc, repeat), [doc, repeat])
   const spacing = stepLength(repeat.along)
   if (!line || spacing === 0) return null
-  const { max, why } = countLimit(doc, repeat, 'count')
+  const ids = repeats.map(({ id }) => id)
+  /** Why the first of them that can have no more has none, with the counts as they would be. */
+  const tooMany = (n: number) => {
+    const counted = repeats.map((one) => ({ ...one, count: one.count + n - repeat.count }))
+    const house = { ...doc, repeats: { ...doc.repeats, ...Object.fromEntries(counted.map((one) => [one.id, one])) } }
+    return counted.map((one) => ({ one, ...countLimit(house, one, 'count') })).find(({ one, max }) => one.count > max)?.why ?? null
+  }
   return (
     <ArrowHandle
       name="repeat-count"
@@ -154,27 +165,31 @@ function PullArrow({ repeat }: { repeat: Repeat }) {
       direction={line.direction}
       gapPx={HANDLE_GAP_PX}
       value={repeat.count}
-      rule={{ min: 1, max: REPEAT_COUNT_MAX, step: 1, fineStep: 1 }}
+      rule={{ ...commonReach(repeats.map(({ count }) => ({ value: count, min: 1, max: REPEAT_COUNT_MAX }))), step: 1, fineStep: 1 }}
       valueAt={(along, start) => start + along / spacing}
       format={(n) => (n === 1 ? '1 in all' : `${n} in all`)}
-      onDrag={(n) => (n > max ? why : null)}
+      onDrag={tooMany}
       onEnd={(n) => {
-        if (n !== null) editRepeat(repeat.id, { count: n })
+        if (n !== null) editRepeat(ids, (own) => ({ count: own.count + n - repeat.count }))
       }}
       label="Change repeat count"
-      number={{ word: 'Copies' }}
+      number={{
+        word: 'Copies',
+        rule: { min: 1, max: REPEAT_COUNT_MAX, step: 1 },
+        ...(repeats.length > 1 ? { several: true, onType: (n: number) => editRepeat(ids, { count: n }) } : {}),
+      }}
     />
   )
 }
 
-/** Mounted under the select tool, in build mode, for a selected repeat. */
+/** Mounted under the select tool, in build mode, for the selected repeats. */
 function SelectedRepeat() {
-  const id = useUI((s) => (s.selection?.kind === 'repeat' ? s.selection.id : undefined))
-  const repeat = useHouse((s) => (id ? s.doc.repeats[id] : undefined))
-  const editing = useEditing()
+  const ids = useHandled('repeat')
+  const stored = useHouse((s) => s.doc.repeats)
+  const repeats = useMemo(() => ids.flatMap((id) => stored[id] ?? []), [ids, stored])
   const viewing = useUI((s) => s.viewing !== null)
   // v14: a hidden repeat shows no arrow either.
-  return repeat && !repeat.hidden && !editing && !viewing ? <PullArrow repeat={repeat} /> : null
+  return repeats.length > 0 && repeats.every(({ hidden }) => !hidden) && !viewing ? <PullArrow key={repeats[repeats.length - 1].id} repeats={repeats} /> : null
 }
 
 export function RepeatLayer() {

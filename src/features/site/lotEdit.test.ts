@@ -2,13 +2,13 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import { emptyDoc } from '../../core/doc'
 import { DEFAULT_FINISH } from '../../core/finishes'
 import { useHouse } from '../../core/store'
-import { setLotSize, stepLotSide } from './lotEdit'
+import { setLotSize } from './lotEdit'
 
 const house = () => useHouse.getState()
 
 beforeEach(() => house().load(emptyDoc()))
 
-describe('the Lot card (SPEC v19 rules 4 and 9)', () => {
+describe('the size of the lot (SPEC v19 rules 4 and 9)', () => {
   it('sets the lot in one undo step, "Lot size"', () => {
     setLotSize({ w: 40 })
     expect(house().doc.lot).toEqual({ w: 40, d: 24 })
@@ -40,13 +40,6 @@ describe('the Lot card (SPEC v19 rules 4 and 9)', () => {
     setLotSize({ w: 2 })
     expect(house().doc.lot.w).toBe(10)
     expect(house().past.length).toBe(steps + 1)
-  })
-
-  it('steps a side by 0.5 m, onto the half metres', () => {
-    expect(stepLotSide(24, 1)).toBe(24.5)
-    expect(stepLotSide(24, -1)).toBe(23.5)
-    expect(stepLotSide(20.3, 1)).toBe(20.5)
-    expect(stepLotSide(20.3, -1)).toBe(20)
   })
 
   it('rounds a typed side to the 0.5 m step, and ignores no number', () => {

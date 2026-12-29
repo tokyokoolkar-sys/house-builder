@@ -30,6 +30,8 @@ export const CLIMB_WITHOUT_LEVEL_ABOVE = 4
 /** a stair's top catches a floor this many of the pull's steps away */
 const CATCH_STEPS = 1.2
 const EPSILON = 1e-9
+/** a typed size is tried itself and none on the way to it: one step, longer than any */
+export const AT_ONCE = 1000
 
 /** v55: a stair whose foot, worked out from its head, never comes to rest: on the platform it misses, off the one it is on. */
 export const STAIR_NO_FOOTING = 'Its first step would miss the platform it climbs from'
@@ -246,6 +248,23 @@ export function climbing(doc: HouseDoc, stair: Stair): (climb: number, step: num
     const caught = floors.filter((floor) => Math.abs(floor - asked) <= step * CATCH_STEPS).sort((p, q) => Math.abs(p - asked) - Math.abs(q - asked))[0]
     return goThrough(stair, fits, stepsTo(now, caught ?? asked, step), high)
   }
+}
+
+/** v57 (SPEC v57 rule 26): a stair that climbs along with the one that is held: so high and no other height, whatever floor is near. */
+export function climbed(doc: HouseDoc, stair: Stair, climb: number): Shaped {
+  const next = tried(doc, withClimb(doc, stair, climb))
+  return typeof next === 'string' ? { stair, stopped: next } : { stair: next, stopped: null }
+}
+
+/** v57: why these stairs, each of which fits by itself, cannot all be as they are pulled at once; null when they can. */
+export function clashOf(doc: HouseDoc, stairs: readonly Stair[]): string | null {
+  const house = { ...doc, stairs: { ...doc.stairs, ...Object.fromEntries(stairs.map((stair) => [stair.id, stair])) } }
+  for (const stair of stairs) {
+    const problem = stairProblem(house, stair)
+    // One that stood in the way of something before the pull goes on doing so, as it does by itself.
+    if (problem && stairProblem(doc, doc.stairs[stair.id]) === null) return problem
+  }
+  return null
 }
 
 /** What a stair's shape is called: "Straight", "Quarter turn", "Half turn", "3 landings", "Spiral". */

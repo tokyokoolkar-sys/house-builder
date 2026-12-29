@@ -1,28 +1,34 @@
 // v23 (SPEC v23 D2): the challenge brief card: the lot, the street, the wind and the sun's facts, and the one piece of
-// advice. Shown when a challenge starts, closed with its button, reopened from the Site card's Brief button.
+// advice. Shown when a challenge starts, closed with its button, reopened from More of the street (SPEC v57 rule 19).
+import { useEffect, useRef } from 'react'
 import { useHouse } from '../../core/store'
+import { measured } from '../bar/barLayout'
 import { briefLines } from './challenge'
 import { hideBrief, useBrief } from './briefStore'
+import './brief.css'
 
-export function ChallengeBrief() {
-  const open = useBrief((s) => s.open)
+function Card() {
   const doc = useHouse((s) => s.doc)
-  // No street, no brief: a project that is not a challenge keeps the flag but shows nothing.
-  if (!open || !doc.site.context) return null
-  const lines = briefLines(doc)
+  const card = useRef<HTMLElement>(null)
+  useEffect(() => measured('brief')(card.current), [])
   return (
-    <section className="challenge-brief level-card" aria-label="Brief" style={{ position: 'absolute', top: 'calc(var(--edge) + 120px)', left: 'var(--edge)', width: 280, maxWidth: 'calc(100% - 2 * var(--edge))', pointerEvents: 'auto', padding: 12 }}>
-      <div className="popover-row">
-        <strong>Challenge</strong>
-        <button type="button" className="option-button" aria-label="Close the brief" onClick={hideBrief}>
-          Close
+    <section ref={card} className="challenge-brief" aria-label="Brief">
+      <div className="challenge-brief-head">
+        <h2>Challenge</h2>
+        <button type="button" className="bar-icon bar-close" aria-label="Close the brief" title="Close the brief" onClick={hideBrief}>
+          <span aria-hidden="true">×</span>
         </button>
       </div>
-      {lines.map((line) => (
-        <p key={line} className="column-hint">
-          {line}
-        </p>
+      {briefLines(doc).map((line) => (
+        <p key={line}>{line}</p>
       ))}
     </section>
   )
+}
+
+export function ChallengeBrief() {
+  const open = useBrief((s) => s.open)
+  // No street, no brief: a project that is not a challenge keeps the flag but shows nothing.
+  const street = useHouse((s) => s.doc.site.context !== undefined)
+  return open && street ? <Card /> : null
 }

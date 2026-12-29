@@ -1,9 +1,10 @@
 // The row every selected object's card and the group card start with (SPEC v9 Q8), and v12's Repeat and Save as
 // part (SPEC v12 rules 1, 5), which a room's card shows alone.
 import { useMemo, useState, type KeyboardEvent } from 'react'
-import { canTurn } from '../core/groupActions'
+import { canTurn, goWithWalls } from '../core/groupActions'
 import { useHouse } from '../core/store'
 import { useUI } from '../core/ui'
+import { setMore, useBar } from '../features/bar/barState'
 import { makeRepeat, repeatProblem } from '../features/repeat/actions'
 import { nextPartName, saveSelectionAsPart, useParts } from '../features/repeat/parts'
 import { selectionHidden, selectionLocked, toggleHidden, toggleLocked } from '../core/visibility'
@@ -45,13 +46,21 @@ function KeepRow() {
   const [naming, setNaming] = useState(false)
   const problem = useMemo(() => repeatProblem(doc, selected), [doc, selected])
   if (selected.length === 0) return null
+  // Several doors and windows leave nothing to keep without their walls; one alone goes into any wall.
+  const kept = !goWithWalls(selected)
+  // v57 (SPEC v57 rule 20): the repeat it becomes is another thing, and its numbers stand in More: More stays open on it.
+  const repeat = () => {
+    const { more } = useBar.getState()
+    makeRepeat()
+    if (more) setMore(true)
+  }
   return (
     <>
       <div className="option-row card-row">
-        <button type="button" className="option-button" title={problem ?? 'Repeat it in a row or a grid'} disabled={problem !== null} onClick={() => void makeRepeat()}>
+        <button type="button" className="option-button" title={problem ?? 'Repeat it in a row or a grid'} disabled={problem !== null} onClick={repeat}>
           Repeat
         </button>
-        <button type="button" className="option-button" title="Keep it in this browser, to place again in any house" aria-expanded={naming} onClick={() => setNaming(!naming)}>
+        <button type="button" className="option-button" title={kept ? 'Keep it in this browser, to place again in any house' : 'Doors and windows go with their wall'} disabled={!kept} aria-expanded={naming} onClick={() => setNaming(!naming)}>
           Save as part
         </button>
       </div>
@@ -82,7 +91,7 @@ export function LockIcon() {
   )
 }
 
-/** Actions, not choices: plain buttons in the options' look, with no pressed state. `keepOnly`: a room's card, which neither turns nor duplicates. */
+/** Actions, not choices: plain buttons in the options' look, with no pressed state. `keepOnly`: in the bar's More, whose bar has the others. */
 export function CardRow({ keepOnly = false }: { keepOnly?: boolean }) {
   const doc = useHouse((s) => s.doc)
   const selected = useUI((s) => s.selected)

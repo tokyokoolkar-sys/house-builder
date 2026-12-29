@@ -301,8 +301,8 @@ const WALL_LABELS: Partial<Record<PartName, string>> = {
   sideB: 'Side B',
   bandA: 'Lower band A',
   bandB: 'Lower band B',
-  facadeA: 'Facade · Side A',
-  facadeB: 'Facade · Side B',
+  facadeA: 'Pattern · Side A',
+  facadeB: 'Pattern · Side B',
   ends: 'Ends',
   top: 'Top',
 }
@@ -311,7 +311,7 @@ const capital = (word: string) => word[0].toUpperCase() + word.slice(1)
 
 /**
  * The label by the pointer: "Wall · Side B", "Door · Frame", "Column", "Room · Slab edge"; v41: with a texture on the
- * brush, a part that takes none says so ("Facade · Side B · no texture").
+ * brush, a part that takes none says so ("Pattern · Side B · no texture").
  */
 export function partLabel(doc: HouseDoc, target: Target, brush?: Pick<Brush, 'texture'>): string {
   const name = partName(doc, target)

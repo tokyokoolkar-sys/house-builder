@@ -3,7 +3,7 @@
 // release. Handles sit at the railing's top, so the drag plane is level with them. v55 (SPEC v55 rule 47): and an arrow for its
 // height, over the middle of its longest run.
 import { useFrame, type ThreeEvent } from '@react-three/fiber'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Mesh, Plane, Vector3, type Camera, type Group, type Intersection, type Raycaster } from 'three'
 import { RAILING_MIN } from '../../core/constants'
 import { useLevelPlace } from '../../core/levels'
@@ -13,6 +13,7 @@ import { useUI } from '../../core/ui'
 import { ArrowHandle } from '../../scene/ArrowHandle'
 import { HandleNumber } from '../../scene/HandleNumber'
 import { shownPlace } from '../../scene/shownPlace'
+import { commonReach, tidied } from '../../scene/handled'
 import { sizeText } from '../../scene/typedSize'
 import { METRE_STEPS } from '../../scene/arrowMath'
 import { handleColor, HANDLE_RIM_SCALE, pixelsPerMetre } from '../../scene/handleLook'
@@ -183,7 +184,8 @@ function uprightSeen(camera: Camera, at: Vector3): number {
 }
 
 /** The arrow for its height, clear of the ball below it from near, where that has a size, and from afar, where it has its pixels. */
-function HeightArrow({ railing, nodes, top }: { railing: Railing; nodes: readonly Vec2[]; top: number }) {
+function HeightArrow({ railings, nodes, top }: { railings: readonly Railing[]; nodes: readonly Vec2[]; top: number }) {
+  const railing = railings[railings.length - 1]
   const middle = longestMiddle(nodes)
   const at = new Vector3(middle.x, top + RUN_RADIUS * HANDLE_RIM_SCALE, middle.z)
   const scale = useTouchScale()
@@ -192,11 +194,17 @@ function HeightArrow({ railing, nodes, top }: { railing: Railing; nodes: readonl
   useFrame(({ camera }) => {
     if (group.current) group.current.visible = useRailingEditDraft.getState().edit?.handle === heightOf(railing) || uprightSeen(camera, at) >= ARROW_SEEN_MIN
   })
-  const preview = (height: number) => useRailingEditDraft.getState().setEdit({ from: railing, railing: { ...railing, height }, handle: heightOf(railing) })
+  // v57 (SPEC v57 rule 26): by as much for each, from its own height; a typed one is given to each.
+  const several = railings.length > 1
+  const ids = railings.map(({ id }) => id)
+  const preview = (height: number) => {
+    const drawn = railings.map((one) => ({ ...one, height: tidied(one.height + height - railing.height) }))
+    useRailingEditDraft.getState().setEdit({ from: railing, railing: drawn[drawn.length - 1], also: drawn.slice(0, -1), handle: heightOf(railing) })
+  }
   const end = (height: number | null) => {
     const { edit, setEdit } = useRailingEditDraft.getState()
     if (edit?.handle === heightOf(railing)) setEdit(null)
-    if (height !== null) setRailingHeight(railing.id, height)
+    if (height !== null) setRailingHeight(ids, (own) => tidied(own + height - railing.height))
   }
   return (
     <group ref={group}>
@@ -207,9 +215,13 @@ function HeightArrow({ railing, nodes, top }: { railing: Railing; nodes: readonl
         direction={{ x: 0, y: 1, z: 0 }}
         gapPx={(HANDLE_MIN_PX / 2) * scale * HANDLE_RIM_SCALE + ARROW_CLEAR_PX}
         value={railing.height}
-        rule={{ min: RAILING_MIN, max: railingMax(railing.kind), ...METRE_STEPS }}
+        rule={{ ...commonReach(railings.map(({ height: value, kind }) => ({ value, min: RAILING_MIN, max: railingMax(kind) }))), ...METRE_STEPS }}
         format={sizeText}
-        number={{ word: 'Height' }}
+        number={{
+          word: 'Height',
+          rule: { min: RAILING_MIN, max: railingMax(railing.kind), step: METRE_STEPS.fineStep },
+          ...(several ? { several, onType: (height) => setRailingHeight(ids, height) } : {}),
+        }}
         onDrag={preview}
         onEnd={end}
         label="Change railing height"
@@ -220,8 +232,10 @@ function HeightArrow({ railing, nodes, top }: { railing: Railing; nodes: readonl
 
 const heightOf = ({ id }: Railing) => `${id}/height`
 
-/** The handles of one stored railing: its points and the middle of each run, at the railing's top. */
-function RailingHandlesOf({ railing }: { railing: Railing }) {
+/** The handles of one stored railing: its points and the middle of each run, at the railing's top. v57: of several the last one's height alone. */
+function RailingHandlesOf({ railings }: { railings: readonly Railing[] }) {
+  const railing = railings[railings.length - 1]
+  const alone = railings.length === 1
   const place = useLevelPlace(railing.levelId)
   // All of them go up and down with the height being pulled.
   const height = useRailingEditDraft((s) => (s.edit?.handle === heightOf(railing) ? s.edit.railing.height : railing.height))
@@ -244,24 +258,25 @@ function RailingHandlesOf({ railing }: { railing: Railing }) {
   const wholeDrag: Drag = (point, _event, from, press) => moveWhole(from, point.x - press.x, point.z - press.z)
   return (
     <group>
-      {nodes.map((p, i) => (
+      {alone && nodes.map((p, i) => (
         <RailingHandle key={`node${i}`} railing={railing} name={`node:${i}`} at={new Vector3(p.x, top, p.z)} radius={NODE_RADIUS} label="Move railing point" drag={nodeDrag(i)} />
       ))}
-      {nodes.slice(1).map((b, i) => {
+      {alone && nodes.slice(1).map((b, i) => {
         const middle = middleOf(nodes[i], b)
         return <RailingHandle key={`run${i}`} railing={railing} name={`run:${i}`} at={new Vector3(middle.x, top, middle.z)} radius={RUN_RADIUS} label="Move railing" drag={wholeDrag} />
       })}
-      <HeightArrow railing={railing} nodes={nodes} top={top} />
+      <HeightArrow railings={railings} nodes={nodes} top={top} />
     </group>
   )
 }
 
-/** Shown under the select tool, for the one selected railing that is stored (a repeat's copy has no handles of its own, nor a follower's part). */
+/** Shown under the select tool, for the selected railings that are stored (a repeat's copy has no handles of its own, nor a follower's part). */
 export function RailingHandles() {
-  const selectedId = useUI((s) => (s.selection?.kind === 'railing' ? s.selection.id : null))
+  const selected = useUI((s) => s.selected)
   const tool = useUI((s) => s.tool)
-  const railing = useHouse((s) => (selectedId ? s.doc.railings[selectedId] : undefined))
+  const stored = useHouse((s) => s.doc.railings)
+  const railings = useMemo(() => (selected.every(({ kind }) => kind === 'railing') ? selected.flatMap(({ id }) => stored[id] ?? []) : []), [selected, stored])
   // v48 (SPEC v48 rule 6): a following screen has no handles of its own.
-  if (tool !== 'select' || !railing || railing.follower !== undefined) return null
-  return <RailingHandlesOf key={railing.id} railing={railing} />
+  if (tool !== 'select' || railings.length === 0 || railings.some(({ follower }) => follower !== undefined)) return null
+  return <RailingHandlesOf key={railings[railings.length - 1].id} railings={railings} />
 }

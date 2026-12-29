@@ -1,7 +1,7 @@
 // v55 (SPEC v55 rule 36): the bar beside what is selected, one thing or (SPEC v57 rule 24) several of one kind: what it is, what can
 // be done with it, and what it says. What a kind has of its own is in its record (kinds). BarTracker keeps it beside its thing.
 import { useEffect, useMemo, useRef, type ReactNode } from 'react'
-import { usePlacing, cancelPlacing, canTurn, mirrorGroup, turnSelection } from '../../core/groupActions'
+import { usePlacing, cancelPlacing, canTurn, goWithWalls, mirrorGroup, turnSelection } from '../../core/groupActions'
 import { duplicate } from '../../core/clipboard'
 import { useHouse } from '../../core/store'
 import { useEditing, useUI } from '../../core/ui'
@@ -13,8 +13,9 @@ import { setMenu, setMore, toggleChange, useBar } from './barStore'
 import { removeHeld } from './held'
 import { nameOfThing, thisThing, useBarThing, type BarThing } from './barThing'
 import { thingRecord } from './kinds'
-import { everyOf } from './kinds/record'
+import { everyOf, type ThingRecord } from './kinds/record'
 import { useLeaving } from './leaving'
+import { Joins } from './Joins'
 import { Look } from './Look'
 import { boundThing, thingLook, thingPictures } from './looks'
 import { MIXED } from './mixed'
@@ -27,21 +28,29 @@ interface IconButtonProps {
   keys?: string
   pressed?: boolean
   disabled?: boolean
+  /** why it cannot be pressed, which it says then */
+  never?: string
   onClick: () => void
   children: ReactNode
 }
 
-function IconButton({ label, keys, pressed, disabled, onClick, children }: IconButtonProps) {
+function IconButton({ label, keys, pressed, never, disabled = never !== undefined, onClick, children }: IconButtonProps) {
   return (
-    <button type="button" className="bar-icon" aria-label={label} title={keys ? `${label} (${keys})` : label} aria-pressed={pressed} disabled={disabled} onClick={onClick}>
+    <button type="button" className="bar-icon" aria-label={label} title={never ? `${label}: ${never}` : keys ? `${label} (${keys})` : label} aria-pressed={pressed} disabled={disabled} onClick={onClick}>
       {children}
     </button>
   )
 }
 
-function DeleteButton({ onClick }: { onClick: () => void }) {
+/** Of one that other things make, or several: what was set on them goes. */
+function PutBack({ thing, deletes: { says, any, run } }: { thing: BarThing; deletes: NonNullable<ThingRecord['deletes']> }) {
+  const some = useHouse((s) => everyOf(thing).some((id) => any(s.doc, id)))
+  return <DeleteButton says={says} disabled={!some} onClick={() => run(everyOf(thing))} />
+}
+
+function DeleteButton({ says = 'Delete', disabled, onClick }: { says?: string; disabled?: boolean; onClick: () => void }) {
   return (
-    <IconButton label="Delete" keys="Del" onClick={onClick}>
+    <IconButton label={says} keys="Del" disabled={disabled} onClick={onClick}>
       <Icon>
         <path d="M4 6.5h16M9.5 6.5V4h5v2.5M18 6.5l-.9 13.5H6.9L6 6.5M10 10.5v6M14 10.5v6" />
       </Icon>
@@ -49,12 +58,16 @@ function DeleteButton({ onClick }: { onClick: () => void }) {
   )
 }
 
+const WITH_THEIR_WALL = 'doors and windows go with their wall'
+
 /** The first card rows of every other thing (hud/CardRow), as icons. */
 function Actions({ turns, several }: { turns: boolean; several: boolean }) {
   const doc = useHouse((s) => s.doc)
   const selected = useUI((s) => s.selected)
   // What follows another turns with it.
   const turnable = useMemo(() => canTurn(doc, selected), [doc, selected])
+  // One alone goes into the hand of its own tool.
+  const never = goWithWalls(selected) ? WITH_THEIR_WALL : undefined
   const hidden = selected.length > 0 && selected.every((one) => selectionHidden(one))
   const locked = selected.length > 0 && selected.every((one) => selectionLocked(one))
   return (
@@ -75,19 +88,19 @@ function Actions({ turns, several }: { turns: boolean; several: boolean }) {
       ) : null}
       {several ? (
         <>
-          <IconButton label="Mirror left to right" onClick={() => void mirrorGroup('x')}>
+          <IconButton label="Mirror left to right" never={never} onClick={() => void mirrorGroup('x')}>
             <Icon>
               <path d="M12 3.5v17M8.5 7 3 17.5h5.5zM15.5 7 21 17.5h-5.5z" />
             </Icon>
           </IconButton>
-          <IconButton label="Mirror front to back" onClick={() => void mirrorGroup('z')}>
+          <IconButton label="Mirror front to back" never={never} onClick={() => void mirrorGroup('z')}>
             <Icon>
               <path d="M3.5 12h17M7 8.5 17.5 3v5.5zM7 15.5 17.5 21v-5.5z" />
             </Icon>
           </IconButton>
         </>
       ) : null}
-      <IconButton label="Duplicate" keys="Ctrl+D" onClick={duplicate}>
+      <IconButton label="Duplicate" keys="Ctrl+D" never={never} onClick={duplicate}>
         <Icon>
           <rect x="9" y="9" width="11.5" height="11.5" rx="2" />
           <path d="M5.5 15h-1A1.5 1.5 0 0 1 3 13.5v-9A1.5 1.5 0 0 1 4.5 3h9A1.5 1.5 0 0 1 15 4.5v1" />
@@ -174,7 +187,7 @@ function MoreButton() {
 }
 
 function Bar({ thing }: { thing: BarThing }) {
-  const { Also, turns, held, More } = thingRecord(thing.kind)!
+  const { Also, turns, deletes, held, More } = thingRecord(thing.kind)!
   const name = useHouse((s) => nameOfThing(s.doc, thing))
   const label = useHouse((s) => nameOfThing(s.doc, thing.ids ? thing : { ...thing, count: 1 }))
   const place = useRef<HTMLDivElement>(null)
@@ -193,13 +206,12 @@ function Bar({ thing }: { thing: BarThing }) {
           <strong className="bar-name">{name}</strong>
           <SmallPicture thing={thing} />
           {/* What the others do is done with what is selected, which is not this (SPEC v57 rule 18). */}
-          {held ? null : <Actions turns={turns !== false} several={thing.ids !== undefined} />}
-          {held?.remove ? (
-            <div className="bar-icons">
-              <DeleteButton onClick={() => void removeHeld()} />
-            </div>
+          {held || deletes ? null : <Actions turns={turns !== false} several={thing.ids !== undefined} />}
+          {held?.remove || deletes ? (
+            <div className="bar-icons">{deletes ? <PutBack thing={thing} deletes={deletes} /> : <DeleteButton onClick={() => void removeHeld()} />}</div>
           ) : null}
           {Also ? <Also id={thing.id} ids={thing.ids} /> : null}
+          {thing.ids ? <Joins /> : null}
           <Swatches thing={thing} />
           {/* What is only held has in More what its own kind puts there, and no more. */}
           {held && !More ? null : <MoreButton />}

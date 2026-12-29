@@ -334,6 +334,15 @@ describe('the ring', () => {
     expect(room).toBeDefined()
     select(room!)
     expect(turningRing()).toBeNull()
+    // v57: nor has a painted one, which the house then has a record of.
+    house().commit('Paint', (draft) => void (draft.rooms[room!.id] = { id: room!.id, levelId: 'ground', at: { x: 2, z: 2 }, floor: DEFAULT_FINISH.floor('tile'), ceiling: DEFAULT_FINISH.wall() } as never))
+    const painted = roomSelectionAt(house().doc, 'ground', { x: 2, z: 2 })!
+    expect(house().doc.rooms).toHaveProperty(painted.id)
+    select(painted)
+    expect(turningRing()).toBeNull()
+    // Among others it goes on turning with them.
+    select(painted, wall('n'))
+    expect(turningRing()).not.toBeNull()
     for (const flag of ['hidden', 'locked'] as const) {
       house().load({ ...doc, walls: { ...doc.walls, a: { ...doc.walls.a, [flag]: true } } })
       useUI.setState({ selected: [wall('a')], selection: wall('a') })

@@ -7,6 +7,11 @@ import { cancelPlacing, selectedClip, usePlacing } from '../core/groupActions'
 import { useHouse } from '../core/store'
 import type { Selection, Stair } from '../core/types'
 import { useUI } from '../core/ui'
+import { setMore } from '../features/bar/barStore'
+import { More } from '../features/bar/More'
+import { SelectionBar } from '../features/bar/SelectionBar'
+import { markup as barMarkup, names as barNames } from '../features/bar/testBar'
+import { newRoof } from '../features/roofs/room'
 import { addOpening, docWith } from '../features/walls/testDocs'
 import { CARD_ACTIONS } from './cardActions'
 import { toggleHidden } from '../core/visibility'
@@ -30,7 +35,6 @@ function html(element: ReactElement): string {
   return markup
 }
 const buttons = (markup: string) => [...markup.matchAll(/<button([^>]*)>([^<]*)<\/button>/g)].map(([, attributes, text]) => ({ attributes, text }))
-const texts = (markup: string) => buttons(markup).map((b) => b.text)
 
 const wallA: Selection = { kind: 'wall', id: 'a' }
 const wallB: Selection = { kind: 'wall', id: 'b' }
@@ -49,7 +53,7 @@ afterEach(() => cancelPlacing())
 describe('the card row', () => {
   it('holds rotate left, rotate right, duplicate and delete, in that order, then repeat, save as part (v12) and Add (v20)', () => {
     const row = buttons(html(<CardRow />))
-    expect(row.map((b) => b.text)).toEqual(['↺', '↻', 'Duplicate', 'Delete', 'Repeat', 'Save as part', 'Add'])
+    expect(row.map((b) => b.text)).toEqual(['↺', '↻', 'Duplicate', 'Delete', 'Repeat', 'Save as part', 'Add to selection'])
     expect(row[0].attributes).toContain('aria-label="Rotate left"')
     expect(row[1].attributes).toContain('aria-label="Rotate right"')
     expect(row.some((b) => b.attributes.includes('disabled'))).toBe(false)
@@ -126,34 +130,49 @@ describe('the card row', () => {
   })
 })
 
+/** v57: a wall has its bar and no card (SPEC v57 rule 19), so its card's lines are looked at on a roof. */
+const roof: Selection = { kind: 'roof', id: 'r' }
+const withRoof = () => {
+  const doc = structuredClone(house().doc)
+  doc.roofs.r = newRoof('r', { nodes: [{ x: 0, z: 0 }, { x: 4, z: 0 }, { x: 4, z: 4 }], bulges: [0, 0, 0] }, { levelId: 'ground', style: 'flat', pitchDeg: 35, pitchDegB: 35, ridgeAlongFirstEdge: true, overhang: 0.3, baseOffset: 0, slabThickness: 0.2 })
+  house().load(doc)
+}
+
 describe('the options card', () => {
-  it("starts a selected object's card with the row", () => {
-    const markup = html(<OptionsCard />)
-    expect(markup).toMatch(/<h2>Wall<\/h2><div class="option-row card-row">/)
+  beforeEach(() => {
+    withRoof()
+    useUI.getState().setSelected([roof])
   })
 
-  it('gives a room no turn, duplicate or delete; only a disabled Repeat that says why, and Save as part (v12)', () => {
+  it("starts a selected object's card with the row", () => {
+    const markup = html(<OptionsCard />)
+    expect(markup).toMatch(/<h2>Roof<\/h2><div class="option-row card-row">/)
+  })
+
+  it('gives a room no turn, duplicate or delete in More; only a disabled Repeat that says why, and Save as part (v12)', () => {
     house().load(docWith({ n: [-2, -2, 2, -2], e: [2, -2, 2, 2], s: [2, 2, -2, 2], w: [-2, 2, -2, -2] }))
     useUI.getState().setSelection({ kind: 'room', id: 'x', levelId: 'ground', at: { x: 0, z: 0 } })
-    const row = buttons(html(<OptionsCard />)).filter((b) => ['↺', '↻', 'Duplicate', 'Delete', 'Repeat', 'Save as part'].includes(b.text))
+    setMore(true)
+    const row = buttons(barMarkup(<More />)).filter((b) => ['↺', '↻', 'Duplicate', 'Delete', 'Repeat', 'Save as part'].includes(b.text))
     expect(row.map((b) => b.text)).toEqual(['Repeat', 'Save as part'])
     expect(row[0].attributes).toContain('disabled')
     expect(row[0].attributes).toContain("title=\"A room can&#x27;t be repeated: repeat its walls\"")
   })
 
-  it('gives a group the row and, below it, only the two mirrors', () => {
-    useUI.getState().setSelected([wallA, wallB])
-    const markup = html(<OptionsCard />)
-    expect(markup).toContain('<h2>2 selected</h2>')
-    expect(texts(markup)).toEqual(['↺', '↻', 'Duplicate', 'Delete', 'Repeat', 'Save as part', 'Add', 'Mirror ←→', 'Mirror ↑↓'])
+  it('leaves several to the bar, which has the row’s actions and the two mirrors', () => {
+    useUI.getState().setSelected([wallA, roof])
+    expect(html(<OptionsCard />)).toBe('')
+    const bar = barMarkup(<SelectionBar />)
+    expect(bar).toContain('<strong class="bar-name">2 things</strong>')
+    expect(barNames(bar)).toEqual(['Turn left', 'Turn right', 'Mirror left to right', 'Mirror front to back', 'Duplicate', 'Delete', 'Hide', 'Lock', 'More'])
   })
 
   it('says edit mode is on above whatever it shows', () => {
     expect(html(<OptionsCard />)).not.toContain('Edit mode')
     useUI.getState().setEditing(true)
-    expect(html(<OptionsCard />)).toMatch(/^<section[^>]*><p class="edit-hint">Edit mode · Tab to leave<\/p><h2>Wall<\/h2>/)
-    useUI.getState().setSelected([wallA, wallB])
-    expect(html(<OptionsCard />)).toMatch(/<p class="edit-hint">Edit mode · Tab to leave<\/p><h2>2 selected<\/h2>/)
+    expect(html(<OptionsCard />)).toMatch(/^<section[^>]*><p class="edit-hint">Edit mode · Tab to leave<\/p><h2>Roof<\/h2>/)
+    useUI.getState().setSelected([wallA, roof])
+    expect(barMarkup(<SelectionBar />)).toContain('Edit mode · Tab to leave')
     useUI.getState().setSelected([])
     // v57 (SPEC v57 rule 5): with nothing selected there is no card, and the line in the strip's place says it (hand.test).
     expect(html(<OptionsCard />)).toBe('')

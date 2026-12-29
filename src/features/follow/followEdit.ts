@@ -41,7 +41,7 @@ export function follow(pair: FollowPair, source: Id): boolean {
   if (followProblem(doc, pair, source)) return false
   const id = crypto.randomUUID()
   const follower = prospective(doc, pair, source, id)
-  commit(`Follow: ${PAIRS[pair].label}`, (draft) => void (draft.followers = { ...draft.followers, [id]: follower }))
+  commit(`Follow: ${PAIRS[pair].step ?? PAIRS[pair].label}`, (draft) => void (draft.followers = { ...draft.followers, [id]: follower }))
   selectFollower(id)
   return true
 }

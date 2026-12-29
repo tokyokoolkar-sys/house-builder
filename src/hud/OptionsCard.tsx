@@ -14,12 +14,10 @@ import { selectionPanel, tools } from './tools'
 
 /** Shown for tools that have nothing to choose. A part with a strip or a line has its words there (SPEC v55 rule 38, v57 rule 6). */
 const HINTS: Partial<Record<ToolId, string>> = {
-  wall: 'Drag to draw a straight wall. Ends snap to the grid; hold Alt and nothing snaps.',
   opening: 'Hover a wall and click to place. R flips it.',
   floor: 'Tap or click to set points. Done (or Enter) closes the shape.',
   roof: 'Tap or click to set points. Done (or Enter) closes the shape.',
   paint: 'Click one side of a wall to paint it.',
-  column: 'Click to place a steel column.',
   shape: 'Click to place a shape.',
   furniture: 'Pick a piece, then click the floor to place it',
   site: 'Set the size of the lot',
@@ -68,8 +66,7 @@ export function OptionsCard() {
         <EditHint />
         {cancel}
         <h2>{groupSize > 1 ? `${panel.label} · ${groupSize}` : panel.label}</h2>
-        {/* A room is drawn by its walls: it cannot be turned or duplicated alone, nor repeated (SPEC v12 rule 1). */}
-        <CardRow keepOnly={selectedKind === 'room'} />
+        <CardRow />
         <panel.Options />
       </section>
     )

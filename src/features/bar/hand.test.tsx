@@ -11,10 +11,10 @@ import { useUI } from '../../core/ui'
 import { OptionsCard } from '../../hud/OptionsCard'
 import { Toolbar } from '../../hud/Toolbar'
 import { useMeasureStore } from '../measure/measureStore'
-import { armFence, armGround } from '../site/quickPicks'
+import { armGarden } from '../site/gardenHand'
 import { enterView, leaveView } from '../view/view'
 import { choose, closeStrip, pressName, takePart, toggleChange, useBar } from './barStore'
-import { KINDS } from './kinds'
+import { KINDS, partRecord } from './kinds'
 import type { KindFile } from './kinds/record'
 import { ROW } from './kinds/row'
 import { pickNew } from './looks'
@@ -53,7 +53,8 @@ describe('the row', () => {
   it('a press takes the part and lights its name alone', () => {
     for (const { id, name, tool } of ROW) {
       pressName(id, 1)
-      expect([lit(), ui().tool]).toEqual([[name], tool])
+      // Garden's is that of its last picture.
+      expect([lit(), ui().tool]).toEqual([[name], partRecord(id)?.tool?.() ?? tool])
     }
   })
 
@@ -171,7 +172,7 @@ describe('a name is not a tool', () => {
               { look: 'picket', name: 'Picket', file: null, group: 'Fences' },
             ],
             useLook: () => 'grass',
-            pick: (look) => (look === 'picket' ? armFence('picket') : armGround('lawn')),
+            pick: (look) => armGarden(look === 'picket' ? 'fence:picket' : 'ground:lawn'),
             choices: [
               { value: 'one', name: 'One room' },
               { value: 'all', name: 'Whole storey' },
@@ -180,7 +181,7 @@ describe('a name is not a tool', () => {
         },
       ],
     }
-    beforeEach(() => void KINDS.push(garden))
+    beforeEach(() => void KINDS.unshift(garden))
     afterEach(() => void KINDS.splice(KINDS.indexOf(garden), 1))
 
     it('stays lit with its own strip, whichever tool draws', () => {
@@ -299,12 +300,12 @@ describe('where there is no strip', () => {
 })
 
 it('a part that has no record yet opens its old card, and one with pictures has none', () => {
-  for (const [id, title] of [['wall', 'Wall'], ['floor', 'Floor'], ['roof', 'Roof'], ['garden', 'Site']] as const) {
+  for (const [id, title] of [['floor', 'Floor'], ['roof', 'Roof']] as const) {
     takePart(id)
     expect(markup(<OptionsCard />), id).toContain('options-card')
     expect(below(), title).toBe('')
   }
-  for (const id of ['stair', 'door', 'window'] as const) {
+  for (const id of ['wall', 'column', 'stair', 'door', 'window', 'garden'] as const) {
     takePart(id)
     expect(markup(<OptionsCard />), id).toBe('')
   }

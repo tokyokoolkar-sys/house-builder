@@ -17,6 +17,8 @@ interface BarState {
   strip: Strip | null
   /** the card with the rest of what can be set */
   more: boolean
+  /** v57 (SPEC v57 rule 21): what the wide panel at the right is open on, by the kind's own name for it; null while it is closed */
+  wide: string | null
   /** v57 (SPEC v57 rules 2 and 4): the name of the row in the hand, which says more than the tool; null exactly while the hand is empty */
   part: PartId | null
   /** v57 (SPEC v57 rule 11): the small button lit in the strip's head, of a part that has some */
@@ -27,10 +29,12 @@ interface BarState {
   said: { words: string; count: number }
 }
 
-export const useBar = create<BarState>()(() => ({ menu: null, strip: null, more: false, part: null, choice: null, sides: {}, said: { words: '', count: 0 } }))
+export const useBar = create<BarState>()(() => ({ menu: null, strip: null, more: false, wide: null, part: null, choice: null, sides: {}, said: { words: '', count: 0 } }))
 
 export const setMenu = (menu: string | null): void => useBar.setState({ menu })
 export const setMore = (more: boolean): void => useBar.setState({ menu: null, more })
+/** The strip would stand under it, so the one closes the other. */
+export const setWide = (wide: string | null): void => useBar.setState(({ strip }) => ({ menu: null, wide, strip: wide === null ? strip : null }))
 export const closeStrip = (): void => useBar.setState({ strip: null })
 export const choose = (choice: string): void => useBar.setState({ choice })
 export const say = (words: string): void => useBar.setState(({ said }) => ({ said: { words, count: said.count + 1 } }))

@@ -19,7 +19,7 @@ import { facedSlab } from '../floors/slabFaces'
 import { slabEdgeFor } from '../floors/materials'
 import { levelSlabEdgePart } from '../floors/slabEdge'
 import { SlabEdgeRow } from '../floors/SlabEdgeRow'
-import { resetRoom } from '../rooms/roomEdit'
+import { resetRooms } from '../rooms/roomEdit'
 import { roomSelectionAt } from '../rooms/roomFinish'
 import { at, wall } from '../walls/testDocs'
 import { isMesh, mountScene, type Rig } from '../walls/testRig'
@@ -276,9 +276,9 @@ describe('what else touches them', () => {
   it("resetting a room leaves its slab's edge", async () => {
     await paint(west())
     const room = () => roomSelectionAt(doc(), 'l1', at(-1, -2.5))!
-    expect(resetRoom(room())).toBe(false)
+    expect(resetRooms(room().id)).toBe(false)
     await act(async () => useHouse.getState().commit('floor', (draft) => void (draft.rooms[room().id].floor = { kind: 'carpet', color: 'rose' })))
-    expect(resetRoom(room())).toBe(true)
+    expect(resetRooms(room().id)).toBe(true)
     expect(Object.values(doc().rooms)).toMatchObject([{ floor: DEFAULT_FINISH.floor(), edge: STONE }])
   })
 })

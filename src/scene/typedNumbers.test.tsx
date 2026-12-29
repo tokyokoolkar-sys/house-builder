@@ -5,6 +5,7 @@ import type { HouseDoc, Opening, OpeningSpec, RoofShape, Selection, Stair } from
 import { OPENING_PRESETS } from '../core/constants'
 import { DEFAULT_FINISH } from '../core/finishes'
 import { emptyDoc } from '../core/doc'
+import { referenceHouses } from '../dev/referenceHouses'
 import { useHouse } from '../core/store'
 import { useUI } from '../core/ui'
 import { ColumnArrows } from '../features/columns/ColumnArrows'
@@ -20,6 +21,8 @@ import { StairArrows } from '../features/stairs/StairArrows'
 import { VoidSideArrows } from '../features/voids/VoidSideArrows'
 import { docWith } from '../features/walls/testDocs'
 import { mountScene, type Rig } from '../features/walls/testRig'
+import { wallLength } from '../features/walls'
+import { JunctionHandles } from '../features/walls/JunctionHandles'
 import { WallArrows } from '../features/walls/WallArrows'
 import { dragArrow, numberOf, sideView } from './arrowTestKit'
 import { endTypingBy, useNumbers } from './handleNumbers'
@@ -48,6 +51,14 @@ afterEach(async () => {
   rig = null
   expect(useNumbers.getState().entries).toEqual([])
   vi.unstubAllGlobals()
+})
+
+// A split house: what a wall says of its place is the height of the platform it is on.
+it.each([['Stands at 0.45 m', 0.45], ['Stands at 0.00 m', undefined]])('a wall says "%s"', async (said, base) => {
+  const house = referenceHouses()['split-house']
+  const wall = Object.values(house.walls).find((one) => one.base === base && one.levelId === house.levels[0].id)!
+  await open(house, { kind: 'wall', id: wall.id }, <WallArrows />)
+  expect(says('stands')).toBe(said)
 })
 
 describe('a wall', () => {
@@ -324,7 +335,7 @@ describe('a roof', () => {
 
 describe('a stair', () => {
   const stair = () => doc().stairs.s
-  const Selected = () => <StairArrows stair={useHouse((s) => s.doc.stairs.s)} />
+  const Selected = () => <StairArrows stairs={[useHouse((s) => s.doc.stairs.s)]} />
   const show = (patch: Partial<Stair> = {}, wallAt?: number) => {
     const house = wallAt === undefined ? emptyDoc() : docWith({ w: [-5, wallAt, 9, wallAt] })
     house.stairs.s = { id: 's', levelId: 'ground', at: { x: 0, z: 0 }, dir: 0, width: 1, finish: { kind: 'wood', color: '#be9060' }, ...patch } as Stair
@@ -366,13 +377,95 @@ describe('a stair', () => {
 it('a column takes a typed height and width', async () => {
   const house = emptyDoc()
   house.columns.c = { id: 'c', levelId: 'ground', at: { x: 0, z: 0 }, section: 'square', width: 0.2, height: 2.5, finish: { kind: 'metal', color: 'charcoal' } } as HouseDoc['columns'][string]
-  const Selected = () => <ColumnArrows column={useHouse((s) => s.doc.columns.c)} />
+  const Selected = () => <ColumnArrows columns={[useHouse((s) => s.doc.columns.c)]} />
   await open(house, { kind: 'column', id: 'c' }, <Selected />)
-  expect([says('height'), says('width')]).toEqual(['2.50 m', '0.20 m'])
+  expect([says('height'), says('width')]).toEqual(['2.50 m', '20 cm'])
   await type('height', 2)
   await type('width', 0.3)
   expect(doc().columns.c).toMatchObject({ height: 2, width: 0.3 })
   expect(commits()).toBe(2)
+})
+
+// v57 (rules 14 and 36): seen from the storey above, a wall and a column keep their numbers, for their sizes are nowhere else.
+describe('of a storey below the one in view', () => {
+  const lower = () => {
+    const house = docWith({ w: [0, 0, 6, 0] })
+    house.levels[0].height = 2.4
+    house.levels.push({ id: 'up', height: 3 })
+    house.columns.c = { id: 'c', levelId: 'ground', at: { x: 0, z: 3 }, section: 'square', width: 0.2, height: 2, finish: { kind: 'metal', color: 'charcoal' } } as HouseDoc['columns'][string]
+    return house
+  }
+  /** Past what still counts as a click on this small screen, and back. */
+  const PULL: [number, number, number][] = [[0, 2, 0], [0, 0.3, 0]]
+  const upstairs = () => act(async () => useUI.setState({ activeLevelId: 'up', cutaway: 'down' }))
+  const Column = () => <ColumnArrows columns={[useHouse((s) => s.doc.columns.c)]} />
+
+  it.each<[string, Selection, ReactNode]>([
+    ['wall', { kind: 'wall', id: 'w' }, <WallArrows key="w" />],
+    ['column', { kind: 'column', id: 'c' }, <Column key="c" />],
+  ])('a %s has the same sizes, limits and places as from its own', async (_kind, selection, handles) => {
+    await open(lower(), selection, handles)
+    await act(async () => useUI.setState({ activeLevelId: 'ground', cutaway: 'up' }))
+    const all = () => useNumbers.getState().entries.map((entry) => {
+        const { x, y, z } = entry.props.at()!
+        return [entry.props.name, entry.reads(), entry.props.rule, x, y, z]
+      })
+    const own = all()
+    expect(own.length).toBeGreaterThan(2)
+    // Only the storey in view is cut down.
+    await upstairs()
+    expect(all()).toEqual(own)
+  })
+
+  it('a wall takes a typed height and a pulled one', async () => {
+    await open(lower(), { kind: 'wall', id: 'w' }, <WallArrows />)
+    await upstairs()
+    await type('height', 2)
+    expect(numberOf('height').props.value()).toBe(2)
+    sideView(rig!)
+    await rig!.frame()
+    await dragArrow(rig!, 'height', PULL)
+    await rig!.frame()
+    expect(numberOf('height').props.value()).toBeCloseTo(2.3, 1)
+    expect(commits()).toBe(2)
+  })
+
+  it('a column takes a typed width and a pulled height', async () => {
+    await open(lower(), { kind: 'column', id: 'c' }, <Column />)
+    await upstairs()
+    await type('width', 0.3)
+    sideView(rig!, [0, 1.5, 3])
+    await rig!.frame()
+    await dragArrow(rig!, 'height', PULL)
+    expect(doc().columns.c.width).toBe(0.3)
+    expect(doc().columns.c.height).toBeCloseTo(2.3, 1)
+  })
+
+  it('what stands on a storey above the one in view is not drawn and has none', async () => {
+    const house = lower()
+    house.walls.w.levelId = 'up'
+    await open(house, { kind: 'wall', id: 'w' }, <WallArrows />)
+    await act(async () => useUI.setState({ activeLevelId: 'ground' }))
+    expect(useNumbers.getState().entries).toEqual([])
+  })
+})
+
+it('a wall takes its sizes typed in Edit mode too (v57 rule 14)', async () => {
+  await open(
+    docWith({ w: [0, 0, 6, 0] }),
+    { kind: 'wall', id: 'w' },
+    <>
+      <WallArrows />
+      <JunctionHandles />
+    </>,
+  )
+  await act(async () => useUI.getState().setEditing(true))
+  await type('height', 2.5)
+  await type('thickness', 0.2)
+  // The point at its end is the one that has its length.
+  await type('end:b', 5)
+  expect(wallLength(doc().walls.w)).toBeCloseTo(5)
+  expect([doc().walls.w.thickness, says('height'), commits()]).toEqual([0.2, '2.50 m', 3])
 })
 
 it('a railing takes a typed height; its dots have no size but are there for the others to keep clear of', async () => {

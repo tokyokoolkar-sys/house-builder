@@ -2,9 +2,9 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { referenceHouses } from '../dev/referenceHouses'
 import { editFloorHeight } from '../features/floors/floorEdit'
-import { docWith } from '../features/walls/testDocs'
+import { addOpening, docWith } from '../features/walls/testDocs'
 import { moveGroup } from './groupActions'
-import { wallBaseMax, wallTop } from './levels'
+import { bottomOf, wallBaseMax, wallTop } from './levels'
 import { carryStanding, setBase, standingBase, WALL_NEEDS_HEIGHT, withRiders } from './standing'
 import { useHouse } from './store'
 import type { Column, FloorShape, HouseDoc, Id, Stair } from './types'
@@ -207,6 +207,41 @@ describe('setBase ("Stands at")', () => {
     expect(setBase('wall', 'w', 1)).toBe(false)
     expect(toasts()).toEqual([WALL_NEEDS_HEIGHT])
     expect(house().past).toHaveLength(0)
+  })
+
+  // v57 (SPEC v57 rule 26): two walls under one window go only together, and a third that cannot go holds back neither.
+  describe('of several walls', () => {
+    const threeWalls = () => {
+      const made = docWith({ a: [-3, 0, 0, 0], b: [0, 0, 3, 0], c: [-3, 5, 3, 5] })
+      addOpening(made, 'across', 'a', 3, 'windowSmall')
+      addOpening(made, 'full', 'c', 3, 'windowSmall')
+      Object.assign(made.openings.full, { sill: 0.1, height: 2.6 })
+      return made
+    }
+    const bottoms = () => ['a', 'b', 'c'].map((id) => bottomOf(doc().walls[id]))
+
+    it.each([['a', 'b', 'c'], ['a', 'c', 'b'], ['b', 'a', 'c'], ['b', 'c', 'a'], ['c', 'a', 'b'], ['c', 'b', 'a']])('selected as %s, %s, %s', (...ids) => {
+      house().load(threeWalls())
+      setBase('wall', ids, 0.5)
+      expect(bottoms()).toEqual([0.5, 0.5, 0])
+      expect(toasts()).toEqual(['1 of 3 stays as it was: A door or window would stick out of the top'])
+      expect(house().past).toHaveLength(1)
+    })
+
+    it('holds back all that hangs on one that cannot go, and says why of each', () => {
+      const made = threeWalls()
+      // Now b cannot, so a, under the same window, cannot either; c can.
+      addOpening(made, 'high', 'b', 1.8, 'windowSmall')
+      Object.assign(made.openings.high, { sill: 0.1, height: 2.6 })
+      Object.assign(made.openings.full, { sill: 0.9, height: 1 })
+      house().load(made)
+      setBase('wall', ['b', 'c', 'a'], 0.5)
+      expect(bottoms()).toEqual([0, 0, 0.5])
+      expect(toasts()).toEqual(['2 of 3 stay as they were: A window there would not stand: the wall parts stand at different heights'])
+      useUI.setState({ toasts: [] })
+      setBase('wall', ['c', 'a', 'b'], 0.5)
+      expect(toasts()).toEqual(['2 of 3 stay as they were: A door or window would stick out of the top'])
+    })
   })
 
   it('shortens a column on a platform so its top stays under its level top', () => {

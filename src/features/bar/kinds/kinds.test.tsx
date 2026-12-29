@@ -46,7 +46,7 @@ const RAILINGS = all('railing', 'r', 'r2', 'r3')
 
 describe('the table of kinds', () => {
   it('no file of the bar itself names a kind', () => {
-    const own = ['barState', 'barStore', 'barThing', 'BarTracker', 'colours', 'enterBar', 'held', 'LooksAhead', 'looks', 'More', 'Popover', 'scenePress', 'SelectionBar', 'sides', 'Strip', 'Swatches']
+    const own = ['barState', 'barStore', 'barThing', 'BarTracker', 'colours', 'enterBar', 'held', 'LooksAhead', 'looks', 'More', 'Popover', 'scenePress', 'SelectionBar', 'sides', 'Strip', 'Swatches', 'WidePanel']
     const files = readdirSync('src/features/bar').filter((name) => own.includes(name.replace(/\.tsx?$/, '')))
     expect(files).toHaveLength(own.length)
     const kind = /'(stair|railing|void|opening|wall|roof|floor|room|column|furniture|shape|plant|slab|door|window|dormer|street)'/
@@ -74,7 +74,7 @@ describe('the table of kinds', () => {
     afterEach(() => void KINDS.splice(KINDS.indexOf(column), 1))
 
     it('has its bar, its strip and its More from its line in the list, and no card', () => {
-      KINDS.push(column)
+      KINDS.unshift(column)
       open(barHouse(), { kind: 'column', id: 'c' })
       expect(names(markup(<SelectionBar />))).toEqual(expect.arrayContaining(['Steel. Change this column', 'Turn left', 'Delete', 'More']))
       expect(markup(<OptionsCard />)).toBe('')
@@ -87,7 +87,7 @@ describe('the table of kinds', () => {
     })
 
     it('and several of it have them together', () => {
-      KINDS.push(column)
+      KINDS.unshift(column)
       open(barHouse(), ...all('column', 'c', 'c2'))
       const html = markup(<SelectionBar />)
       expect(html).toContain('2 columns')
@@ -98,7 +98,7 @@ describe('the table of kinds', () => {
     })
 
     it('and a picture is grey only when none of them can take it', () => {
-      KINDS.push(column)
+      KINDS.unshift(column)
       const grey = (...ids: string[]) => {
         open(barHouse(), ...all('column', ...ids))
         toggleChange('column')
@@ -111,11 +111,12 @@ describe('the table of kinds', () => {
     })
 
     it('without its line it has its card', () => {
-      KINDS.push(column)
-      KINDS.pop()
+      const at = KINDS.findIndex(({ thing }) => thing?.kind === 'column')
+      const [own] = KINDS.splice(at, 1)
       open(barHouse(), { kind: 'column', id: 'c' })
       expect(barThing()).toBeNull()
-      KINDS.push(column)
+      KINDS.splice(at, 0, own)
+      KINDS.unshift(column)
     })
   })
 })
@@ -135,10 +136,13 @@ describe('several of one kind', () => {
     expect(names(markup(<SelectionBar />)).join()).not.toContain('Mirror')
   })
 
-  it('of different kinds keep the group’s card', () => {
+  it('of different kinds have it too, with all that goes for any of them', () => {
     open(many(), STAIRS[0], RAILINGS[0])
-    expect(barThing()).toBeNull()
-    expect(markup(<OptionsCard />)).toContain('<h2>2 selected</h2>')
+    expect(barThing()).toMatchObject({ kind: 'several', count: 2 })
+    const html = markup(<SelectionBar />)
+    expect(html).toContain('<strong class="bar-name">2 things</strong>')
+    expect(names(html)).toEqual(['Turn left', 'Turn right', 'Mirror left to right', 'Mirror front to back', 'Duplicate', 'Delete', 'Hide', 'Lock', 'More'])
+    expect(markup(<OptionsCard />)).toBe('')
   })
 
   it('take a picture together: one step, "Mixed" and nothing framed until then', () => {

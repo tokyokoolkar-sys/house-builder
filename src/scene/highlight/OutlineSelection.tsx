@@ -5,6 +5,8 @@ import { useEffect } from 'react'
 import { useHouse } from '../../core/store'
 import { useUI } from '../../core/ui'
 import { followedSources } from '../../features/follow/group'
+import { useRailingEditDraft } from '../../features/railings/railingDrag'
+import { useStairDrag } from '../../features/stairs/stairDrag'
 import { useCutStore } from '../../features/walls/cutStore'
 import { useGhostMeshes } from './ghostMeshes'
 import { useHover } from './hoverStore'
@@ -25,6 +27,9 @@ export function OutlineSelection({ strong, soft }: { strong: OutlineTarget | nul
   const cut = useCutStore((s) => s.cut)
   const hovered = useHover((s) => s.hover)
   const ghost = useGhostMeshes((s) => s.meshes)
+  // v57: a stair and a railing are built anew at each step of a pull, and what they were made of before is no longer in the scene.
+  const stair = useStairDrag((s) => s.drag)
+  const railing = useRailingEditDraft((s) => s.edit)
 
   // An effect, so that the meshes of this very change are mounted when the scene is walked.
   useEffect(() => {
@@ -39,7 +44,7 @@ export function OutlineSelection({ strong, soft }: { strong: OutlineTarget | nul
       strong?.selection.clear()
       soft?.selection.clear()
     }
-  }, [scene, doc, selected, tool, level, cutaway, cut, hovered, ghost, strong, soft])
+  }, [scene, doc, selected, tool, level, cutaway, cut, hovered, ghost, stair, railing, strong, soft])
 
   return null
 }

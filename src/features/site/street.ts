@@ -129,6 +129,9 @@ function road(side: StreetSide, lot: Lot, extent: Box): Road {
   return { ...base, x0: -hx - out, z0: extent.minZ, x1: -hx - out, z1: extent.maxZ }
 }
 
+/** v57: the ground a street along this side takes, its sidewalks with it, whether there is one or not. */
+export const roadAt = (lot: Lot, side: StreetSide): Box => roadBox(road(side, lot, contextExtent(lot)))
+
 /** Removes the closed intervals `cuts` from [from, to]: what is left, in order. */
 function spans(from: number, to: number, cuts: readonly [number, number][]): [number, number][] {
   let left: [number, number][] = from < to ? [[from, to]] : []

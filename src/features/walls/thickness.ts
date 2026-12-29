@@ -1,6 +1,7 @@
 // The rules that set a wall's thickness and where its body sits (SPEC v12 rules 9–11). Pure, except
 // setWallThickness, which makes the one commit.
 import { WALL_THICKNESS } from '../../core/constants'
+import { editEach, given, patched, type Given, type Ids } from '../../core/editEach'
 import { pointInPolygon } from '../../core/geometry'
 import { wallRisesInto } from '../../core/levels'
 import { useHouse } from '../../core/store'
@@ -9,9 +10,6 @@ import { WALL_THICKNESS_MAX, WALL_THICKNESS_MIN, wallSides, wallThickness } from
 import type { DrawOn } from './wallSettings'
 import { roomsFor } from './useRooms'
 import { wallLeftNormalAt, wallLength, wallPointAt } from './wallMath'
-
-/** The thicknesses the card offers as buttons, metres. */
-export const THICKNESS_PICKS = [0.1, 0.15, 0.2, 0.3] as const
 
 /** How far off a face the probe that finds the rooms stands, metres. */
 const PROBE = 0.05
@@ -105,22 +103,15 @@ export function drawnFields({ thickness, drawOn }: { thickness: number; drawOn: 
   return fields
 }
 
-/** Sets the wall's thickness in one commit, keeping its outside face where it is. Nothing when nothing changes. */
-export function setWallThickness(id: Id, thickness: number): boolean {
-  const { doc, commit } = useHouse.getState()
-  const wall = doc.walls[id]
-  if (!wall) return false
-  const next = withThickness(doc, wall, thickness)
-  const same =
-    wallThickness({ thickness: next.thickness }) === wallThickness(wall) && (next.offset ?? 0) === (wall.offset ?? 0)
-  if (same) return false
-  commit('Wall thickness', (draft) => {
-    const target = draft.walls[id]
-    delete target.thickness
-    delete target.offset
+/** Sets the walls' thickness in one commit, each keeping its outside face where it is. Nothing when nothing changes. */
+export function setWallThickness(ids: Ids, thickness: Given<number>): boolean {
+  // Which face is the outside no thickness changes, and the rooms are known for this house.
+  const { doc } = useHouse.getState()
+  const changed = editEach('Wall thickness', 'wall', ids, (wall) => {
+    const next = withThickness(doc, wall, given(thickness, wallThickness(wall)))
+    const same = wallThickness({ thickness: next.thickness }) === wallThickness(wall) && (next.offset ?? 0) === (wall.offset ?? 0)
     // Only the fields that are set: an absent field is the default, and saves as no key at all.
-    if (next.thickness !== undefined) target.thickness = next.thickness
-    if (next.offset !== undefined) target.offset = next.offset
+    return same ? wall : patched(wall, next)
   })
-  return true
+  return changed.length > 0
 }

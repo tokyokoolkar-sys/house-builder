@@ -1,16 +1,15 @@
 // v19: editing the lot's size (SPEC v19 rule 4), one undo step per change.
-import { LOT_STEP } from '../../core/constants'
+import { LOT_MAX, LOT_MIN } from '../../core/constants'
 import { lotOf } from '../../core/lot'
 import { settleLot } from '../../core/minLot'
 import { useHouse } from '../../core/store'
 import type { Lot } from '../../core/types'
+import { sizeText } from '../../scene/typedSize'
 
-/** A side one LOT_STEP up or down from `metres`, landing on the 0.5 m steps (a side off them goes to the next one). */
-export function stepLotSide(metres: number, direction: 1 | -1): number {
-  const steps = metres / LOT_STEP
-  const onStep = Math.abs(steps - Math.round(steps)) < 1e-6
-  const next = onStep ? Math.round(steps) + direction : direction > 0 ? Math.ceil(steps) : Math.floor(steps)
-  return Math.round(next * LOT_STEP * 1e6) / 1e6
+/** What the number of an edge that goes no further says (SPEC v57 rule 13); null for one that does, whose size is enough. */
+export function lotSays(value: number, least: number): string | null {
+  if (value <= least) return `${sizeText(value)}, ${least > LOT_MIN ? 'what is built needs it' : 'the smallest there is'}`
+  return value >= LOT_MAX ? `${sizeText(value)}, the largest there is` : null
 }
 
 /**

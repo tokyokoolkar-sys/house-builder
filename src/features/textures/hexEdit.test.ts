@@ -9,7 +9,7 @@ import { loadCatalog } from '../catalog/catalogList'
 import { sameTexture } from '../catalog/catalogRules'
 import { painted } from '../paint/brush'
 import { loadBrushTexture, setBrushTextureHex, useBrush } from '../paint/brushStore'
-import { pressStreet, setStreetHex } from '../site/streetEdit'
+import { putStreet, setStreetHex } from '../site/streetEdit'
 
 const MEAN: [number, number, number] = [0.2, 0.2, 0.2]
 const wall = (texture?: CatalogTexture): Wall => ({
@@ -112,7 +112,7 @@ describe("the street's switch (SPEC v47 rule 14)", () => {
   it('nothing without a street; off is one step stored as false, on stores none; pressing what it is does nothing', () => {
     setStreetHex(false)
     expect(labels()).toEqual([])
-    pressStreet('top')
+    putStreet('top', 'suburb')
     const steps = house().past.length
     setStreetHex(true)
     expect(house().past.length).toBe(steps)

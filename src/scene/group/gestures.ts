@@ -123,6 +123,8 @@ export function turningRing(): Ring | null {
   if (heldDormer()) return null
   // A column looks the same however it is turned, or takes quarter turns that change nothing; among others it goes round with them.
   if (selected.length === 1 && selected[0].kind === 'column') return null
+  // Nor has a room one, painted or not: only its walls turn it, and it goes round among them.
+  if (selected.every(({ kind }) => kind === 'room')) return null
   const { doc } = useHouse.getState()
   if (ringCache?.doc !== doc || ringCache.selected !== selected) {
     // What moves with the selection leaves out followers' parts (movingClip); hidden or locked, nothing of it has a handle.

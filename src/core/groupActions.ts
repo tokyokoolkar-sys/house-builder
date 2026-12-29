@@ -126,6 +126,9 @@ export function canTurn(doc: HouseDoc, selected: readonly Selection[]): boolean 
   return !isEmptyClip(extractGroup(doc, unfollowed(doc, selected)).clip)
 }
 
+/** Several doors and windows alone: they go with their walls, so there is nothing of them to copy, mirror or keep. */
+export const goWithWalls = (selected: readonly Selection[]) => selected.length > 1 && selected.every(({ kind }) => kind === 'opening')
+
 export const canTurnSelection = () => canTurn(useHouse.getState().doc, useUI.getState().selected)
 
 /**

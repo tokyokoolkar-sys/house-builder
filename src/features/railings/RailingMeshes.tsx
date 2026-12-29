@@ -19,7 +19,7 @@ import { glassUVs } from '../glass/uv'
 import { railingBoxes, type RailingBox } from './railingGeometry'
 import { solidOutlines } from './railingBody'
 import { solidBodyGeometry } from './solidBodyGeometry'
-import { useRailingEditDraft } from './railingDrag'
+import { drawnRailing, useRailingEditDraft } from './railingDrag'
 import { groupBySize, groupGeometry, placeInstances, type SizedGroup } from './railingInstances'
 import { onePaneUnit, unitUserData } from '../../scene/gi/glass/unitData'
 import { GhostOutline } from '../../scene/highlight/GhostOutline'
@@ -205,7 +205,7 @@ export function RailingMeshes() {
   const pickable = selecting || tool === 'measure'
   // v42 (R2-R5): each solid railing's body fitted to the house it stands in (the walls under it, the edge it stands by).
   const view = useView((v) => v)
-  const shown = Object.values(railings).map((railing) => (edit?.railing.id === railing.id ? edit.railing : railing))
+  const shown = Object.values(railings).map((railing) => drawnRailing(edit, railing))
   const bodies = useMemo(
     () => new Map(shown.filter((r) => r.kind === 'solid').map((r) => [r.id, bodyOf(view, r)])),
     [view, edit], // eslint-disable-line react-hooks/exhaustive-deps

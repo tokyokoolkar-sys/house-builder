@@ -1,5 +1,5 @@
 // Walls on storeys: where they are drawn, which ones answer the pointer, and where the tools work.
-import { BoxGeometry, Mesh, MeshBasicMaterial, MeshStandardMaterial, SphereGeometry, Vector3, type Object3D } from 'three'
+import { Box3, Mesh, MeshBasicMaterial, MeshStandardMaterial, SphereGeometry, Vector3, type Group, type Object3D } from 'three'
 import { act } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { SLAB_THICKNESS, WALL_CUT_HEIGHT } from '../../core/constants'
@@ -268,10 +268,10 @@ describe('drawing upstairs', () => {
 
     await rig.send('Down', [-2, base, 0], 1)
     await rig.send('Move', [2, base, 0], 1)
-    const ghost = rig.find(isMesh).filter((m) => m.material instanceof MeshBasicMaterial && m.geometry instanceof BoxGeometry)
-    const box = worldBox(ghost[0])
-    expect((box.min.y + box.max.y) / 2).toBeCloseTo(base + UPPER_HEIGHT / 2)
-    expect(box.max.y - box.min.y).toBeCloseTo(UPPER_HEIGHT, 1)
+    // v57: it is the wall itself.
+    const [ghost] = rig.find((o): o is Group => o.name === 'wall-ghost')
+    const box = new Box3().setFromObject(ghost)
+    expect([box.min.y, box.max.y]).toEqual([expect.closeTo(base), expect.closeTo(base + UPPER_HEIGHT)])
     expect(labelHeight()).toBeCloseTo(base + UPPER_HEIGHT + LABEL_LIFT)
   })
 

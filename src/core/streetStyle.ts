@@ -1,7 +1,7 @@
 // v53 (SPEC v53 rules 20, 21): the kinds of street, and which one a street is of.
 import type { StreetContext, StreetStyle } from './types'
 
-/** In the order the Site card shows them. The first is what a new street is, and is saved as no style. */
+/** In the order the pictures show them. The first is what a new street is, and is saved as no style. */
 export const STREET_STYLES: readonly StreetStyle[] = ['suburb', 'dutch', 'japanese', 'village']
 
 export const styleOf = (context: Pick<StreetContext, 'style'>): StreetStyle => context.style ?? STREET_STYLES[0]

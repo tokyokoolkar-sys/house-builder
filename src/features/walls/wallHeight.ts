@@ -1,15 +1,17 @@
 // The heights a selected wall can take (v5 tall walls): from its level's wall height up to the
 // top of the stack, in tenths of a metre, stopping exactly at every level top on the way.
 // v17: and down to LOW_WALL_MIN below it, as a low wall (SPEC v17 rule 8).
-import { LOW_WALL_MIN, SLAB_THICKNESS, WALL_HEIGHT_STEP } from '../../core/constants'
+import { LOW_WALL_MIN } from '../../core/constants'
 import { distance } from '../../core/geometry'
 import { bottomOf, levelBase, levelHeight, levelIndex, levelName, levelTop, stackTop, wallTop } from '../../core/levels'
 import { WALL_NEEDS_HEIGHT } from '../../core/standing'
+import { listOf, reasonOf, refusedText, type Ids } from '../../core/editEach'
+import { isLocked } from '../../core/lockFlags'
 import { useHouse } from '../../core/store'
 import type { HouseDoc, Id, Opening, Vec2, Wall } from '../../core/types'
 import { useUI } from '../../core/ui'
 import { arcOf } from './arc'
-import { raiseWall } from './graph'
+import { edited, raisedWall, raiseWall } from './graph'
 import { holesOf } from '../openings/runs'
 
 const SAME = 1e-6
@@ -33,51 +35,12 @@ export const heightRange = (doc: HouseDoc, wall: Wall): [min: number, max: numbe
   tidy(stackTop(doc) - levelBase(doc, wall.levelId)),
 ]
 
-/**
- * The heights inside a slab: from a level's wall top up to the floor of the level above it (v6), as
- * metres from the wall's floor. A wall ending there would end inside the slab, so the stepper hops over.
- * v13: a level with a base of its own has its slab right under its floor, wherever the level below ends.
- */
-function slabZones(doc: HouseDoc, wall: Wall): { from: number; to: number }[] {
-  const base = levelBase(doc, wall.levelId)
-  return doc.levels.slice(levelIndex(doc, wall.levelId) + 1).map(({ id, base: own }, i, above) => {
-    const below = above[i - 1]?.id ?? wall.levelId
-    const from = own === undefined ? levelTop(doc, below) : levelBase(doc, id) - SLAB_THICKNESS
-    return { from: tidy(from - base), to: tidy(levelBase(doc, id) - base) }
-  })
-}
-
-/** One press of the stepper: a tenth up or down, held back at a level top it would pass, and never ending in a slab. */
-export function steppedHeight(doc: HouseDoc, wall: Wall, direction: 1 | -1): number {
-  const now = wallTop(doc, wall)
-  const [min, max] = heightRange(doc, wall)
-  let next = tidy(now + direction * WALL_HEIGHT_STEP)
-  const zone = slabZones(doc, wall).find(({ from, to }) => next > from + SAME && next <= to + SAME)
-  if (zone) next = direction > 0 ? tidy(zone.to + WALL_HEIGHT_STEP) : zone.from
-  const passed = stops(doc, wall).filter(
-    ({ height }) => (height - now) * direction > SAME && (next - height) * direction > -SAME,
-  )
-  const stop = direction > 0 ? passed[0] : passed.at(-1)
-  return Math.min(max, Math.max(min, stop?.height ?? next))
-}
-
 const stopAt = (doc: HouseDoc, wall: Wall, height: number) =>
   stops(doc, wall).find((stop) => Math.abs(stop.height - height) <= SAME)
 
 /** Tenths of a metre, or hundredths where a drag left it at 0.05: "2.8 m", "2.85 m". */
-export const shownHeight = (metres: number): string =>
+const shownHeight = (metres: number): string =>
   `${Math.abs(metres * 10 - Math.round(metres * 10)) < 1e-6 ? metres.toFixed(1) : metres.toFixed(2)} m`
-
-/** The height as the card shows it. */
-export function heightText(doc: HouseDoc, wall: Wall): string {
-  const top = wallTop(doc, wall)
-  const metres = shownHeight(top)
-  const own = levelHeight(doc, wall.levelId)
-  if (top < own - SAME) return `Low · ${metres}`
-  if (top <= own + SAME) return `Level · ${metres}`
-  const stop = stopAt(doc, wall, top)
-  return stop ? `${levelName(doc, stop.levelId)} top · ${metres}` : metres
-}
 
 /** v57 (SPEC v57 rule 14): "Upstairs top, 5.7 m" on the top of a storey above, which a wall let go there is tied to; null anywhere else. */
 export function stopText(doc: HouseDoc, wall: Wall, height: number): string | null {
@@ -158,43 +121,96 @@ export function wallRun(doc: HouseDoc, id: Id): Wall[] {
   return [...run.values()]
 }
 
-/** What giving the wall this height would do: the house after it, a reason it cannot, or null when nothing changes. */
-function planWallHeight(doc: HouseDoc, id: Id, height: number): { doc: HouseDoc } | { error: string } | null {
-  const wall = doc.walls[id]
-  if (!wall) return null
+const LOCKED_PIECE = 'Another part of this wall is locked'
+
+/** What the wall is to be, in metres from its level's floor, asked of the house as it is by then; or why it cannot. */
+type HeightOf = (wall: Wall, doc: HouseDoc) => number | string
+
+/**
+ * The house after the wall and the rest of its run have that height, a reason they cannot, or null when nothing changes. `was` is the
+ * house before any wall changed: a wall still as it was there has its openings there, and that house is read already.
+ */
+function withWallHeight(doc: HouseDoc, was: HouseDoc, wall: Wall, run: readonly Wall[], heightOf: HeightOf, raise: typeof raiseWall): HouseDoc | string | null {
+  const height = heightOf(wall, doc)
+  if (typeof height === 'string') return height
   const fields = fieldsFor(doc, wall, height)
   if (fields.height === wall.height && fields.heightTo === wall.heightTo && fields.low === wall.low) return null
+  // v57: the run is one wall for its height, and what is locked of it stays as it is, so all of it does.
+  if (run.some((piece) => piece.id !== wall.id && isLocked(doc, 'wall', piece))) return LOCKED_PIECE
   let next = doc
-  for (const piece of wallRun(doc, id)) {
-    const problem = heightProblem(doc, piece, wallTop(doc, { ...piece, height: fields.height, heightTo: fields.heightTo, low: fields.low }))
-    if (problem) return { error: problem }
-    const result = raiseWall(next, piece.id, fields)
-    if ('error' in result) return { error: result.error }
+  for (const piece of run) {
+    const problem = heightProblem(was.walls[piece.id] === piece ? was : doc, piece, wallTop(doc, { ...piece, height: fields.height, heightTo: fields.heightTo, low: fields.low }))
+    if (problem) return problem
+    const result = raise(next, piece.id, fields)
+    if ('error' in result) return result.error
     if ('doc' in result) next = result.doc
   }
-  return next === doc ? null : { doc: next }
+  return next === doc ? null : next
 }
 
-/** Why the wall (with its run) cannot be this tall, as a toast says it, or null when it can. For a drag's preview. */
-export function wallHeightProblem(doc: HouseDoc, id: Id, height: number): string | null {
-  const plan = planWallHeight(doc, id, height)
-  return plan && 'error' in plan ? plan.error : null
+interface Plan {
+  doc: HouseDoc
+  /** a reason for each wall that stays as it was */
+  refused: Map<Id, string>
+}
+
+/** Those walls given their heights in turn, each run once, by `raise`; as far as the first refused where that is all one asks. */
+function inTurn(doc: HouseDoc, ids: readonly Id[], heightOf: HeightOf, raise: typeof raiseWall, toFirst = false): Plan {
+  const plan: Plan = { doc, refused: new Map() }
+  const done = new Set<Id>()
+  for (const id of ids) {
+    if (done.has(id) || !Object.hasOwn(plan.doc.walls, id)) continue
+    const run = wallRun(plan.doc, id)
+    for (const piece of run) done.add(piece.id)
+    const next = withWallHeight(plan.doc, doc, plan.doc.walls[id], run, heightOf, raise)
+    if (typeof next === 'string') run.forEach(({ id: piece }) => ids.includes(piece) && plan.refused.set(piece, next))
+    else if (next) plan.doc = next
+    if (toFirst && plan.refused.size > 0) break
+  }
+  return plan
 }
 
 /**
- * Gives the wall (with the rest of its run) this height: one commit, or none when nothing changes
- * or a rule refuses it. Rising into a level splits walls there as drawing would (raiseWall).
+ * The same with the house looked over once, after them all: that takes longest, and a storey of walls held by one arrow is asked at
+ * every step. `problem`: what is wrong then.
  */
-export function setWallHeight(id: Id, height: number): void {
+function atOnce(doc: HouseDoc, ids: readonly Id[], heightOf: HeightOf, toFirst = false): Plan & { problem: string | null } {
+  const plan = inTurn(doc, ids, heightOf, raisedWall, toFirst)
+  if (plan.doc === doc || (toFirst && plan.refused.size > 0)) return { ...plan, problem: null }
+  const all = edited(doc, plan.doc)
+  return { ...plan, problem: 'error' in all ? all.error : null }
+}
+
+/**
+ * Why the walls (each with its run) cannot all be this tall, as a toast says it, or null when they can. For a drag's preview: the last is
+ * asked first and then the others in turn as far as one that cannot, which is whose reason is given (SPEC v57 rule 26, reasonOf).
+ */
+export function wallHeightProblem(doc: HouseDoc, ids: Ids, height: HeightOf | number): string | null {
+  const all = listOf(ids)
+  const { refused, problem } = atOnce(doc, [...all.slice(-1), ...all.slice(0, -1)], typeof height === 'function' ? height : () => height, true)
+  const [reason = problem] = refused.values()
+  return reason
+}
+
+/**
+ * Gives the walls (each with the rest of its run) this height, or v57 what it is worked out to be for each: one commit, or none when
+ * nothing changes; what a rule refuses stays as it was, and one toast says why. Rising into a level splits walls there as drawing
+ * would (raiseWall).
+ */
+export function setWallHeight(ids: Ids, height: HeightOf | number): void {
   const { doc, commit } = useHouse.getState()
-  const plan = planWallHeight(doc, id, height)
-  if (!plan) return
-  if ('error' in plan) return useUI.getState().toast(plan.error)
-  commit('Wall height', (draft) => {
-    draft.walls = plan.doc.walls
-    draft.openings = plan.doc.openings
-    draft.shapes = plan.doc.shapes
-    // v13: a split member wall stays in its repeat.
-    draft.repeats = plan.doc.repeats
-  })
+  const all = listOf(ids)
+  const heightOf = typeof height === 'function' ? height : () => height
+  const together = atOnce(doc, all, heightOf)
+  // Only where they cannot all be is each looked over by itself, to know which.
+  const plan = together.problem === null ? together : inTurn(doc, all, heightOf, raiseWall)
+  if (plan.doc !== doc)
+    commit('Wall height', (draft) => {
+      draft.walls = plan.doc.walls
+      draft.openings = plan.doc.openings
+      draft.shapes = plan.doc.shapes
+      // v13: a split member wall stays in its repeat.
+      draft.repeats = plan.doc.repeats
+    })
+  if (plan.refused.size > 0) useUI.getState().toast(refusedText([...plan.refused.values()], all.length, reasonOf(plan.refused, all)))
 }

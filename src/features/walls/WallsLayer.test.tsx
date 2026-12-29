@@ -279,24 +279,30 @@ describe('drawing tools', () => {
     expect([markers[0].position.x, markers[0].position.z]).toEqual([2, -1])
   })
 
+  const CHALK = '#f3efe6'
+  /** The colours over the ghost's finishes, each once. */
+  const ghostTints = () => {
+    const tints = new Set<string>()
+    store.getState().scene.traverse((group) => {
+      if (group.name !== 'wall-ghost') return
+      group.traverse((o) => {
+        if (o instanceof THREE.Mesh) for (const material of [o.material].flat() as THREE.MeshStandardMaterial[]) tints.add(`#${material.color.getHexString()}`)
+      })
+    })
+    return [...tints]
+  }
+
   it('shows a ghost while dragging, red where the wall cannot go', async () => {
     setUp('wall', addOpening(docWith({ w: [-2, 0, 2, 0] }), 'door', 'w', 2))
     await mount()
-    const ghostColors = () => {
-      const colors: string[] = []
-      store.getState().scene.traverse((o) => {
-        if (!(o instanceof THREE.Mesh) || !(o.geometry instanceof THREE.BoxGeometry)) return
-        if (o.material instanceof THREE.MeshBasicMaterial) colors.push(`#${o.material.color.getHexString()}`)
-      })
-      return colors
-    }
     await send('Down', [0, 0, -2], 1)
     await send('Move', [0, 0, -1], 1)
-    expect(ghostColors()).toEqual([COLOR_POP])
+    // v57: it is the wall itself, in its own finish.
+    expect(ghostTints()).toEqual([CHALK])
     await send('Move', [0, 0, 2], 1)
-    expect(ghostColors()).toEqual(['#e5484d'])
+    expect(ghostTints()).toEqual(['#e5484d'])
     await send('Up', [0, 0, 2])
-    expect(ghostColors()).toEqual([])
+    expect(ghostTints()).toEqual([])
   })
 
   it('shows red and says why for a wall that would meet another too sharply', async () => {
@@ -304,13 +310,7 @@ describe('drawing tools', () => {
     await mount()
     await send('Down', [-2, 0, 0], 1)
     await send('Move', [2, 0, 1], 1, true)
-    const colours: string[] = []
-    store.getState().scene.traverse((o) => {
-      if (o instanceof THREE.Mesh && o.geometry instanceof THREE.BoxGeometry && o.material instanceof THREE.MeshBasicMaterial) {
-        colours.push(`#${o.material.color.getHexString()}`)
-      }
-    })
-    expect(colours).toEqual(['#e5484d'])
+    expect(ghostTints()).toEqual(['#e5484d'])
     await send('Up', [2, 0, 1], 0, true)
     expect(useHouse.getState().canUndo).toBe(false)
     expect(useUI.getState().toasts.map((t) => t.message)).toEqual(["Walls can't meet at less than 30°"])
