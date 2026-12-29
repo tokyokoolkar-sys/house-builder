@@ -224,10 +224,26 @@
   background: var(--sage);
 }
 
-/* The browser's own bar is white, and squares off the round corners at its side. */
-.hud :is(.bar-more, .bar-wide, .bar-pop, .top-panel, .level-card) {
-  scrollbar-width: thin;
-  scrollbar-color: var(--ink-soft) transparent;
+/* The browser's own bar is white, and it and its arrows stand in the round corners: this one has none, and ends before them. */
+.hud :is(.bar-more, .bar-wide, .bar-pop, .top-panel, .level-card)::-webkit-scrollbar {
+  width: 12px;
+}
+
+.hud :is(.bar-more, .bar-wide, .bar-pop, .top-panel, .level-card)::-webkit-scrollbar-track {
+  margin-block: 14px;
+}
+
+.hud :is(.bar-more, .bar-wide, .bar-pop, .top-panel, .level-card)::-webkit-scrollbar-thumb {
+  border: 3px solid transparent;
+  border-radius: 6px;
+  background: var(--ink-soft) padding-box;
+}
+
+@supports not selector(::-webkit-scrollbar) {
+  .hud :is(.bar-more, .bar-wide, .bar-pop, .top-panel, .level-card) {
+    scrollbar-width: thin;
+    scrollbar-color: var(--ink-soft) transparent;
+  }
 }
 
 /* More stands where the card of anything else stands, and over the row of tools where that would run into it. */
@@ -565,6 +581,10 @@
 
 .hud .strip-remove {
   min-width: 72px;
+}
+
+.strip-head:has(.strip-remove) :is(.bar-button, .strip-close) {
+  flex: none;
 }
 
 /* The names it jumps to, and how much one click takes: they may go on to a line of their own. */

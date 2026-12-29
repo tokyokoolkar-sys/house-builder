@@ -1,6 +1,6 @@
 // v57 (SPEC v57 rule 15): what of the page the numbers in the scene keep clear of, as it stands on screen.
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { inTheWay, layout, measured } from './barLayout'
+import { inTheWay, layout, measured, messagesChanged } from './barLayout'
 
 class Box {
   offsetParent: Box | null = null
@@ -111,7 +111,7 @@ it('with no free place at all the top bar’s panel ends higher, until the messa
   expect(hud.set['--menu-end']).toBe('662px')
   expect(layout.message).toEqual({ left: 360, top: 674, right: 920, bottom: 716 })
   messages.childElementCount = 0
-  add('card', new Box(0, 0, 0, 0))
+  messagesChanged()
   expect([layout.message, hud.set['--menu-end']]).toEqual([null, undefined])
 })
 

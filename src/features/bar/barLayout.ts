@@ -154,12 +154,16 @@ function measure(): void {
   placeMessages(hud)
 }
 
+/** There are other messages than before. */
+export const messagesChanged = (): void => measure()
+
 /** The ref of one of the parts: from then on its size, and that it is there, count. */
 export const measured = (part: Part) => (element: HTMLElement | null) => {
   if (!element) return
   observer ??= new ResizeObserver(measure)
   elements.set(part, element)
-  observer.observe(element)
+  // The messages are given their width here: watched, each time would call the next. Toasts says when there are others.
+  if (part !== 'messages') observer.observe(element)
   measure()
   return () => {
     observer?.unobserve(element)
