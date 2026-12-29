@@ -49,7 +49,7 @@ const VIEWS = {
   floor: { way: [-0.5, 0.9, 1], around: [[-0.6, 0, -0.45], [0.6, 0, 0.45]], fov: 30, share: 1, fills: true, upstairs: true },
   'floor-opening': { way: [-0.5, 0.9, 1], around: [[-1.5, -0.2, -1.1], [1.5, 0, 1.1]], fov: 30, upstairs: true },
   roof: { way: [-1, 0.5, 0.95], around: [[-2.2, 0, -1.5], [2.2, 4.4, 1.5]], fov: 25 },
-  dormer: { way: [-0.75, 0.42, 1], around: [[-1.2, 2.6, 0.2], [1.2, 4.5, 2.1]], fov: 25, fills: true },
+  dormer: { way: [-0.6, 0.4, 1], around: [[-1.15, 2.6, -0.5], [1.15, 4.6, 2.1]], fov: 25, glass: 0.75, fills: true },
   column: { way: [-0.5, 0.75, 1], around: [[-0.2, 0, -0.2], [0.2, 0.7, 0.2]], fov: 25 },
   furniture: { way: [-0.55, 0.5, 1], fov: 25 },
   // More from the foot and from above, which shows how wide it is.
@@ -81,6 +81,8 @@ const VIEWS = {
 }
 /** The rooms whose pieces are white or give light, which cream hides: before a wall and on a floor of this colour, by what is seen of it. */
 const WALLS = { Kitchen: '#b9b4aa', Bath: '#b9b4aa', Lighting: '#5f564d' }
+/** Colours no further apart than this are bare ground alone, which the occlusion darkens a little. */
+const EMPTY = 16
 /** what clear glass is coloured in the pictures */
 const GLASS = '#3f9fa3'
 /** a picture of the sheet, in its pixels, and how many of a strip go on a line */
@@ -495,18 +497,25 @@ async function prepare(clear) {
   return `#${cream.getHexString()}`
 }
 
-/** The photograph brought down to size, as WebP; and its four corners, which must be bare ground. */
+/** The photograph brought down to size, as WebP; its four corners, which must be bare ground; and how far its colours lie apart. */
 async function reduce(png, width, height, quality, most) {
   const image = await createImageBitmap(await (await fetch(`data:image/png;base64,${png}`)).blob(), { resizeWidth: width, resizeHeight: height, resizeQuality: 'high' })
   const canvas = new OffscreenCanvas(width, height)
   const drawing = canvas.getContext('2d')
   drawing.drawImage(image, 0, 0)
   const corners = [[1, 1], [width - 2, 1], [1, height - 2], [width - 2, height - 2]].map(([x, y]) => [...drawing.getImageData(x, y, 1, 1).data.slice(0, 3)])
+  const { data } = drawing.getImageData(0, 0, width, height)
+  const [low, high] = [[255, 255, 255], [0, 0, 0]]
+  data.forEach((value, i) => {
+    if (i % 4 === 3) return
+    low[i % 4] = Math.min(low[i % 4], value)
+    high[i % 4] = Math.max(high[i % 4], value)
+  })
   let blob = await canvas.convertToBlob({ type: 'image/webp', quality })
   // Gravel and leaves take far more than the rest, and show no loss at the strip's size.
   for (let less = quality - 0.1; blob.size > most && less > 0.3; less -= 0.1) blob = await canvas.convertToBlob({ type: 'image/webp', quality: less })
   const bytes = new Uint8Array(await blob.arrayBuffer())
-  return { corners, webp: btoa(bytes.reduce((text, byte) => text + String.fromCharCode(byte), '')) }
+  return { corners, spread: Math.max(...high.map((value, k) => value - low[k])), webp: btoa(bytes.reduce((text, byte) => text + String.fromCharCode(byte), '')) }
 }
 
 /** The pictures side by side, each strip on lines of its own. */
@@ -571,7 +580,9 @@ async function draw({ send, run, lost }, { strip, look, file, group }, cream) {
     png = next
   }
   if (lost()) throw new Error(lost())
-  const { corners, webp } = await run(reduce, png, WIDTH, HEIGHT, QUALITY, MOST)
+  const { corners, spread, webp } = await run(reduce, png, WIDTH, HEIGHT, QUALITY, MOST)
+  // A file changed while the dev server runs is served under a new address: the page then has another store than this script, which fills its own.
+  if (spread < EMPTY) throw new Error(`${file} is empty. If a file was changed since the dev server was started, start it again`)
   const ground = cream.match(/\w\w/g).map((part) => parseInt(part, 16))
   if (!view.fills && !view.lot && !(group in WALLS) && corners.some((corner) => corner.some((value, i) => Math.abs(value - ground[i]) > 2))) throw new Error(`${file}: its corners are ${JSON.stringify(corners)}, not the page's ${cream}`)
   const bytes = Buffer.from(webp, 'base64')
