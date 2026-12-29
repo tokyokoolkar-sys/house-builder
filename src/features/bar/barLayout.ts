@@ -5,13 +5,15 @@ import { SIDE_GAP, type ScreenRect } from './barPlace'
 import type { ScreenPoint } from './panelPlace'
 
 /** What of the page the bar goes by; the whole overlay is the window. v57: the old card, the texture panel and what opens out of the bar are only in the way of the numbers. */
-type Part = 'hud' | 'top' | 'levels' | 'tools' | 'strip' | 'more' | 'bar' | 'card' | 'textures' | 'pop'
+type Part = 'hud' | 'top' | 'levels' | 'tools' | 'strip' | 'more' | 'wide' | 'bar' | 'card' | 'textures' | 'pop'
 
 export interface BarLayout {
   bar: { width: number; height: number }
   view: { width: number; height: number }
   /** the right end of the storeys, or of More */
   left: number
+  /** v57: the left end of the wide panel, or of the window's right edge */
+  right: number
   /** the bottom of the top bar */
   ceiling: number
   /** the top of the row of tools, or of the strip over it */
@@ -22,7 +24,7 @@ export interface BarLayout {
   pop: ScreenRect | null
 }
 
-export const layout: BarLayout = { bar: { width: 0, height: 0 }, view: { width: 0, height: 0 }, left: 0, ceiling: 0, floor: 0, panels: [], pop: null }
+export const layout: BarLayout = { bar: { width: 0, height: 0 }, view: { width: 0, height: 0 }, left: 0, right: 0, ceiling: 0, floor: 0, panels: [], pop: null }
 
 /** between things that stand over one another */
 const GAP = 12
@@ -34,7 +36,7 @@ let barAt: { x: number; y: number } | null = null
 
 const right = (element: HTMLElement | undefined) => (element ? element.offsetLeft + element.offsetWidth : 0)
 
-const PANELS = ['top', 'levels', 'tools', 'strip', 'more', 'card', 'textures'] as const
+const PANELS = ['top', 'levels', 'tools', 'strip', 'more', 'wide', 'card', 'textures'] as const
 
 /** An element from the corner of one it lies in; its own offsets, for what grows in is not yet as large on screen as it will be. */
 function rectIn(element: HTMLElement, corner: HTMLElement): ScreenRect {
@@ -52,6 +54,7 @@ function measure(): void {
   layout.ceiling = top ? top.offsetTop + top.offsetHeight : 0
   layout.floor = strip?.offsetTop ?? tools?.offsetTop ?? height
   layout.left = Math.max(right(elements.get('levels')), right(elements.get('more')))
+  layout.right = elements.get('wide')?.offsetLeft ?? width
   layout.bar = { width: bar?.offsetWidth ?? 0, height: bar?.offsetHeight ?? 0 }
   layout.panels = PANELS.flatMap((part) => elements.get(part) ?? []).map((element) => rectIn(element, hud))
   const pop = elements.get('pop')
@@ -61,7 +64,7 @@ function measure(): void {
   const over = height - layout.floor + GAP + (docked ? layout.bar.height + GAP : 0)
   hud.style.setProperty('--above-bar', `${over}px`)
   // Where the bar does not fit in one row beside More it goes on in a second (bar.css).
-  hud.style.setProperty('--bar-room', `${width - layout.left - 2 * SIDE_GAP}px`)
+  hud.style.setProperty('--bar-room', `${layout.right - layout.left - 2 * SIDE_GAP}px`)
 }
 
 /** The ref of one of the parts: from then on its size, and that it is there, count. */

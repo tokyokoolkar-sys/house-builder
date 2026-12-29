@@ -31,7 +31,7 @@ describe('what has a bar', () => {
   })
 
   it('is nothing else: other things, several of them, another tool and View mode', () => {
-    open(barHouse(), { kind: 'wall', id: 'w' })
+    open(followedHouse(), { kind: 'floor', id: 'f' })
     expect(barThing()).toBeNull()
     open(barHouse(), { kind: 'stair', id: 's' }, { kind: 'railing', id: 'r' })
     expect(barThing()).toBeNull()

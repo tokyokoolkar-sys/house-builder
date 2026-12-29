@@ -7,6 +7,8 @@ import { useHouse } from '../core/store'
 import type { Selection, ToolId } from '../core/types'
 import { emitToolKey, subscribeToolKey } from '../core/toolKeys'
 import { useUI } from '../core/ui'
+import { SelectionBar } from '../features/bar/SelectionBar'
+import { markup } from '../features/bar/testBar'
 import { addOpening, docWith } from '../features/walls/testDocs'
 import { CARD_ACTIONS } from './cardActions'
 import { TurnButton } from './DraftButtons'
@@ -94,12 +96,13 @@ describe('Turn (R) for a finger', () => {
 })
 
 describe('Cancel while placing', () => {
-  it('is shown only while a group is being placed', () => {
+  it('is shown only while a group is being placed; v57: in the bar for a wall', () => {
     useUI.getState().setSelected([wallA])
-    expect(card('select')).not.toContain('Cancel placing')
+    const bar = () => labels(markup(<SelectionBar />))
+    expect(bar()).not.toContain('Cancel placing')
     run('Duplicate')
-    expect(card('select')).toContain('Cancel placing')
+    expect(bar()).toContain('Cancel placing')
     cancelPlacing()
-    expect(card('select')).not.toContain('Cancel placing')
+    expect(bar()).not.toContain('Cancel placing')
   })
 })

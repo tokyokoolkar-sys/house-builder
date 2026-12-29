@@ -13,9 +13,10 @@ import { useRailingSettings } from '../railings/railingSettings'
 import { newFollower } from '../follow/pairs'
 import { screenFacade } from '../railings/screen/screenFace'
 import { useStairSettings } from '../stairs/stairSettings'
+import { useWallSettings } from '../walls/wallSettings'
 
 export function markup(element: ReactElement): string {
-  const restore = [useHouse, useUI, useBar, usePlacing, useRailingSettings, useStairSettings, useRailingDraft].map((store) => {
+  const restore = [useHouse, useUI, useBar, usePlacing, useRailingSettings, useStairSettings, useRailingDraft, useWallSettings].map((store) => {
     const first = store.getInitialState() as object
     const saved = { ...first }
     Object.assign(first, store.getState())

@@ -3,7 +3,7 @@
 // the counts line. Every change is one undo step (facadeEdit). v36 rule 14: the same card serves a screen railing, its
 // host; a screen takes only pattern presets, has no gap (its cells stand centred), no openings and no compass point
 // (it faces both ways).
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { FACADE, FACADE_PATTERN as L } from '../../../core/constants'
 import { useHouse } from '../../../core/store'
 import type { FacadePattern } from '../../../core/types'
@@ -37,6 +37,38 @@ import { PRESETS, presetOf } from './presets'
 import { RuleStack } from './RuleStack'
 import './pattern.css'
 
+/** Every preset by group, and None for a wall's side. */
+export function FacadeChoices({ host, onPicked }: { host: PatternHost; onPicked: () => void }) {
+  const facade = useHouse((s) => hostLayer(s.doc, host))
+  const current = presetOf(facade)
+  const pick = (preset: string | null) => {
+    onPicked()
+    if (preset !== null) setHostPreset(host, preset)
+    else if (host.kind === 'wall') setFacadeKind(host.wallId, host.side, null)
+  }
+  return (
+    <div className="pc-picker-panel">
+      {!hostTakesNone(host) ? null : (
+        <button type="button" className="pc-choice pc-none" aria-pressed={!facade} onClick={() => pick(null)}>
+          None
+        </button>
+      )}
+      {hostPresetGroups(host).map((group) => (
+        <div key={group} className="pc-picker-section" role="group" aria-label={group}>
+          <span className="pc-group-label">{group}</span>
+          <div className="pc-picker-grid">
+            {PRESETS.filter((preset) => preset.group === group).map((preset) => (
+              <button key={preset.name} type="button" className="pc-choice" aria-pressed={preset === current} onClick={() => pick(preset.name)}>
+                {preset.name}
+              </button>
+            ))}
+          </div>
+        </div>
+      ))}
+    </div>
+  )
+}
+
 /**
  * The facade picker for one host (rule 10): the current choice, opening onto None and every preset by group. A screen
  * (rule 14) is offered its patterns only: no None (it is its pattern) and no old kinds (they need a wall).
@@ -46,11 +78,6 @@ export function FacadePicker({ host, label }: { host: PatternHost; label: string
   const facade = useHouse((s) => hostLayer(s.doc, host))
   const current = presetOf(facade)
   const name = !facade ? 'None' : (current?.name ?? 'Pattern')
-  const pick = (preset: string | null) => {
-    setOpen(false)
-    if (preset !== null) setHostPreset(host, preset)
-    else if (host.kind === 'wall') setFacadeKind(host.wallId, host.side, null)
-  }
   return (
     <div
       className="pc-picker"
@@ -70,25 +97,7 @@ export function FacadePicker({ host, label }: { host: PatternHost; label: string
         </span>
       </button>
       {open ? (
-        <div className="pc-picker-panel">
-          {!hostTakesNone(host) ? null : (
-            <button type="button" className="pc-choice pc-none" aria-pressed={!facade} onClick={() => pick(null)}>
-              None
-            </button>
-          )}
-          {hostPresetGroups(host).map((group) => (
-            <div key={group} className="pc-picker-section" role="group" aria-label={group}>
-              <span className="pc-group-label">{group}</span>
-              <div className="pc-picker-grid">
-                {PRESETS.filter((preset) => preset.group === group).map((preset) => (
-                  <button key={preset.name} type="button" className="pc-choice" aria-pressed={preset === current} onClick={() => pick(preset.name)}>
-                    {preset.name}
-                  </button>
-                ))}
-              </div>
-            </div>
-          ))}
-        </div>
+        <FacadeChoices host={host} onPicked={() => setOpen(false)} />
       ) : null}
     </div>
   )
@@ -156,7 +165,7 @@ const BAND_EDGES: [keyof PatternBand, string][] = [
 ]
 const FACE_POSITION = { min: -100, max: 100, step: 0.01 }
 
-function PatternControls({ host, pattern, face }: { host: PatternHost; pattern: FacadePattern; face: PatternFace }) {
+function PatternNumbers({ host, pattern, face }: { host: PatternHost; pattern: FacadePattern; face: PatternFace }) {
   const gap = useHouse((s) => hostLayer(s.doc, host)?.gap ?? FACADE.gap.default)
   // A screen's cells stand centred on its line, and it has no openings: no gap, no "At openings" (rule 14).
   const wall = host.kind === 'wall' ? host : null
@@ -174,9 +183,9 @@ function PatternControls({ host, pattern, face }: { host: PatternHost; pattern: 
           label="Fit"
           value={pattern.fit}
           options={[
-            ['fixed', 'Fixed size'],
-            ['stretch', 'Stretch to fit'],
-            ['count', 'Count'],
+            ['fixed', FITS.fixed],
+            ['stretch', FITS.stretch],
+            ['count', FITS.count],
           ]}
           onChange={(fit) => set('Facade fit', withFit(fit))}
         />
@@ -242,10 +251,34 @@ function PatternControls({ host, pattern, face }: { host: PatternHost; pattern: 
           <CardNumber bare label="Gap" value={gap} rule={{ min: FACADE.gap.min, max: FACADE.gap.max, step: 0.01 }} format={metres(2)} onCommit={(value) => setFacadeNumber(wall.wallId, wall.side, 'gap', value)} />
         </CardRow>
       ) : null}
-      <RuleStack host={host} pattern={pattern} face={face} />
     </>
   )
 }
+
+type SectionName = 'Layout' | 'Rules'
+
+/** v57 (DECISIONS v37 Q3): one of the panel's two sections, of which one is open at a time. */
+function Section({ name, note, open, onOpen, children }: { name: SectionName; note: string; open: boolean; onOpen: (name: SectionName | null) => void; children: ReactNode }) {
+  return (
+    <section className="pc-section">
+      <h3>
+        <button type="button" className="pc-section-head" aria-expanded={open} onClick={() => onOpen(open ? null : name)}>
+          <span>{name}</span>
+          <span className="pc-meta">{note}</span>
+          <span className="pc-chevron" aria-hidden="true">
+            ▾
+          </span>
+        </button>
+      </h3>
+      {/* Kept while closed: a rule half set up is there again. */}
+      <div hidden={!open}>
+        <div className="pc-body">{children}</div>
+      </div>
+    </section>
+  )
+}
+
+const FITS: Record<FacadePattern['fit'], string> = { fixed: 'Fixed size', stretch: 'Stretch to fit', count: 'Count' }
 
 /**
  * v38 (SPEC v38 rule 15): "Wrap round corners", off by default. On, the pattern runs on round every corner of the chain
@@ -268,6 +301,7 @@ function WrapSwitch({ wallId, side, faces }: { wallId: string; side: 'left' | 'r
  * straight one's; a face curving too tightly to carry a pattern says so.
  */
 export function PatternCard({ host }: { host: PatternHost }) {
+  const [section, setSection] = useState<SectionName | null>('Layout')
   const doc = useHouse((s) => s.doc)
   const pattern = hostLayer(doc, host)?.pattern
   const at = hostKey(host)
@@ -295,9 +329,12 @@ export function PatternCard({ host }: { host: PatternHost }) {
   return (
     <div className="pattern-card">
       {tight ? <p className="pc-warn">This face curves too tightly to carry a pattern</p> : null}
-      <fieldset className="pc-body">
-        <PatternControls host={host} pattern={pattern} face={face} />
-      </fieldset>
+      <Section name="Layout" note={FITS[pattern.fit]} open={section === 'Layout'} onOpen={setSection}>
+        <PatternNumbers host={host} pattern={pattern} face={face} />
+      </Section>
+      <Section name="Rules" note={String(pattern.rules.length || 'None')} open={section === 'Rules'} onOpen={setSection}>
+        <RuleStack host={host} pattern={pattern} face={face} />
+      </Section>
       {host.kind === 'wall' ? <WrapSwitch wallId={host.wallId} side={host.side} faces={wrapped?.layout.faces.length ?? 0} /> : null}
       {counts && !tight ? (
         <div className="pc-counts" role="status">

@@ -9,12 +9,13 @@ import { selectFollower } from '../follow/followEdit'
 import { screenFacade } from '../railings/screen/screenFace'
 import { editStairGoing } from '../stairs/stairEdit'
 import { STAIR_NARROW, STAIR_REFUSED } from '../stairs/stairRules'
-import { pressEscape, setMenu, setMore, toggleChange, useBar } from './barStore'
+import { pressEscape, setMenu, setMore, setWide, toggleChange, useBar } from './barStore'
 import { coloursOf } from './colours'
 import { More } from './More'
 import { SelectionBar } from './SelectionBar'
 import { STAIR_STEEP } from './StairMore'
 import { barHouse, FOLLOWING, followedHouse, markup, names, open } from './testBar'
+import { WidePanel } from './WidePanel'
 
 const stair: Selection = { kind: 'stair', id: 's' }
 const railing: Selection = { kind: 'railing', id: 'r' }
@@ -117,13 +118,21 @@ describe('More of a railing and of an opening', () => {
     expect(html).not.toContain('Thickness')
   })
 
-  it('of a screen: its height up to 6 m and its pattern card, with no glass (SPEC v36 rule 14)', () => {
+  it('of a screen: its height up to 6 m and a line that opens its pattern in the wide panel, with no glass (SPEC v36 rule 14, v57 rule 21)', () => {
     const html = ofRailing({ kind: 'screen', height: 6, facade: screenFacade() })
     expect(html).toContain('value="6.00 m"')
     expect(html).toMatch(/aria-label="Larger height"[^>]*disabled/)
-    for (const text of ['aria-label="Pattern: Slats"', 'Edit cell', 'Add rule']) expect(html).toContain(text)
-    for (const text of ['Gap', 'At openings', 'Frosted']) expect(html).not.toContain(text)
-    expect(ofRailing()).not.toContain('Edit cell')
+    expect(html).toMatch(/aria-label="Pattern: Slats" aria-expanded="false"/)
+    for (const text of ['Edit cell', 'Gap', 'At openings', 'Frosted']) expect(html).not.toContain(text)
+    setWide('pattern')
+    const wide = markup(<WidePanel />)
+    for (const text of ['aria-label="Pattern: Slats"', 'Edit cell', 'Add rule']) expect(wide).toContain(text)
+    for (const text of ['Gap', 'At openings', 'Frosted']) expect(wide).not.toContain(text)
+    // One thing at a time by Esc, the panel before the card it was opened from.
+    expect([pressEscape(false), useBar.getState().wide, useBar.getState().more]).toEqual([true, null, true])
+    ofRailing()
+    setWide('pattern')
+    expect(markup(<WidePanel />)).not.toContain('Edit cell')
   })
 
   it('of what follows a floor, selected together: what it follows, and no height, which is its source’s', () => {

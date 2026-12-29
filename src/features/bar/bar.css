@@ -91,7 +91,7 @@
 }
 
 .hud .bar-icon[aria-pressed='true'],
-.hud .bar-button[aria-expanded='true'] {
+.hud .bar-button:is([aria-expanded='true'], [aria-pressed='true']) {
   background: var(--sage);
 }
 
@@ -199,7 +199,7 @@
   background: var(--sage);
 }
 
-.hud :is(.bar-more, .bar-pop) {
+.hud :is(.bar-more, .bar-wide, .bar-pop) {
   scrollbar-width: thin;
   scrollbar-color: var(--ink-soft) transparent;
 }
@@ -232,6 +232,35 @@
   }
 }
 
+/* v57 (SPEC v57 rule 21): what no card has room for, at the right, under the top bar; over the row of names where it would run into that. */
+.hud .bar-wide {
+  right: var(--edge);
+  left: auto;
+  bottom: var(--above-toolbar);
+  width: min(400px, calc(100% - 2 * var(--edge)));
+  max-height: calc(100% - var(--above-toolbar) - 96px);
+  outline: none;
+  overflow-anchor: none;
+}
+
+@media (min-width: 1960px) {
+  .hud .bar-wide {
+    bottom: var(--edge);
+    max-height: calc(100% - 96px);
+  }
+}
+
+.hud .bar-wide-line {
+  justify-content: space-between;
+  width: 100%;
+}
+
+.bar-more > .finish-picker + .option-group,
+.bar-wide > * + .option-group,
+.bar-wide > .finish-picker {
+  margin-top: 12px;
+}
+
 /* The strip stays in the middle while there is room for More beside it, and ends at it where there is not. */
 .hud:has(.bar-more) .strip {
   max-width: calc(100% - 300px - 3 * var(--edge));
@@ -251,15 +280,15 @@
 }
 
 /* What the cards share is smaller there (12 px words, 28 px chips): here nothing is under 14 px and 40 px (rule 52). */
-.hud :is(.bar-more, .bar-pop) :is(button, input, select, label, legend, p, span, output) {
+.hud :is(.bar-more, .bar-wide, .bar-pop) :is(button, input, select, label, legend, p, span, output) {
   font-size: 14px;
 }
 
-.hud .bar-more :is(button, select, input:not([type='checkbox'])) {
+.hud :is(.bar-more, .bar-wide) :is(button, select, input:not([type='checkbox'])) {
   min-height: 40px;
 }
 
-.hud :is(.bar-more, .bar-pop) :is(.option-button, .stepper input, .bar-choice, .texture-current) {
+.hud :is(.bar-more, .bar-wide, .bar-pop) :is(.option-button, .stepper input, .bar-choice, .texture-current) {
   font-size: 16px;
 }
 
@@ -288,13 +317,18 @@
   box-shadow: 0 0 0 8px var(--cream);
 }
 
+/* Beside More's scroll bar there is no room for eight. */
+.bar-more .finish-chips {
+  grid-template-columns: repeat(auto-fill, 40px);
+}
+
 .bar-pop .finish-chips {
   grid-template-columns: repeat(7, 40px);
   gap: 4px;
   justify-content: space-between;
 }
 
-.bar-pop .finish-custom {
+:is(.bar-more, .bar-wide, .bar-pop) .finish-custom {
   min-height: 40px;
 }
 
@@ -434,7 +468,20 @@
   font-size: 16px;
 }
 
-/* The head never makes the strip wider than its pictures: what it says goes on to a second line first. */
+/* With two or three pictures the strip is wider than they are, so that what it says has room. */
+.strip:has(#strip-says:not(:empty)) {
+  min-width: min(480px, calc(100% - 2 * var(--edge)));
+}
+
+.strip:has(#strip-says:not(:empty)):has(.strip-buttons) {
+  min-width: min(760px, calc(100% - 2 * var(--edge)));
+}
+
+.strip .side-line {
+  justify-content: safe center;
+}
+
+/* Else the head never makes the strip wider than its pictures: what it says goes on to a second line first. */
 .strip-head {
   display: flex;
   align-items: center;
@@ -657,6 +704,7 @@
 
 .bar[data-spot] .bar-body,
 .bar-more,
+.bar-wide,
 .bar-pop,
 .strip,
 .hand-line {
@@ -693,6 +741,7 @@
 
   .bar[data-spot] .bar-body,
   .bar-more,
+  .bar-wide,
   .bar-pop {
     animation-name: bar-grow;
   }

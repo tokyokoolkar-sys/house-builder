@@ -36,7 +36,7 @@ function MixedSwatch({ finish, parts }: { finish: AnyFinish; parts: readonly Fin
   return <span className="bar-swatch" style={{ backgroundImage: `linear-gradient(135deg, ${own} 50%, ${other ? resolveColor(other) : own} 50%)` }} />
 }
 
-function ColourButton({ colour: { menu, label, part, parts } }: { colour: SharedColour }) {
+function ColourButton({ colour: { menu, label, part, parts, sides } }: { colour: SharedColour }) {
   const finish = useHouse((s) => part.read(s.doc))
   const mixed = useHouse((s) => parts !== undefined && part.mixed?.(s.doc) === true)
   if (!finish) return null
@@ -44,7 +44,12 @@ function ColourButton({ colour: { menu, label, part, parts } }: { colour: Shared
   return (
     <Popover menu={menu} kind="dialog" label={`Colour: ${label}${mixed ? `, ${MIXED.toLowerCase()}` : ''}`} className="bar-icon" width={336} face={face}>
       <h3 className="bar-pop-title">{mixed ? `${label} · ${MIXED}` : label}</h3>
-      <FinishPicker parts={[{ key: menu, label, part }]} />
+      {/* A wall's begins on the side one sees. */}
+      {sides ? (
+        <FinishPicker name="Side" first={sides.find(({ seen }) => seen)?.label} parts={sides.map((side) => ({ key: side.label, label: side.label, part: side.part }))} />
+      ) : (
+        <FinishPicker parts={[{ key: menu, label, part }]} />
+      )}
     </Popover>
   )
 }

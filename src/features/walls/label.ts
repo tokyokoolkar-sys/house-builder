@@ -12,7 +12,7 @@ export const labelStyle: CSSProperties = {
   background: 'var(--cream)',
   color: 'var(--ink)',
   boxShadow: 'var(--shadow)',
-  fontSize: 13,
+  fontSize: 16,
   fontWeight: 600,
   fontVariantNumeric: 'tabular-nums',
 }

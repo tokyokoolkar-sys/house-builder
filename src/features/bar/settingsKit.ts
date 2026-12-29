@@ -126,8 +126,8 @@ export function testCards<Item extends object>({ houses, of, now, open, settings
 /** What a kind that had its bar in v56 says otherwise now. */
 const SAID: Record<string, string> = { 'Sizes and the rest': 'More', '(colours)': 'Forest', 'Custom colour <color>': 'Custom colour', 'Handrail: By itself': 'By itself' }
 
-/** Every name the bar and its colours have, with each of the thing's pictures; every one of the strip, and of More. */
-export function testNames(view: string, open: () => void): void {
+/** Every name the bar and its colours have, with each of the thing's pictures; every one of the strip, and of More. `also`: of what these open, or of the thing changed. */
+export function testNames(view: string, open: () => void, also: Partial<Record<'bar' | 'more', () => string>> = {}): void {
   const has = (html: string, name: string) => [`aria-label="${name}"`, `title="${name}"`, `>${name}<`].some((said) => html.includes(said))
   const all = { bar: '', strip: '', more: '' }
   const look = () => {
@@ -140,6 +140,10 @@ export function testNames(view: string, open: () => void): void {
     useBar.setState({ more: true })
     all.more += markup(createElement(More))
     useBar.setState({ more: false })
+  }
+  for (const place of ['bar', 'more'] as const) {
+    open()
+    all[place] += also[place]?.() ?? ''
   }
   open()
   look()

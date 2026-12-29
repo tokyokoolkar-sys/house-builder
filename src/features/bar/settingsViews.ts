@@ -25,30 +25,31 @@ export const VIEWS = {
     'in the hand: column',
   ],
   stairs: ['stair', 'spiral', 'in the hand: stair'],
+  walls: [
+    'wall',
+    'wall under a pitched roof',
+    'wall, curved',
+    'wall, edit mode',
+    'wall with a lower band',
+    'wall with a facade that is no pattern',
+    'wall that can follow the one beside it, edit mode',
+    'wall, floor, roof or room that is followed',
+    'in the hand: wall',
+  ],
+  railings: ['railing', 'screen', 'wall, made by Follow: Facade', 'wall, curved, made by Follow: Facade', 'drawn floor, made by Follow: Facade', 'in the hand: railing'],
 } as const satisfies Record<string, readonly string[]>
 
 /** Those whose own piece of v57 has yet to come; none at its end. */
 export const STILL_TO_COME: readonly string[] = [
-  // walls
-  'wall',
+  // what a wall has made by Follow, its own kinds'
   'wall, made by Follow: Floor',
   'wall, made by Follow: Roof',
-  'wall, made by Follow: Facade',
-  'wall under a pitched roof',
   'wall under a pitched roof, made by Follow: Floor',
   'wall under a pitched roof, made by Follow: Roof',
-  'wall, curved',
   'wall, curved, made by Follow: Floor',
   'wall, curved, made by Follow: Roof',
-  'wall, curved, made by Follow: Facade',
-  'wall, edit mode',
   'wall, edit mode, made by Follow: Floor',
   'wall, edit mode, made by Follow: Roof',
-  'wall with a lower band',
-  'wall with a facade that is no pattern',
-  'wall that can follow the one beside it, edit mode',
-  'wall, floor, roof or room that is followed',
-  'in the hand: wall',
   // roofs and what is on them
   'roof, gable',
   'roof, flat',
@@ -64,16 +65,11 @@ export const STILL_TO_COME: readonly string[] = [
   'drawn floor',
   'drawn floor, made by Follow: Floor above',
   'drawn floor, made by Follow: Roof',
-  'drawn floor, made by Follow: Facade',
   'drawn floor upstairs',
   'drawn floor upstairs, made by Follow: Roof',
   'opening in a floor',
   'in the hand: floor',
   'in the hand upstairs: floor',
-  // railings
-  'railing',
-  'screen',
-  'in the hand: railing',
   // furniture and plants
   'furniture',
   'plant',

@@ -298,12 +298,9 @@ export function RuleStack({ host, pattern, face }: StackProps) {
   }
   return (
     <div className="pc-rules">
-      <div className="pc-rules-head">
-        <span className="pc-row-label">Rules</span>
-        <button type="button" className="pc-small" aria-expanded={adding} onClick={() => setAdding(!adding)}>
-          Add rule <span className="pc-chevron" aria-hidden="true">▾</span>
-        </button>
-      </div>
+      <button type="button" className="pc-small" aria-expanded={adding} onClick={() => setAdding(!adding)}>
+        Add rule <span className="pc-chevron" aria-hidden="true">▾</span>
+      </button>
       {adding ? (
         <div className="pc-menu" role="menu" aria-label="Rule property">
           {FACADE_RULE_PROPERTIES.map((property) => (

@@ -9,8 +9,9 @@ import { railing } from './railing'
 import { room } from './room'
 import type { PartId } from './row'
 import { stair } from './stair'
+import { wall } from './wall'
 
-export const KINDS: KindFile[] = [room, opening, column, stair, railing, hole, dormer, measure]
+export const KINDS: KindFile[] = [wall, room, opening, column, stair, railing, hole, dormer, measure]
 
 /** What the bar knows of a kind of thing; undefined for one that still has its card. */
 export const thingRecord = (kind: string | undefined): ThingRecord | undefined => KINDS.find(({ thing }) => thing !== undefined && thing.kind === kind)?.thing

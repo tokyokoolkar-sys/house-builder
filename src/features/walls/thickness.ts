@@ -11,7 +11,6 @@ import { roomsFor } from './useRooms'
 import { wallLeftNormalAt, wallLength, wallPointAt } from './wallMath'
 
 /** The thicknesses the card offers as buttons, metres. */
-export const THICKNESS_PICKS = [0.1, 0.15, 0.2, 0.3] as const
 
 /** How far off a face the probe that finds the rooms stands, metres. */
 const PROBE = 0.05

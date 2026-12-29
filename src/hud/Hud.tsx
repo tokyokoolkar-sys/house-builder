@@ -8,6 +8,7 @@ import { BarKeys } from '../features/bar/BarKeys'
 import { More } from '../features/bar/More'
 import { SelectionBar } from '../features/bar/SelectionBar'
 import { Strip } from '../features/bar/Strip'
+import { WidePanel } from '../features/bar/WidePanel'
 import { ElevationArrows } from './ElevationArrows'
 import './hud.css'
 import { HandleNumbers } from './HandleNumbers'
@@ -31,6 +32,7 @@ export function Hud() {
       {viewing ? null : <OptionsCard />}
       {viewing ? null : <Strip />}
       {viewing ? null : <More />}
+      {viewing ? null : <WidePanel />}
       {viewing ? null : <TexturePanel />}
       <ElevationArrows />
       <WalkHud />

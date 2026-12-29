@@ -4,34 +4,33 @@ import { useFrame } from '@react-three/fiber'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { Mesh } from 'three'
 import { COLOR_INVALID, COLOR_POP, INVALID_OPACITY } from '../../core/constants'
-import { DEFAULT_FINISH } from '../../core/finishes'
-import { currentLevel, useActiveLevel } from '../../core/levels'
-import { standingBase } from '../../core/standing'
+import { bottomOf, currentLevel, useActiveLevel, wallTop } from '../../core/levels'
 import { snapsOff } from '../../core/noSnap'
 import { useHouse } from '../../core/store'
 import { fingerCancelled, tapAllowed } from '../../core/pointer'
 import { useToolKey } from '../../core/toolKeys'
-import type { Vec2, Wall } from '../../core/types'
-import { wallThickness } from '../../core/wallFaces'
+import type { Opening, Vec2, WallFinish } from '../../core/types'
 import { useUI } from '../../core/ui'
 import { useGroundPointer } from '../../scene/groundPointer'
+import { LOW_WALL_HEIGHT } from '../bar/partPictures'
+import { surfaceMaterial } from '../finishes/materials'
 import { SizeBox } from '../sizes/SizeBox'
 import { currentTypedSize, sizeKey, useTypedSize, useTypedSizeStore } from '../sizes/sizeStore'
 import { parseSize } from '../sizes/typedSize'
 import { clearSnapMark, useSnapMark, useSnapRadius } from '../snapping'
 import { dragEnd, freeEndAt, ghostLabel, layOut, sizedDrag, wallTurnAt, type DrawKind } from './drawing'
 import { landOn } from './landing'
-import { insertWalls, type Segment } from './graph'
+import { insertWalls, newWall, type Segment, type WallHow } from './graph'
 import { LABEL_LIFT, labelStyle } from './label'
 import { samePoint } from './planar'
-import { wallRotationY } from './wallMath'
 import { drawnFields } from './thickness'
 import { useWallSettings } from './wallSettings'
-import { boxesFor, wallEnds } from './wallShape'
+import { WallBody } from './WallBody'
+import { wallEnds } from './wallShape'
 
-const GHOST_OPACITY = 0.4
-/** keeps a ghost drawn over an existing wall from flickering against it */
-const GHOST_SWELL = 0.01
+const GHOST_OPACITY = 0.7
+const NO_OPENINGS: Opening[] = []
+const TOO_SHARP = 'Too sharp for a curve'
 const MARKER_RADIUS = 0.11
 const MARKER_Y = 0.05
 /** R turns a room this many degrees, Shift+R the other way (SPEC v19 rule 1). */
@@ -54,13 +53,14 @@ interface Drag {
 
 /** The thickness and body the wall tool gives new walls; the room tool's walls are 15 cm and centred (SPEC v12 rule 11). */
 const fieldsFor = (kind: DrawKind) => (kind === 'wall' ? drawnFields(useWallSettings.getState()) : {})
+/** v13: a drawn wall stands on the platform under its middle (SPEC v13 rule 10). v57 (SPEC v57 rule 8): and is low while that picture is in the hand. */
+const howFor = (kind: DrawKind): WallHow => ({ stand: true, low: kind === 'wall' && useWallSettings.getState().look === 'low' ? LOW_WALL_HEIGHT : undefined })
 
 function placeWalls(kind: DrawKind, { start, end }: Drag, turn: number, tangent: Vec2 | null): void {
   const segments = layOut(kind, start, end, turn, tangent)
   // A curve that would turn more than 180° lays nothing (SPEC v19 rule 2).
-  if (!segments) return useUI.getState().toast('Too sharp for a curve')
-  // v13: a drawn wall stands on the platform under its middle (SPEC v13 rule 10).
-  const result = insertWalls(useHouse.getState().doc, segments, currentLevel().id, fieldsFor(kind), { stand: true })
+  if (!segments) return useUI.getState().toast(TOO_SHARP)
+  const result = insertWalls(useHouse.getState().doc, segments, currentLevel().id, fieldsFor(kind), howFor(kind))
   if ('error' in result) useUI.getState().toast(result.error)
   if (!('doc' in result)) return
   useHouse.getState().commit(kind === 'wall' ? 'Draw wall' : 'Draw room', (draft) => {
@@ -72,49 +72,51 @@ function placeWalls(kind: DrawKind, { start, end }: Drag, turn: number, tangent:
   })
 }
 
-/** The walls to be, standing on the active level at its height. */
+const ghostMaterial = (finish: WallFinish) => surfaceMaterial('wall', finish, { opacity: GHOST_OPACITY, inDepth: true })
+const refusedMaterial = (finish: WallFinish) => surfaceMaterial('wall', finish, { opacity: INVALID_OPACITY, tint: COLOR_INVALID, inDepth: true })
+
+/** v57: the walls to be, each as itself where it would stand; red, with the reason, where they cannot be laid. */
 function Ghost({ kind, start, end, turn, segments }: Drag & { kind: DrawKind; turn: number; segments: Segment[] }) {
   const doc = useHouse((s) => s.doc)
   const { id: levelId, base, height } = useActiveLevel()
-  const fields = fieldsFor(kind)
-  const invalid = useMemo(
-    () => 'error' in insertWalls(doc, segments, levelId, fields),
-    [doc, segments, levelId, fields],
-  )
-  const sides = segments.map(
-    ([a, b, bulge = 0], i): Wall => ({ id: String(i), levelId, a, b, bulge, finish: { left: DEFAULT_FINISH.wall(), right: DEFAULT_FINISH.wall() }, ...fields }),
-  )
-  if (sides.length === 0) return null
-  const ends = wallEnds(sides)
+  const { refused, walls } = useMemo(() => {
+    const [fields, how] = [fieldsFor(kind), howFor(kind)]
+    const result = insertWalls(doc, segments, levelId, fields, how)
+    // One that goes nowhere yet has nothing to show.
+    const lines = segments.filter(([a, b]) => !samePoint(a, b))
+    return { refused: 'error' in result ? result.error : null, walls: lines.map(([a, b, bulge = 0], i) => newWall(doc, { id: `ghost-${i}`, levelId, a, b, bulge, ...fields }, how)) }
+  }, [doc, segments, levelId, kind])
+  if (segments.length === 0) return null
+  const ends = wallEnds(walls)
+  const top = walls.reduce((most, wall) => Math.max(most, wallTop(doc, wall)), 0) || height
 
   return (
     <group position-y={base}>
-      {sides.map((side) => (
-        <group key={side.id} position={[side.a.x, 0, side.a.z]} rotation-y={wallRotationY(side)}>
-          {boxesFor(side, [], height, ends.get(side.id)!, standingBase(doc, levelId, { x: (side.a.x + side.b.x) / 2, z: (side.a.z + side.b.z) / 2 })).map(({ from, to, bottom, top }) => (
-            <mesh key={from} position={[(from + to) / 2, (bottom + top) / 2, -(side.offset ?? 0)]} raycast={noRaycast}>
-              <boxGeometry args={[to - from, top - bottom + GHOST_SWELL, wallThickness(side) + GHOST_SWELL]} />
-              <meshBasicMaterial
-                color={invalid ? COLOR_INVALID : COLOR_POP}
-                transparent
-                opacity={invalid ? INVALID_OPACITY : GHOST_OPACITY}
-                depthWrite={false}
-              />
-            </mesh>
-          ))}
+      {walls.map((wall) => (
+        <group key={wall.id} name="wall-ghost" position-y={bottomOf(wall)}>
+          <WallBody
+            wall={wall}
+            openings={NO_OPENINGS}
+            cutHeight={wallTop(doc, wall) - bottomOf(wall)}
+            ends={ends.get(wall.id)!}
+            materialFor={refused === null ? ghostMaterial : refusedMaterial}
+            outside="left"
+            raycast={noRaycast}
+          />
         </group>
       ))}
       {/* zIndexRange keeps the label under the HUD. */}
       <Html
-        position={[(start.x + end.x) / 2, height + LABEL_LIFT, (start.z + end.z) / 2]}
+        position={[(start.x + end.x) / 2, top + LABEL_LIFT, (start.z + end.z) / 2]}
         center
         zIndexRange={[0, 0]}
         style={labelStyle}
       >
         {ghostLabel(kind, start, end, turn)}
+        {refused === null ? null : <div>{refused}</div>}
       </Html>
       {/* The typed size, by the end the ghost shows (SPEC v14 rule 11). */}
-      <SizeBox at={end} y={height} />
+      <SizeBox at={end} y={top} />
     </group>
   )
 }
@@ -176,7 +178,7 @@ export function DrawTool({ kind }: { kind: DrawKind }) {
       const landed = land(point, event.ctrlKey).at
       // With Curve on, a press on a wall's free end starts there, leaving along the wall (SPEC v19 rule 2).
       // v56: with Alt held no end and no wall takes hold of the press.
-      const free = kind === 'wall' && !snapsOff() && useWallSettings.getState().curve ? freeEndAt(doc, levelId, landed, radiusAt(point.x, base, point.z)) : null
+      const free = kind === 'wall' && !snapsOff() && useWallSettings.getState().look === 'curve' ? freeEndAt(doc, levelId, landed, radiusAt(point.x, base, point.z)) : null
       tangent.current = free?.tangent ?? null
       setTangentShown(tangent.current)
       // A room whose press corner lies on a straight wall starts turned along it (SPEC v19 rule 1).
@@ -291,6 +293,11 @@ export function DrawTool({ kind }: { kind: DrawKind }) {
         <meshBasicMaterial color={COLOR_POP} transparent depthTest={false} />
       </mesh>
       {shown && laid ? <Ghost kind={kind} {...shown} turn={turn} segments={laid} /> : null}
+      {shown && !laid ? (
+        <Html position={[shown.end.x, base + LABEL_LIFT, shown.end.z]} center zIndexRange={[0, 0]} style={labelStyle}>
+          {TOO_SHARP}
+        </Html>
+      ) : null}
     </>
   )
 }

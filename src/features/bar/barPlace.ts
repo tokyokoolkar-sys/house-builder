@@ -16,6 +16,8 @@ export interface BarPlaceInput {
   view: { width: number; height: number }
   /** the right end of what stands at the left: the storeys, and More while it is open */
   left: number
+  /** the left end of what stands at the right: the wide panel while it is open, or the window's edge */
+  right: number
   /** the bottom of the top bar */
   ceiling: number
   /** the top of the row of tools, or of the open strip over it */
@@ -50,9 +52,9 @@ const clamp = (value: number, low: number, high: number) => Math.max(low, Math.m
  * place as soon as it has no room there, and goes to a better one only with STAY_PX to spare: so no place is taken and
  * left again by a camera that trembles.
  */
-export function barPlace({ target, bar, view, left, ceiling, floor, last }: BarPlaceInput): BarPlace {
+export function barPlace({ target, bar, view, left, right, ceiling, floor, last }: BarPlaceInput): BarPlace {
   const [low, high] = [ceiling + EDGE_GAP, floor - EDGE_GAP - bar.height]
-  const across = (middle: number) => Math.round(clamp(middle - bar.width / 2, left + SIDE_GAP, view.width - bar.width - SIDE_GAP))
+  const across = (middle: number) => Math.round(clamp(middle - bar.width / 2, left + SIDE_GAP, right - bar.width - SIDE_GAP))
   const docked: BarPlace = { x: across(view.width / 2), y: Math.round(high), spot: 'docked' }
   if (!target || view.width < NARROW) return docked
 

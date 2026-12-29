@@ -6,9 +6,9 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import { resetWallSkin, setPartColor } from '../../core/finishEdit'
 import { useHouse } from '../../core/store'
 import type { HouseDoc, WallFinish } from '../../core/types'
+import { SkinHeader } from '../bar/WallMore'
 import { paintStroke, partLabel, pickedUp, targetAt, type Brush } from '../paint/brush'
 import { docWith } from './testDocs'
-import { SkinHeader } from './WallOptions'
 import { wallSkinOf } from './wallSkinPart'
 
 const BRICK: WallFinish = { kind: 'brick', color: '#9a5a44', texture: { id: 'red_brick_03', scale: 1, turn: 0 } }
@@ -61,9 +61,9 @@ describe('the wall card’s Ends and Top (SPEC v42 P3)', () => {
 
   it('"Same as outside" is lit while unpainted, and clears the paint in one step; nothing to clear, no step', () => {
     const lit = (html: string) => /<button[^>]*aria-pressed="true"[^>]*>Same as outside<\/button>/.test(html)
-    expect(lit(renderToStaticMarkup(<SkinHeader wall={doc().walls.s} which="ends" />))).toBe(true)
+    expect(lit(renderToStaticMarkup(<SkinHeader walls={[doc().walls.s]} which="ends" />))).toBe(true)
     paintStroke([target('ends')], ochre)
-    expect(lit(renderToStaticMarkup(<SkinHeader wall={doc().walls.s} which="ends" />))).toBe(false)
+    expect(lit(renderToStaticMarkup(<SkinHeader walls={[doc().walls.s]} which="ends" />))).toBe(false)
     const steps = useHouse.getState().past.length
     expect(resetWallSkin('s', 'ends')).toBe(true)
     expect(doc().walls.s).not.toHaveProperty('ends')

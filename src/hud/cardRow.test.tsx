@@ -7,6 +7,7 @@ import { cancelPlacing, selectedClip, usePlacing } from '../core/groupActions'
 import { useHouse } from '../core/store'
 import type { Selection, Stair } from '../core/types'
 import { useUI } from '../core/ui'
+import { newRoof } from '../features/roofs/room'
 import { addOpening, docWith } from '../features/walls/testDocs'
 import { CARD_ACTIONS } from './cardActions'
 import { toggleHidden } from '../core/visibility'
@@ -126,10 +127,23 @@ describe('the card row', () => {
   })
 })
 
+/** v57: a wall has its bar and no card (SPEC v57 rule 19), so its card's lines are looked at on a roof. */
+const roof: Selection = { kind: 'roof', id: 'r' }
+const withRoof = () => {
+  const doc = structuredClone(house().doc)
+  doc.roofs.r = newRoof('r', { nodes: [{ x: 0, z: 0 }, { x: 4, z: 0 }, { x: 4, z: 4 }], bulges: [0, 0, 0] }, { levelId: 'ground', style: 'flat', pitchDeg: 35, pitchDegB: 35, ridgeAlongFirstEdge: true, overhang: 0.3, baseOffset: 0, slabThickness: 0.2 })
+  house().load(doc)
+}
+
 describe('the options card', () => {
+  beforeEach(() => {
+    withRoof()
+    useUI.getState().setSelected([roof])
+  })
+
   it("starts a selected object's card with the row", () => {
     const markup = html(<OptionsCard />)
-    expect(markup).toMatch(/<h2>Wall<\/h2><div class="option-row card-row">/)
+    expect(markup).toMatch(/<h2>Roof<\/h2><div class="option-row card-row">/)
   })
 
   it('gives a room no turn, duplicate or delete; only a disabled Repeat that says why, and Save as part (v12)', () => {
@@ -142,7 +156,7 @@ describe('the options card', () => {
   })
 
   it('gives a group the row and, below it, only the two mirrors', () => {
-    useUI.getState().setSelected([wallA, wallB])
+    useUI.getState().setSelected([wallA, roof])
     const markup = html(<OptionsCard />)
     expect(markup).toContain('<h2>2 selected</h2>')
     expect(texts(markup)).toEqual(['↺', '↻', 'Duplicate', 'Delete', 'Repeat', 'Save as part', 'Add', 'Mirror ←→', 'Mirror ↑↓'])
@@ -151,8 +165,8 @@ describe('the options card', () => {
   it('says edit mode is on above whatever it shows', () => {
     expect(html(<OptionsCard />)).not.toContain('Edit mode')
     useUI.getState().setEditing(true)
-    expect(html(<OptionsCard />)).toMatch(/^<section[^>]*><p class="edit-hint">Edit mode · Tab to leave<\/p><h2>Wall<\/h2>/)
-    useUI.getState().setSelected([wallA, wallB])
+    expect(html(<OptionsCard />)).toMatch(/^<section[^>]*><p class="edit-hint">Edit mode · Tab to leave<\/p><h2>Roof<\/h2>/)
+    useUI.getState().setSelected([wallA, roof])
     expect(html(<OptionsCard />)).toMatch(/<p class="edit-hint">Edit mode · Tab to leave<\/p><h2>2 selected<\/h2>/)
     useUI.getState().setSelected([])
     // v57 (SPEC v57 rule 5): with nothing selected there is no card, and the line in the strip's place says it (hand.test).

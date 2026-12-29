@@ -153,6 +153,8 @@ function Panel({ strip, thing }: { strip: Shown; thing: BarThing | null }) {
   const own = part?.strip
   const useLook: () => AnyLook | null = own?.useLook ?? useNone
   const inHand = useLook()
+  const useHow: () => string | null = own?.useHow ?? useNone
+  const how = useHow() ?? own?.how ?? null
   const holding = useBar((s) => s.part !== null && s.part === part?.id)
   const line = useRef<HTMLElement>(null)
   const [inView, setInView] = useState<string | null>(null)
@@ -169,7 +171,7 @@ function Panel({ strip, thing }: { strip: Shown; thing: BarThing | null }) {
   if (empty && (thing || !own?.none)) return null
   const groups = [...new Set(pictures.flatMap(({ group }) => group ?? []))]
   const title = thing ? `Change ${thisThing(doc, thing)}` : `New ${own?.noun}`
-  const says = thing ? (refused?.says ?? null) : empty ? (own?.none ?? null) : holding ? (own?.how ?? null) : ANOTHER
+  const says = thing ? (refused?.says ?? null) : empty ? (own?.none ?? null) : holding ? how : ANOTHER
   return (
     <Frame
       strip={strip}

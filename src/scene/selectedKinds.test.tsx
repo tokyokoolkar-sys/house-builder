@@ -110,7 +110,7 @@ function withOne(kind: SelectionKind): { doc: HouseDoc; selection: Selection } {
 const KINDS: SelectionKind[] = ['wall', 'opening', 'floor', 'roof', 'column', 'stair', 'void', 'room', 'shape', 'repeat', 'railing', 'furniture']
 
 /** The kinds that have the bar and no card (SPEC v55 rule 36, v57 rule 19). */
-const IN_BAR: readonly SelectionKind[] = ['stair', 'railing', 'void', 'opening']
+const IN_BAR: readonly SelectionKind[] = ['wall', 'column', 'stair', 'railing', 'void', 'opening']
 
 const textOf = (markup: string) => markup.replace(/<[^>]+>/g, '').trim()
 
@@ -151,7 +151,7 @@ async function mountScene() {
   await act(async () => store!.getState().advance(1 / 60))
 }
 
-/** Exactly one of the two shows something: the bar for its four kinds, the card for every other. */
+/** Exactly one of the two shows something: the bar for its own kinds, the card for every other. */
 function expectOne(kind: SelectionKind): void {
   const { card, bar } = shown()
   const [full, empty] = IN_BAR.includes(kind) ? [bar, card] : [card, bar]
@@ -178,4 +178,4 @@ describe('every kind of selection mounts and draws its card or its bar', () => {
     expectOne(kind)
     useUI.getState().setEditing(false)
   })
-})
+})
