@@ -1,6 +1,6 @@
 // The column's height and width arrows: where they stand, and what a drag asks for.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { COLUMN_WIDTH_MAX, GROUND_LEVEL_ID } from '../../core/constants'
+import { COLUMN_WIDTH_MAX, GROUND_LEVEL_ID, PLATFORM_HEIGHT_MAX } from '../../core/constants'
 import { emptyDoc } from '../../core/doc'
 import { useHouse } from '../../core/store'
 import { useUI } from '../../core/ui'
@@ -38,6 +38,46 @@ afterEach(async () => {
   useColumnDrag.setState({ drag: null })
   groundSubscribers.clear()
   vi.unstubAllGlobals()
+})
+
+// v57 (SPEC v57 rule 16): how high the column stands, by the card's own rules.
+describe('the arrow for where the column stands', () => {
+  it('is beside its foot, clear of the one on its top seen from above', async () => {
+    await open()
+    expect(arrowCentre(rig, 'stands')?.map((v) => Number(v.toFixed(6)))).toEqual([-0.4, 0.65, 0])
+  })
+
+  it('lifts the column in steps of 5 cm, shortened under its ceiling as the card does, in one undo step', async () => {
+    await open()
+    const [x, y, z] = arrowCentre(rig, 'stands')!
+    await rig.send('Down', [x, y, z], 1)
+    await rig.send('Move', [x, y + 1.02, z], 1)
+    // It is drawn as it will be, and its arrows go with it.
+    expect(useColumnDrag.getState().drag?.column).toMatchObject({ base: 1, height: 2 })
+    expect(arrowCentre(rig, 'stands')?.[1]).toBeCloseTo(y + 1, 6)
+    window.dispatchEvent(Object.assign(new Event('pointerup'), { button: 0 }))
+    expect(column()).toMatchObject({ base: 1, height: 2 })
+    expect(useHouse.getState().past.map((entry) => entry.label)).toEqual(['Stands at'])
+    useHouse.getState().undo()
+    expect([column().base, column().height]).toEqual([undefined, 3])
+  })
+
+  it('stops at the highest platform and at the floor', async () => {
+    await open()
+    await dragArrow(rig, 'stands', [[0, 1, 0], [0, 2, 0]])
+    expect(column().base).toBe(PLATFORM_HEIGHT_MAX)
+    useHouse.getState().undo()
+    await dragArrow(rig, 'stands', [[0, -1, 0]])
+    expect(column().base).toBeUndefined()
+    expect(useHouse.getState().past).toHaveLength(0)
+  })
+
+  it('commits nothing when it is let go where it began', async () => {
+    await open()
+    await dragArrow(rig, 'stands', [[0, 0.5, 0], [0, 0, 0]])
+    expect(column().height).toBe(3)
+    expect(useHouse.getState().past).toHaveLength(0)
+  })
 })
 
 describe('ColumnArrows', () => {
