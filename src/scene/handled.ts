@@ -5,9 +5,12 @@ import { useUI } from '../core/ui'
 
 const NONE: readonly Selection[] = []
 
-/** All that a handle of this kind changes, the one it stands on last; empty where no handles show (SPEC v9 Q4). */
+/**
+ * All that a handle of this kind changes, the one it stands on last; empty where no handles show. In Edit mode they are there too, for a
+ * size is set nowhere else: it only adds points (SPEC v57 rule 14, before v9 Q4).
+ */
 export function useHandled(kind: SelectionKind): readonly Id[] {
-  const selected = useUI((s) => (s.tool === 'select' && !s.editing ? s.selected : NONE))
+  const selected = useUI((s) => (s.tool === 'select' ? s.selected : NONE))
   return useMemo(() => (selected.every((one) => one.kind === kind) ? selected.map(({ id }) => id) : []), [selected, kind])
 }
 

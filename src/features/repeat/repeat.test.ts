@@ -162,6 +162,30 @@ describe('making and editing a repeat', () => {
     expect(ui().toasts.map((t) => t.message)).toContain(HOUSE_CAP_TEXT)
   })
 
+  // v57 (SPEC v57 rule 26): of several each is asked when the others have what they get.
+  describe('of several', () => {
+    const two = (a: number, b: number) => {
+      const doc = withRepeat(docWith({ a: [0, 0, 0.5, 0], b: [0, 5, 0.5, 5] }), repeatOf([{ kind: 'wall', id: 'a' }], { along: { x: 0, y: 0, z: 0.05 }, count: a }))
+      house().load(withRepeat(doc, repeatOf([{ kind: 'wall', id: 'b' }], { id: 'q', along: { x: 0, y: 0, z: 0.05 }, count: b })))
+    }
+    const counts = () => [house().doc.repeats.r.count, house().doc.repeats.q.count]
+
+    it.each([['r', 'q'], ['q', 'r']])('10 and 150 become 90 and 90 at once, asked in the order %s, %s', (...ids) => {
+      two(10, 150)
+      editRepeat(ids, { count: 90 })
+      expect(counts()).toEqual([90, 90])
+      expect(ui().toasts).toEqual([])
+      expect(house().past.map(({ label }) => label)).toEqual(['Repeat count'])
+    })
+
+    it('one that finds no room stays as it was, and it is said of how many and why', () => {
+      two(10, 150)
+      editRepeat(['r', 'q'], { count: 120 })
+      expect(counts()).toEqual([10, 120])
+      expect(ui().toasts.map(({ message }) => message)).toEqual([`1 of 2 stays as it was: ${HOUSE_CAP_TEXT}`])
+    })
+  })
+
   it('switches the grid on and off, one commit each', () => {
     const doc = docWith({})
     doc.columns.c = column('c', 0)

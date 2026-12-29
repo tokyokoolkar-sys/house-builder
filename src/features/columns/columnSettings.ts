@@ -1,6 +1,6 @@
 // v57 (SPEC v57 rule 9): the column in the hand: the picture taken last, and the width and the finish as they were used last, kept in this
 // browser. How tall it is goes by the storey (core/levels) until a column of that storey is given another height.
-import { asInHouse, keep, keptText, keptValue, onHandChange } from '../../core/kept'
+import { asInHouse, changedOf, keep, keptText, keptValue, onHandChange } from '../../core/kept'
 import type { Column, ColumnSection } from '../../core/types'
 import { useUI, type ColumnSettings } from '../../core/ui'
 import { sameFinish } from '../catalog/catalogRules'
@@ -35,9 +35,7 @@ useUI.subscribe(({ columnSettings: now }, { columnSettings: was }) => {
 // Its section is the picture's to say. What follows another part or was only lifted has its height from there.
 onHandChange((doc, last) => {
   const heard: Partial<ColumnSettings> = {}
-  for (const column of Object.values(doc.columns)) {
-    const was = last.columns[column.id]
-    if (!was || was === column) continue
+  for (const [column, was] of changedOf(doc.columns, last.columns)) {
     if (column.width !== was.width) heard.width = column.width
     if (!sameFinish(column.finish, was.finish)) heard.finish = structuredClone(column.finish)
     if (column.height !== was.height && column.base === was.base && !column.follower && column.levelId === useUI.getState().activeLevelId) heard.height = column.height

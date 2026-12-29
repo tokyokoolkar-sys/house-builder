@@ -10,6 +10,7 @@ import { bottomOf, levelBase, useLevelPlace, wallBaseMax, wallTop } from '../../
 import { BASE_STEP, setBase, wallBasesProblem } from '../../core/standing'
 import { useHouse } from '../../core/store'
 import type { HouseDoc, Id, Wall } from '../../core/types'
+import { useEditing } from '../../core/ui'
 import { WALL_THICKNESS_MAX, WALL_THICKNESS_MIN, wallSides, wallThickness } from '../../core/wallFaces'
 import { ArrowHandle } from '../../scene/ArrowHandle'
 import { METRE_STEPS, type Point3 } from '../../scene/arrowMath'
@@ -278,15 +279,16 @@ function Handles({ walls }: { walls: readonly Wall[] }) {
   const crowd = useHandleCrowd()
   const wall = walls[walls.length - 1]
   const { relation } = useLevelPlace(wall.levelId)
-  // Handles belong to the active level; the levels below only show.
-  if (relation !== 'active') return null
-  // Where a wall ends and how it bends are its own: no two have them alike.
-  const alone = walls.length === 1
+  const editing = useEditing()
+  // v57: a wall of a storey below has its sizes nowhere else (SPEC v57 rule 36). What stands over the active level is not drawn.
+  if (relation === 'above') return null
+  // Where a wall ends and how it bends are its own: no two have them alike. In edit mode both are points already (WallsLayer).
+  const points = walls.length === 1 && !editing
   return (
     <>
-      {alone ? <WallEnds wall={wall} crowd={crowd} rank={RANK.end} /> : null}
+      {points ? <WallEnds wall={wall} crowd={crowd} rank={RANK.end} /> : null}
       <HeightArrow walls={walls} crowd={crowd} />
-      {alone ? <BendHandle wall={wall} crowd={crowd} rank={RANK.bend} /> : null}
+      {points ? <BendHandle wall={wall} crowd={crowd} rank={RANK.bend} /> : null}
       <ThicknessArrow walls={walls} crowd={crowd} />
       <StandsArrow walls={walls} crowd={crowd} />
     </>
@@ -294,8 +296,8 @@ function Handles({ walls }: { walls: readonly Wall[] }) {
 }
 
 /**
- * The handles of the selected wall, v57 (SPEC v57 rule 26) of several on the last, under the select tool and out of edit mode only
- * (SPEC v9 Q4); keyed, so a drag never carries over to another wall.
+ * The handles of the selected wall, v57 (SPEC v57 rule 26) of several on the last, under the select tool; keyed, so a drag never
+ * carries over to another wall.
  */
 export function WallArrows() {
   const ids = useHandled('wall')

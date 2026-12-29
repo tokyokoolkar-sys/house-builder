@@ -12,6 +12,7 @@ import { shapeStep, snapToGrid } from '../../core/snap'
 import { columnRoom, putBase, standingBase } from '../../core/standing'
 import type { ColumnSettings } from '../../core/ui'
 import type { Column, CutawayMode, HouseDoc, Id, Vec2 } from '../../core/types'
+import { finishesThatFit } from '../catalog/catalogRules'
 import { snapPlanPoint } from '../snapping'
 import { columnSnapTargets } from './columnSnap'
 
@@ -90,7 +91,7 @@ export function placedColumn(doc: HouseDoc, levelId: Id, at: Vec2, height: numbe
 /** The column a click there places, whole: the ghost draws it, so what one sees is what comes. */
 export function columnToPlace(doc: HouseDoc, levelId: Id, at: Vec2, { section, width, height, finish }: ColumnSettings, id: Id): Column {
   const fitted = placedColumn(doc, levelId, at, height)
-  const column: Column = { id, levelId, at, section, width, height: fitted.height, finish: structuredClone(finish) }
+  const column: Column = { id, levelId, at, section, width, height: fitted.height, finish: structuredClone(finishesThatFit(doc, { finish }).finish) }
   putBase(column, fitted.base)
   return column
 }

@@ -2,7 +2,7 @@
 // v57 (SPEC v57 rule 9): as they were used last, kept in this browser and never in the house.
 import { create } from 'zustand'
 import { WALL_THICKNESS } from '../../core/constants'
-import { keep, keptText, keptValue, onHandChange } from '../../core/kept'
+import { changedOf, keep, keptText, keptValue, onHandChange } from '../../core/kept'
 import { WALL_PICTURES, type WallLook } from '../bar/partPictures'
 import { WALL_THICKNESS_MAX, WALL_THICKNESS_MIN, wallThickness } from '../../core/wallFaces'
 
@@ -35,8 +35,7 @@ useWallSettings.subscribe((settings) => keep(WALL_KEY, settings))
 
 // How tall it is the picture says.
 onHandChange((doc, last) => {
-  for (const wall of Object.values(doc.walls)) {
-    const was = last.walls[wall.id]
-    if (was && wallThickness(wall) !== wallThickness(was)) useWallSettings.setState({ thickness: wallThickness(wall) })
+  for (const [wall, was] of changedOf(doc.walls, last.walls)) {
+    if (wallThickness(wall) !== wallThickness(was)) useWallSettings.setState({ thickness: wallThickness(wall) })
   }
 })

@@ -5,7 +5,7 @@ import { isLotEmpty } from './bulldoze'
 import { GROUND_LEVEL_ID, HISTORY_LIMIT, MIN_SHAPE_NODES } from './constants'
 import { emptyDoc } from './doc'
 import { isSimplePolygon } from './geometry'
-import type { HouseDoc, Id, Selection, ShapeKind } from './types'
+import type { HouseDoc, Id, RoomSelection, Selection, ShapeKind } from './types'
 import { isEditing, useUI } from './ui'
 import { assertNoVirtual } from './virtual'
 import { lockedLot, objectCount, selectableIn } from './lockFlags'
@@ -23,6 +23,8 @@ import { dropStaleFollowers } from '../features/follow/links'
 import { settleFollowers } from '../features/follow/settle'
 import { removedDormersMessage } from '../features/roofs/dormers'
 import { NO_ROOM_ON_ROOF, removedCutsMessage, settleHosted } from '../features/shapes/hosted'
+import { roomAt } from '../features/rooms/roomFinish'
+import { roomsFor } from '../features/walls/useRooms'
 import { followActiveLevel, keepActiveLevel } from './levels'
 
 interface HistoryEntry {
@@ -65,6 +67,8 @@ const stacks = (past: HistoryEntry[], future: HistoryEntry[]) => ({
 })
 
 const exists = (doc: HouseDoc, { kind, id }: Selection) => Object.hasOwn(recordsOf(doc, kind), id)
+/** v57: a room is what its walls close there. */
+const closedAt = (doc: HouseDoc, { levelId, at }: RoomSelection) => roomAt(roomsFor(doc, levelId), at) !== undefined
 
 /**
  * What goes with a deleted wall: the shapes attached to it (SPEC v10 Q14). v44: its openings go with their last wall
@@ -336,8 +340,11 @@ if (import.meta.env.MODE === 'test') useHouse.subscribe((state) => sealInTests(s
 // Whatever removed it (delete, undo, a feature's commit), a missing object cannot stay selected.
 useHouse.subscribe((state, previous) => {
   const { selected, setSelected } = useUI.getState()
-  // v57: the house has no record of a room until a colour is set on it, and one without any stays when it is named.
-  const kept = selected.filter((one) => exists(state.doc, one) || (one.kind === 'room' && !exists(previous.doc, one)))
+  const kept = selected.filter((one) => {
+    if (one.kind !== 'room') return exists(state.doc, one)
+    // v57: the house has a record of a room only once it has a colour, and one without any stays when it is named; one put back does not.
+    return closedAt(state.doc, one) && (exists(state.doc, one) || !exists(previous.doc, one))
+  })
   if (kept.length !== selected.length) setSelected(kept)
   refilterSelection(state.doc)
 })

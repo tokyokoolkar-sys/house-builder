@@ -93,8 +93,8 @@ export type RepeatPatch = Partial<Pick<Repeat, 'along' | 'count' | 'across' | 'a
 /** What to change of a repeat; `across: null` switches the grid off, an `across` on a row switches it on. */
 type Asked = Omit<RepeatPatch, 'across'> & { across?: Step3 | null }
 
-/** The repeat as asked, held to its caps, and which of them held it (SPEC v12 rules 2, 3). */
-function edited(doc: HouseDoc, current: Repeat, patch: Asked): { next: Repeat; why?: string } {
+/** The repeat as asked, whatever its caps say. */
+function asAsked(current: Repeat, patch: Asked): Repeat {
   const next: Repeat = structuredClone(current)
   if (patch.along) next.along = patch.along
   if (patch.count !== undefined) next.count = Math.max(1, Math.round(patch.count))
@@ -106,6 +106,12 @@ function edited(doc: HouseDoc, current: Repeat, patch: Asked): { next: Repeat; w
     next.across = patch.across
   }
   if (patch.acrossCount !== undefined && next.across) next.acrossCount = Math.max(1, Math.round(patch.acrossCount))
+  return next
+}
+
+/** The repeat as asked, held to its caps, and which of them held it (SPEC v12 rules 2, 3). */
+function edited(doc: HouseDoc, current: Repeat, patch: Asked): { next: Repeat; why?: string } {
+  const next = asAsked(current, patch)
   let held: string | undefined
   // The count just changed gives way first; then the other, should the pair still be too many.
   const order: ('count' | 'acrossCount')[] = patch.count !== undefined ? ['count', 'acrossCount'] : ['acrossCount', 'count']
@@ -121,25 +127,51 @@ function edited(doc: HouseDoc, current: Repeat, patch: Asked): { next: Repeat; w
 }
 
 /**
+ * Each of several as asked, or why it stays as it was: the caps are the house's, so one that has no room until another has fewer is asked
+ * again after that one (SPEC v57 rule 26). One that gets no more copies than it had is never refused.
+ */
+function editedEach(doc: HouseDoc, ids: readonly Id[], ask: (own: Repeat) => Asked): { repeats: HouseDoc['repeats']; refused: Map<Id, string> } {
+  const refused = new Map<Id, string>()
+  let repeats = doc.repeats
+  let waiting = [...ids]
+  for (let asked = Infinity; waiting.length < asked; ) {
+    asked = waiting.length
+    waiting = waiting.filter((id) => {
+      const current = doc.repeats[id]
+      const next = asAsked(current, ask(current))
+      const { why } = edited({ ...doc, repeats }, current, ask(current))
+      if (why && copyCells(next).length > copyCells(current).length) return refused.set(id, why)
+      refused.delete(id)
+      if (JSON.stringify(next) !== JSON.stringify(current)) repeats = { ...repeats, [id]: next }
+      return false
+    })
+  }
+  return { repeats, refused }
+}
+
+/**
  * The repeat's change as one commit; none when nothing changes. A count is held to its caps, with a toast saying which. v57 (SPEC v57
- * rule 25): and of several, each by its own where `patch` asks, the caps being those of the house as the ones before it left it.
+ * rules 25 and 26): of several each is changed by its own where `patch` asks, and what has no room for it stays as it was.
  */
 export function editRepeat(ids: Ids, patch: Asked | ((own: Repeat) => Asked)): void {
-  const house = useHouse.getState()
-  let doc = house.doc
-  let label = 'Edit repeat'
-  let held: string | undefined
-  for (const id of listOf(ids)) {
-    if (!Object.hasOwn(doc.repeats, id)) continue
-    const current = doc.repeats[id]
-    const asked = typeof patch === 'function' ? patch(current) : patch
-    const { next, why } = edited(doc, current, asked)
-    held ??= why
-    if (Object.keys(asked).length === 1 && asked.count !== undefined) label = 'Repeat count'
-    if (JSON.stringify(next) !== JSON.stringify(current)) doc = { ...doc, repeats: { ...doc.repeats, [id]: next } }
+  const { doc, commit } = useHouse.getState()
+  const all = listOf(ids).filter((id) => Object.hasOwn(doc.repeats, id))
+  if (all.length === 0) return
+  const ask = typeof patch === 'function' ? patch : () => patch
+  let { repeats } = doc
+  if (all.length === 1) {
+    const [id] = all
+    const { next, why } = edited(doc, repeats[id], ask(repeats[id]))
+    if (why) useUI.getState().toast(why)
+    if (JSON.stringify(next) !== JSON.stringify(repeats[id])) repeats = { ...repeats, [id]: next }
+  } else {
+    const each = editedEach(doc, all, ask)
+    repeats = each.repeats
+    if (each.refused.size > 0) useUI.getState().toast(refusedText([...each.refused.values()], all.length, reasonOf(each.refused, all)))
   }
-  if (held) useUI.getState().toast(held)
-  if (doc !== house.doc) house.commit(label, (draft) => void (draft.repeats = doc.repeats))
+  const asked = ask(doc.repeats[all[0]])
+  const label = Object.keys(asked).length === 1 && asked.count !== undefined ? 'Repeat count' : 'Edit repeat'
+  if (repeats !== doc.repeats) commit(label, (draft) => void (draft.repeats = repeats))
 }
 
 /** "Edit original": selects the members, so they can be edited as usual (SPEC v12 rule 3). */

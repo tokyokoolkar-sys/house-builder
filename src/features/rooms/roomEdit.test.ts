@@ -92,6 +92,39 @@ describe('Delete on a room', () => {
   })
 })
 
+// v57: a room without a colour has no record in the house, and is there as long as its walls close it.
+describe('a selected room', () => {
+  const selected = () => useUI.getState().selection?.kind ?? null
+  const house = () => useHouse.getState()
+
+  it.each([['without a colour', false], ['with one', true]])('%s goes with the walls that close it, by a delete and by an undo', (_which, coloured) => {
+    const selection = select(1, 1)
+    if (coloured) setPartKind(roomPart(selection, 'floor'), 'tile')
+    house().commit('Delete wall', (draft) => void delete draft.walls.mid)
+    // Still a closed room, of the two.
+    expect(selected()).toBe('room')
+    house().commit('Delete wall', (draft) => void delete draft.walls.n)
+    expect(selected()).toBeNull()
+  })
+
+  it('goes when the drawing of its walls is undone', () => {
+    house().load(docWith({}))
+    house().commit('Draw room', (draft) => void Object.assign(draft.walls, docWith({ n: [0, 0, 4, 0], e: [4, 0, 4, 4], s: [4, 4, 0, 4], w: [0, 4, 0, 0] }).walls))
+    select(1, 1)
+    expect(selected()).toBe('room')
+    house().undo()
+    expect(selected()).toBeNull()
+  })
+
+  it('stays with every other change, and when its first colour is undone', () => {
+    const selection = select(1, 1)
+    house().commit('Thickness', (draft) => void (draft.walls.mid.thickness = 0.3))
+    expect(selected()).toBe('room')
+    setPartKind(roomPart(selection, 'floor'), 'tile')
+    expect(selected()).toBe('room')
+  })
+})
+
 describe('the rooms feature', () => {
   it('offers the Room card', () => {
     expect(thingRecord('room')?.deletes).toBeDefined()

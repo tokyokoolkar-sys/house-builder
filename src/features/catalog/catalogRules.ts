@@ -1,6 +1,7 @@
 // v40 Poly Haven texture catalog (SPEC v40): the rules that need no renderer — what an id may be, which ids a house
 // uses and which of them are drawn (the cap), a texture's real size, its mean as a colour, and comparing finishes.
 import type { CatalogTexture, ColorRef, Finish, HouseDoc } from '../../core/types'
+import { isPublished } from '../../core/untouched'
 
 /** at most this many different textures in a house (rule 4; DECISIONS "v40 trial": 16 measured 218–231 MB) */
 export const CATALOG_CAP = 16
@@ -72,6 +73,28 @@ export const CAP_TOAST = `This house uses ${CATALOG_CAP} Poly Haven textures, th
  */
 export function mayPick(before: HouseDoc, after: HouseDoc, id: string): boolean {
   return textureIds(before).includes(id) || textureIds(after).length <= CATALOG_CAP
+}
+
+/** which textures a published house uses: nothing changes in one, and the column in the hand asks at every move */
+const usedIn = new WeakMap<HouseDoc, ReadonlySet<string>>()
+function idsIn(doc: HouseDoc): ReadonlySet<string> {
+  const known = usedIn.get(doc)
+  if (known) return known
+  const ids = new Set(textureIds(doc))
+  if (isPublished(doc)) usedIn.set(doc, ids)
+  return ids
+}
+
+/**
+ * v57 (SPEC v57 rule 9): the finishes the next column, door or window takes after what was used last, by mayPick's rule: one
+ * whose texture the house has no room for comes without it. Several share the room there is.
+ */
+export function finishesThatFit<T extends object>(doc: HouseDoc, finishes: T): T {
+  const wanted = Object.entries(finishes) as [string, Finish<string>][]
+  if (!wanted.some(([, { texture }]) => texture)) return finishes
+  const ids = new Set(idsIn(doc))
+  const comes = (id: string) => ids.has(id) || (ids.size < CATALOG_CAP && ids.add(id))
+  return Object.fromEntries(wanted.map(([key, finish]) => [key, !finish.texture || comes(finish.texture.id) ? finish : untextured(finish)])) as T
 }
 
 /** A texture's scale held within 0.1..10 at two decimals (the card's and the brush's Scale), or null for no number. */

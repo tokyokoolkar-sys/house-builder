@@ -3,7 +3,8 @@
 import { emptyDoc } from './doc'
 import { parseDoc } from './save'
 import { useHouse } from './store'
-import type { HouseDoc } from './types'
+import type { HouseDoc, Id } from './types'
+import { useUI } from './ui'
 
 /** Merely touching localStorage can throw (some browsers block it): then nothing was kept. */
 export function keptText(key: string): string | null {
@@ -40,8 +41,21 @@ export function asInHouse<T>(put: (doc: HouseDoc) => void, read: (doc: HouseDoc)
   return back instanceof Error ? undefined : read(back)
 }
 
-/** Whatever changed the house, a card, the brush or a handle: only an undo and another house are nobody's hand on it. */
+/** Whatever changed the house, a card, the brush or a handle: only an undo, a redo and another house are nobody's hand on it. */
 export const onHandChange = (heard: (now: HouseDoc, was: HouseDoc) => void): (() => void) =>
   useHouse.subscribe((state, last) => {
-    if (state.doc !== last.doc && state.past.length > 0 && state.past.length >= last.past.length) heard(state.doc, last.doc)
+    const again = last.future.at(-1)?.doc === state.doc
+    if (state.doc !== last.doc && !again && state.past.length > 0 && state.past.length >= last.past.length) heard(state.doc, last.doc)
   })
+
+/**
+ * The things of one list that were there before and are not the same now, each with how it was. Of several changed together the next one takes
+ * after the one that the number stands on, which is the one selected last: that comes last here.
+ */
+export function changedOf<T extends { id: Id }>(now: Readonly<Record<Id, T>>, was: Readonly<Record<Id, T>>): [now: T, was: T][] {
+  const { selected } = useUI.getState()
+  const place = new Map(selected.map(({ id }, i) => [id, i]))
+  return Object.values(now)
+    .flatMap((one): [T, T][] => (Object.hasOwn(was, one.id) && was[one.id] !== one ? [[one, was[one.id]]] : []))
+    .sort(([a], [b]) => (place.get(a.id) ?? -1) - (place.get(b.id) ?? -1))
+}

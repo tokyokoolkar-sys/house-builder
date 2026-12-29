@@ -4,7 +4,7 @@
 // store (the column is drawn where the drag has it) and commits once, as the old handles did.
 import { useAnyUnhandled } from '../../core/visibility'
 import { COLUMN_HEIGHT_MIN, COLUMN_WIDTH_MAX, COLUMN_WIDTH_MIN, PLATFORM_HEIGHT_MAX } from '../../core/constants'
-import { bottomOf, levelBase } from '../../core/levels'
+import { bottomOf, useLevelPlace } from '../../core/levels'
 import { BASE_STEP, baseProblem, columnAt, setBase } from '../../core/standing'
 import { columnHeightMax } from './columnRules'
 import { useHouse } from '../../core/store'
@@ -14,7 +14,7 @@ import { ArrowHandle } from '../../scene/ArrowHandle'
 import { METRE_STEPS } from '../../scene/arrowMath'
 import { ALWAYS, useHandleCrowd } from '../../scene/handleCrowd'
 import { commonReach, tidied, type Reach } from '../../scene/handled'
-import { sizeText } from '../../scene/typedSize'
+import { sizeText, thinText } from '../../scene/typedSize'
 import { drawnColumn, endColumnDrag, useColumnDrag, type ColumnDragKind } from './columnDrag'
 import { setColumnHeight, setColumnWidth } from './columnEdit'
 import { visibleHeight, widthAlong } from './columnRules'
@@ -41,7 +41,8 @@ function Arrows({ columns }: { columns: readonly Column[] }) {
   const cutaway = useUI((s) => s.cutaway)
   const doc = useHouse((s) => s.doc)
   // v13: from where it stands, on a platform or the floor.
-  const base = levelBase(doc, column.levelId) + bottomOf(drawn)
+  const { base: floor, relation } = useLevelPlace(column.levelId)
+  const base = floor + bottomOf(drawn)
   // v57 (SPEC v57 rule 26): by as much for each, from its own size; a typed one is given to each.
   const several = columns.length > 1
   const ids = columns.map(({ id }) => id)
@@ -51,7 +52,7 @@ function Arrows({ columns }: { columns: readonly Column[] }) {
   const crowd = useHandleCrowd()
   const { at, width, height } = drawn
   // Under the down cutaway the column is a stub, so its width arrow sits on the stub, not the true height.
-  const widthY = base + visibleHeight(height, cutaway, true) / 2
+  const widthY = base + visibleHeight(height, cutaway, relation === 'active') / 2
   const end = (value: number | null) => endColumnDrag(value !== null)
   return (
     <>
@@ -78,7 +79,7 @@ function Arrows({ columns }: { columns: readonly Column[] }) {
         value={column.width}
         valueAt={(along, start) => widthAlong(start, along)}
         rule={{ ...reach((one) => ({ value: one.width, min: COLUMN_WIDTH_MIN, max: COLUMN_WIDTH_MAX })), ...METRE_STEPS }}
-        format={sizeText}
+        format={thinText}
         number={{ rule: own(COLUMN_WIDTH_MIN, COLUMN_WIDTH_MAX), ...typed(setColumnWidth) }}
         onDrag={(value) => preview('width', columns.map((one) => ({ ...one, width: tidied(one.width + value - column.width) })))}
         onEnd={end}
@@ -112,11 +113,11 @@ function Arrows({ columns }: { columns: readonly Column[] }) {
   )
 }
 
-/** Mounted under the select tool only, for the selected columns, the last of which has the arrows: on the active level. */
+/** Mounted under the select tool only, for the selected columns, the last of which has the arrows; what stands over the active level is not drawn. */
 export function ColumnArrows({ columns }: { columns: readonly Column[] }) {
   const { id, levelId } = columns[columns.length - 1]
-  const active = useUI((s) => s.activeLevelId === levelId)
+  const { relation } = useLevelPlace(levelId)
   const unhandled = useAnyUnhandled('column', columns)
   // Keyed, so a drag never carries over to another column.
-  return active && !unhandled ? <Arrows key={id} columns={columns} /> : null
+  return relation !== 'above' && !unhandled ? <Arrows key={id} columns={columns} /> : null
 }

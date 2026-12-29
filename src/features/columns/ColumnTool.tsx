@@ -7,6 +7,7 @@ import { useHouse } from '../../core/store'
 import type { Id, Vec2 } from '../../core/types'
 import { useUI } from '../../core/ui'
 import { useGroundPointer } from '../../scene/groundPointer'
+import { sayCapOnce } from '../catalog/capSaid'
 import { surfaceMaterial } from '../finishes/materials'
 import { clearSnapMark, useSnapRadius } from '../snapping'
 import { ColumnGeometry } from './ColumnMeshes'
@@ -58,6 +59,7 @@ export function ColumnTool() {
       const column = columnToPlace(doc, levelId, at, columnSettings, id)
       useHouse.getState().commit('Place column', (draft) => void (draft.columns[id] = column))
       placed.current = id
+      if (columnSettings.finish.texture && !column.finish.texture) sayCapOnce()
       clearSnapMark()
     },
   })

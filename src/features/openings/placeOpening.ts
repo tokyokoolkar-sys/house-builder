@@ -5,6 +5,8 @@ import type { GlassUnit, HouseDoc, Id, Opening, OpeningSpec, ToolId } from '../.
 import { useUI } from '../../core/ui'
 import { isHidden, isLocked } from '../../core/lockFlags'
 import { distance } from '../../core/geometry'
+import { sayCapOnce } from '../catalog/capSaid'
+import { finishesThatFit } from '../catalog/catalogRules'
 import { wallLength, wallPointAt } from '../walls'
 import { useOpeningGhost } from './ghostStore'
 import { askedOpening, FILL_LABELS, snapOffset, specProblem } from './placement'
@@ -96,6 +98,8 @@ export function placeOpeningAt(wallId: Id, along: number): void {
   // Invalid spots show red as the ghost, and a click there does nothing.
   if (specProblem(doc, placed.wallId, placed, placed.offset)) return
   const id = crypto.randomUUID()
+  const wanted = finishesToPlace(openingSpec)
+  const finishes = finishesThatFit(doc, wanted)
   const { width, height, sill, fill, style, panes, shape, rise } = placed
   commit(`Place ${FILL_LABELS[openingSpec.fill].toLowerCase()}`, (draft) => {
     draft.openings[id] = {
@@ -110,9 +114,10 @@ export function placeOpeningAt(wallId: Id, along: number): void {
       ...(held && openingSpec.fill === 'glass' ? { glass: structuredClone(held) } : {}),
       ...(heldGlazing && openingSpec.fill === 'glass' ? { glazing: heldGlazing } : {}),
       ...(isThin(unit) ? {} : { unit: structuredClone(unit) }),
-      ...finishesToPlace(openingSpec),
+      ...finishes,
     }
   })
+  if (finishes.frame !== wanted.frame || finishes.leaf !== wanted.leaf) sayCapOnce()
   // A corner may have drawn it away from under the pointer: then as far as that.
   useOpeningGhost.getState().rest({ id, reach: Math.max(width / 2, awayFrom(doc, placed, wallId, along) + NEAR) })
 }

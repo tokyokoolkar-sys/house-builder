@@ -3,7 +3,7 @@
 import { create } from 'zustand'
 import { GROUND_LEVEL_ID } from '../../core/constants'
 import { DEFAULT_FINISH } from '../../core/finishes'
-import { asInHouse, keep, keptText, keptValue, onHandChange } from '../../core/kept'
+import { asInHouse, changedOf, keep, keptText, keptValue, onHandChange } from '../../core/kept'
 import { currentLevel } from '../../core/levels'
 import type { Opening, OpeningPreset, OpeningSpec } from '../../core/types'
 import { useUI } from '../../core/ui'
@@ -163,9 +163,7 @@ function usedOf(opening: Opening, field: keyof UsedLast): UsedLast {
 
 onHandChange((doc, last) => {
   const heard: Partial<Record<OpeningPart, UsedLast>> = {}
-  for (const opening of Object.values(doc.openings)) {
-    const was = last.openings[opening.id]
-    if (!was || was === opening) continue
+  for (const [opening, was] of changedOf(doc.openings, last.openings)) {
     const changed = FIELDS.filter((field) => !same(was[field], opening[field]))
     const look = changed.length > 0 ? lookOfOpening(doc, opening.id) : null
     if (look) heard[partOfLook(look)] = Object.assign(heard[partOfLook(look)] ?? {}, ...changed.map((field) => usedOf(opening, field)))

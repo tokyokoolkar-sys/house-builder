@@ -19,7 +19,7 @@ function SelectedColumn() {
   })
   useEffect(() => () => endColumnDrag(false), [])
 
-  // Size arrows are build mode's (SPEC v9 Q4); v57 (SPEC v57 rule 26): of several they stand on the one selected last.
+  // v57 (SPEC v57 rule 26): of several the arrows stand on the one selected last.
   const ids = useHandled('column')
   const stored = useHouse((s) => s.doc.columns)
   const columns = useMemo(() => ids.flatMap((id) => stored[id] ?? []), [ids, stored])

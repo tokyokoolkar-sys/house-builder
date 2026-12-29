@@ -7,8 +7,8 @@ import { bottomOf, levelHeight, stairClimb, wallBaseMax, wallTop } from './level
 import { editEach, given, listOf, type Given, type Ids } from './editEach'
 import { useHouse } from './store'
 import type { Column, FloorShape, HouseDoc, Id, Selection, Stair, Vec2, Wall } from './types'
-import { standingOf } from '../features/openings/runs'
-import { brokenText, newlyBroken } from '../features/openings/stand'
+import { carriersOn, standingOf } from '../features/openings/runs'
+import { brokenText, newlyBroken, standingProblems } from '../features/openings/stand'
 
 /** A bottom as stored: a multiple of 0.05, never -0. */
 const tidy = (metres: number) => Math.round(metres * 1e6) / 1e6 + 0
@@ -153,6 +153,12 @@ function wallBaseProblem(doc: HouseDoc, wall: Wall, base: number): string | null
   return null
 }
 
+const stoodAt = (wall: Wall, base: number): Wall => {
+  const moved = { ...wall }
+  putBase(moved, base)
+  return moved
+}
+
 /**
  * Why the walls cannot all stand where `baseOf` has them, as a toast says it, or null: of the last where it is that one, for the number
  * is on it (SPEC v57 rule 26). The house is looked over once, after them all, for that takes longest and a drag asks at every step.
@@ -162,12 +168,52 @@ export function wallBasesProblem(doc: HouseDoc, walls: readonly Wall[], baseOf: 
   for (const wall of walls.toReversed()) {
     const problem = wallBaseProblem(doc, wall, baseOf(wall))
     if (problem) return problem
-    const moved: Wall = { ...wall }
-    putBase(moved, baseOf(wall))
-    after.walls[wall.id] = moved
+    after.walls[wall.id] = stoodAt(wall, baseOf(wall))
   }
   const broken = newlyBroken(doc, after)
   return broken ? brokenText(after, broken) : null
+}
+
+/**
+ * The walls in groups that only go up or down together: one door or window across a joint holds its two walls at one height (SPEC v44
+ * rule 3). One of them asked alone would be refused for the other, which is asked for the same.
+ */
+function goingTogether(doc: HouseDoc, walls: readonly Wall[]): Wall[][] {
+  const carriers = carriersOn(doc)
+  const red = standingProblems(doc)
+  const groups: { walls: Wall[]; over: Set<string> }[] = []
+  for (const wall of walls) {
+    // Walls of two storeys under one window stand each on their own floor, and one that is red already holds nothing.
+    const over = new Set((carriers.get(wall.id) ?? []).flatMap(({ hole, storey }) => (red.has(hole.id) ? [] : [`${hole.id}:${storey}`])))
+    const joined = { walls: [wall], over }
+    for (const other of groups.filter((one) => [...one.over].some((key) => over.has(key)))) {
+      groups.splice(groups.indexOf(other), 1)
+      joined.walls.unshift(...other.walls)
+      other.over.forEach((key) => over.add(key))
+    }
+    groups.push(joined)
+  }
+  return groups.map((one) => one.walls)
+}
+
+/** Why each wall that cannot stand where `baseOf` has it cannot, where they cannot all: what has to go together is asked together. */
+function wallsHeldBack(doc: HouseDoc, walls: readonly Wall[], baseOf: (wall: Wall) => number): Map<Id, string> {
+  const moving = walls.filter((wall) => baseOf(wall) !== bottomOf(wall))
+  const refused = new Map<Id, string>()
+  if (wallBasesProblem(doc, moving, baseOf) === null) return refused
+  for (const wall of moving) {
+    const problem = wallBaseProblem(doc, wall, baseOf(wall))
+    if (problem) refused.set(wall.id, problem)
+  }
+  // Each group of the house as those before it left it.
+  let now = doc
+  for (const group of goingTogether(doc, moving.filter(({ id }) => !refused.has(id)))) {
+    const problem = wallBasesProblem(now, group, baseOf)
+    if (problem) group.forEach(({ id }) => refused.set(id, problem))
+    else now = { ...now, walls: { ...now.walls, ...Object.fromEntries(group.map((wall) => [wall.id, stoodAt(wall, baseOf(wall))])) } }
+  }
+  // In the order they were asked in, for it is the first one's reason that is given (reasonOf).
+  return new Map(moving.flatMap(({ id }): [Id, string][] => (refused.has(id) ? [[id, refused.get(id)!]] : [])))
 }
 
 /** Why an object cannot stand at `base`, as a toast says it, or null. */
@@ -206,19 +252,9 @@ export function setBase(kind: 'wall' | 'column', ids: Ids, base: Given<number>):
     )
   const { doc: was } = useHouse.getState()
   const all = listOf(ids).flatMap((id) => (Object.hasOwn(was.walls, id) ? [was.walls[id]] : []))
-  // Only where they cannot all be is each asked by itself, to know which.
-  const together = wallBasesProblem(was, all, (own) => next(own, wallBaseMax(was, own))) === null
-  return (
-    editEach('Stands at', 'wall', ids, (own, doc) => {
-      const to = next(own, wallBaseMax(doc, own))
-      if (to === bottomOf(own)) return own
-      const problem = together ? null : baseProblem(doc, 'wall', own.id, to)
-      if (problem) return problem
-      const moved = { ...own }
-      putBase(moved, to)
-      return moved
-    }).length > 0
-  )
+  const to = (own: Wall) => next(own, wallBaseMax(was, own))
+  const refused = wallsHeldBack(was, all, to)
+  return editEach('Stands at', 'wall', ids, (own) => refused.get(own.id) ?? (to(own) === bottomOf(own) ? own : stoodAt(own, to(own)))).length > 0
 }
 
 /**

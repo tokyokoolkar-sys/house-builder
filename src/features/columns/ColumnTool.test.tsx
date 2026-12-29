@@ -9,6 +9,7 @@ import type { Vec2 } from '../../core/types'
 import { useUI } from '../../core/ui'
 import { groundSubscribers } from '../../scene/groundPointer'
 import { mountScene, type Rig } from '../walls/testRig'
+import { CAP_TOAST, CATALOG_CAP, textureIds } from '../catalog/catalogRules'
 import { ColumnTool } from './ColumnTool'
 
 let rig: Rig
@@ -56,6 +57,32 @@ describe('the column before the click', () => {
     expect(columns()).toMatchObject([{ section: 'round', width: 0.3, height: 2.5, finish: { kind: 'wood', color: '#336655' }, at: { x: shown.position.x, z: shown.position.z } }])
     expect(max.y - min.y).toBeCloseTo(2.5, 6)
     expect(max.x - min.x).toBeCloseTo(0.3, 6)
+  })
+
+  // v57 (SPEC v57 rule 9): what is remembered does not take the house past its textures (v40 rule 4).
+  it('comes without its texture where the house has as many as it can hold, which is said once', async () => {
+    const texture = (id: string) => ({ id, scale: 1, turn: 0 as const })
+    const doc = emptyDoc()
+    for (let i = 0; i < CATALOG_CAP; i++) doc.columns[i] = { id: `${i}`, levelId: GROUND_LEVEL_ID, at: { x: i - 8, z: -8 }, section: 'round', width: 0.2, height: 2, finish: { kind: 'wood', color: '#336655', texture: texture(`full_${i}`) } }
+    await act(async () => {
+      useHouse.getState().load(doc)
+      useUI.setState((s) => ({ toasts: [], columnSettings: { ...s.columnSettings, finish: { kind: 'wood', color: '#336655', texture: texture('one_more') } } }))
+    })
+    const said = () => useUI.getState().toasts.map(({ message }) => message)
+    const last = () => columns().at(-1)!.finish
+    for (const x of [1, 3]) {
+      await move({ x, z: 1 })
+      await click({ x, z: 1 })
+      expect(last()).toEqual({ kind: 'wood', color: '#336655' })
+      expect(said()).toEqual([CAP_TOAST])
+    }
+    expect(textureIds(useHouse.getState().doc)).toHaveLength(CATALOG_CAP)
+    // It is remembered all the same, and one the house uses already is no other.
+    expect(useUI.getState().columnSettings.finish.texture).toEqual(texture('one_more'))
+    await act(async () => useHouse.getState().commit('Delete column', (draft) => void delete draft.columns[0]))
+    await click({ x: 5, z: 1 })
+    await click({ x: 7, z: 1 })
+    expect(columns().slice(-2).map(({ finish }) => finish.texture)).toEqual([texture('one_more'), texture('one_more')])
   })
 
   it('is not drawn over the one just placed until the pointer has left it, and a second click there places none', async () => {
