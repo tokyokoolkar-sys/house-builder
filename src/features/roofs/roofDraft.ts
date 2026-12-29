@@ -15,7 +15,13 @@ export interface RoofEdit {
   roof: RoofShape
   /** which handle or arrow is dragged, e.g. "node:2" or "arrow:wedge:2" */
   handle: string
+  /** v57: the others selected with it, which change by as much */
+  also?: readonly { from: RoofShape; roof: RoofShape }[]
 }
+
+/** This roof as the drag has it; null for one it does not change. */
+export const draftOf = (edit: RoofEdit | null, id: Id): RoofShape | null =>
+  edit === null ? null : edit.from.id === id ? edit.roof : (edit.also?.find(({ from }) => from.id === id)?.roof ?? null)
 
 export interface RoofDraftState {
   mode: RoofMode

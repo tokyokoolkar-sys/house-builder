@@ -146,13 +146,12 @@ describe('what takes a dormer', () => {
 })
 
 describe('while a dormer is held', () => {
-  it('it has the bar, with no More while there is nothing in it, and the handles and the ring of its roof wait', async () => {
+  it('it has the bar, and the handles and the ring of its roof wait', async () => {
     await open()
     expect(names('arrow:')).toContain('top')
     expect(turningRing()).not.toBeNull()
     await take()
     expect(barThing()).toMatchObject({ kind: 'dormer', id: 'r/a' })
-    expect(thingRecord('dormer')?.More).toBeUndefined()
     expect(names('arrow:')).toEqual(['dormer-front', 'dormer-width:left', 'dormer-width:right'])
     // Every dormer of the roof keeps the ball that moves it.
     expect(names('roof-handle:dormer:')).toEqual(['a', 'b'])

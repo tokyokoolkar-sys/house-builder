@@ -76,9 +76,8 @@ const isUnhandled = (doc: HouseDoc, kind: VisKind, thing: Flagged): boolean => i
 /** v57 (SPEC v57 rule 26): the same for several that a handle changes together: one that cannot go leaves none of them any. */
 export const useAnyUnhandled = (kind: VisKind, things: readonly Flagged[]): boolean => useView((view) => things.some((thing) => isUnhandled(view, kind, thing)))
 
-/** Hidden or locked, whatever it follows: v49's linked roofs keep the handles that leave their outline alone. */
-export const useIsShut = (kind: VisKind, thing: Flagged | undefined): boolean =>
-  useView((view) => thing !== undefined && (isHidden(view, kind, thing) || isLocked(view, kind, thing)))
+/** Any of them hidden or locked, whatever they follow: v49's linked roofs keep the handles that leave their outline alone. */
+export const useAnyShut = (kind: VisKind, things: readonly Flagged[]): boolean => useView((view) => things.some((thing) => isHidden(view, kind, thing) || isLocked(view, kind, thing)))
 
 /** v48 (SPEC v48 rule 6): a linked follower's part, whose shape and place are its source's: no handles, arrows or drag. */
 export const isFollowing = (thing: object): boolean => 'follower' in thing && thing.follower !== undefined

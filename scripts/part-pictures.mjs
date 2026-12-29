@@ -49,6 +49,7 @@ const VIEWS = {
   floor: { way: [-0.5, 0.9, 1], around: [[-0.6, 0, -0.45], [0.6, 0, 0.45]], fov: 30, share: 1, fills: true, upstairs: true },
   'floor-opening': { way: [-0.5, 0.9, 1], around: [[-1.5, -0.2, -1.1], [1.5, 0, 1.1]], fov: 30, upstairs: true },
   roof: { way: [-1, 0.5, 0.95], around: [[-2.2, 0, -1.5], [2.2, 4.4, 1.5]], fov: 25 },
+  dormer: { way: [-0.75, 0.42, 1], around: [[-1.2, 2.6, 0.2], [1.2, 4.5, 2.1]], fov: 25, fills: true },
   column: { way: [-0.5, 0.75, 1], around: [[-0.2, 0, -0.2], [0.2, 0.7, 0.2]], fov: 25 },
   furniture: { way: [-0.55, 0.5, 1], fov: 25 },
   // More from the foot and from above, which shows how wide it is.
@@ -180,8 +181,8 @@ async function makeHouses(walls) {
     [
       'core/constants', 'core/doc', 'core/finishes', 'core/save', 'core/streetStyle', 'core/ui',
       'features/bar/partPictures', 'features/bar/pictures', 'features/furniture/furnitureEdit', 'features/furniture/furnitureKinds', 'features/openings/placement', 'features/openings/spec',
-      'features/railings/railingEdit', 'features/railings/railingKinds', 'features/railings/railingSettings', 'features/roofs/roomRoofs', 'features/roofs/toolChoices',
-      'features/shapes/knife/face', 'features/shapes/knife/outline', 'features/shapes/shapeRules', 'features/shapes/wallSnap', 'features/site/quickPicks', 'features/site/streetEdit',
+      'features/railings/railingEdit', 'features/railings/railingKinds', 'features/railings/railingSettings', 'features/roofs/dormerEdit', 'features/roofs/pitchedFaces', 'features/roofs/roomRoofs', 'features/roofs/toolChoices',
+      'features/shapes/knife/face', 'features/shapes/knife/outline', 'features/shapes/shapeRules', 'features/shapes/wallSnap', 'features/site/streetEdit',
       'features/stairs/stairSettings', 'features/voids/voidEdits', 'features/walls/arc',
     ].map((path) => import(`/src/${path}.ts`)),
   )
@@ -269,6 +270,16 @@ async function makeHouses(walls) {
       else addRoom(doc, square(-2.1, -1.3, 2.1, 1.3))
       addRoof(doc, look)
     },
+    dormer(doc, look) {
+      ground(doc).height = 2.4
+      addRoom(doc, square(-3, -2.6, 3, 2.6))
+      const roof = addRoof(doc, 'gable')
+      roof.pitchDeg = roof.pitchDegB = 42
+      const faces = game.pitchedEdgeFaces(doc, roof)
+      const plain = game.fitDormer(roof, { ...game.newDormer(doc, roof, p(0, 1.9), 'part'), style: look, frontHeight: 1 }, { faces })
+      if (!plain) throw new Error(`no ${look} dormer fits`)
+      roof.dormers = [plain]
+    },
     column(doc, look) {
       doc.columns.part = { id: 'part', levelId: ground(doc).id, at: p(0, 0), section: look, width: 0.3, height: 0.7, finish: DEFAULT_FINISH.steel() }
     },
@@ -307,7 +318,7 @@ async function makeHouses(walls) {
     },
     garden(doc, look) {
       const [what, kind, shape] = look.split(':')
-      if (what === 'ground') return addFloor(doc, ground(doc).id, square(-3, -3, 3, 3), kind, game.groundHeight(kind, true))
+      if (what === 'ground') return addFloor(doc, ground(doc).id, square(-3, -3, 3, 3), kind, kind === 'water' ? -game.SUNKEN_DEPTH_MAX : 0)
       if (what === 'fence') return addRailing(doc, RUN, { look: `plain-${kind}`, height: game.heldRailingHeight(game.FIRST_RAILING.height, kind) })
       if (what === 'street') {
         doc.site = game.siteWithStreet(doc.site, 'top', () => 19)

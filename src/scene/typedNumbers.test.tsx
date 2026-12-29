@@ -327,7 +327,7 @@ describe('a roof', () => {
 
   it('a flat one takes a typed thickness', async () => {
     await show({ style: 'flat' })
-    expect(says('top')).toBe('0.20 m')
+    expect(says('top')).toBe('20 cm')
     await type('top', 0.3)
     expect(stored().slabThickness).toBe(0.3)
   })

@@ -14,7 +14,7 @@ import { docWith, type Ends } from '../walls/testDocs'
 import { BLEND_OFF, BLEND_ON, ROUNDNESS_LABEL, setRoundness, setSmoothBlend } from './blendEdit'
 import { drawnOutline } from './flush'
 import { roundnessOf } from './roundness'
-import { SmoothBlendRow } from './SmoothBlendRow'
+import { CornersMore } from '../bar/CornersMore'
 import { FLAT_ROOFS_ONLY } from './smoothEdit'
 
 const rect = (x0: number, z0: number, x1: number, z1: number): Vec2[] => [
@@ -171,18 +171,17 @@ describe('the card: Smooth blend and Roundness (SPEC v46 rule 17)', () => {
     expect(useUI.getState().toasts.map((t) => t.message)).toContain(FLAT_ROOFS_ONLY)
   })
 
-  it('shows Roundness only while Smooth blend is on, and nothing on a pitched roof', () => {
+  it('shows Roundness only while Smooth blend is on', () => {
     const doc = docWith({})
     doc.floors.f = floor(rect(0, 0, 4, 4))
-    doc.roofs.p = { ...flatRoof(rect(10, 0, 16, 6)), id: 'p', style: 'hip' }
     load(doc)
-    const off = markup(<SmoothBlendRow kind="floor" id="f" />)
+    const card = () => markup(<CornersMore kind="floor" parts={[useHouse.getState().doc.floors.f]} />)
+    const off = card()
     expect(off).toContain('Smooth blend')
     expect(off).not.toContain('Roundness')
     setSmoothBlend('floor', 'f', true)
-    const on = markup(<SmoothBlendRow kind="floor" id="f" />)
+    const on = card()
     expect(on).toContain('Roundness')
     expect(on).toContain('0.50 m')
-    expect(markup(<SmoothBlendRow kind="roof" id="p" />)).toBe('')
   })
 })

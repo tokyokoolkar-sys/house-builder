@@ -11,7 +11,7 @@ import { setMore } from '../features/bar/barStore'
 import { More } from '../features/bar/More'
 import { SelectionBar } from '../features/bar/SelectionBar'
 import { markup as barMarkup, names as barNames } from '../features/bar/testBar'
-import { newRoof } from '../features/roofs/room'
+import { newFurniture } from '../features/furniture/furnitureKinds'
 import { addOpening, docWith } from '../features/walls/testDocs'
 import { CARD_ACTIONS } from './cardActions'
 import { toggleHidden } from '../core/visibility'
@@ -130,23 +130,23 @@ describe('the card row', () => {
   })
 })
 
-/** v57: a wall has its bar and no card (SPEC v57 rule 19), so its card's lines are looked at on a roof. */
-const roof: Selection = { kind: 'roof', id: 'r' }
-const withRoof = () => {
+/** v57: a wall has its bar and no card (SPEC v57 rule 19), so its card's lines are looked at on a chair. */
+const chair: Selection = { kind: 'furniture', id: 'c' }
+const withChair = () => {
   const doc = structuredClone(house().doc)
-  doc.roofs.r = newRoof('r', { nodes: [{ x: 0, z: 0 }, { x: 4, z: 0 }, { x: 4, z: 4 }], bulges: [0, 0, 0] }, { levelId: 'ground', style: 'flat', pitchDeg: 35, pitchDegB: 35, ridgeAlongFirstEdge: true, overhang: 0.3, baseOffset: 0, slabThickness: 0.2 })
+  doc.furniture.c = newFurniture('armchair', { x: 0, z: 0 }, 'ground', 0, 'c')
   house().load(doc)
 }
 
 describe('the options card', () => {
   beforeEach(() => {
-    withRoof()
-    useUI.getState().setSelected([roof])
+    withChair()
+    useUI.getState().setSelected([chair])
   })
 
   it("starts a selected object's card with the row", () => {
     const markup = html(<OptionsCard />)
-    expect(markup).toMatch(/<h2>Roof<\/h2><div class="option-row card-row">/)
+    expect(markup).toMatch(/<h2>Furniture<\/h2><div class="option-row card-row">/)
   })
 
   it('gives a room no turn, duplicate or delete in More; only a disabled Repeat that says why, and Save as part (v12)', () => {
@@ -160,7 +160,7 @@ describe('the options card', () => {
   })
 
   it('leaves several to the bar, which has the row’s actions and the two mirrors', () => {
-    useUI.getState().setSelected([wallA, roof])
+    useUI.getState().setSelected([wallA, chair])
     expect(html(<OptionsCard />)).toBe('')
     const bar = barMarkup(<SelectionBar />)
     expect(bar).toContain('<strong class="bar-name">2 things</strong>')
@@ -170,8 +170,8 @@ describe('the options card', () => {
   it('says edit mode is on above whatever it shows', () => {
     expect(html(<OptionsCard />)).not.toContain('Edit mode')
     useUI.getState().setEditing(true)
-    expect(html(<OptionsCard />)).toMatch(/^<section[^>]*><p class="edit-hint">Edit mode · Tab to leave<\/p><h2>Roof<\/h2>/)
-    useUI.getState().setSelected([wallA, roof])
+    expect(html(<OptionsCard />)).toMatch(/^<section[^>]*><p class="edit-hint">Edit mode · Tab to leave<\/p><h2>Furniture<\/h2>/)
+    useUI.getState().setSelected([wallA, chair])
     expect(barMarkup(<SelectionBar />)).toContain('Edit mode · Tab to leave')
     useUI.getState().setSelected([])
     // v57 (SPEC v57 rule 5): with nothing selected there is no card, and the line in the strip's place says it (hand.test).

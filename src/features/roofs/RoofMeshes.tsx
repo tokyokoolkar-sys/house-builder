@@ -25,7 +25,7 @@ import { drawnStyle, GABLE_ENDS, roofCutPieces, roofGeometry, SLAB_TRIM, type Ra
 import { warnOnce } from '../../core/warnOnce'
 import { raisedRuns } from './raised'
 import { roofMaterialsFor } from './roofMaterials'
-import { useRoofDraft } from './roofDraft'
+import { draftOf, useRoofDraft } from './roofDraft'
 import { joinGeometries, withoutGroup } from '../shapes/cut/solids'
 import { pickData } from '../../core/pick'
 import { useIsHidden } from '../../core/visibility'
@@ -39,7 +39,7 @@ const noRaycast = () => null
  */
 function RoofMesh({ roof, top, underLevel, inert }: { roof: RoofShape; top: number; underLevel: boolean; inert: boolean }) {
   // While a handle or arrow changes it, the roof shows the change.
-  const edited = useRoofDraft((s) => (s.edit?.from.id === roof.id ? s.edit.roof : null))
+  const edited = useRoofDraft((s) => draftOf(s.edit, roof.id))
   const selecting = useUI((s) => s.tool === 'select')
 
   // v46 (SPEC v46 rule 6): drawn with its curves through Smooth points worked out, before its supports and corners are.

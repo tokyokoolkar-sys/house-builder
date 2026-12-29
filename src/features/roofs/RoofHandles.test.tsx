@@ -125,9 +125,9 @@ describe('the handles of a selected roof in build mode', () => {
     expect(arrows()).toEqual(['above', 'top', 'wedge:0', 'wedge:1'])
   })
 
-  it('shows nothing with two roofs selected, and nothing with none', async () => {
+  it('shows what two have together with two selected, and nothing with none', async () => {
     await open(roof(), { selected: [{ kind: 'roof', id: 'r' }, { kind: 'roof', id: 'other' }] })
-    expect([arrows(), pointHandles()]).toEqual([[], []])
+    expect([arrows(), pointHandles()]).toEqual([['above', 'top'], []])
     await act(async () => useUI.getState().setSelected([]))
     expect([arrows(), pointHandles()]).toEqual([[], []])
   })
@@ -379,7 +379,7 @@ describe('pulling the top arrow', () => {
     await rig.send('Down', from, 1)
     await rig.send('Move', [from[0], from[1] + 1, from[2]], 1)
     await rig.send('Move', [from[0], from[1] + 0.1, from[2]], 1)
-    expect(heldNumbers()).toEqual(['0.30 m'])
+    expect(heldNumbers()).toEqual(['30 cm'])
     await release([from[0], from[1] + 0.1, from[2]])
     expect(stored().slabThickness).toBe(0.3)
     expect(history()).toEqual(['Change roof thickness'])
