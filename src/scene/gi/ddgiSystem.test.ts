@@ -1071,6 +1071,11 @@ describe('the traced glass in the BVH (v35 P1, design A)', () => {
     s.kernels = { ...(s.kernels as object), ready: false }
     for (let n = 0; n < 50; n++) system.frame()
     s.kernels = passes(s)
+    // Nor is it lost when a pass fails.
+    ;(system as unknown as { renderer: { compute(): void } }).renderer.compute = () => {
+      throw new Error('no card')
+    }
+    system.frame()
     expect(given()).toMatchObject({ last: at(0.004), now: 1, keep: 0 })
     expect(given()).toMatchObject({ last: at(0.004), now: 0, keep: 1 })
     // The next begins anew, also when no frame saw the window close and a lamp has opened one of its own since.
@@ -1133,21 +1138,22 @@ describe('the traced glass in the BVH (v35 P1, design A)', () => {
     system.dispose()
   })
 
-  it('a side wall moved outwards moves the near end of the grid alone, and only that way is counted', async () => {
+  it.each(['x', 'z'] as const)('a side wall moved outwards along %s moves the near end of the grid alone, and only that way is counted', async (axis) => {
     const { system, root, build, u, rest, far, given } = await lifted()
     const out = async (by: number) => {
-      root.children[0].position.x -= by
+      root.children[0].position[axis] -= by
       await build(false)
     }
+    const along = (by: number) => ['x', 'y', 'z'].map((of) => expect.closeTo(of === axis ? by : 0, 9))
     // Off the round lengths, where a millimetre more would ask for one probe more.
     await out(0.2)
     far()
     rest()
-    const [counts, limit] = [u.probeCounts.value.toArray(), 0.025 * u.probeSpacing.value.x]
+    const [counts, limit] = [u.probeCounts.value.toArray(), 0.025 * u.probeSpacing.value[axis]]
     const step = 0.3 * limit
     for (const n of [1, 2, 3]) {
       await out(step)
-      expect(given()).toMatchObject({ first: [expect.closeTo(n * step, 9), 0, 0], last: [expect.closeTo(0, 9), 0, 0] })
+      expect(given()).toMatchObject({ first: along(n * step), last: along(0) })
       expect(u.hysteresis.value).toBeGreaterThan(0)
     }
     await out(step)

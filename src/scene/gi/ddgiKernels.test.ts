@@ -103,10 +103,16 @@ describe("the blend of a probe's rays (v54)", () => {
   const [passed, distances] = [named(/atomicStore\( &(\w+)\[/), named(/let before = (\w+)\.value\[ ddgi_slotDistance/)]
   /** the probe's thread asks, after the last picture's map (`before`, thread by thread): the mark all of them then have */
   function markOf(before: number[][], { probe = 0n, counts = [2, 3, 2], first = [0, 0, 0], last = [0, 0, 0], now = 1, keep = 0, inRoom = 0 }) {
-    const given: Given = { [passed]: [0], [distances]: { value: before }, ddgi_slotDistance: (_probe: bigint, local: bigint) => local }
-    const run = runWgsl(wgsl, given)
-    for (let local = 0n; local < 256n; local++) run('ddgi_passedBy', probe * 256n + local, counts, first, last, now, inRoom)
-    return run<number>('ddgi_mark', probe * 256n + 9n, keep)
+    // Whatever the other probes' maps hold, all marked and right at a surface or none of it, is nothing to this one.
+    const [mark, same] = [[0, 0, 0, 2], [4, 16, 0, 1]].map((other) => {
+      const given: Given = { [passed]: [0], [distances]: { value: before }, ddgi_slotDistance: (of: bigint, local: bigint) => (of === probe ? local : 256n) }
+      ;(given[distances] as { value: number[][] }).value = [...before, other]
+      const run = runWgsl(wgsl, given)
+      for (let local = 0n; local < 256n; local++) run('ddgi_passedBy', probe * 256n + local, counts, first, last, now, inRoom)
+      return run<number>('ddgi_mark', probe * 256n + 9n, keep)
+    })
+    expect(same).toBe(mark)
+    return mark
   }
 
   it('a probe that kept its light over a move is marked where a surface lies within its own way, whatever the slope, and only there', () => {
@@ -190,6 +196,11 @@ describe("the blend of a probe's rays (v54)", () => {
     expect(left(0.01, 0.017, 0, 0.1)).toBeGreaterThan(0.75)
   })
 
+  it("an edit's own region blends at the edit's pace, whether a surface passed the probe or not", () => {
+    const pace = (inside: boolean, mark: number) => runWgsl(wgsl)<number>('ddgi_probeHysteresis', 0n, [0, 0, 0], [1, 1, 1], [2, 6, 2], 0.9, 0.5, 0.1, inside ? [-1, -1, -1] : [1, 1, 1], inside ? [1, 1, 1] : [-1, -1, -1], mark)
+    expect([pace(true, 1), pace(true, 2), pace(false, 2), pace(false, 1)]).toEqual([0.1, 0.1, 0.5, 0.9])
+  })
+
   it('asks before any thread writes, of the move the system gives, and hands the answer to the blend and on to the next frame', () => {
     const set = { ...volumeUniforms(), moved: vec3(1, 2, 3), movedLast: vec3(4, 5, 6), movedNow: float(7), movedKeep: float(8), hysteresis: float(9), movedHysteresis: float(10), fastHysteresis: float(11) } as unknown as Parameters<typeof blendKernel>[2]
     const text = computeWgsl(blendKernel(maps, small(), set))
@@ -211,7 +222,9 @@ describe("the blend of a probe's rays (v54)", () => {
     expect(args('ddgi_mark')[1]).toBe(8)
     expect(args('ddgi_probeHysteresis').slice(4, 7)).toEqual([9, 10, 11])
     expect(args('ddgi_probeHysteresis').at(-1)).toBe(2)
+    // The light goes at the pace of its probe, as the distances do.
     expect(args('ddgi_blendDistance')[2]).toBe(0.5)
+    expect(args('ddgi_blendIrradiance')).toEqual([37n, 0.5])
     expect(args('ddgi_blendDistance').at(-1)).toBe(2)
     expect(runWgsl(text, { ddgi_finite4: () => true })('ddgi_settle', [1, 1, 0, 1], [3, 3, 0, 1], true, 0.5)).toEqual([2, 2, 0, 1])
   })
