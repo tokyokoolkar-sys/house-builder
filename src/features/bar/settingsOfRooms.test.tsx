@@ -1,21 +1,17 @@
 // SPEC v57 rule 36 for rooms: every setting their card of v56 had can still be reached (settingsKit).
 import { expect, it, vi } from 'vitest'
-import { GROUND_LEVEL_ID } from '../../core/constants'
-import { setPartColor, setPartKind, type FinishPart } from '../../core/finishEdit'
+import { FLOOR_FINISH_KINDS, GROUND_LEVEL_ID } from '../../core/constants'
 import { DEFAULT_FINISH } from '../../core/finishes'
 import { useHouse } from '../../core/store'
-import type { HouseDoc, RoomFinish, RoomSelection } from '../../core/types'
+import type { Finish, HouseDoc, RoomFinish, RoomSelection } from '../../core/types'
 import { useUI } from '../../core/ui'
-import { roomPart } from '../rooms/roomEdit'
 import { nameRoom, selectedName } from '../rooms/roomLabels'
 import { docWith } from '../walls/testDocs'
-import { setMenu } from './barStore'
-import { coloursOf } from './colours'
-import { barThing } from './barThing'
 import { partRecord } from './kinds'
 import { SelectionBar } from './SelectionBar'
+import { pickColour, pickFinish, pickTexture, withColour, withFinish, withTexture } from './settingsColours'
 import { allViewsOf, FIRST_ROWS, LISTS, testCards, type Loose, type Setting } from './settingsKit'
-import { markup, names, open } from './testBar'
+import { markup, open } from './testBar'
 
 vi.mock('../../hud/controls', async (real) => (await import('./settingsControls')).watched(await real<typeof import('../../hud/controls')>()))
 vi.mock('react', async (real) => (await import('./settingsHooks')).watchedReact(await real()))
@@ -26,37 +22,25 @@ const AT: RoomSelection = { kind: 'room', id: 'r', levelId: GROUND_LEVEL_ID, at:
 /** The house keeps nothing of a room until something is set. */
 const room = (): RoomFinish => doc().rooms.r
 
-const picker = (menu = 'room-floor') => {
-  setMenu(menu)
-  return markup(<SelectionBar />)
-}
-const colour = (what: string, set: (part: FinishPart, option: string) => void): Setting<RoomFinish> => ({
-  place: `the bar's colours, ${what}`,
-  set(option) {
-    const parts = coloursOf(doc(), barThing()!, {}).map(({ part }) => part)
-    set(parts.findLast(({ kinds }) => what !== 'Finish' || kinds.includes(option.toLowerCase()))!, option)
-  },
-  old(own, option) {
-    const before = doc()
-    const parts = [roomPart(AT, 'floor'), roomPart(AT, 'ceiling')].slice(0, doc().levels.length)
-    set(parts.findLast(({ kinds }) => what !== 'Finish' || kinds.includes(option.toLowerCase()))!, option)
-    const made = room()
-    // A house that is loaded lets a room go.
-    useHouse.getState().load(before)
-    useUI.getState().setSelection(AT)
-    return made ?? own
-  },
-})
+type Plane = 'floor' | 'ceiling'
+/** The ceiling is there where another storey is above; of the finishes each has its own. */
+const plane = (option = ''): Plane => (doc().levels.length > 1 && !(FLOOR_FINISH_KINDS as readonly string[]).includes(option.toLowerCase()) ? 'ceiling' : 'floor')
+const SWATCH = { floor: 'Floor', ceiling: 'Ceiling' }
+const change = (own: RoomFinish, which: Plane, to: (finish: Finish<string>) => Finish<string>): RoomFinish => ({ ...own, [which]: to(own[which]!) })
 
 const SETTINGS: Record<string, Setting<RoomFinish>> = {
   Part: {
     place: 'the bar, a colour for each',
-    set: (option) => expect(names(markup(<SelectionBar />))).toContain(`Colour: ${option}`),
-    old: (own) => own,
+    set: (option) => pickColour(option, '(colours)'),
+    old: (own, option) => change(own, option.toLowerCase() as Plane, (finish) => withColour(finish, '(colours)')),
   },
-  Finish: colour('Finish', (part, option) => setPartKind(part, option.toLowerCase())),
-  Colour: colour('Colour', (part, option) => setPartColor(part, option === '(colours)' ? 'forest' : '#123456')),
-  Texture: { place: "the bar's colours, Texture", set: () => expect(picker()).toContain('Choose…'), old: (own) => own },
+  Finish: {
+    place: "the bar's colours, Finish",
+    set: (option) => pickFinish(SWATCH[plane(option)], option),
+    old: (own, option) => change(own, plane(option), (finish) => withFinish(finish, plane(option) === 'floor' ? 'floor' : 'wall', option)),
+  },
+  Colour: { place: "the bar's colours", set: (option) => pickColour(SWATCH[plane()], option), old: (own, option) => change(own, plane(), (finish) => withColour(finish, option)) },
+  Texture: { place: "the bar's colours, Texture", set: (option) => pickTexture(SWATCH[plane()], option), old: (own) => change(own, plane(), withTexture) },
 }
 
 const LOOSE: Record<string, Loose<RoomFinish>> = {
