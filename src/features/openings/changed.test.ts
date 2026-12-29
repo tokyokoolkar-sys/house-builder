@@ -104,6 +104,20 @@ it('one that has no room stays, and those beside it change', () => {
   expect(toasts()).toEqual([expect.stringMatching(/^1 of 3 stays as it was: /)])
 })
 
+it('one that needs the room another makes gets it, in whatever order they were selected', () => {
+  const width = (id: Id) => doc().openings[id].width
+  for (const ids of ['abc', 'acb', 'bac', 'bca', 'cab', 'cba']) {
+    const house = docWith({ w: [0, 0, 10, 0] })
+    // b makes room for a; c is past the end of its wall with 1.8 m.
+    for (const one of [half('a', 'w', 2, 0.8), half('b', 'w', 4, 3), half('c', 'w', 9.4, 0.8)]) house.openings[one.id] = one
+    load(house)
+    changeOpenings('Edit', [...ids], (own) => ({ ...placedOf(own), spec: { ...placedOf(own).spec, width: 1.8 } }))
+    expect([ids, width('a'), width('b'), width('c')]).toEqual([ids, 1.8, 1.8, 0.8])
+    expect(toasts()).toEqual([expect.stringMatching(/^1 of 3 stays as it was: /)])
+    expect(useHouse.getState().past).toHaveLength(1)
+  }
+})
+
 it('of a corner window what More sets is of the half it is set on, as in its card', () => {
   patchOpenings('a', { style: 'modern' })
   expect([doc().openings.a.style, doc().openings.b.style]).toEqual(['modern', 'classic'])

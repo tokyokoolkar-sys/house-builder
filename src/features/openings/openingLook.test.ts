@@ -9,9 +9,10 @@ import { useHouse } from '../../core/store'
 import type { HouseDoc, Opening, OpeningSpec } from '../../core/types'
 import { useUI } from '../../core/ui'
 import { docWith } from '../walls/testDocs'
-import { openingsAs } from './changed'
+import { opening as openingBar } from '../bar/kinds/opening'
+import { openingsAs, placedOf } from './changed'
 import { chainOf } from './corner'
-import { pictureOpenings } from './edit'
+import { changeOpenings, pictureOpenings } from './edit'
 import { lookOf, lookOfOpening, partOfLook, pictured, picturesFor, picturesOf, specOfLook, type OpeningLook, type Seen } from './openingLook'
 
 const LOOKS = [...picturesOf('door'), ...picturesOf('window')].map(({ look }) => look)
@@ -154,6 +155,19 @@ describe('another picture picked for it (rule 9)', () => {
     expect(opening()).toMatchObject({ shape: 'arch', width: 1, height: 2.3, sill: 0, fill: 'door' })
   })
 
+  it('what is an arch already keeps how high it rises, also among several, and a round one its size', () => {
+    const doc = inWall({ shape: 'arch', width: 1.2, height: 1.6, sill: 0.6, rise: 0.2 })
+    doc.openings.p = { ...doc.openings.o, id: 'p', offset: 2, shape: 'round', width: 1, height: 1 }
+    delete doc.openings.p.rise
+    load(doc)
+    pictureOpenings('o', 'window:arch')
+    pictureOpenings('p', 'window:round')
+    expect(useHouse.getState().doc).toEqual(doc)
+    pictureOpenings(['o', 'p'], 'window:arch')
+    expect(opening()).toEqual(doc.openings.o)
+    expect(useHouse.getState().doc.openings.p).toMatchObject({ shape: 'arch', width: 1, height: 1 })
+  })
+
   it('a glass wall goes up to the top of its wall, and a glass door slides whatever it was', () => {
     load(inWall({ glazing: 'fixed' }, 2.8))
     pictureOpenings('o', 'window:glassWall')
@@ -171,7 +185,7 @@ describe('another picture picked for it (rule 9)', () => {
       const doc = inWall(anySpec(seed * 104729), seed % 3 === 0 ? 2.5 : 5)
       for (const look of LOOKS) {
         const { openings, refused } = openingsAs(doc, ['o'], (own, house) => pictured(house, own, look))
-        if (refused.length > 0) expect(refused[0]).toMatch(/\S/)
+        if (refused.size > 0) expect(refused.get('o')).toMatch(/\S/)
         else if (openings.length > 0) {
           taken++
           expect([seed, lookOfOpening({ ...doc, openings: { o: openings[0] } }, 'o')]).toEqual([seed, look])
@@ -248,6 +262,20 @@ describe('a window round a corner is two, and stays one', () => {
     expect(a).toMatchObject({ width: 0.8, offset: 3.6, height: 1.6, sill: 0.6, panes: { across: 1, down: 2 } })
     expect(b).toMatchObject({ width: 1.2, offset: 0.6, height: 1.6, sill: 0.6, panes: { across: 1, down: 2 } })
     expect(useHouse.getState().past).toHaveLength(1)
+  })
+
+  it('a half that is locked is not made another by a picture of the one beside it, which is grey and says why; its height follows', () => {
+    const doc = corner()
+    doc.walls.v.locked = true
+    load(doc)
+    pictureOpenings('a', 'window:tall')
+    expect(useHouse.getState().doc.openings).toEqual(doc.openings)
+    expect(useUI.getState().toasts.map(({ message }) => message)).toEqual(['The rest of its corner window is locked'])
+    const { looks, says } = openingBar.thing!.pictures!.refused!(doc, 'a')!
+    expect(looks).toContain('window:tall')
+    expect(says).toContain('locked')
+    changeOpenings('Resize', 'a', (own) => ({ ...placedOf(own), spec: { ...placedOf(own).spec, height: 1.4 } }))
+    expect(useHouse.getState().doc.openings.b.height).toBe(1.4)
   })
 
   it('one half that has no room leaves the other as it was', () => {

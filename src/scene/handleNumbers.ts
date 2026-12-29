@@ -34,8 +34,10 @@ export interface NumberProps {
   quiet?: boolean
   pointed?: boolean
   held?: boolean
-  /** a typed one, already rounded and in range, never the size it was; as a let-go drag it is one step to undo */
+  /** a typed one, already rounded and in range; as a let-go drag it is one step to undo */
   onType?: (value: number) => void
+  /** SPEC v57 rule 26: it is given to others too, whose size may be another: also one that is what this one has already */
+  several?: boolean
 }
 
 /** half of ARROW_PX, its head and its rim: every arrow is this near the middle of what catches the pointer */
@@ -117,10 +119,12 @@ export class NumberEntry {
 
   /** A typed size, held to the limits its field has (SPEC v57 rule 14). */
   ask(size: number): void {
-    const { rule, value, onType } = this.props
+    const { rule, value, onType, several } = this.props
     const { min = -Infinity, max = Infinity, step = 0.01 } = rule ?? {}
-    const next = tidy(Math.min(max, Math.max(min, Math.round(size / step) * step)))
-    if (next !== value()) onType?.(next)
+    const now = value()
+    // What it has already is given on as it is, not rounded.
+    const next = size === now ? now : tidy(Math.min(max, Math.max(min, Math.round(size / step) * step)))
+    if (several || next !== now) onType?.(next)
   }
 }
 
@@ -139,3 +143,17 @@ export function addNumber(entry: NumberEntry): () => void {
 }
 
 export const openNumber = (open: NumberEntry | null): void => useNumbers.setState({ open })
+
+let ending: (() => void) | null = null
+
+/** The open field's: how its typing ends. A press on the house has been made, and it is not known yet of what. Null: it has ended. */
+export function endTypingBy(end: (() => void) | null): void {
+  ending = end
+}
+
+/** Ends the typing a press on the house is to end, if there is one. `run` has what it changes drawn before it comes back. */
+export function endTyping(run: (end: () => void) => void = (end) => end()): void {
+  const end = ending
+  ending = null
+  if (end) run(end)
+}

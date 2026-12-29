@@ -32,6 +32,8 @@ const LOW_SPRINGING = 0.3
 /** v57: what a typed size is held to, as the card's; what the wall has no room for is refused there and said */
 const TYPED = { max: 6, step: METRE_STEPS.fineStep }
 
+const ON_THE_FLOOR = 'Doors stand on the floor'
+
 /** What an arrow makes of an opening's own spec. */
 type Edit = (own: OpeningSpec) => OpeningSpec
 const asking = (edit: Edit): Ask => (own) => ({ spec: edit(placedOf(own).spec), offset: own.offset })
@@ -66,6 +68,8 @@ function Arrows({ ids, opening, wall }: { ids: readonly Id[]; opening: Opening; 
     if (value !== null) changeOpenings('Resize', ids, asking(edit(value)))
   }
   const type = (edit: (own: OpeningSpec, size: number) => OpeningSpec) => (size: number) => changeOpenings('Resize', ids, asking((own) => edit(own, size)))
+  const typeSill = (sill: number) => changeOpenings('Resize', ids, (own) => (hasSillArrow(own) ? { spec: ofSill(placedOf(own).spec, sill), offset: own.offset } : ON_THE_FLOOR))
+  const several = ids.length > 1
 
   // v57 (SPEC v57 rule 26): by as much for each, from its own size.
   const headBy = (value: number): Edit => (own) => withHead(own, own.sill + own.height + value - head)
@@ -88,6 +92,7 @@ function Arrows({ ids, opening, wall }: { ids: readonly Id[]; opening: Opening; 
           aside: normal3,
           rule: round ? { min: ROUND_MIN, max: ROUND_MAX, step: TYPED.step } : { min: OPENING_MIN_SIZE, ...TYPED },
           onType: type(ofHeight),
+          several,
         }}
         onDrag={(value) => show(headBy(value))}
         onEnd={(value) => end(value, headBy)}
@@ -103,7 +108,7 @@ function Arrows({ ids, opening, wall }: { ids: readonly Id[]; opening: Opening; 
           valueAt={(along, start) => start - along}
           rule={{ min: 0, max: head - (round ? ROUND_MIN : OPENING_MIN_SIZE), ...METRE_STEPS }}
           format={sizeText}
-          number={{ word: 'Above floor', aside: normal3, rule: { min: 0, ...TYPED }, onType: type(ofSill) }}
+          number={{ word: 'Above floor', aside: normal3, rule: { min: 0, ...TYPED }, onType: typeSill, several }}
           onDrag={(value) => show(sillBy(value))}
           onEnd={(value) => end(value, sillBy)}
           label="Change opening sill"
@@ -117,7 +122,7 @@ function Arrows({ ids, opening, wall }: { ids: readonly Id[]; opening: Opening; 
           value={rise}
           rule={{ min: ARCH_RISE_MIN, max: Math.min(committed.width / 2, committed.height), ...METRE_STEPS }}
           format={sizeText}
-          number={{ word: 'Rise', aside: normal3, rule: { min: ARCH_RISE_MIN, max: Math.min(committed.width / 2, committed.height), step: TYPED.step }, onType: type(withRise) }}
+          number={{ word: 'Rise', aside: normal3, rule: { min: ARCH_RISE_MIN, max: Math.min(committed.width / 2, committed.height), step: TYPED.step }, onType: type(withRise), several }}
           onDrag={(value) => show(riseBy(value))}
           onEnd={(value) => end(value, riseBy)}
           label="Change arch rise"

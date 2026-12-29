@@ -1,6 +1,7 @@
 // v57 (SPEC v57 rules 9, 25 and 26): the openings a change leaves, of one or of several at once, or why they cannot be that. Pure: the
 // handles draw it while they are held, the strip asks it which pictures to grey, and a commit writes it.
 import { DEFAULT_FINISH } from '../../core/finishes'
+import { lockedIn } from '../../core/lockFlags'
 import type { HouseDoc, Id, Opening, OpeningSpec } from '../../core/types'
 import { sameFinish } from '../catalog/catalogRules'
 import { chainOf, cornerPairs, senseAt } from './corner'
@@ -87,6 +88,8 @@ const withOpenings = (doc: HouseDoc, changed: readonly Opening[]): HouseDoc => (
 
 type Change = { opening: Opening; next: Asked }
 
+const LOCKED_HALF = 'The rest of its corner window is locked'
+
 /**
  * What the change asks of all the openings of one corner window (v44, SPEC v44 F6: the whole chain round a room), or of one that is in
  * none: they keep one sill and one head, so those not asked move by as much as the first that was.
@@ -106,6 +109,7 @@ function chainAsked(doc: HouseDoc, members: readonly Id[], ask: Ask): Change[] |
     if (!opening) continue
     const asked = changes.find((change) => change.opening.id === id)
     if (asked === changes[0]) continue
+    if (led.whole && !asked && lockedIn(doc, { kind: 'opening', id })) return LOCKED_HALF
     const own = asked?.next ?? placedOf(opening)
     const level = { sill: rounded(opening.sill + shift), height: led.spec.height }
     const { fill, panes } = led.spec
@@ -134,8 +138,8 @@ function made(doc: HouseDoc, changes: readonly Change[]): Opening[] | string {
 export interface Changed {
   /** those that would be another, the rest of their corner windows with them */
   openings: Opening[]
-  /** why each of those that cannot stays as it is; a corner window stays whole */
-  refused: string[]
+  /** why each of those that cannot stays as it is, by its id; a corner window stays whole */
+  refused: ReadonlyMap<Id, string>
 }
 
 /** The openings `ask` leaves of those with these ids. */
@@ -150,20 +154,29 @@ export function openingsAs(doc: HouseDoc, ids: readonly Id[], ask: Ask): Changed
   // Mostly all of them can, and then the house is read once for all.
   const asked = chains.map((members) => chainAsked(doc, members, ask))
   const all = asked.some((one) => typeof one === 'string') ? null : made(doc, (asked as Change[][]).flat())
-  if (Array.isArray(all)) return { openings: all, refused: [] }
+  if (Array.isArray(all)) return { openings: all, refused: new Map() }
 
-  const result: Changed = { openings: [], refused: [] }
+  const done: Opening[] = []
+  const refused = new Map<Id, string>()
   let now = doc
-  for (const members of chains) {
-    const changes = chainAsked(now, members, ask)
-    const openings = typeof changes === 'string' ? changes : made(now, changes)
-    if (typeof openings === 'string') result.refused.push(...members.map(() => openings))
-    else if (openings.length > 0) {
-      result.openings.push(...openings)
-      now = withOpenings(now, openings)
-    }
+  let waiting = chains
+  // One that made room may stand after one that needed it: again, until none more goes.
+  for (let before = Infinity; waiting.length < before; ) {
+    before = waiting.length
+    waiting = waiting.filter((members) => {
+      const changes = chainAsked(now, members, ask)
+      const openings = typeof changes === 'string' ? changes : made(now, changes)
+      for (const id of members) {
+        if (typeof openings === 'string') refused.set(id, openings)
+        else refused.delete(id)
+      }
+      if (typeof openings === 'string') return true
+      done.push(...openings)
+      if (openings.length > 0) now = withOpenings(now, openings)
+      return false
+    })
   }
-  return result
+  return { openings: done, refused }
 }
 
 /** Which of its sides, as its own wall runs, stand at a corner window's corner. */

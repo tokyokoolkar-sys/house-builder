@@ -24,9 +24,15 @@
   white-space: nowrap;
 }
 
-.handle-number[data-shown] {
+.handle-number[data-shown],
+.handle-number[data-open] {
   visibility: visible;
   pointer-events: auto;
+}
+
+/* Tab goes to one that is left out too. It takes the focus at once, which the browser gives to nothing hidden, and is seen when it has its place. */
+.handle-number[data-open]:not([data-shown]) {
+  opacity: 0;
 }
 
 .hud .handle-number > button {

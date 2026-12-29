@@ -24,9 +24,9 @@ export function itemOf<K extends EditKind>(doc: HouseDoc, kind: K, id: Id): Item
   return Object.hasOwn(records, id) ? records[id] : undefined
 }
 
-/** One line for all that stay as they were (SPEC v57 rule 26). */
-export const refusedText = (refused: readonly string[], asked: number): string =>
-  asked === 1 ? refused[0] : `${refused.length} of ${asked} ${refused.length === 1 ? 'stays as it was' : 'stay as they were'}: ${refused[0]}`
+/** One line for all that stay as they were (SPEC v57 rule 26). Where they have different reasons, `why` is the one to give. */
+export const refusedText = (refused: readonly string[], asked: number, why = refused[0]): string =>
+  asked === 1 ? why : `${refused.length} of ${asked} ${refused.length === 1 ? 'stays as it was' : 'stay as they were'}: ${why}`
 
 /**
  * Changes each as `edit` says: it gives the thing as it would be, or why that cannot be. Each is asked of the house as those

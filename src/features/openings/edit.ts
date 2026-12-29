@@ -29,7 +29,8 @@ export function changeOpenings(verb: 'Edit' | 'Resize', ids: Ids, ask: Ask): voi
       for (const opening of openings) draft.openings[opening.id] = structuredClone(opening)
     })
   }
-  if (refused.length > 0) useUI.getState().toast(refusedText(refused, all.length))
+  // Of different reasons that of the one selected last: on it the number stands, and it is what the bar is of.
+  if (refused.size > 0) useUI.getState().toast(refusedText([...refused.values()], all.length, refused.get(all[all.length - 1])))
 }
 
 /** Another spec for one, its centre where it is. */

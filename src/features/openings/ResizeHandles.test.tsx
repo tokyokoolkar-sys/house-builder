@@ -10,6 +10,7 @@ import type { OpeningSpec } from '../../core/types'
 import { useUI } from '../../core/ui'
 import { wallSides } from '../../core/wallFaces'
 import { SelectLayer } from '../../hud/SelectLayer'
+import { numberOf } from '../../scene/arrowTestKit'
 import { GroundCatcher } from '../../scene/GroundCatcher'
 import { wallLeftNormalAt, wallPointAt, wallsFeature } from '../walls'
 import { useOpeningGhost } from './ghostStore'
@@ -85,9 +86,9 @@ const target = {
   hasPointerCapture: () => true,
 }
 
-async function send(type: 'Down' | 'Move' | 'Up' | 'Click', [x, y, z]: World, buttons = 0) {
+async function send(type: 'Down' | 'Move' | 'Up' | 'Click', [x, y, z]: World, buttons = 0, asDrawn = false) {
   const { camera, scene, events: manager } = store.getState()
-  scene.updateMatrixWorld(true)
+  if (!asDrawn) scene.updateMatrixWorld(true)
   const ndc = new THREE.Vector3(x, y, z).project(camera)
   const offsetX = ((ndc.x + 1) / 2) * SIZE
   const offsetY = ((1 - ndc.y) / 2) * SIZE
@@ -242,6 +243,19 @@ describe('resize handles', () => {
     expect(opening()).toMatchObject({ width: 0.8, offset: 3 })
     await act(async () => useHouse.getState().redo())
     expect(opening()).toMatchObject({ width: 1.4, offset: 3.3 })
+  })
+
+  it('taken hold of by the press that keeps a typed width, pull on from that width', async () => {
+    await setUp()
+    await mount()
+    const [x, y, z] = handleAt('resize-end')
+    // No frame between the two: the handle is still drawn where it was.
+    await act(async () => numberOf('resize-end').ask(1.4))
+    await send('Down', [x, y, z], 1, true)
+    await send('Move', [x + 0.4, y, z], 1)
+    await release([x + 0.4, y, z])
+    expect(opening()).toMatchObject({ width: 1.8, offset: 3.5 })
+    expect(labels()).toEqual(['Resize window', 'Resize window'])
   })
 
   it('show the new size as a ghost and commit nothing until the release', async () => {

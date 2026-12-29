@@ -1,7 +1,7 @@
 // v57 (SPEC v57 rules 14 and 15): the numbers at the handles of what is selected, one layer for all. NumberTracker moves and writes them;
 // React draws only that they are there, and the field one of them becomes when it is clicked.
 import { memo, useEffect, useRef, useState, type KeyboardEvent, type WheelEvent } from 'react'
-import { openNumber, useNumbers, type NumberEntry } from '../scene/handleNumbers'
+import { endTypingBy, openNumber, useNumbers, type NumberEntry } from '../scene/handleNumbers'
 import { draftOf, typedSize, unitOf, type Unit } from '../scene/typedSize'
 import './handleNumbers.css'
 
@@ -35,12 +35,22 @@ function besideOf(entry: NumberEntry, by: 1 | -1): NumberEntry | null {
 function Field({ entry, unit, onLeave }: { entry: NumberEntry; unit: Unit; onLeave: () => void }) {
   const [first] = useState(() => draftOf(entry.props.value() ?? 0, unit))
   const [draft, setDraft] = useState(first)
+  const [touched, setTouched] = useState(false)
   const input = useRef<HTMLInputElement>(null)
   /** it is over: leaving the box, which follows, keeps nothing more */
   const over = useRef(false)
   useEffect(() => {
     input.current?.focus({ preventScroll: true })
     input.current?.select()
+    // A press on the house ends the typing, and before a handle there hears of it (NumberTracker): of itself the box would lose the focus after.
+    const onPress = ({ target }: PointerEvent) => {
+      if (target instanceof HTMLCanvasElement) endTypingBy(() => input.current?.blur())
+    }
+    window.addEventListener('pointerdown', onPress, { capture: true })
+    return () => {
+      window.removeEventListener('pointerdown', onPress, { capture: true })
+      endTypingBy(null)
+    }
   }, [])
 
   const end = (kept: number | null, next: NumberEntry | null = null) => {
@@ -49,12 +59,17 @@ function Field({ entry, unit, onLeave }: { entry: NumberEntry; unit: Unit; onLea
     if (kept !== null) entry.ask(kept)
     openNumber(next)
   }
-  // What was not changed is not rounded either.
-  const typed = () => (draft === first ? null : typedSize(draft, unit))
+  // What was not changed is not rounded either. To several it is given all the same (SPEC v57 rule 26), if only by Enter.
+  const typed = (entered = false) => {
+    if (draft !== first) return typedSize(draft, unit)
+    return entry.props.several && (entered || touched) ? entry.props.value() : null
+  }
 
   const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
     if (event.key === 'Enter') {
-      end(typed())
+      // The number has the focus before the key is done, and this same press would click it: the field would open again.
+      event.preventDefault()
+      end(typed(true))
       onLeave()
     } else if (event.key === 'Escape') {
       // Only the field: what is selected stays so (a second Escape lets go of it).
@@ -77,7 +92,10 @@ function Field({ entry, unit, onLeave }: { entry: NumberEntry; unit: Unit; onLea
         inputMode={unit === '' ? 'numeric' : 'decimal'}
         aria-label={entry.props.word}
         value={draft}
-        onChange={(event) => setDraft(event.target.value)}
+        onChange={(event) => {
+          setDraft(event.target.value)
+          setTouched(true)
+        }}
         onKeyDown={onKeyDown}
         onBlur={() => end(typed())}
       />

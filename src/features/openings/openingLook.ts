@@ -77,7 +77,8 @@ export function pictured(doc: HouseDoc, opening: Opening, look: OpeningLook): As
   if (atCorner && !endsAtCorners(specOfLook(look))) return AT_CORNER
   const top = topAt(doc, opening)
   if (shape !== 'rect' && partOfLook(lookOf(opening, top)) === partOfLook(look)) {
-    const shaped = patchSpec(own, { shape })
+    // One that has the shape already keeps how high it rises.
+    const shaped = openingShape(own) === shape ? own : patchSpec(own, { shape })
     // Not a round window that stands on the floor: arched, one would walk through it.
     if (lookOf({ ...opening, ...shaped }, top) === look) return { spec: shaped, offset }
   }

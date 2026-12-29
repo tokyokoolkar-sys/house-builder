@@ -61,6 +61,8 @@ interface Session {
   edge: Edge
   /** fixed at the press, so the preview never moves the plane it is read from */
   plane: Plane
+  /** metres along the wall from where the handle was drawn at the press to where it is */
+  ahead: number
   from: { x: number; y: number }
   dragging: boolean
   /** what it asks of all that are selected, as shown last */
@@ -90,6 +92,8 @@ function Handles({ ids, opening, wall }: { ids: readonly Id[]; opening: Opening;
   // Events can outrun renders, so the handlers read the ref.
   const session = useRef<Session | null>(null)
   const face = useRef<Group>(null)
+  /** where along the wall the handles stand in the frame that is seen */
+  const drawnAt = useRef<Record<Edge, number> | null>(null)
   const [hovered, setHovered] = useState<Edge | null>(null)
   const [held, setHeld] = useState<Edge | null>(null)
 
@@ -114,6 +118,7 @@ function Handles({ ids, opening, wall }: { ids: readonly Id[]; opening: Opening;
       group.position.z = -across + (side * depth) / 2
     }
     group.updateWorldMatrix(false, true)
+    drawnAt.current = { start: alongOf('start'), end: alongOf('end'), top: offset, bottom: offset }
     // The scale is each mesh's own, so what can be picked grows with what is drawn.
     for (const mesh of group.children) {
       const depth = -mesh.getWorldPosition(seen).applyMatrix4(camera.matrixWorldInverse).z
@@ -165,6 +170,8 @@ function Handles({ ids, opening, wall }: { ids: readonly Id[]; opening: Opening;
       end,
       edge,
       plane: new Plane().setFromNormalAndCoplanarPoint(level ? UP : across, through),
+      // The press may have kept a number that was typed: the pointer took hold of the handle where it was, and pulls it from where it now is.
+      ahead: alongOf(edge) - (drawnAt.current?.[edge] ?? alongOf(edge)),
       from: { x: event.clientX, y: event.clientY },
       dragging: false,
       ask: null,
@@ -206,7 +213,7 @@ function Handles({ ids, opening, wall }: { ids: readonly Id[]; opening: Opening;
     if (onSurface === null && Math.abs(event.ray.direction.dot(held.plane.normal)) < EDGE_ON) return
     if (onSurface === null && !event.ray.intersectPlane(held.plane, hit)) return
     // A height is measured from the level's floor, not the lot's.
-    const at = onSurface ?? (alongWall ? alongRunAt(run, { x: hit.x, z: hit.z }) : hit.y - base)
+    const at = alongWall ? (onSurface ?? alongRunAt(run, { x: hit.x, z: hit.z })) + held.ahead : hit.y - base
     // Always from the committed opening, so each move stands on its own; a side near a corner snaps onto it.
     const placed = sizedAlong(useHouse.getState().doc, opening, held.edge, at)
     if (ids.length === 1) {
@@ -290,6 +297,7 @@ function Handles({ ids, opening, wall }: { ids: readonly Id[]; opening: Opening;
             pointed={hovered === edge}
             held={held === edge}
             onType={type(edge)}
+            several={ids.length > 1}
           />
         ))}
       </group>

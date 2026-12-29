@@ -78,7 +78,7 @@ function lyingTurn(unit: Vector3): Quaternion {
 }
 
 /** v57 (SPEC v57 rule 14): how an arrow's number differs from its value, as `format` has it. */
-export interface ArrowNumber extends Partial<Pick<NumberProps, 'word' | 'named' | 'aside' | 'picks' | 'quiet'>> {
+export interface ArrowNumber extends Partial<Pick<NumberProps, 'word' | 'named' | 'aside' | 'picks' | 'quiet' | 'several'>> {
   /** the size a value stands for, and back: a side's pull begins at 0, its size does not */
   of?: (value: number) => number
   to?: (size: number) => number
@@ -229,7 +229,7 @@ export function ArrowHandle(props: ArrowHandleProps) {
     },
   })
 
-  const { word = wordOf(name), named, aside, picks, quiet, of = same, to = same, text, onlyHeld, onType, rule: typedRule } = number ?? PLAIN
+  const { word = wordOf(name), named, aside, picks, quiet, several, of = same, to = same, text, onlyHeld, onType, rule: typedRule } = number ?? PLAIN
   const read = number?.format ?? format
   /** A typed size goes the way of a drag let go there: what the house refuses changes nothing and is said. */
   const type = (size: number) => {
@@ -296,6 +296,7 @@ export function ArrowHandle(props: ArrowHandleProps) {
           text={text && (() => text(dragged.current ?? value, held))}
           picks={picks}
           quiet={quiet}
+          several={several}
           pointed={hovered}
           held={held}
           onType={onType ?? type}
