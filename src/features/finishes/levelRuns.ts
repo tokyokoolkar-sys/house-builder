@@ -1,11 +1,12 @@
-// v43 (SPEC v43 J2): each level's runs, worked out once per doc (every commit makes a new one; v55: once for all that differ in
-// their stairs and railings alone, which it does not read). First the faces of
+// v43 (SPEC v43 J2): each level's runs, worked out once per doc (every commit makes a new one; v57: once for all in which what is
+// read of them is the same: slabsRest, and the outlines of the level's floors). First the faces of
 // the level's walls, as wallPrisms draws them and as the level's walls join; then the edges of its floors and of its
 // rooms' slabs. An upright face of any part takes u from the first it lies in (uprightFaceUVs), else from its own.
 import { useMemo } from 'react'
 import { isHidden } from '../../core/lockFlags'
 import type { HouseDoc, Id, Vec2, Wall } from '../../core/types'
-import { floorsRest } from '../floors/besideWindows'
+import { restOf } from '../../core/untouched'
+import { slabsRest } from '../floors/besideWindows'
 import { useView } from '../../core/view'
 import { drawnOf, levelSlabOutlines } from '../floors/fit'
 import { wallPrisms } from '../walls/footprint'
@@ -31,7 +32,10 @@ export interface LevelRuns {
   owners: readonly Id[]
 }
 
-const byRest = new WeakMap<object, Map<Id, LevelRuns>>()
+/** By what stands for the house, then by the level and what its floors are drawn as. */
+const byRest = new WeakMap<object, Map<string, LevelRuns>>()
+/** v57: and by the house itself, since every part asks: what stood for it then, and each level's. */
+const byHouse = new WeakMap<HouseDoc, { rest: object; levels: Map<Id, LevelRuns> }>()
 /** The runs by key, for the hooks: a key read from the doc finds what that doc worked out. */
 const byKey = new Map<string, readonly RunLookup[]>()
 const KEPT = 512
@@ -92,8 +96,26 @@ function wallFaces(wall: Wall, ends: Parameters<typeof wallPrisms>[3]): PlanFace
   })
 }
 
-function workOut(view: HouseDoc, levelId: Id): LevelRuns {
-  const walls = Object.values(view.walls).filter((wall) => wall.levelId === levelId && !isHidden(view, 'wall', wall))
+/** The walls' part of a level's runs. */
+type WallRuns = Omit<LevelRuns, 'edges'>
+
+/** v57: the last levels' answers, by what they were worked out from: a wall moved on one storey leaves the others' as they were. */
+function lastFew<Answer>(): (key: string, work: () => Answer) => Answer {
+  const known = new Map<string, Answer>()
+  return (key, work) => {
+    const answer = known.get(key) ?? work()
+    known.delete(key)
+    known.set(key, answer)
+    if (known.size > LEVELS_KEPT) known.delete(known.keys().next().value!)
+    return answer
+  }
+}
+const LEVELS_KEPT = 16
+const wallsKept = lastFew<WallRuns>()
+const edgesKept = lastFew<UprightRuns>()
+
+/** A level's walls laid, from the walls of the level below where they lie in them (a wall standing on another). */
+function layWalls(walls: readonly Wall[], below: readonly RunLookup[]): WallRuns {
   const joins = wallJoins(walls)
   const faces: PlanFace[] = []
   const owner: Id[] = []
@@ -105,12 +127,7 @@ function workOut(view: HouseDoc, levelId: Id): LevelRuns {
       owner.push(wall.id)
     }
   }
-  // Laid from the walls of the level below where they lie in them (a wall standing on another), and the edges from both
-  // levels' walls.
-  const at = view.levels.findIndex((level) => level.id === levelId)
-  const below = at > 0 ? levelRuns(view, view.levels[at - 1].id).walls.runs : []
   const laid = layRuns(faces, below)
-  const wallRuns = kept(laid)
   const own = new Map<Id, LaidFace[]>()
   for (const face of laid) {
     const id = owner[face.source]
@@ -118,24 +135,53 @@ function workOut(view: HouseDoc, levelId: Id): LevelRuns {
     if (list) list.push(face)
     else own.set(id, [face])
   }
-  const floors = Object.values(view.floors).filter((floor) => floor.levelId === levelId && floor.nodes.length >= 3 && !isHidden(view, 'floor', floor) && floor.finish.kind !== 'glass')
-  const edges = layRuns([...floors.flatMap((floor) => ringFaces(drawnOf(view, floor))), ...levelSlabOutlines(view, levelId).flatMap((ring) => ringFaces(ring))], [...wallRuns.runs, ...below])
   return {
-    walls: wallRuns,
-    edges: kept(edges),
+    walls: kept(laid),
     own: new Map([...own].map(([id, list]) => [id, kept(list)])),
     wallFaces: laid,
     owners: laid.map((face) => owner[face.source]),
   }
 }
 
+/** `drawn`: the outlines of the level's floors (drawnOn). */
+function workOut(view: HouseDoc, levelId: Id, drawn: readonly Vec2[][]): LevelRuns {
+  const at = view.levels.findIndex((level) => level.id === levelId)
+  const below = at > 0 ? levelRuns(view, view.levels[at - 1].id).walls : NO_RUNS
+  const walls = Object.values(view.walls).filter((wall) => wall.levelId === levelId && !isHidden(view, 'wall', wall))
+  const laid = wallsKept(JSON.stringify([below.key, walls]), () => layWalls(walls, below.runs))
+  // The edges from both levels' walls.
+  const rings = [...drawn, ...levelSlabOutlines(view, levelId)]
+  const edges = edgesKept(JSON.stringify([below.key, laid.walls.key, rings]), () => kept(layRuns(rings.flatMap((ring) => ringFaces(ring)), [...laid.walls.runs, ...below.runs])))
+  return { ...laid, edges }
+}
+
+/** The outlines of a level's floors whose edges are laid: not a glass one's. */
+const drawnOn = (view: HouseDoc, levelId: Id): Vec2[][] =>
+  Object.values(view.floors)
+    .filter((floor) => floor.levelId === levelId && floor.nodes.length >= 3 && !isHidden(view, 'floor', floor) && floor.finish.kind !== 'glass')
+    .map((floor) => drawnOf(view, floor))
+
 /** A level's runs under this doc (or view), worked out once. */
 export function levelRuns(view: HouseDoc, levelId: Id): LevelRuns {
-  const rest = floorsRest(view)
+  const house = restOf(view)
+  let asked = byHouse.get(view)
+  if (asked?.rest !== house) byHouse.set(view, (asked = { rest: house, levels: new Map() }))
+  let runs = asked.levels.get(levelId)
+  if (!runs) asked.levels.set(levelId, (runs = runsOf(view, levelId)))
+  return runs
+}
+
+function runsOf(view: HouseDoc, levelId: Id): LevelRuns {
+  const rest = slabsRest(view)
   let levels = byRest.get(rest)
   if (!levels) byRest.set(rest, (levels = new Map()))
-  let runs = levels.get(levelId)
-  if (!runs) levels.set(levelId, (runs = workOut(view, levelId)))
+  // The outlines are told besides, as they are kept by more of the house than the slabs are (floorsRest).
+  const drawn = drawnOn(view, levelId)
+  const key = JSON.stringify([levelId, drawn])
+  let runs = levels.get(key)
+  if (!runs) levels.set(key, (runs = workOut(view, levelId, drawn)))
+  // Read again for this house, so what it left as it was is not the first to go (kept).
+  for (const one of [runs.walls, runs.edges, ...runs.own.values()]) if (one.key) keep(one.key, one.runs)
   return runs
 }
 

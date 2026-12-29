@@ -5,6 +5,7 @@ import { LOCKED, lockedIn, lockedWallChanged } from '../../core/lockFlags'
 import { distance } from '../../core/geometry'
 import { lotHalf } from '../../core/lot'
 import type { FreeShape, HouseDoc, Id, Opening, Vec2, Wall } from '../../core/types'
+import { isPublished } from '../../core/untouched'
 import { spanEndsAt } from '../openings/corner'
 import { specProblem } from '../openings/placement'
 import { standingOf } from '../openings/runs'
@@ -145,6 +146,11 @@ export function selectedJunctions(doc: HouseDoc, levelId: Id, wallIds: readonly 
   return found
 }
 
+type Moved = { doc: HouseDoc } | { error: string }
+
+/** v57 (letting go in time): the last move asked about in a published house, and what came of it. */
+let asked: { doc: HouseDoc; levelId: Id; from: Vec2; to: Vec2; moved: Moved } | null = null
+
 /**
  * The doc with the junction at `from` moved to `to`, or the first reason it cannot be. Every wall of
  * `levelId` ending there moves that end, selected or not; each keeps its finishes, bands and height
@@ -158,15 +164,26 @@ export function selectedJunctions(doc: HouseDoc, levelId: Id, wallIds: readonly 
  * Moves the corner at `from` to `to`, or says why not. A locked wall never moves, nor is split, joined or removed:
  * a corner it shares is refused "Locked" (SPEC v14 rule 14).
  */
-export function moveJunction(doc: HouseDoc, levelId: Id, from: Vec2, to: Vec2): { doc: HouseDoc } | { error: string } {
+export function moveJunction(doc: HouseDoc, levelId: Id, from: Vec2, to: Vec2): Moved {
   if (samePoint(from, to)) return { doc }
+  // v57: the ghost asks at every step of the hand, and letting go asks for its last step once more. It is given out that once and
+  // no more: the house it holds is then written into.
+  const last = asked
+  asked = null
+  if (last && last.doc === doc && last.levelId === levelId && [last.from.x === from.x, last.from.z === from.z, last.to.x === to.x, last.to.z === to.z].every(Boolean)) return last.moved
+  const moved = moveChecked(doc, levelId, from, to)
+  if (isPublished(doc)) asked = { doc, levelId, from: { ...from }, to: { ...to }, moved }
+  return moved
+}
+
+function moveChecked(doc: HouseDoc, levelId: Id, from: Vec2, to: Vec2): Moved {
   if (wallsEndingAt(doc, levelId, from).some(({ wallId }) => lockedIn(doc, { kind: 'wall', id: wallId }))) return { error: LOCKED }
   const result = moveUnlocked(doc, levelId, from, to)
   if ('doc' in result && lockedWallChanged(doc, result.doc)) return { error: LOCKED }
   return result
 }
 
-function moveUnlocked(doc: HouseDoc, levelId: Id, from: Vec2, to: Vec2): { doc: HouseDoc } | { error: string } {
+function moveUnlocked(doc: HouseDoc, levelId: Id, from: Vec2, to: Vec2): Moved {
   if (samePoint(from, to)) return { doc }
   const ending = wallsEndingAt(doc, levelId, from)
   if (ending.length === 0) return { error: NO_WALL }

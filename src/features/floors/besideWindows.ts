@@ -12,7 +12,7 @@ import { bodyAlong, windowsThroughFloor, type ThroughWindow } from '../openings/
 import { arcLength, pointAt } from '../walls/arc'
 import { roomsFor } from '../walls/useRooms'
 import { alongStations } from '../walls/wallMath'
-import { terraces } from './besideWalls'
+import { bodiesRest, terraces } from './besideWalls'
 import { floorOutline } from './floorOutline'
 import { grownOutline } from './flush'
 import { risingInto, stairHoles, voidHoles } from './slab'
@@ -50,22 +50,35 @@ export function heldAt(doc: HouseDoc, levelId: Id): Held {
 }
 
 const rests = new WeakMap<object, Map<string, object>>()
-const restsOf = new WeakMap<HouseDoc, { house: object; rest: object }>()
+
+/** What stands for each house asked about, told by `standsFor` and by what its floors stop at. */
+const heldRest = (standsFor: (doc: HouseDoc) => object) => {
+  const restsOf = new WeakMap<HouseDoc, { house: object; rest: object }>()
+  return (doc: HouseDoc): object => {
+    const house = standsFor(doc)
+    const last = restsOf.get(doc)
+    if (last?.house === house) return last.rest
+    const rest = restWith(house, doc)
+    restsOf.set(doc, { house, rest })
+    return rest
+  }
+}
 
 /**
  * What stands for a house where its floors' outlines are kept: one object while restOf is the same, and another when a stair's hole
  * takes the floor beside such an opening away, or gives it back. A doc must not be changed in place once asked (as fit's `remembered`).
  */
-export function floorsRest(doc: HouseDoc): object {
-  const house = restOf(doc)
-  const last = restsOf.get(doc)
-  if (last?.house === house) return last.rest
+export const floorsRest = heldRest(restOf)
+
+/** v57: the same where the rooms' slabs are kept, which read of a house only what its walls' bodies do: one object while bodiesRest is the same. */
+export const slabsRest = heldRest(bodiesRest)
+
+function restWith(house: object, doc: HouseDoc): object {
   const key = doc.levels.map(({ id }) => heldAt(doc, id).key).join('|')
   let known = rests.get(house)
   if (!known) rests.set(house, (known = new Map()))
   let rest = known.get(key)
   if (!rest) known.set(key, (rest = {}))
-  restsOf.set(doc, { house, rest })
   return rest
 }
 

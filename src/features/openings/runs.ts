@@ -261,8 +261,27 @@ const sameList = (list: readonly unknown[], values: readonly unknown[]) => list.
 /** v56: the reading of a house as published: such a one does not change, so it is looked through once, not at every question. */
 const settled = new WeakMap<HouseDoc, Reading>()
 
+/** v57: the house that many questions are being asked of at once (askingAll), and its reading. */
+let asking: { doc: HouseDoc; reading: Reading } | null = null
+
+/**
+ * v57: `ask`, which puts a question of `doc` for each of its openings and writes to nothing. A house still being changed is looked
+ * through before every answer (currentReading): at each step of a wall's end that was the whole house once for every opening in it.
+ * Here it is looked through once for all of them.
+ */
+export function askingAll<Answer>(doc: HouseDoc, ask: () => Answer): Answer {
+  const before = asking
+  asking = { doc, reading: readingOf(doc) }
+  try {
+    return ask()
+  } finally {
+    asking = before
+  }
+}
+
 /** The document's reading, kept while it holds (see Reading). */
 export function readingOf(doc: HouseDoc): Reading {
+  if (asking?.doc === doc) return asking.reading
   const known = settled.get(doc)
   if (known) return known
   const reading = currentReading(doc)
@@ -392,9 +411,11 @@ export function carriersOn(doc: HouseDoc): Map<Id, Carrier[]> {
   const reading = readingOf(doc)
   if (reading.carriers) return reading.carriers
   const found = new Map<Id, Carrier[]>()
-  for (const opening of reading.openings) {
-    for (const carrier of standingOf(doc, opening).carriers) found.set(carrier.wall.id, [...(found.get(carrier.wall.id) ?? []), carrier])
-  }
+  askingAll(doc, () => {
+    for (const opening of reading.openings) {
+      for (const carrier of standingOf(doc, opening).carriers) found.set(carrier.wall.id, [...(found.get(carrier.wall.id) ?? []), carrier])
+    }
+  })
   reading.carriers = found
   return found
 }

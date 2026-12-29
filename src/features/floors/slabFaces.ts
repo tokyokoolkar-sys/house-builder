@@ -5,7 +5,6 @@ import { BufferAttribute, BufferGeometry } from 'three'
 import { signedArea } from '../../core/geometry'
 import { isHidden } from '../../core/lockFlags'
 import type { HouseDoc, Id, Side, Vec2, WallFinish } from '../../core/types'
-import { restOf } from '../../core/untouched'
 import type { RunLookup } from '../finishes/runs'
 import { uprightFaceUVs } from '../finishes/uv'
 import { clearOf, clearPrisms } from '../walls/clearance'
@@ -14,7 +13,7 @@ import { finishesAt, stripWall } from '../walls/wallShape'
 import { SLAB_THICKNESS } from '../../core/constants'
 import { levelIndex } from '../../core/levels'
 import { rimKey } from '../../core/slabPaint'
-import { standing } from './besideWalls'
+import { bodiesRest, standing } from './besideWalls'
 
 /**
  * How far a slab may stand out past the face of a wall on it and its edge still wear that wall's paint: just over the
@@ -74,8 +73,8 @@ const linesOf = new WeakMap<object, Map<Id, WallLine[]>>()
 /** The faces of the walls standing on this level's floor, each whole: an opening down to the floor leaves its foot below it. */
 export function wallLines(view: HouseDoc, levelId: Id): WallLine[] {
   if (levelIndex(view, levelId) < 1) return []
-  // Kept while everything but the stairs and railings is as it was: neither is read here.
-  const rest = restOf(view)
+  // Kept while what the walls' bodies are read from is as it was: nothing else is read here.
+  const rest = bodiesRest(view)
   let levels = linesOf.get(rest)
   if (!levels) linesOf.set(rest, (levels = new Map()))
   let lines = levels.get(levelId)

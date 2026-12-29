@@ -139,9 +139,9 @@ export function useHoledTop(outline: readonly Vec2[], holes: readonly Vec2[][], 
 }
 
 /** Groups: [0] the top, [1] the edge and underside. With `beside`, null when no side gives way to a wall there. */
-function slabGeometry(pieces: readonly Piece[], top: number, bottom: number): BufferGeometry
-function slabGeometry(pieces: readonly Piece[], top: number, bottom: number, beside: readonly Vec2[][], through: readonly Vec2[][]): BufferGeometry | null
-function slabGeometry(pieces: readonly Piece[], top: number, bottom: number, beside?: readonly Vec2[][], through: readonly Vec2[][] = []): BufferGeometry | null {
+export function slabGeometry(pieces: readonly Piece[], top: number, bottom: number): BufferGeometry
+export function slabGeometry(pieces: readonly Piece[], top: number, bottom: number, beside: readonly Vec2[][], through: readonly Vec2[][]): BufferGeometry | null
+export function slabGeometry(pieces: readonly Piece[], top: number, bottom: number, beside?: readonly Vec2[][], through: readonly Vec2[][] = []): BufferGeometry | null {
   const { positions, uvs, groups, open, sides } = slabSolid(pieces, bottom, top, beside, through)
   if (beside && !open) return null
   const geometry = new BufferGeometry()

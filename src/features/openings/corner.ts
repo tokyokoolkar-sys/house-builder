@@ -55,12 +55,15 @@ export function cornerPairs(doc: HouseDoc): CornerPair[] {
   const pairs: CornerPair[] = []
   for (const wall of Object.values(doc.walls)) {
     for (const end of [0, 1] as const) {
+      const at = (w: Wall, e: EndIndex) => (byWall.get(w.id) ?? []).filter((o) => spanEndsAt(w, o, e) && endsAtCorners(o))
+      // v57: asked first, as most walls have no opening at their end, and what meets there takes longer to find.
+      const own = at(wall, end)
+      if (!own.length) continue
       const corner = cornerEndAt(doc, wall.id, end)
       // Each corner once: from the wall with the smaller id.
       if (!corner || corner.other.wallId < wall.id) continue
       const other = doc.walls[corner.other.wallId]
-      const at = (w: Wall, e: EndIndex) => (byWall.get(w.id) ?? []).filter((o) => spanEndsAt(w, o, e) && endsAtCorners(o))
-      for (const first of at(wall, end)) {
+      for (const first of own) {
         for (const second of at(other, corner.other.end)) {
           if (first.id === second.id || first.fill !== second.fill) continue
           const [s1, s2] = [worldSill(doc, wall, first.sill), worldSill(doc, other, second.sill)]

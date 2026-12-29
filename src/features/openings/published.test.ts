@@ -8,8 +8,8 @@ import type { HouseDoc, Opening } from '../../core/types'
 import { isPublished, publish } from '../../core/untouched'
 import { houseView } from '../../core/view'
 import { wall } from '../walls/testDocs'
-import { holesOn, readingOf, standingOf, throughPieces } from './runs'
-import { standingProblems } from './stand'
+import { askingAll, holesOn, readingOf, standingOf, throughPieces } from './runs'
+import { newlyBroken, newlyThrough, standingProblems } from './stand'
 
 const windowOn = (id: string, wallId: string, offset: number): Opening => ({ id, wallId, offset, flip: false, frame: DEFAULT_FINISH.wall(), leaf: DEFAULT_FINISH.wall(), ...structuredClone(OPENING_PRESETS.windowSmall) }) as Opening
 
@@ -112,5 +112,54 @@ describe('what is read of a published house', () => {
     looks = 0
     for (let i = 0; i < 50; i++) expect(readingOf(doc)).toBe(first)
     expect(looks).toBe(0)
+  })
+})
+
+describe('v57: a house still being changed, asked about all of its openings', () => {
+  /** A copy of the house with `more` windows besides, and how often it is looked through: each time its roofs are read. */
+  function counted(more: number) {
+    const doc = house()
+    for (let i = 0; i < more; i++) doc.openings[`more${i}`] = windowOn(`more${i}`, 'ground0', 2)
+    const { roofs } = doc
+    let looks = 0
+    Object.defineProperty(doc, 'roofs', { enumerable: true, get: () => (looks++, roofs) })
+    return { doc, looks: () => looks }
+  }
+
+  it('is looked through no more often for many of them than for few', () => {
+    for (const ask of [newlyBroken, newlyThrough] as const) {
+      const [few, many] = [0, 50].map((more) => {
+        const { doc, looks } = counted(more)
+        const before = structuredClone(doc)
+        ask(before, doc)
+        return looks()
+      })
+      expect(many).toBe(few)
+    }
+  })
+
+  it('gives what each asked by itself gives', () => {
+    const before = house()
+    const after = house()
+    delete after.walls.ground0
+    const alone = Object.values(after.openings).map((one) => standingOf(structuredClone(after), one))
+    expect(askingAll(after, () => Object.values(after.openings).map((one) => standingOf(after, one)))).toEqual(alone)
+    expect(newlyBroken(before, after)?.opening.id).toBe('o-ground0')
+  })
+
+  it('is looked through again after that, also when asking failed', () => {
+    const doc = house()
+    const window = doc.openings['o-up1']
+    const height = () => standingOf(doc, window).topLimit
+    const was = askingAll(doc, height)
+    doc.levels[1] = { ...doc.levels[1], height: 2.2 }
+    expect([was, height()]).toEqual([2.8, 2.2])
+    expect(() =>
+      askingAll(doc, () => {
+        throw new Error('lost')
+      }),
+    ).toThrow('lost')
+    doc.levels[1] = { ...doc.levels[1], height: 3.4 }
+    expect(height()).toBe(3.4)
   })
 })

@@ -5,7 +5,7 @@ import { bottomOf, levelName } from '../../core/levels'
 import type { HouseDoc, Id, Opening } from '../../core/types'
 import { cornerEndAt, endsAtCorners } from './cornerEnd'
 import { shownMetres } from './limit'
-import { carriersOn, crosses, jointAt, runEnds, standingOf, type Carrier, type Standing, type Stop } from './runs'
+import { askingAll, carriersOn, crosses, jointAt, runEnds, standingOf, type Carrier, type Standing, type Stop } from './runs'
 
 export const ONLY_RECT_CROSSES = 'Only a rectangle can cross a joint'
 export const PARTS_DIFFER = 'The wall parts differ in thickness'
@@ -119,7 +119,7 @@ export function standingProblems(doc: HouseDoc): Set<Id> {
   const key = carriersOn(doc)
   const cached = problemsCache.get(key)
   if (cached) return cached
-  const found = new Set(Object.values(doc.openings).flatMap((opening) => (standingProblem(doc, opening) ? [opening.id] : [])))
+  const found = new Set(askingAll(doc, () => Object.values(doc.openings).flatMap((opening) => (standingProblem(doc, opening) ? [opening.id] : []))))
   problemsCache.set(key, found)
   return found
 }
@@ -138,12 +138,14 @@ export function newlyBroken(
   counts: (problem: string) => boolean = () => true,
 ): { opening: Opening; problem: string } | null {
   const was = standingProblems(before)
-  for (const opening of Object.values(after.openings)) {
-    if (!before.openings[opening.id] || was.has(opening.id)) continue
-    const problem = standingProblem(after, opening)
-    if (problem && counts(problem)) return { opening, problem }
-  }
-  return null
+  return askingAll(after, () => {
+    for (const opening of Object.values(after.openings)) {
+      if (!before.openings[opening.id] || was.has(opening.id)) continue
+      const problem = standingProblem(after, opening)
+      if (problem && counts(problem)) return { opening, problem }
+    }
+    return null
+  })
 }
 
 /**
@@ -152,11 +154,13 @@ export function newlyBroken(
  */
 export function newlyThrough(before: HouseDoc, after: HouseDoc): Opening | null {
   const highest = (doc: HouseDoc, opening: Opening) => Math.max(0, ...standingOf(doc, opening).carriers.map((c) => c.storey))
-  for (const opening of Object.values(after.openings)) {
-    const was = before.openings[opening.id]
-    if (was && highest(after, opening) > highest(before, was)) return opening
-  }
-  return null
+  return askingAll(after, () => {
+    for (const opening of Object.values(after.openings)) {
+      const was = before.openings[opening.id]
+      if (was && highest(after, opening) > highest(before, was)) return opening
+    }
+    return null
+  })
 }
 
 /** What a toast says of an opening too tall for its wall: as "lower it first" always said. */
