@@ -32,7 +32,7 @@ describe('a thing others can follow', () => {
 
   it('has a button for each that can be made along it; a press makes it with its first numbers and selects its parts', () => {
     expect(labels(markup(ofFloor))).toEqual(['Add along it'])
-    expect(names(markup(ofFloor))).toEqual(['Floor above', 'Roof', 'Columns', 'Facade'])
+    expect(names(markup(ofFloor))).toEqual(['Floor above', 'Roof', 'Columns', 'Pattern'])
     pressIn(ofFloor, 'Add along it', 'Columns')
     expect(steps()).toEqual(['Follow: Columns'])
     expect(Object.values(doc().followers ?? {})).toMatchObject([{ pair: 'floor-columns', source: 'f', spacing: 3 }])

@@ -3,15 +3,22 @@
 import { describe, expect, it, vi } from 'vitest'
 import { patched } from '../../core/editEach'
 import { useHouse } from '../../core/store'
-import type { HouseDoc, Railing } from '../../core/types'
+import type { CellPartKind, FacadeCell, HouseDoc, Railing } from '../../core/types'
 import { FacadeChoices } from '../facade/card/PatternCard'
 import { screenHost } from '../facade/card/patternHost'
+import { addPart, deletePart, setCellSize } from '../facade/editor/cellEdit'
+import { useSavedCells } from '../facade/editor/cellParts'
+import { useEditorView } from '../facade/editor/editorView'
+import { CellSizeFields } from '../facade/editor/PartFields'
+import { AddParts, PartList, SavedCells } from '../facade/editor/PartList'
+import { useCellEditor, type CellEditorTarget } from '../facade/editorStore'
 import { setScreenPreset } from '../facade/facadeEdit'
 import { unlink } from '../follow/followEdit'
 import { screenFacade } from '../railings/screen/screenFace'
 import { docWith } from '../walls/testDocs'
 import { setWide, takePart } from './barStore'
 import { SelectionBar } from './SelectionBar'
+import { press, shown } from './settingsButtons'
 import { madeBy, more } from './settingsFollow'
 import { allViewsOf, LISTS, testCards, testNames, typeIn, type Setting } from './settingsKit'
 import { Strip } from './Strip'
@@ -19,6 +26,8 @@ import { barHouse, followedHouse, markup, names, open } from './testBar'
 import { WidePanel } from './WidePanel'
 
 vi.mock('../../hud/controls', async (real) => (await import('./settingsControls')).watched(await real<typeof import('../../hud/controls')>()))
+vi.mock('react', async (real) => (await import('./settingsHooks')).watchedReact(await real()))
+vi.mock('react/jsx-dev-runtime', async (real) => (await import('./settingsHooks')).watchedElements(await real()))
 
 const mine = (house: HouseDoc) => Object.values(house.railings).at(-1)!
 const railing = () => mine(useHouse.getState().doc)
@@ -59,8 +68,23 @@ const named: Setting<Railing> = {
   },
   old: (own) => own,
 }
-/** The cell editor is as it was (DECISIONS v37 Q3); "Edit cell" in the panel opens it. */
-const editor: Setting<Railing> = { place: 'the cell editor', set: () => {}, old: (own) => own }
+/** "Edit cell" in the panel opens the cell editor. */
+function editCell(): CellEditorTarget {
+  setWide('pattern')
+  press(<WidePanel />, 'Edit cell')
+  const { target } = useCellEditor.getState()
+  expect(target).toEqual({ kind: 'railing', railingId: railing().id })
+  return target!
+}
+/** What is edited there: the cell of its pattern. The editor itself is as it was (DECISIONS v37 Q3). */
+const withCell = (own: Railing, change: (cell: FacadeCell) => FacadeCell | null | undefined): Railing => {
+  const { pattern } = own.facade!
+  return { ...own, facade: { ...own.facade!, pattern: { ...pattern!, cell: change(pattern!.cell)! } } }
+}
+const cellNow = () => railing().facade!.pattern!.cell
+const PLACED: FacadeCell = { w: 0.3, h: 0.2, d: 0.1, parts: [] }
+const SIZES = { width: 'w', height: 'h', depth: 'd' } as const
+const sizeIn = (option: string) => SIZES[/^Cell (\w+)/.exec(option)![1] as keyof typeof SIZES]
 
 const SETTINGS: Record<string, Setting<Railing>> = {
   Height: {
@@ -72,11 +96,41 @@ const SETTINGS: Record<string, Setting<Railing>> = {
     },
     old: (own) => ({ ...patched(own, { follower: undefined }), height: 1.2 }),
   },
-  'Edit cell': named,
-  Cell: editor,
-  'Add a part': editor,
-  'Parts · 1 of 24': editor,
-  'Saved cells': editor,
+  'Edit cell': { ...named, set: (option) => (option === 'Edit cell' ? void editCell() : named.set(option)) },
+  Cell: {
+    place: 'the cell editor, Cell',
+    set: (option) => shown(<CellSizeFields target={editCell()} cell={cellNow()} />).type(option.replace(' <text>', ''), '0.26'),
+    old: (own, option) => withCell(own, (cell) => setCellSize(cell, { [sizeIn(option)]: 0.26 })),
+  },
+  'Add a part': {
+    place: 'the cell editor, Add a part',
+    set: (option) => {
+      editCell()
+      return press(<AddParts count={cellNow().parts.length} />, option)
+    },
+    old: (own, option) => withCell(own, (cell) => addPart(cell, option.toLowerCase() as CellPartKind)?.cell),
+  },
+  'Parts · 1 of 24': {
+    place: 'the cell editor, its list of parts',
+    set(option) {
+      editCell()
+      press(<PartList cell={cellNow()} />, option)
+      if (option === 'Box 1') expect(useEditorView.getState().selected).toBe(0)
+    },
+    old: (own, option) => (option === 'Box 1' ? own : withCell(own, (cell) => deletePart(cell, 0))),
+  },
+  'Saved cells': {
+    place: 'the cell editor, Saved cells',
+    set(option) {
+      const target = editCell()
+      useSavedCells.setState({ cells: option === 'Place cell' ? [{ name: 'Mine', cell: PLACED, saved: 1 }] : [] })
+      const card = shown(<SavedCells target={target} cell={cellNow()} />)
+      card.press(option)
+      card.press(option === 'Place cell' ? 'Place Mine' : 'Save')
+      if (option === 'Save cell') expect(useSavedCells.getState().cells.map(({ cell }) => cell)).toEqual([cellNow()])
+    },
+    old: (own, option) => (option === 'Place cell' ? withCell(own, () => PLACED) : own),
+  },
 }
 
 function floor(): HouseDoc {

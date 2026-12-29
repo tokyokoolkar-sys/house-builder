@@ -19,6 +19,8 @@ interface PairInfo {
   makes: PartKind
   /** its button's label under the source's "Add along it", and the undo step's ("Follow: Floor") */
   label: string
+  /** the undo step's, where that has kept its name from before v57 */
+  step?: string
 }
 
 export const PAIRS: Readonly<Record<FollowPair, PairInfo>> = {
@@ -26,12 +28,12 @@ export const PAIRS: Readonly<Record<FollowPair, PairInfo>> = {
   'wall-floor': { source: 'wall', makes: 'floor', label: 'Floor' },
   'wall-roof': { source: 'wall', makes: 'roof', label: 'Roof' },
   'wall-columns': { source: 'wall', makes: 'column', label: 'Columns' },
-  'wall-facade': { source: 'wall', makes: 'railing', label: 'Facade' },
+  'wall-facade': { source: 'wall', makes: 'railing', label: 'Pattern', step: 'Facade' },
   'floor-roof': { source: 'floor', makes: 'roof', label: 'Roof' },
   'floor-columns': { source: 'floor', makes: 'column', label: 'Columns' },
-  'floor-facade': { source: 'floor', makes: 'railing', label: 'Facade' },
+  'floor-facade': { source: 'floor', makes: 'railing', label: 'Pattern', step: 'Facade' },
   'roof-columns': { source: 'roof', makes: 'column', label: 'Columns' },
-  'roof-facade': { source: 'roof', makes: 'railing', label: 'Facade' },
+  'roof-facade': { source: 'roof', makes: 'railing', label: 'Pattern', step: 'Facade' },
   'room-roof': { source: 'room', makes: 'roof', label: 'Roof' },
   'room-floor': { source: 'room', makes: 'floor', label: 'Floor' },
 }

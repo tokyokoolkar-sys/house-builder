@@ -70,9 +70,9 @@ export function followLine(follower: Follower, group: string, option: string): b
 
 /** "Follow" of v56, now "Add along it": it is made as it was then and its parts are selected, or the button says why not. */
 export function addAlong({ kind, id }: Selection, option: string): void {
-  const pair = PAIRS_OF[kind as SourceKind].find((one) => PAIRS[one].label === option)!
+  const pair = PAIRS_OF[kind as SourceKind].find((one) => (PAIRS[one].step ?? PAIRS[one].label) === option)!
   const before = Object.keys(doc().followers ?? {})
-  if (pressIn(more(), 'Add along it', option) === false) return expect(derive(doc(), prospective(doc(), pair, id)).parts).toEqual([])
+  if (pressIn(more(), 'Add along it', PAIRS[pair].label) === false) return expect(derive(doc(), prospective(doc(), pair, id)).parts).toEqual([])
   const added = Object.values(doc().followers ?? {}).filter((one) => !before.includes(one.id))
   expect(added).toEqual([{ ...prospective(doc(), pair, id), id: added[0]?.id }])
   expect(useUI.getState().selected).toEqual(partsOf(doc(), added[0]).map((part) => ({ kind: PAIRS[pair].makes, id: part.id })))

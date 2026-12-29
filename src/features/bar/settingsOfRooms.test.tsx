@@ -14,10 +14,12 @@ import { coloursOf } from './colours'
 import { barThing } from './barThing'
 import { partRecord } from './kinds'
 import { SelectionBar } from './SelectionBar'
-import { allViewsOf, LISTS, testCards, type Loose, type Setting } from './settingsKit'
+import { allViewsOf, FIRST_ROWS, LISTS, testCards, type Loose, type Setting } from './settingsKit'
 import { markup, names, open } from './testBar'
 
 vi.mock('../../hud/controls', async (real) => (await import('./settingsControls')).watched(await real<typeof import('../../hud/controls')>()))
+vi.mock('react', async (real) => (await import('./settingsHooks')).watchedReact(await real()))
+vi.mock('react/jsx-dev-runtime', async (real) => (await import('./settingsHooks')).watchedElements(await real()))
 
 const doc = () => useHouse.getState().doc
 const AT: RoomSelection = { kind: 'room', id: 'r', levelId: GROUND_LEVEL_ID, at: { x: 0, z: 0 } }
@@ -58,9 +60,9 @@ const SETTINGS: Record<string, Setting<RoomFinish>> = {
 }
 
 const LOOSE: Record<string, Loose<RoomFinish>> = {
-  Repeat: { place: 'more' },
-  'Save as part': { place: 'more' },
-  Add: { place: 'more' },
+  Repeat: FIRST_ROWS.Repeat,
+  'Save as part': FIRST_ROWS['Save as part'],
+  Add: FIRST_ROWS.Add,
   'Room name <text>': { place: () => `<button>${/aria-label="Room name"/.test(markup(<SelectionBar />)) ? 'typed' : ''}</button>`, name: 'typed' },
 }
 

@@ -1,5 +1,5 @@
 // SPEC v57 rule 36 for several things at once: every setting their card of v56 had can still be reached (settingsKit).
-import { describe, it } from 'vitest'
+import { describe, it, vi } from 'vitest'
 import { emptyDoc } from '../../core/doc'
 import { DEFAULT_FINISH } from '../../core/finishes'
 import type { HouseDoc, Selection } from '../../core/types'
@@ -8,9 +8,12 @@ import { docWith } from '../walls/testDocs'
 import { allViewsOf, expectLoose, FIRST_ROWS, LISTS } from './settingsKit'
 import { open } from './testBar'
 
+vi.mock('react', async (real) => (await import('./settingsHooks')).watchedReact(await real()))
+vi.mock('react/jsx-dev-runtime', async (real) => (await import('./settingsHooks')).watchedElements(await real()))
+
 function wallAndColumn(): HouseDoc {
   const house = docWith({ w: [-2, 0, 2, 0] })
-  house.columns.c = { id: 'c', levelId: house.levels[0].id, at: { x: 0, z: 2 }, section: 'square', width: 0.2, height: 3, finish: DEFAULT_FINISH.steel() }
+  house.columns.c = { id: 'c', levelId: house.levels[0].id, at: { x: 1, z: 2 }, section: 'square', width: 0.2, height: 3, finish: DEFAULT_FINISH.steel() }
   return house
 }
 function boxes(join?: string): HouseDoc {

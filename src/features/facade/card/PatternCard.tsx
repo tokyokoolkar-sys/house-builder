@@ -77,7 +77,9 @@ export function FacadePicker({ host, label }: { host: PatternHost; label: string
   const [open, setOpen] = useState(false)
   const facade = useHouse((s) => hostLayer(s.doc, host))
   const current = presetOf(facade)
-  const name = !facade ? 'None' : (current?.name ?? 'Pattern')
+  const name = current?.name ?? 'Pattern'
+  // v57 (SPEC v57 rule 21): with no pattern yet there is nothing to show but what it can be, one press away.
+  if (!facade) return <FacadeChoices host={host} onPicked={() => setOpen(false)} />
   return (
     <div
       className="pc-picker"
@@ -90,7 +92,7 @@ export function FacadePicker({ host, label }: { host: PatternHost; label: string
     >
       <span className="pc-row-label">{label}</span>
       <button type="button" className="pc-picker-button" aria-expanded={open} aria-label={`${label}: ${name}`} onClick={() => setOpen(!open)}>
-        <span className="pc-picker-group">{facade ? (current?.group ?? 'Custom') : 'No layer'}</span>
+        <span className="pc-picker-group">{current?.group ?? 'Custom'}</span>
         <span className="pc-picker-name">{name}</span>
         <span className="pc-chevron" aria-hidden="true">
           ▾

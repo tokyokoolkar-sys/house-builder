@@ -30,7 +30,7 @@ const ofStair = (change: Partial<Stair> = {}) => more(barHouse({ stair: change }
 const ofRailing = (change: Partial<Railing> = {}) => more(barHouse({ railing: change }), railing)
 const pressed = (html: string, label: string) => new RegExp(`aria-pressed="true"[^>]*>${label}</button>`).test(html)
 const labels = (html: string) => [...html.matchAll(/<legend>([^<]*)<\/legend>/g)].map(([, label]) => label)
-const KEEP = ['Repeat', 'Save as part', 'Add']
+const KEEP = ['Repeat', 'Save as part', 'Add to selection']
 
 describe('More of a stair', () => {
   it('has its three numbers with its steps, its railing upstairs, and Repeat, Save as part and Add', () => {

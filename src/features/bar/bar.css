@@ -302,7 +302,7 @@
   min-height: 40px;
 }
 
-.hud :is(.bar-more, .bar-wide, .bar-pop) :is(.option-button, .stepper input, .bar-choice, .texture-current) {
+.hud :is(.bar-more, .bar-wide, .bar-pop) :is(.option-button, .stepper input, .bar-choice, .texture-current, .pc-choice, .pc-picker-name) {
   font-size: 16px;
 }
 

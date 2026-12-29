@@ -33,6 +33,8 @@ import { markup, open } from './testBar'
 
 vi.mock('@react-three/drei', () => ({ Html: () => null, Line: () => null, Edges: () => null }))
 vi.mock('../../hud/controls', async (real) => (await import('./settingsControls')).watched(await real<typeof import('../../hud/controls')>()))
+vi.mock('react', async (real) => (await import('./settingsHooks')).watchedReact(await real()))
+vi.mock('react/jsx-dev-runtime', async (real) => (await import('./settingsHooks')).watchedElements(await real()))
 
 const doc = () => useHouse.getState().doc
 const opening = () => doc().openings.o

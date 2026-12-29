@@ -6,8 +6,8 @@ export function AddToggle() {
   const on = useStickyKeys((s) => s.add)
   return (
     <div className="option-row card-row-flags">
-      <button type="button" className="option-button" aria-label="Add" aria-pressed={on} title="Add to selection (Shift)" onClick={() => useStickyKeys.getState().setAdd(!on)}>
-        Add
+      <button type="button" className="option-button" aria-pressed={on} title="Add to selection (Shift)" onClick={() => useStickyKeys.getState().setAdd(!on)}>
+        Add to selection
       </button>
     </div>
   )

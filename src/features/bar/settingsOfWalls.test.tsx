@@ -3,7 +3,7 @@ import { act } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { GROUND_LEVEL_ID } from '../../core/constants'
 import { patched } from '../../core/editEach'
-import { setPartColor, setPartKind, wallSidePart, type FinishPart } from '../../core/finishEdit'
+import { setPartKind } from '../../core/finishEdit'
 import { DEFAULT_FINISH, NATURAL } from '../../core/finishes'
 import { putBase } from '../../core/standing'
 import { useHouse } from '../../core/store'
@@ -11,65 +11,58 @@ import type { Facade, HouseDoc, Side, Wall } from '../../core/types'
 import { useUI } from '../../core/ui'
 import { numberOf } from '../../scene/arrowTestKit'
 import { WallPattern } from '../facade/card/WallPattern'
-import { newFacade } from '../facade/facadeEdit'
+import { newFacade, setFacadePreset } from '../facade/facadeEdit'
 import { insertWalls } from '../walls/graph'
 import { smoothWall } from '../walls/smooth'
 import { at, docWith } from '../walls/testDocs'
 import { mountScene, type Rig } from '../walls/testRig'
 import { drawnFields, withThickness } from '../walls/thickness'
 import { WallArrows } from '../walls/WallArrows'
-import { useWallSettings, type DrawOn } from '../walls/wallSettings'
-import { setMenu, takePart, useBar } from './barStore'
+import { useWallSettings } from '../walls/wallSettings'
+import { wallSkinOf } from '../walls/wallSkinPart'
+import { takePart, useBar } from './barStore'
 import { barThing } from './barThing'
-import { coloursOf } from './colours'
 import { SelectionBar } from './SelectionBar'
-import { drawn } from './settingsControls'
+import { press, shown } from './settingsButtons'
+import { pickColour, pickFinish, pickTexture, pressTexture, swatch, textured, typeScale, withColour, withFinish, withTexture } from './settingsColours'
 import { madeBy, more } from './settingsFollow'
 import { allViewsOf, FIRST_ROWS, LISTS, pressIn, testCards, typeIn, type Loose, type Setting } from './settingsKit'
 import { Strip } from './Strip'
 import { markup, names, open } from './testBar'
 import { SkinHeader } from './WallMore'
+import { WidePanel } from './WidePanel'
 
 vi.mock('@react-three/drei', () => ({ Html: () => null, Line: () => null, Edges: () => null }))
 vi.mock('../../hud/controls', async (real) => (await import('./settingsControls')).watched(await real<typeof import('../../hud/controls')>()))
+vi.mock('react', async (real) => (await import('./settingsHooks')).watchedReact(await real()))
+vi.mock('react/jsx-dev-runtime', async (real) => (await import('./settingsHooks')).watchedElements(await real()))
 
 const doc = () => useHouse.getState().doc
 const wall = () => doc().walls.w
-const bar = () => names(markup(<SelectionBar />))
+/** The wall after this, which is taken back. */
+function after(change: () => void): Wall {
+  const before = doc()
+  change()
+  const made = wall()
+  useHouse.setState({ doc: before })
+  return made
+}
 
 let rig: Rig | null = null
 /** A number typed at a handle. */
 async function typeAt(handle: string, value: number) {
-  // The handles of a wall are there out of edit mode (SPEC v9 Q4), as they were beside its card.
-  useUI.setState({ editing: false })
   rig = await mountScene(<WallArrows />)
   await act(async () => numberOf(handle).ask(value))
 }
 
-/** Side A is the one seen at first: its picker, open. */
-const picker = () => {
-  drawn.fields.clear()
-  setMenu('wall')
-  return markup(<SelectionBar />)
-}
 /** More from the other side of the wall: its lines begin with the side one sees. */
 const moreFrom = (side: Side) => {
   useBar.setState({ sides: { w: side } })
   return more()
 }
-const seenPart = () => coloursOf(doc(), { kind: 'wall', id: 'w' }, {})[0].part
-
-const colour = (what: string, set: (part: FinishPart, option: string) => void): Setting<Wall> => ({
-  place: `the bar's colour, ${what}`,
-  set: (option) => set(seenPart(), option),
-  old(own, option) {
-    const before = doc()
-    set(wallSidePart('w', 'left'), option)
-    const made = wall()
-    useHouse.getState().load(before)
-    return made ?? own
-  },
-})
+/** The swatch, which begins on the side one sees: Side A at first. */
+const SEEN = 'Wall'
+const seen = (own: Wall, change: (finish: Wall['finish']['left']) => Wall['finish']['left']): Wall => ({ ...own, finish: { ...own.finish, left: change(own.finish.left) } })
 
 const band = (side: Side): Setting<Wall> => ({
   place: 'More, Lower band',
@@ -97,7 +90,7 @@ const facadeNumber = (label: string, key: 'gap' | 'depth' | 'size' | 'spacing', 
   old: (own) => facade(own, { [key]: value }),
 })
 
-const withTexture: Partial<Wall> = { finish: { left: { kind: 'plaster', color: 'chalk', texture: { id: 'aerial_asphalt_01', scale: 1, turn: 0 } }, right: DEFAULT_FINISH.wall() } }
+const wearing: Partial<Wall> = { finish: { left: textured({ kind: 'plaster', color: 'chalk' }), right: DEFAULT_FINISH.wall() } }
 const THICKNESS = 'Thickness <text>'
 
 const SETTINGS: Record<string, Setting<Wall>> = {
@@ -118,29 +111,50 @@ const SETTINGS: Record<string, Setting<Wall>> = {
   },
   Roof: {
     place: 'the bar, Up to roof',
-    set: () => {
-      expect(bar()).toContain('Up to roof')
-      const press = /<button[^>]*aria-pressed="false"[^>]*>Up to roof</.test(markup(<SelectionBar />))
-      expect(press).toBe(true)
-      useHouse.getState().commit('Wall up to roof', (draft) => void (draft.walls.w.toRoof = true))
-    },
+    set: () => press(<SelectionBar />, 'Up to roof'),
     old: (own) => ({ ...own, toRoof: true }),
   },
+  // Each is opened, and something set on it: that it is this part's.
   Part: {
     place: 'the bar has its two sides, More the rest',
     set: (option) => {
-      const side = option.startsWith('Side')
-      const now = { 'Side A': 'This side', 'Side B': 'Other side', 'Lower band': 'Band, this side', Facade: 'Pattern, this side: None', Ends: 'Ends', Top: 'Top' }[option]
-      expect(names(side ? picker() : markup(more()))).toContain(now)
+      if (option.startsWith('Side')) {
+        const bar = swatch(SEEN)
+        bar.press(option === 'Side A' ? 'This side' : 'Other side')
+        return bar.press('Brick')
+      }
+      const card = shown(more())
+      if (option === 'Facade') {
+        card.press('Pattern, this side: None')
+        return shown(<WidePanel />).press('Fins')
+      }
+      card.press(option === 'Lower band' ? 'Band, this side' : option)
+      card.press(option === 'Lower band' ? 'On' : 'Brick')
     },
-    old: (own) => own,
+    old: (own, option) => {
+      const brick = (finish: Wall['finish']['left']) => withFinish(finish, 'wall', 'Brick')
+      if (option === 'Side A') return seen(own, brick)
+      if (option === 'Side B') return { ...own, finish: { ...own.finish, right: brick(own.finish.right) } }
+      if (option === 'Lower band') return { ...own, band: { ...own.band, left: own.band?.left ?? { height: 1, finish: { kind: 'brick', color: NATURAL.wall.brick } } } }
+      // By the house's own function, which the picker of v56 called.
+      if (option === 'Facade') return after(() => setFacadePreset('w', 'left', 'Fins'))
+      return after(() => setPartKind(wallSkinOf('w', option === 'Ends' ? 'ends' : 'top'), 'brick'))
+    },
   },
-  Finish: colour('Finish', (part, option) => setPartKind(part, option.toLowerCase())),
-  Colour: colour('Colour', (part, option) => setPartColor(part, option === '(colours)' ? 'forest' : '#123456')),
-  Texture: { place: "the bar's colour, Texture", set: () => expect(picker()).toContain('Choose…'), old: (own) => own },
-  // Shown once the list of textures is there (TextureRow): the same row of the same picker.
-  'Hex tiling': { place: "the bar's colour, Texture", ready: withTexture, set: () => expect(picker()).toContain('Choose another texture'), old: (own) => own },
-  Scale: { place: "the bar's colour, Scale", ready: withTexture, set: () => expect((picker(), drawn.fields.has('Scale'))).toBe(true), old: (own) => own },
+  Finish: { place: "the bar's colour, Finish", set: (option) => pickFinish(SEEN, option), old: (own, option) => seen(own, (finish) => withFinish(finish, 'wall', option)) },
+  Colour: { place: "the bar's colour", set: (option) => pickColour(SEEN, option), old: (own, option) => seen(own, (finish) => withColour(finish, option)) },
+  Texture: { place: "the bar's colour, Texture", set: (option) => pickTexture(SEEN, option), old: (own) => seen(own, withTexture) },
+  'Hex tiling': {
+    place: "the bar's colour, Texture",
+    ready: wearing,
+    async set(option) {
+      // This one is so at first.
+      if (option === 'On') await pressTexture(SEEN, 'Off')
+      await pressTexture(SEEN, option)
+    },
+    old: (own, option) => seen(own, (finish) => textured(finish, { hex: option === 'On' })),
+  },
+  Scale: { place: "the bar's colour, Scale", ready: wearing, set: () => typeScale(SEEN, 2), old: (own) => seen(own, (finish) => textured(finish, { scale: 2 })) },
   'Lower band · Side A': band('left'),
   'Lower band · Side B': band('right'),
   'Band height': {
@@ -182,8 +196,22 @@ const SETTINGS: Record<string, Setting<Wall>> = {
 const LOOSE: Record<string, Loose<Wall>> = {
   ...FIRST_ROWS,
   'Facade · Side B: None': { place: 'more', name: 'Pattern, other side: None' },
-  'Turn 90°': { place: picker, ready: withTexture },
-  Remove: { place: picker, ready: withTexture },
+  'Turn 90°': {
+    place: () => swatch(SEEN).html(),
+    ready: wearing,
+    press: () => {
+      swatch(SEEN).press('Turn 90°')
+      expect(wall().finish.left).toEqual(textured({ kind: 'plaster', color: 'chalk' }, { turn: 1 }))
+    },
+  },
+  Remove: {
+    place: () => swatch(SEEN).html(),
+    ready: wearing,
+    press: () => {
+      swatch(SEEN).press('Remove')
+      expect(wall().finish.left).toEqual({ kind: 'plaster', color: 'chalk' })
+    },
+  },
 }
 
 function house(change: Partial<Wall> = {}): HouseDoc {
@@ -237,13 +265,25 @@ afterEach(async () => {
 
 allViewsOf('walls', [...Object.keys(HOUSES), IN_THE_HAND])
 
+const CARDS = { houses: HOUSES, of: (made: HouseDoc) => made.walls.w, now: wall, settings: SETTINGS, loose: LOOSE }
+
 testCards({
-  houses: HOUSES,
-  of: (made) => made.walls.w,
-  now: wall,
-  open: (made) => open(made, { kind: 'wall', id: 'w' }),
-  settings: SETTINGS,
-  loose: LOOSE,
+  ...CARDS,
+  open(made, view) {
+    open(made, { kind: 'wall', id: 'w' })
+    useUI.setState({ editing: view.includes('edit mode') })
+  },
+})
+// The other storey is there to be looked at from, and nothing more.
+testCards({
+  ...CARDS,
+  houses: { wall: house(), 'wall, curved': HOUSES['wall, curved'] },
+  again: 'seen from the storey above',
+  open(made) {
+    made.levels.push({ id: 'up', height: 3 })
+    open(made, { kind: 'wall', id: 'w' })
+    useUI.setState({ activeLevelId: 'up' })
+  },
 })
 
 describe('a wall in the hand', () => {
@@ -264,15 +304,18 @@ describe('a wall in the hand', () => {
   })
 
   it.each(LISTS[IN_THE_HAND]['card: Draw on'])('Draw on: %s, in the head of the strip', (option) => {
-    expect(names(markup(<Strip />))).toContain(option === 'Centre' ? 'Middle' : option)
-    useWallSettings.setState({ drawOn: option.toLowerCase() as DrawOn })
+    useWallSettings.setState({ drawOn: option === 'Left' ? 'right' : 'left' })
+    press(<Strip />, option === 'Centre' ? 'Middle' : option)
     expect(placed().offset ?? 0).toBeCloseTo({ Centre: 0, Left: 0.075, Right: -0.075 }[option]!, 3)
   })
 
   // Rule 12: it is not asked before placing.
-  it.each(LISTS[IN_THE_HAND]['card: Thickness'])('Thickness: %s, set on the placed one, which the next takes after', (option) => {
+  it.each(LISTS[IN_THE_HAND]['card: Thickness'])('Thickness: %s, set on the placed one, which the next takes after', async (option) => {
     const thickness = option === THICKNESS ? 0.25 : parseInt(option) / 100
-    useHouse.getState().commit('Wall thickness', (draft) => void (draft.walls.w.thickness = thickness))
+    useHouse.getState().commit('Wall thickness', (draft) => void (draft.walls.w.thickness = 0.4))
+    useUI.getState().setTool('select')
+    useUI.getState().setSelection({ kind: 'wall', id: 'w' })
+    await typeAt('thickness', thickness)
     expect(placed().thickness ?? 0.15).toBe(thickness)
   })
 

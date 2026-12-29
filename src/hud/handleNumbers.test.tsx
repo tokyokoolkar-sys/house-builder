@@ -4,7 +4,7 @@ import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { addNumber, endTyping, NumberEntry, useNumbers, type NumberProps } from '../scene/handleNumbers'
-import { sizeText } from '../scene/typedSize'
+import { sizeText, thinText } from '../scene/typedSize'
 import { HandleNumbers } from './HandleNumbers'
 
 let root: Root
@@ -75,6 +75,18 @@ it('a size picked under the field is taken, and the field closes', async () => {
   await click(second)
   expect(given).toEqual([['thickness', 0.2]])
   expect(open()).toBeNull()
+})
+
+it('the sizes under the field read as the number does, and the one it has now is marked', async () => {
+  await number('thickness', 0.15, { picks: [0.1, 0.15, 0.2, 0.3], format: thinText })
+  await click(label('thickness').querySelector('button')!)
+  const under = label('thickness').find((one) => one.nodeName === 'BUTTON' && one.attributes['aria-pressed'] !== undefined)
+  expect(under.map((one) => [one.textContent, one.attributes['aria-pressed']])).toEqual([
+    ['10 cm', 'false'],
+    ['15 cm', 'true'],
+    ['20 cm', 'false'],
+    ['30 cm', 'false'],
+  ])
 })
 
 it('Tab keeps what was typed and goes to the next, one that is out of sight too, which has the focus at once', async () => {

@@ -41,8 +41,8 @@ describe('the facade layer under the brush (SPEC v16 rule 14)', () => {
 
   it('names the facade parts by their own labels', () => {
     const doc = house()
-    expect(partLabel(doc, targetAt(doc, { selection: { kind: 'wall', id: 'w' } }, 'facadeA', { x: 2, z: 0 })!)).toBe('Facade · Side A')
-    expect(partLabel(doc, targetAt(doc, { selection: { kind: 'wall', id: 'w' } }, 'facadeB', { x: 2, z: 0 })!)).toBe('Facade · Side B')
+    expect(partLabel(doc, targetAt(doc, { selection: { kind: 'wall', id: 'w' } }, 'facadeA', { x: 2, z: 0 })!)).toBe('Pattern · Side A')
+    expect(partLabel(doc, targetAt(doc, { selection: { kind: 'wall', id: 'w' } }, 'facadeB', { x: 2, z: 0 })!)).toBe('Pattern · Side B')
   })
 
   it('a pick on a layer member gives the wall and its facade part', () => {

@@ -1,7 +1,7 @@
 // v55 (SPEC v55 rule 36): the bar beside what is selected, one thing or (SPEC v57 rule 24) several of one kind: what it is, what can
 // be done with it, and what it says. What a kind has of its own is in its record (kinds). BarTracker keeps it beside its thing.
 import { useEffect, useMemo, useRef, type ReactNode } from 'react'
-import { usePlacing, cancelPlacing, canTurn, mirrorGroup, turnSelection } from '../../core/groupActions'
+import { usePlacing, cancelPlacing, canTurn, goWithWalls, mirrorGroup, turnSelection } from '../../core/groupActions'
 import { duplicate } from '../../core/clipboard'
 import { useHouse } from '../../core/store'
 import { useEditing, useUI } from '../../core/ui'
@@ -28,13 +28,15 @@ interface IconButtonProps {
   keys?: string
   pressed?: boolean
   disabled?: boolean
+  /** why it cannot be pressed, which it says then */
+  never?: string
   onClick: () => void
   children: ReactNode
 }
 
-function IconButton({ label, keys, pressed, disabled, onClick, children }: IconButtonProps) {
+function IconButton({ label, keys, pressed, never, disabled = never !== undefined, onClick, children }: IconButtonProps) {
   return (
-    <button type="button" className="bar-icon" aria-label={label} title={keys ? `${label} (${keys})` : label} aria-pressed={pressed} disabled={disabled} onClick={onClick}>
+    <button type="button" className="bar-icon" aria-label={label} title={never ? `${label}: ${never}` : keys ? `${label} (${keys})` : label} aria-pressed={pressed} disabled={disabled} onClick={onClick}>
       {children}
     </button>
   )
@@ -56,12 +58,16 @@ function DeleteButton({ says = 'Delete', disabled, onClick }: { says?: string; d
   )
 }
 
+const WITH_THEIR_WALL = 'doors and windows go with their wall'
+
 /** The first card rows of every other thing (hud/CardRow), as icons. */
 function Actions({ turns, several }: { turns: boolean; several: boolean }) {
   const doc = useHouse((s) => s.doc)
   const selected = useUI((s) => s.selected)
   // What follows another turns with it.
   const turnable = useMemo(() => canTurn(doc, selected), [doc, selected])
+  // One alone goes into the hand of its own tool.
+  const never = goWithWalls(selected) ? WITH_THEIR_WALL : undefined
   const hidden = selected.length > 0 && selected.every((one) => selectionHidden(one))
   const locked = selected.length > 0 && selected.every((one) => selectionLocked(one))
   return (
@@ -82,19 +88,19 @@ function Actions({ turns, several }: { turns: boolean; several: boolean }) {
       ) : null}
       {several ? (
         <>
-          <IconButton label="Mirror left to right" onClick={() => void mirrorGroup('x')}>
+          <IconButton label="Mirror left to right" never={never} onClick={() => void mirrorGroup('x')}>
             <Icon>
               <path d="M12 3.5v17M8.5 7 3 17.5h5.5zM15.5 7 21 17.5h-5.5z" />
             </Icon>
           </IconButton>
-          <IconButton label="Mirror front to back" onClick={() => void mirrorGroup('z')}>
+          <IconButton label="Mirror front to back" never={never} onClick={() => void mirrorGroup('z')}>
             <Icon>
               <path d="M3.5 12h17M7 8.5 17.5 3v5.5zM7 15.5 17.5 21v-5.5z" />
             </Icon>
           </IconButton>
         </>
       ) : null}
-      <IconButton label="Duplicate" keys="Ctrl+D" onClick={duplicate}>
+      <IconButton label="Duplicate" keys="Ctrl+D" never={never} onClick={duplicate}>
         <Icon>
           <rect x="9" y="9" width="11.5" height="11.5" rx="2" />
           <path d="M5.5 15h-1A1.5 1.5 0 0 1 3 13.5v-9A1.5 1.5 0 0 1 4.5 3h9A1.5 1.5 0 0 1 15 4.5v1" />

@@ -29,11 +29,17 @@ beforeEach(() => {
 })
 
 describe('the facade picker (SPEC v36 rule 10)', () => {
+  // v57 (SPEC v57 rule 21): what it can be is one press away, with no "None" to open first.
+  it('shows the choices themselves while the side has none', () => {
+    const html = markup(<FacadePicker host={{ kind: 'wall', wallId: 'w', side: 'left' }} label="Pattern" />)
+    expect(html).not.toContain('aria-expanded')
+    for (const name of ['Hit-and-miss', 'Fins', 'Boards']) expect(html).toContain(`>${name}<`)
+  })
+
   it('shows the side\'s choice, closed', () => {
-    expect(markup(<FacadePicker host={{ kind: 'wall', wallId: 'w', side: 'left' }} label="Facade · Side A" />)).toContain('aria-label="Facade · Side A: None"')
     setFacadePreset('w', 'left', 'Hit-and-miss')
-    const html = markup(<FacadePicker host={{ kind: 'wall', wallId: 'w', side: 'left' }} label="Facade · Side A" />)
-    expect(html).toContain('Hit-and-miss')
+    const html = markup(<FacadePicker host={{ kind: 'wall', wallId: 'w', side: 'left' }} label="Pattern" />)
+    expect(html).toContain('aria-label="Pattern: Hit-and-miss"')
     expect(html).toContain('Brick')
     expect(html).toContain('aria-expanded="false"')
     setFacadeKind('w', 'left', 'boards')

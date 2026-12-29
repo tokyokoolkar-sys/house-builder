@@ -10,9 +10,11 @@ import { allViewsOf, FIRST_ROWS, pressIn, testCards, typeIn, type Setting } from
 import { open } from './testBar'
 
 vi.mock('../../hud/controls', async (real) => (await import('./settingsControls')).watched(await real<typeof import('../../hud/controls')>()))
+vi.mock('react', async (real) => (await import('./settingsHooks')).watchedReact(await real()))
+vi.mock('react/jsx-dev-runtime', async (real) => (await import('./settingsHooks')).watchedElements(await real()))
 
 function house(): HouseDoc {
-  const made = docWith({ a: [0, 0, 4, 0] })
+  const made = docWith({ a: [-7, 0, -3, 0] })
   made.repeats.r = { id: 'r', members: [{ kind: 'wall', id: 'a' }], along: { x: 5, y: 0, z: 0 }, count: 3 }
   return made
 }

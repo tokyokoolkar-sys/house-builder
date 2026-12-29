@@ -195,7 +195,7 @@ describe('the brush on a pattern layer (SPEC v36 rule 8)', () => {
   it('paints every part’s colour at once, each keeping its kind, in one undo step', () => {
     const doc = useHouse.getState().doc
     const target = targetAt(doc, { selection: { kind: 'wall', id: 'w' } }, 'facadeA', { x: 1, z: 0 })!
-    expect(partLabel(doc, target)).toBe('Facade · Side A')
+    expect(partLabel(doc, target)).toBe('Pattern · Side A')
     const steps = useHouse.getState().past.length
     paintStroke([target], brush)
     const after = useHouse.getState()
