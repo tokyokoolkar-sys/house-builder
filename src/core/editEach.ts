@@ -24,6 +24,10 @@ export function itemOf<K extends EditKind>(doc: HouseDoc, kind: K, id: Id): Item
   return Object.hasOwn(records, id) ? records[id] : undefined
 }
 
+/** One line for all that stay as they were (SPEC v57 rule 26). */
+export const refusedText = (refused: readonly string[], asked: number): string =>
+  asked === 1 ? refused[0] : `${refused.length} of ${asked} ${refused.length === 1 ? 'stays as it was' : 'stay as they were'}: ${refused[0]}`
+
 /**
  * Changes each as `edit` says: it gives the thing as it would be, or why that cannot be. Each is asked of the house as those
  * before it left it, so that no two are allowed what only one has room for. All in one commit, none when nothing changes; what
@@ -51,7 +55,7 @@ export function editEach<K extends EditKind>(label: string, kind: K, ids: Ids, e
       const records = recordsOf(draft, kind) as Record<Id, Item<K>>
       for (const next of changed) records[next.id] = next
     })
-  if (refused.length > 0) useUI.getState().toast(all.length === 1 ? refused[0] : `${refused.length} of ${all.length} stay as they were: ${refused[0]}`)
+  if (refused.length > 0) useUI.getState().toast(refusedText(refused, all.length))
   return changed
 }
 

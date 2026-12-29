@@ -4,10 +4,8 @@ import { emptyDoc } from '../../core/doc'
 import { DEFAULT_FINISH } from '../../core/finishes'
 import { parseDoc } from '../../core/save'
 import { useHouse } from '../../core/store'
-import type { OpeningSpec } from '../../core/types'
 import { useUI } from '../../core/ui'
-import { editOpening, editPlacingSpec, placedOf, resizeOpening } from './edit'
-import { placeOpeningAt } from './placeOpening'
+import { editOpening, placedOf, resizeOpening } from './edit'
 import { patchSpec } from './spec'
 
 const spec = (id = 'x') => placedOf(useHouse.getState().doc.openings[id]).spec
@@ -161,28 +159,5 @@ describe('editing the selected opening', () => {
     })
     const reloaded = parseDoc(JSON.stringify(useHouse.getState().doc))
     expect(reloaded).toEqual(useHouse.getState().doc)
-  })
-})
-
-describe('the opening tool card', () => {
-  it('keeps a change that is a legal size, and the next click places it', () => {
-    editPlacingSpec(patchSpec(useUI.getState().openingSpec, { fill: 'none' }))
-    editPlacingSpec({ ...useUI.getState().openingSpec, height: 2.9 })
-    placeOpeningAt('w', 2.75)
-    const placed = Object.values(useHouse.getState().doc.openings).find((o) => o.offset === 2.75)
-    expect(placed).toMatchObject({
-      fill: 'none',
-      width: 0.9,
-      height: 2.9,
-      sill: 0,
-    })
-    expect(labels()).toEqual(['Place hole'])
-  })
-
-  it('refuses a size no wall could take', () => {
-    const before: OpeningSpec = useUI.getState().openingSpec
-    editPlacingSpec({ ...before, height: DOOR_MAX_HEIGHT + 0.1 })
-    expect(useUI.getState().openingSpec).toEqual(before)
-    expect(toasts()).toEqual([`Doors are 1.9 to ${DOOR_MAX_HEIGHT} m tall`])
   })
 })

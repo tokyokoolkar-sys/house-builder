@@ -158,16 +158,89 @@ describe('a door or window', () => {
     expect([says('head'), says('sill'), says('resize-start'), says('resize-end')]).toEqual(['1.00 m', '1.00 m', '1.20 m', '1.20 m'])
   })
 
-  it('a typed height keeps the sill, a typed sill the head, a typed width the other side', async () => {
+  it('a typed height keeps the sill, a typed sill the height, a typed width the other side', async () => {
     await type('head', 1.4)
     expect(opening()).toMatchObject({ sill: 1, height: 1.4 })
     await type('sill', 0.4)
-    expect(opening()).toMatchObject({ sill: 0.4, height: 2 })
+    expect(opening()).toMatchObject({ sill: 0.4, height: 1.4 })
     await type('resize-end', 2)
     expect(opening()).toMatchObject({ width: 2, offset: 3.4 })
     await type('resize-start', 1)
     expect(opening()).toMatchObject({ width: 1, offset: 3.9 })
     expect(commits()).toBe(4)
+  })
+
+  const reshape = (patch: Partial<Opening>) =>
+    act(async () => {
+      const house = structuredClone(doc())
+      Object.assign(house.openings.o, patch)
+      useHouse.getState().load(house)
+      useUI.getState().setSelection({ kind: 'opening', id: 'o' })
+    })
+
+  it('a round one has one measure, at its head, and stays round whichever is typed', async () => {
+    await reshape({ shape: 'round', width: 1, height: 1 })
+    expect([numberOf('head').props.word, says('head'), numberOf('resize-end').props.quiet]).toEqual(['Diameter', '1.00 m', true])
+    await type('head', 1.2)
+    expect(opening()).toMatchObject({ width: 1.2, height: 1.2, sill: 1, offset: 3 })
+    await type('resize-end', 0.8)
+    expect(opening()).toMatchObject({ width: 0.8, height: 0.8 })
+    await type('sill', 0.4)
+    expect(opening()).toMatchObject({ width: 0.8, sill: 0.4 })
+  })
+
+  it('an arch says how high it rises, up to a half circle, and takes a typed one', async () => {
+    await reshape({ shape: 'arch', height: 1.4 })
+    expect([numberOf('rise').props.word, says('rise')]).toEqual(['Rise', '0.60 m'])
+    await type('rise', 0.25)
+    expect(opening()).toMatchObject({ rise: 0.25, width: 1.2, height: 1.4 })
+    await type('rise', 3)
+    expect(opening().rise).toBe(0.6)
+    // Made narrower it is brought back into its limits.
+    await type('resize-end', 0.8)
+    expect(opening()).toMatchObject({ rise: 0.4, width: 0.8 })
+  })
+
+  it('a height the wall has no room for changes nothing and says why, though its arrow only goes up to the top', async () => {
+    await type('head', 5)
+    expect(opening().height).toBe(1)
+    expect(toasts()).toEqual([expect.stringContaining('Too tall')])
+  })
+
+  describe('and several, whose numbers stand on the one selected last (rule 26)', () => {
+    beforeEach(() =>
+      act(async () => {
+        const house = docWith({ w: [0, 0, 12, 0] })
+        house.openings.o = { ...opening(), wallId: 'w', offset: 3 }
+        house.openings.p = { ...opening(), id: 'p', offset: 6, width: 0.8, height: 1.5 }
+        house.openings.d = { ...opening(), ...OPENING_PRESETS.door, id: 'd', offset: 9 }
+        useHouse.getState().load(house)
+        useUI.getState().setSelected(['d', 'p', 'o'].map((id) => ({ kind: 'opening', id })))
+      }),
+    )
+    const all = (field: 'width' | 'height' | 'sill') => ['o', 'p', 'd'].map((id) => doc().openings[id][field])
+
+    it('a typed one is given to each, in one step', async () => {
+      expect(says('head')).toBe('1.00 m')
+      await type('head', 2)
+      expect(all('height')).toEqual([2, 2, 2])
+      await type('resize-end', 1)
+      expect(all('width')).toEqual([1, 1, 1])
+      expect(commits()).toBe(2)
+      expect(toasts()).toEqual([])
+    })
+
+    it('those that cannot take it stay, and one message says how many', async () => {
+      await type('head', 0.5)
+      expect(all('height')).toEqual([0.5, 0.5, 2.1])
+      expect(toasts()).toEqual([expect.stringMatching(/^1 of 3 stays as it was: Doors are/)])
+    })
+
+    it('a door has no height above the floor, and stays on it', async () => {
+      await type('sill', 0.6)
+      expect(all('sill')).toEqual([0.6, 0.6, 0])
+      expect(toasts()).toEqual([])
+    })
   })
 
   it('a width the wall has no room for changes nothing and says why', async () => {

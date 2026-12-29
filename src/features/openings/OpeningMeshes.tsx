@@ -22,7 +22,7 @@ import { openingParts, openingSite, type OpeningPart } from './openingModel'
 import { cornerCuts, type CornerCut } from './corner'
 import { openingLine, wallLine, type Line } from './runLine'
 import { useOpeningGhost } from './ghostStore'
-import { useResizePreview } from './resizeStore'
+import { isResized, useResizePreview } from './resizeStore'
 import { isDragging, releasePlace } from './drag'
 import { alongRunAt, alongUnderRay, runOf, snapAlongRun, wallAt } from './alongRun'
 import { standingProblems } from './stand'
@@ -236,7 +236,7 @@ function OpeningMesh({ opening: stored, wall, tool, selected, corners, line = wa
   const drawn = useLook()
   // Only once the press has moved does the opening give way to its ghost.
   const dragging = useOpeningGhost((s) => isDragging(s.ghost, id, offset))
-  const resizing = useResizePreview((s) => s.preview?.id === id)
+  const resizing = useResizePreview((s) => isResized(s.preview, id))
   // Hidden, never unmounted: R3F drops a pointer capture when its object unmounts, which would end the drag.
   // v44: one up through a floor shows as far as the walls under it are drawn (SPEC v44 P2).
   const cut = useOpeningCut(stored)

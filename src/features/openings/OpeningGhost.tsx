@@ -43,8 +43,10 @@ interface Shown {
   unit?: GlassUnit
 }
 
-/** What the ghost stands for right now, or null when there is none to draw. */
-function useShown(): Shown | null {
+const NONE: readonly Shown[] = []
+
+/** What the ghosts stand for right now. */
+function useShown(): readonly Shown[] {
   const doc = useHouse((s) => s.doc)
   const ghost = useOpeningGhost((s) => s.ghost)
   const resize = useResizePreview((s) => s.preview)
@@ -59,22 +61,22 @@ function useShown(): Shown | null {
 
   if (resize) {
     const opening = doc.openings[resize.id]
-    if (!opening) return null
-    return { opening: resizedOpening(doc, opening, resize.placed), ignoreId: opening.id, unit: opening.unit }
+    if (!opening) return NONE
+    return [resizedOpening(doc, opening, resize.placed), ...(resize.also ?? [])].map((one) => ({ opening: one, ignoreId: one.id, unit: one.unit }))
   }
-  if (!ghost) return null
+  if (!ghost) return NONE
   const { wallId, offset, movingId } = ghost
   if (!movingId) {
     // A glass wall rises to the wall's top, as it will be placed.
     const choice = { openingSpec: placingSpec, openingPreset: placingPreset, openingFlip: placingFlip, openingDepth: placingDepth }
     const opening = openingToPlace(doc, wallId, offset, choice)
-    return opening && { opening, unit: unitToPlace(opening.fill) }
+    return opening ? [{ opening, unit: unitToPlace(opening.fill) }] : NONE
   }
   const moving = doc.openings[movingId]
   // A press that has not moved yet is a click: no ghost, the opening stays put.
-  if (!moving || moving.offset === offset) return null
+  if (!moving || moving.offset === offset) return NONE
   const moved = movedTo(doc, movingId, offset)
-  return moved && { opening: moved, ignoreId: movingId, unit: moving.unit }
+  return moved ? [{ opening: moved, ignoreId: movingId, unit: moving.unit }] : NONE
 }
 
 const tints = new Map<string, MeshBasicMaterial>()
@@ -127,13 +129,17 @@ function BentVolume({ part, tint, opacity }: { part: BentPart; tint: string; opa
 
 export function OpeningGhost() {
   const shown = useShown()
-  const doc = useHouse((s) => s.doc)
   // The first one of a visit was held up by its shaders, 0.3 s on the computer it was measured on.
   useEffect(() => whenAhead(() => void shadersFor(...everySort()).catch((error: unknown) => console.warn('Making the shaders of a ghost ahead failed', error))), [])
-  const wall = shown ? doc.walls[shown.opening.wallId] : undefined
-  if (!shown || !wall) return null
+  // By its place in the list, so that the one that is held keeps its meshes from step to step.
+  return shown.map((one, i) => <Ghost key={i} {...one} />)
+}
 
-  const { opening, ignoreId, unit } = shown
+function Ghost({ opening, ignoreId, unit }: Shown) {
+  const doc = useHouse((s) => s.doc)
+  const wall = doc.walls[opening.wallId]
+  if (!wall) return null
+
   const { offset, flip, depth } = opening
   const spec: OpeningSpec = opening
   const valid = specProblem(doc, wall.id, opening, offset, ignoreId) === null

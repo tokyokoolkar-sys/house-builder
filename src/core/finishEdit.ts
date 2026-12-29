@@ -1,6 +1,7 @@
 // One-commit finish edits. Every card edits a "part" (a wall side, a roof's slopes, a room's ceiling...)
 // through the same two functions, so each change is one undo step for one object and one part (Q15).
 import { BAND_DEFAULT, BAND_MAX, BAND_MIN, BAND_STEP, FLOOR_FINISH_KINDS, ROOF_FINISH_KINDS, STAIR_FINISH_KINDS, TRIM_FINISH_KINDS, WALL_FINISH_KINDS } from './constants'
+import { refusedText } from './editEach'
 import { DEFAULT_FINISH, NATURAL, rememberCustom, withKind, type FinishFamily } from './finishes'
 import { clearOwnSlabPaints, hasOwnSlabPaints, rimKey } from './slabPaint'
 import { STYLE_COLOURS } from './stairStyles'
@@ -74,7 +75,7 @@ export function setPartKind(part: FinishPart, kind: string): boolean {
   // Several may differ in what they offer: only a flat roof has membrane.
   const without = part.each?.filter(({ kinds }) => !kinds.includes(kind)) ?? []
   const changed = apply(part, `${part.title} finish`, (current, one) => (without.includes(one) ? null : withKind(current, kind, natural(one.family))))
-  if (without.length > 0) useUI.getState().toast(`${without.length} of ${part.each!.length} stay as they were: that finish is not for them`)
+  if (without.length > 0) useUI.getState().toast(refusedText(without.map(() => 'that finish is not for it'), part.each!.length))
   return changed
 }
 

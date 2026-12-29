@@ -224,7 +224,7 @@ describe('several of one kind', () => {
       const [first, ...rest] = part.each!
       setPartKind({ ...part, each: [{ ...first, kinds: ['wood'] }, ...rest] }, 'concrete')
       expect(now().map(({ kind }) => kind)).toEqual(['wood', 'concrete', 'concrete'])
-      expect(toasts()).toEqual(['1 of 3 stay as they were: that finish is not for them'])
+      expect(toasts()).toEqual(['1 of 3 stays as it was: that finish is not for it'])
     })
 
     it('one that wears a stand-in takes its kind and colour and not its texture, whatever the others wear', () => {
@@ -274,7 +274,7 @@ describe('several of one kind', () => {
     open(doc, ...all('railing', 'r', 'r2'))
     pickChange(barThing()!, 'plain-screen')
     expect([house().doc.railings.r.kind, house().doc.railings.r2.kind]).toEqual(['screen', 'bars'])
-    expect(toasts()).toEqual([`1 of 2 stay as they were: ${TOO_SHORT}`])
+    expect(toasts()).toEqual([`1 of 2 stays as it was: ${TOO_SHORT}`])
     open(doc, { kind: 'railing', id: 'r2' })
     useBar.setState({ said: { words: '', count: 0 } })
     pickChange(barThing()!, 'plain-screen')

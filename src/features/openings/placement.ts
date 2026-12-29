@@ -12,7 +12,7 @@ import {
 } from '../../core/constants'
 import { levelHeight } from '../../core/levels'
 import { FREE_STEP, snapsOff } from '../../core/noSnap'
-import type { HouseDoc, Id, Opening, OpeningFill, OpeningPreset, OpeningSpec, Vec2, Wall } from '../../core/types'
+import type { HouseDoc, Id, Opening, OpeningFill, OpeningSpec, Vec2, Wall } from '../../core/types'
 import { distance } from '../../core/geometry'
 import { openingShape } from '../../core/openingShape'
 import { openingPlacement, wallClosestAlong, wallLength, wallPointAt } from '../walls'
@@ -28,14 +28,6 @@ export const DOORS_ARE_RECT_OR_ARCH = 'Doors are rect or arch'
 
 /** the narrowest each door fill may be, metres */
 export const DOOR_MIN_WIDTH = { door: 0.6, doubleDoor: 1 }
-
-export const OPENING_LABELS: Record<OpeningPreset, string> = {
-  door: 'Door',
-  doubleDoor: 'Double door',
-  windowSmall: 'Small window',
-  windowTall: 'Tall window',
-  glassWall: 'Glass wall',
-}
 
 /** Names an opening by what fills it, for undo labels. */
 export const FILL_LABELS: Record<OpeningFill, string> = {

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { OPENING_PRESETS } from '../../core/constants'
 import type { OpeningSpec } from '../../core/types'
-import { patchSpec, presetOf, stepped } from './spec'
+import { patchSpec } from './spec'
 
 const window: OpeningSpec = { ...OPENING_PRESETS.windowSmall, width: 0.4, height: 0.8, sill: 1.2 }
 
@@ -36,32 +36,5 @@ describe('patchSpec', () => {
     const spec = structuredClone(window)
     patchSpec(spec, { fill: 'door' })
     expect(spec).toEqual(window)
-  })
-})
-
-describe('stepped', () => {
-  it('adds a size step without float noise', () => {
-    expect(stepped(0.8, 1)).toBe(0.9)
-    expect(stepped(1.2, -1)).toBe(1.1)
-    expect(stepped(0.2, 1)).toBe(0.3)
-    expect(stepped(0.95, 1)).toBe(1.05)
-  })
-})
-
-describe('presetOf', () => {
-  it('names the preset a spec still matches', () => {
-    expect(presetOf(structuredClone(OPENING_PRESETS.windowTall))).toBe('windowTall')
-    expect(presetOf(structuredClone(OPENING_PRESETS.doubleDoor))).toBe('doubleDoor')
-  })
-
-  it('names none once anything that shows has changed', () => {
-    expect(presetOf({ ...OPENING_PRESETS.door, width: 1 })).toBeNull()
-    expect(presetOf({ ...OPENING_PRESETS.windowSmall, fill: 'none' })).toBeNull()
-    expect(presetOf({ ...OPENING_PRESETS.windowSmall, style: 'modern' })).toBeNull()
-    expect(presetOf({ ...OPENING_PRESETS.windowSmall, panes: { across: 2, down: 1 } })).toBeNull()
-  })
-
-  it('ignores style and panes where there is no glass', () => {
-    expect(presetOf({ ...OPENING_PRESETS.door, style: 'modern', panes: { across: 4, down: 2 } })).toBe('door')
   })
 })

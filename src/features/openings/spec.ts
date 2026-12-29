@@ -5,8 +5,6 @@ import {
   NEW_DOOR_MAX_HEIGHT,
   OPENING_MIN_SIZE,
   OPENING_PRESETS,
-  OPENING_PRESETS_LIST,
-  OPENING_SIZE_STEP,
   ROUND_MAX,
   ROUND_MIN,
 } from '../../core/constants'
@@ -23,9 +21,6 @@ export { bendsWithWall }
 
 /** Drops float noise, so 0.8 + 0.1 is stored and compared as 0.9. */
 export const rounded = (metres: number): number => Math.round(metres * 1e6) / 1e6
-
-/** One press of a size stepper. */
-export const stepped = (value: number, direction: 1 | -1): number => rounded(value + direction * OPENING_SIZE_STEP)
 
 /**
  * The spec with the patch applied. Choosing a door fill also moves the hole into
@@ -98,27 +93,14 @@ export function withShape(spec: OpeningSpec, shape: OpeningShape): OpeningSpec {
   return { ...rest, shape, width: diameter, height: diameter, sill: rounded(Math.max(0, centre - diameter / 2)) }
 }
 
-/** A round opening's width and height are one diameter: an edit of either sets both, the sill kept. */
-export const diameterPatch = (diameter: number): Partial<OpeningSpec> => ({ width: diameter, height: diameter })
-
-function sameLook(a: OpeningSpec, b: OpeningSpec): boolean {
-  if (a.fill !== b.fill || a.width !== b.width || a.height !== b.height || a.sill !== b.sill) return false
-  if (openingShape(a) !== openingShape(b) || archRise(a) !== archRise(b)) return false
-  // Style and panes show only in glass.
-  return a.fill !== 'glass' || (a.style === b.style && a.panes.across === b.panes.across && a.panes.down === b.panes.down)
-}
-
-/** The preset this spec still is, or null once it has been changed. */
-export function presetOf(spec: OpeningSpec): OpeningPreset | null {
-  return OPENING_PRESETS_LIST.find((preset) => sameLook(OPENING_PRESETS[preset], spec)) ?? null
-}
 
 /**
- * What the tool places on this wall: the glass wall preset, still as the preset made it, rises to the wall's top.
- * Any other preset, or a glass wall the card has since changed, is placed as it is.
+ * What the tool places on this wall: the glass wall preset, still of the size the preset made it, rises to the wall's top.
+ * Any other preset, or a glass wall whose size has since changed, is placed as it is.
  */
 export function fitToWall(doc: HouseDoc, wall: Wall, preset: OpeningPreset, spec: OpeningSpec): OpeningSpec {
-  const nominal = OPENING_PRESETS[preset]
-  if (preset !== 'glassWall' || !sameLook(nominal, spec)) return spec
+  const { fill, width, height, sill } = OPENING_PRESETS[preset]
+  const asMade = spec.fill === fill && spec.width === width && spec.height === height && spec.sill === sill && openingShape(spec) === 'rect'
+  if (preset !== 'glassWall' || !asMade) return spec
   return { ...spec, height: rounded(Math.max(OPENING_MIN_SIZE, openingTopFor(doc, wall) - spec.sill)) }
 }

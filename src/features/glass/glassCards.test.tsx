@@ -7,7 +7,8 @@ import { emptyDoc } from '../../core/doc'
 import { useHouse } from '../../core/store'
 import type { HouseDoc, Opening } from '../../core/types'
 import { useUI } from '../../core/ui'
-import { SelectedOpeningOptions } from '../openings/OpeningOptions'
+import { partRecord } from '../bar/kinds'
+import { OpeningMore } from '../bar/OpeningMore'
 import { RailingMore } from '../bar/RailingMore'
 import { railingOf } from '../railings/railingPlace'
 import { GLASS_TINT_COLOR } from './tints'
@@ -53,34 +54,33 @@ beforeEach(() => {
   useUI.setState({ tool: 'select', editing: true, viewing: null, selection: null, selected: [], toasts: [] })
 })
 
-describe('the Glass group on an opening card', () => {
+describe('the Glass group in More of a door or window (v57)', () => {
   it('shows for a glass fill, and not for a door', () => {
     useHouse.getState().load(house({ fill: 'glass' }))
     useUI.getState().setSelection({ kind: 'opening', id: 'x' })
-    expect(html(<SelectedOpeningOptions />)).toContain('>Frosted<')
+    expect(html(<OpeningMore id="x" />)).toContain('>Frosted<')
 
     useHouse.getState().load(house({ fill: 'door', sill: 0, height: 2.1 }))
     useUI.getState().setSelection({ kind: 'opening', id: 'x' })
-    expect(html(<SelectedOpeningOptions />)).not.toContain('>Frosted<')
+    expect(html(<OpeningMore id="x" />)).not.toContain('>Frosted<')
   })
 
   it('hides Size for no pattern, and shows the tints with their swatches', () => {
     useHouse.getState().load(house({ fill: 'glass' }))
     useUI.getState().setSelection({ kind: 'opening', id: 'x' })
-    const plain = html(<SelectedOpeningOptions />)
+    const plain = html(<OpeningMore id="x" />)
     expect(plain).not.toContain('>Size<')
     for (const label of ['Pattern', 'Tint', 'Frosted']) expect(plain).toContain(`>${label}<`)
     for (const colour of Object.values(GLASS_TINT_COLOR)) expect(plain).toContain(`background:${colour}`)
 
     useHouse.getState().load(house({ fill: 'glass', glass: { pattern: 'ribs', size: 0.02, tint: 'clear', roughness: 0 } }))
     useUI.getState().setSelection({ kind: 'opening', id: 'x' })
-    expect(html(<SelectedOpeningOptions />)).toContain('>Size<')
+    expect(html(<OpeningMore id="x" />)).toContain('>Size<')
   })
 
-  it('is not in the placing card: a window to be placed has no glass yet', () => {
-    useHouse.getState().load(house({ fill: 'glass' }))
-    useUI.getState().setSelection(null)
-    expect(html(<SelectedOpeningOptions />)).toBe('')
+  it('is not asked before placing: a window to be placed has no glass yet', () => {
+    expect(partRecord('window')?.strip?.Before).toBeUndefined()
+    expect(html(<OpeningMore id="none" />)).toBe('')
   })
 })
 

@@ -53,13 +53,14 @@ function Pictures({ label, pictures, Drawn, framed, refused, onMoved, onPick }: 
   }
   return (
     <Sideways role="group" label={label} lit={framed} onMoved={onMoved} onKeyDown={onKeyDown}>
-      {pictures.map(({ look, name, file, group }) => (
+      {pictures.map(({ look, name, caption, file, group }) => (
         <button
           key={look}
           type="button"
           className="picture"
           data-look={look}
           data-group={group}
+          aria-label={caption && name}
           tabIndex={look === stop ? 0 : -1}
           aria-current={look === framed}
           aria-disabled={refused.includes(look)}
@@ -76,7 +77,7 @@ function Pictures({ label, pictures, Drawn, framed, refused, onMoved, onPick }: 
           ) : (
             <Look file={file} />
           )}
-          <span className="picture-name">{name}</span>
+          <span className="picture-name">{caption ?? name}</span>
         </button>
       ))}
     </Sideways>

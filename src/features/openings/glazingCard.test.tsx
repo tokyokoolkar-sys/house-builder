@@ -7,8 +7,8 @@ import { emptyDoc } from '../../core/doc'
 import { useHouse } from '../../core/store'
 import type { HouseDoc, Opening } from '../../core/types'
 import { useUI } from '../../core/ui'
+import { OpeningMore } from '../bar/OpeningMore'
 import { editOpeningGlazing } from './edit'
-import { SelectedOpeningOptions } from './OpeningOptions'
 
 /** A 6 m wall with one opening in its middle, from the window preset with the patch on top. */
 function house(patch: Partial<Opening> = {}): HouseDoc {
@@ -63,7 +63,7 @@ beforeEach(() => {
 describe('the Opens group on a low glass opening (SPEC V9)', () => {
   it('shows Sliding and Fixed for glass whose sill is at most a step up', () => {
     open(house({ fill: 'glass', sill: 0.3 }))
-    const markup = html(<SelectedOpeningOptions />)
+    const markup = html(<OpeningMore id="x" />)
     expect(markup).toContain('>Opens<')
     expect(markup).toContain('>Sliding</button>')
     expect(markup).toContain('>Fixed</button>')
@@ -71,26 +71,26 @@ describe('the Opens group on a low glass opening (SPEC V9)', () => {
 
   it('is not shown for glass higher than a step, nor for a door', () => {
     open(house({ fill: 'glass', sill: 0.9 }))
-    expect(html(<SelectedOpeningOptions />)).not.toContain('>Opens<')
+    expect(html(<OpeningMore id="x" />)).not.toContain('>Opens<')
     open(house({ fill: 'door', sill: 0, height: 2.1 }))
-    expect(html(<SelectedOpeningOptions />)).not.toContain('>Opens<')
+    expect(html(<OpeningMore id="x" />)).not.toContain('>Opens<')
   })
 
   it('highlights Fixed for block glass with no glazing set, and Sliding for plain glass', () => {
     open(house({ fill: 'glass', sill: 0, glass: { pattern: 'blocks', size: 0.03, tint: 'clear', roughness: 0, block: { w: 0.235, h: 0.05, joint: 0.006 } } }))
-    const blocks = html(<SelectedOpeningOptions />)
+    const blocks = html(<OpeningMore id="x" />)
     expect(pressed(blocks, 'Fixed')).toBe(true)
     expect(pressed(blocks, 'Sliding')).toBe(false)
 
     open(house({ fill: 'glass', sill: 0, glass: { pattern: 'none', size: 0.03, tint: 'clear', roughness: 0 } }))
-    const plain = html(<SelectedOpeningOptions />)
+    const plain = html(<OpeningMore id="x" />)
     expect(pressed(plain, 'Sliding')).toBe(true)
     expect(pressed(plain, 'Fixed')).toBe(false)
   })
 
   it('follows an explicit glazing over the pattern', () => {
     open(house({ fill: 'glass', sill: 0, glazing: 'fixed' }))
-    expect(pressed(html(<SelectedOpeningOptions />), 'Fixed')).toBe(true)
+    expect(pressed(html(<OpeningMore id="x" />), 'Fixed')).toBe(true)
   })
 })
 

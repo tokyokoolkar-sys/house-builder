@@ -1,4 +1,4 @@
-// v16: Shape, Rise and Diameter on the opening card (SPEC v16 rule 5).
+// v16: a door's or window's shape (SPEC v16 rule 5): v57 in More, its rise and its diameter at their handles.
 import { archRise } from '../../core/openingShape'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { beforeEach, describe, expect, it } from 'vitest'
@@ -7,10 +7,10 @@ import { emptyDoc } from '../../core/doc'
 import { useHouse } from '../../core/store'
 import type { HouseDoc, OpeningSpec } from '../../core/types'
 import { useUI } from '../../core/ui'
-import { editOpening, placedOf } from './edit'
-import { SelectedOpeningOptions } from './OpeningOptions'
+import { OpeningMore } from '../bar/OpeningMore'
+import { patchOpenings, placedOf } from './edit'
 import { resized } from './resize'
-import { cardPatch, DOORS_ARE_RECT_OR_ARCH } from './spec'
+import { DOORS_ARE_RECT_OR_ARCH } from './spec'
 
 /** A 6 m wall with window `x` in its middle. */
 function house(patch: Partial<OpeningSpec> = {}): HouseDoc {
@@ -41,12 +41,8 @@ function house(patch: Partial<OpeningSpec> = {}): HouseDoc {
 
 const opening = () => useHouse.getState().doc.openings.x
 const labels = () => useHouse.getState().past.map((entry) => entry.label)
-/** The card's edit, as a click on it makes it: the toast it shows, then the commit. */
-function cardEdit(patch: Partial<OpeningSpec>) {
-  const asked = cardPatch(placedOf(opening()).spec, patch)
-  if (asked.toast) useUI.getState().toast(asked.toast)
-  editOpening('x', asked.spec)
-}
+/** A change as a click in More makes it. */
+const cardEdit = (patch: Partial<OpeningSpec>) => patchOpenings('x', patch)
 
 /** A server render reads each store's first state, so the current one is poured into it for the render. */
 function html(): string {
@@ -56,7 +52,7 @@ function html(): string {
     Object.assign(first, store.getState())
     return () => Object.assign(first, saved)
   })
-  const markup = renderToStaticMarkup(<SelectedOpeningOptions />)
+  const markup = renderToStaticMarkup(<OpeningMore id="x" />)
   restore.forEach((undo) => undo())
   return markup
 }
@@ -71,23 +67,13 @@ beforeEach(() => {
 })
 
 describe('the Shape group', () => {
-  it('shows Rect, Arch and Round for every fill, and Rise only for an arch', () => {
+  it('shows Straight, Arched and Round for every filling, and no size: those are at the handles', () => {
     for (const fill of ['none', 'glass', 'door'] as const) {
       load(house(fill === 'door' ? { fill, sill: 0, height: 2.1 } : { fill }))
       const markup = html()
-      for (const label of ['Shape', 'Rect', 'Arch', 'Round']) expect(markup).toContain(`>${label}<`)
-      expect(markup).not.toContain('>Rise<')
+      for (const label of ['Shape', 'Straight', 'Arched', 'Round']) expect(markup).toContain(`>${label}<`)
+      for (const size of ['Width', 'Height', 'Sill', 'Rise', 'Diameter']) expect(markup).not.toContain(`>${size}<`)
     }
-    load(house({ shape: 'arch', rise: 0.4 }))
-    expect(html()).toContain('>Rise<')
-  })
-
-  it('shows one Diameter field for a round opening instead of width and height', () => {
-    load(house({ shape: 'round', width: 0.8, height: 0.8 }))
-    const markup = html()
-    expect(markup).toContain('>Diameter<')
-    expect(markup).not.toContain('>Width<')
-    expect(markup).not.toContain('>Height<')
   })
 
   it('makes an arch in one edit, keeping width, sill and top', () => {

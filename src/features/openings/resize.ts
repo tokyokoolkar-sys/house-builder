@@ -46,7 +46,7 @@ export function resized(placed: Placed, edge: Edge, at: number, wallLength?: num
  * width, the sill kept; the top or bottom one the width with the height, the centre along the wall kept. An arch's
  * rise is pulled back into its limits.
  */
-function fitShape(before: OpeningSpec, spec: OpeningSpec, edge: Edge): OpeningSpec {
+export function fitShape(before: OpeningSpec, spec: OpeningSpec, edge: Edge): OpeningSpec {
   const shape = openingShape(spec)
   if (shape === 'arch') return { ...spec, rise: rounded(archRise(spec)) }
   if (shape !== 'round') return spec

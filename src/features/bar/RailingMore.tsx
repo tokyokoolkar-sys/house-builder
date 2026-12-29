@@ -2,13 +2,14 @@
 import { RAILING_MIN } from '../../core/constants'
 import { shared } from '../../core/editEach'
 import { useHouse } from '../../core/store'
-import type { Glass, Id } from '../../core/types'
+import type { Id } from '../../core/types'
 import { NumberField, OptionGroup } from '../../hud/controls'
 import { FacadeHintLines, FacadePicker, PatternCard } from '../facade/card/PatternCard'
 import { screenHost } from '../facade/card/patternHost'
 import { FollowsGroup } from '../follow/FollowRows'
 import { followerOfSelection } from '../follow/group'
-import { GlassControls, type GlassField } from '../glass/GlassControls'
+import { differing } from '../glass/differing'
+import { GlassControls } from '../glass/GlassControls'
 import { glassOfItem } from '../glass/glassModel'
 import { editRailing, editRailingGlass } from '../railings/railingEdit'
 import { railingMax } from '../railings/railingKinds'
@@ -25,18 +26,6 @@ function ScreenPattern({ id, pattern }: { id: Id; pattern: boolean }) {
       {pattern ? <PatternCard host={host} /> : null}
     </>
   )
-}
-
-const GLASS_FIELDS = ['pattern', 'size', 'tint', 'roughness'] as const satisfies readonly (keyof Glass)[]
-const BLOCK_FIELDS = ['w', 'h', 'joint'] as const
-
-function differing(glasses: readonly Glass[]): ReadonlySet<GlassField> {
-  const blocks = glasses.flatMap(({ pattern, block }) => (pattern === 'blocks' && block ? [block] : []))
-  return new Set<GlassField>([
-    ...GLASS_FIELDS.filter((field) => shared(glasses, (glass) => glass[field]).mixed),
-    ...(shared(glasses, ({ block }) => block !== undefined).mixed ? (['block'] as const) : []),
-    ...BLOCK_FIELDS.filter((field) => shared(blocks, (block) => block[field]).mixed),
-  ])
 }
 
 export function RailingMore(which: Which) {

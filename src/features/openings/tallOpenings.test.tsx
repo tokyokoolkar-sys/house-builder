@@ -11,7 +11,7 @@ import { useUI } from '../../core/ui'
 import { bendWall, insertWalls, type InsertResult } from '../walls/graph'
 import { isMesh, mountScene, type Rig } from '../walls/testRig'
 import { releasePlace } from './drag'
-import { editOpening, editPlacingSpec, placedOf, resizeOpening } from './edit'
+import { editOpening, placedOf, resizeOpening } from './edit'
 import { overLimitText } from './stand'
 import { OpeningMeshes } from './OpeningMeshes'
 import { placeOpeningAt } from './placeOpening'
@@ -190,15 +190,5 @@ describe('an opening a lowered wall has left behind', () => {
     editOpening('x', { ...placedOf(opening()).spec, height: 1.5 })
     expect(opening().height).toBe(1.5)
     expect(warning()).toBeNull()
-  })
-})
-
-describe('the opening tool card, before any wall', () => {
-  it("allows up to the active level's wall height", () => {
-    editPlacingSpec({ ...OPENING_PRESETS.windowSmall, sill: 1.2, height: 1.8 })
-    expect(useUI.getState().openingSpec.height).toBe(1.8)
-    editPlacingSpec({ ...OPENING_PRESETS.windowSmall, sill: 1.2, height: 1.9 })
-    expect(useUI.getState().openingSpec.height).toBe(1.8)
-    expect(toasts()).toEqual(['Too tall: the top may reach 3 m here'])
   })
 })

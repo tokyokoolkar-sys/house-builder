@@ -9,12 +9,12 @@ import { cancelPlacing } from '../../core/groupActions'
 import { useHouse } from '../../core/store'
 import type { GlassUnit, HouseDoc, Opening, Vec2, Wall } from '../../core/types'
 import { useUI } from '../../core/ui'
+import { OpeningMore } from '../bar/OpeningMore'
 import { RailingMore } from '../bar/RailingMore'
 import { railingOf } from '../railings/railingPlace'
 import { editOpeningUnit } from './edit'
 import { holdGlass, useHeldGlass } from './heldGlass'
 import { FIRST_UNIT, rememberUnit, useLastUnit } from './lastUnit'
-import { SelectedOpeningOptions } from './OpeningOptions'
 import { placeOpeningAt } from './placeOpening'
 
 const wall = (id: string, a: Vec2, b: Vec2): Wall => ({
@@ -84,7 +84,7 @@ beforeEach(() => {
 describe('the Thickness group (SPEC v34 rule 8)', () => {
   it('shows the seven choices on a glass opening, Thin pressed for one with no unit, and its layers', () => {
     open(house())
-    const markup = html(<SelectedOpeningOptions />)
+    const markup = html(<OpeningMore id="x" />)
     expect(markup).toContain('>Thickness<')
     for (const label of ['Thin', 'Single', 'Laminated', 'Double', 'Triple', 'Block', 'Custom']) expect(markup).toContain(`>${label}</button>`)
     expect(pressed(markup, 'Thin')).toBe(true)
@@ -93,7 +93,7 @@ describe('the Thickness group (SPEC v34 rule 8)', () => {
 
   it('presses the unit the opening has and gives its layers', () => {
     open(house({ unit: { kind: 'double' } }))
-    const markup = html(<SelectedOpeningOptions />)
+    const markup = html(<OpeningMore id="x" />)
     expect(pressed(markup, 'Double')).toBe(true)
     expect(pressed(markup, 'Thin')).toBe(false)
     expect(markup).toContain('24 mm: 4 glass, 16 air, 4 glass')
@@ -101,9 +101,9 @@ describe('the Thickness group (SPEC v34 rule 8)', () => {
 
   it('shows a millimetre field for Custom only', () => {
     open(house({ unit: { kind: 'double' } }))
-    expect(html(<SelectedOpeningOptions />)).not.toContain('Smaller custom')
+    expect(html(<OpeningMore id="x" />)).not.toContain('Smaller custom')
     open(house({ unit: { kind: 'custom', mm: 57 } }))
-    const markup = html(<SelectedOpeningOptions />)
+    const markup = html(<OpeningMore id="x" />)
     expect(markup).toContain('Smaller custom')
     expect(markup).toContain('57 mm')
     expect(markup).toContain('57 mm: 57 glass')
@@ -111,23 +111,23 @@ describe('the Thickness group (SPEC v34 rule 8)', () => {
 
   it('says when the frame makes the unit draw thinner, and only then', () => {
     open(house({ unit: { kind: 'block' }, depth: 'left' }))
-    expect(html(<SelectedOpeningOptions />)).toContain('Drawn 70 mm to fit the frame')
+    expect(html(<OpeningMore id="x" />)).toContain('Drawn 70 mm to fit the frame')
     open(house({ unit: { kind: 'triple' }, depth: 'left' }))
-    expect(html(<SelectedOpeningOptions />)).not.toContain('to fit the frame')
+    expect(html(<OpeningMore id="x" />)).not.toContain('to fit the frame')
     open(house({ unit: { kind: 'block' } }))
-    expect(html(<SelectedOpeningOptions />)).not.toContain('to fit the frame')
+    expect(html(<OpeningMore id="x" />)).not.toContain('to fit the frame')
   })
 
   it('is not on an opening bent along a curved wall: nothing is drawn there (rule 1)', () => {
     const doc = house({ unit: { kind: 'double' } })
     doc.walls.w.bulge = 1
     open(doc)
-    const markup = html(<SelectedOpeningOptions />)
+    const markup = html(<OpeningMore id="x" />)
     expect(markup).toContain('>Frosted<')
     expect(markup).not.toContain('>Thickness<')
     // The same opening on the straight wall has it.
     open(house({ unit: { kind: 'double' } }))
-    expect(html(<SelectedOpeningOptions />)).toContain('>Thickness<')
+    expect(html(<OpeningMore id="x" />)).toContain('>Thickness<')
   })
 
   it("on a corner window, says what both halves draw: fitted to the shallower frame (rules 4, 10)", () => {
@@ -139,14 +139,14 @@ describe('the Thickness group (SPEC v34 rule 8)', () => {
     doc.openings.x = opening('x', 'v', 0.6, size)
     // x stands in the 34 cm frame, which alone would hold 100 mm; its twin's 9 cm frame holds 80.
     open(doc)
-    expect(html(<SelectedOpeningOptions />)).toContain('Drawn 80 mm to fit the frame')
+    expect(html(<OpeningMore id="x" />)).toContain('Drawn 80 mm to fit the frame')
   })
 
   it('is not on a door, a bare hole, nor in More of a glass railing', () => {
     open(house({ ...OPENING_PRESETS.door, unit: { kind: 'double' } }))
-    expect(html(<SelectedOpeningOptions />)).not.toContain('>Thickness<')
+    expect(html(<OpeningMore id="x" />)).not.toContain('>Thickness<')
     open(house({ fill: 'none' }))
-    expect(html(<SelectedOpeningOptions />)).not.toContain('>Thickness<')
+    expect(html(<OpeningMore id="x" />)).not.toContain('>Thickness<')
     const doc = emptyDoc()
     doc.railings.r = railingOf('r', 'ground', [{ x: 0, z: 0 }, { x: 2, z: 0 }], 'glass', 0)
     useHouse.getState().load(doc)

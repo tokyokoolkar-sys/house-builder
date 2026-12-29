@@ -4,7 +4,9 @@
 import { GLASS_UNIT_KINDS, GLASS_UNIT_MM_MAX, GLASS_UNIT_MM_MIN } from '../../core/constants'
 import type { GlassUnit, GlassUnitKind } from '../../core/types'
 import { NumberField, OptionButton, OptionGroup } from '../../hud/controls'
+import { MIXED } from '../bar/mixed'
 import { fitText, layersText, unitMillimetres } from '../glass/glassUnit'
+import './openings.css'
 
 const UNIT_LABELS: Record<GlassUnitKind, string> = {
   thin: 'Thin',
@@ -24,27 +26,30 @@ const picked = (kind: GlassUnitKind, now: GlassUnit): GlassUnit =>
 interface GlassUnitControlsProps {
   unit: GlassUnit
   frameDepth: number
+  /** v57 (SPEC v57 rule 25): several have different ones, of which `unit` is one's: none is shown as theirs */
+  mixed?: boolean
   /** the unit as picked; the caller makes the one commit */
   onPick: (unit: GlassUnit) => void
 }
 
-export function GlassUnitControls({ unit, frameDepth, onPick }: GlassUnitControlsProps) {
-  const fit = fitText(unit, frameDepth)
+export function GlassUnitControls({ unit, frameDepth, mixed = false, onPick }: GlassUnitControlsProps) {
+  const fit = mixed ? null : fitText(unit, frameDepth)
   return (
     <>
       <OptionGroup label="Thickness">
         {GLASS_UNIT_KINDS.map((kind) => (
-          <OptionButton key={kind} selected={unit.kind === kind} onClick={() => onPick(picked(kind, unit))}>
+          <OptionButton key={kind} selected={!mixed && unit.kind === kind} onClick={() => onPick(picked(kind, unit))}>
             {UNIT_LABELS[kind]}
           </OptionButton>
         ))}
+        {mixed ? <span>{MIXED}</span> : null}
       </OptionGroup>
-      {unit.kind === 'custom' ? (
+      {!mixed && unit.kind === 'custom' ? (
         <OptionGroup label="Custom">
           <NumberField label="Custom" value={unit.mm} rule={CUSTOM_MM} format={(mm) => `${mm} mm`} onCommit={(mm) => onPick({ kind: 'custom', mm })} />
         </OptionGroup>
       ) : null}
-      <p className="opening-hint">{layersText(unit)}</p>
+      {mixed ? null : <p className="opening-hint">{layersText(unit)}</p>}
       {fit ? <p className="opening-hint">{fit}</p> : null}
     </>
   )

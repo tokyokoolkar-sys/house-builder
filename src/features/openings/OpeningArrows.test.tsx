@@ -1,4 +1,5 @@
 // The opening's head and sill arrows: there on the selected opening, a drag edits through the existing rules.
+import { act } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { DOOR_MAX_HEIGHT, GROUND_LEVEL_ID, WALL_THICKNESS } from '../../core/constants'
 import { useHouse } from '../../core/store'
@@ -10,7 +11,7 @@ import { addOpening, docWith } from '../walls/testDocs'
 import { mountScene, type Rig } from '../walls/testRig'
 import { OpeningArrows } from './OpeningArrows'
 import { FRAME_DEPTH } from './openingModel'
-import { useResizePreview } from './resizeStore'
+import { isResized, showSizes, useResizePreview } from './resizeStore'
 import type { OpeningPreset } from '../../core/types'
 
 vi.mock('@react-three/drei', () => ({ Html: () => null }))
@@ -106,6 +107,65 @@ describe('OpeningArrows', () => {
     // From 1.2 m, pulled 0.5 m down.
     expect(opening().sill).toBeCloseTo(0.7)
     expect(opening().sill + opening().height).toBeCloseTo(head)
+  })
+
+  it('has one where an arch springs, which pulled down makes it rise more', async () => {
+    await open()
+    expect(arrowCentre(rig, 'rise')).toBeUndefined()
+    await rig.unmount()
+    await open()
+    await act(async () => {
+      const doc = structuredClone(useHouse.getState().doc)
+      Object.assign(doc.openings.o, { shape: 'arch', rise: 0.1, width: 1.2, height: 1.2, sill: 0.9 })
+      useHouse.getState().load(doc)
+      useUI.setState({ selection: { kind: 'opening', id: 'o' } })
+    })
+    await dragArrow(rig, 'rise', [[0, -0.8, 0], [0, -0.3, 0]])
+    expect(opening()).toMatchObject({ rise: 0.4, width: 1.2, height: 1.2, sill: 0.9 })
+    expect(labels()).toHaveLength(1)
+    await dragArrow(rig, 'rise', [[0, -0.8, 0], [0, -2, 0]])
+    expect(opening().rise).toBe(0.6)
+  })
+
+  describe('of several, on the one selected last (SPEC v57 rule 26)', () => {
+    const heights = () => ['o', 'p', 'q'].map((id) => useHouse.getState().doc.openings[id].height)
+    async function openThree() {
+      const doc = docWith({ w: [-6, 0, 6, 0] })
+      addOpening(doc, 'o', 'w', 6, 'windowSmall')
+      addOpening(doc, 'p', 'w', 2, 'windowTall')
+      addOpening(doc, 'q', 'w', 10, 'windowSmall')
+      Object.assign(doc.openings.o, { height: 0.8, sill: 1 })
+      Object.assign(doc.openings.p, { height: 1.6, sill: 0.9 })
+      Object.assign(doc.openings.q, { height: 1, sill: 1 })
+      useHouse.getState().load(doc)
+      useUI.setState({ tool: 'select', activeLevelId: GROUND_LEVEL_ID, toasts: [] })
+      useUI.getState().setSelected(['p', 'q', 'o'].map((id) => ({ kind: 'opening', id })))
+      rig = await mountScene(<OpeningArrows />)
+      sideView(rig)
+    }
+
+    it('changes all by as much, each from its own size, in one step', async () => {
+      await openThree()
+      await dragArrow(rig, 'head', [[0, 0.8, 0], [0, 0.3, 0]])
+      expect(heights()).toEqual([1.1, 1.9, 1.3])
+      expect(labels()).toEqual(['Resize doors and windows'])
+    })
+
+    it('shows them all while it is held', async () => {
+      await openThree()
+      await act(async () => void showSizes(['p', 'q', 'o'], 'o', { spec: { ...useHouse.getState().doc.openings.o, height: 1 }, offset: 6 }, (own) => ({ spec: { ...own, height: own.height + 0.2 }, offset: own.offset })))
+      const { preview } = useResizePreview.getState()
+      expect(['p', 'q', 'o', 'w'].map((id) => isResized(preview, id))).toEqual([true, true, true, false])
+      expect(preview!.also!.map(({ id, height }) => [id, height])).toEqual([['p', 1.8], ['q', 1.2]])
+    })
+
+    it('stops for all where the first can go no further, and says so once', async () => {
+      await openThree()
+      // The tall one reaches the wall's top half a metre up; the others had more room.
+      await dragArrow(rig, 'head', [[0, 0.8, 0], [0, 0.9, 0], [0, 1, 0]])
+      expect(heights()).toEqual([1.3, 2.1, 1.5])
+      expect(useUI.getState().toasts).toHaveLength(1)
+    })
   })
 
   it('stops at the wall top', async () => {

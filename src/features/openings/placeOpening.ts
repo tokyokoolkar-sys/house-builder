@@ -8,7 +8,7 @@ import { wallLength } from '../walls'
 import { useOpeningGhost } from './ghostStore'
 import { askedOpening, FILL_LABELS, snapOffset, specProblem } from './placement'
 import { fitToWall } from './spec'
-import { DEFAULT_FINISH } from '../../core/finishes'
+import { finishesToPlace } from './openingSettings'
 import { heldUnitFor, useHeldGlass } from './heldGlass'
 import { useLastUnit } from './lastUnit'
 import { isThin } from '../glass/glassUnit'
@@ -66,7 +66,7 @@ export function placeOpeningAt(wallId: Id, along: number): void {
   const placed = openingToPlace(doc, wallId, snapOffset(along, wallLength(wall)))
   if (!placed) return
   const openingSpec = placed
-  // A pasted window's glass comes with it (SPEC v21 rule U2b); any other window starts at the default.
+  // A pasted window's glass comes with it (SPEC v21 rule U2b), and any other has the glass its part used last (SPEC v57 rule 9).
   const held = useHeldGlass.getState().glass
   // v25: and its glazing, on glass only (SPEC V9).
   const heldGlazing = useHeldGlass.getState().glazing
@@ -90,8 +90,7 @@ export function placeOpeningAt(wallId: Id, along: number): void {
       ...(held && openingSpec.fill === 'glass' ? { glass: structuredClone(held) } : {}),
       ...(heldGlazing && openingSpec.fill === 'glass' ? { glazing: heldGlazing } : {}),
       ...(isThin(unit) ? {} : { unit: structuredClone(unit) }),
-      frame: DEFAULT_FINISH.frame(openingSpec.style),
-      leaf: DEFAULT_FINISH.leaf(),
+      ...finishesToPlace(openingSpec),
     }
   })
 }

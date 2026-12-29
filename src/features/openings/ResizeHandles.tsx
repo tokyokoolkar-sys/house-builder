@@ -3,20 +3,23 @@ import { useIsUnhandled } from '../../core/visibility'
 import { useFrame, type ThreeEvent } from '@react-three/fiber'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Group, Mesh, Plane, Vector3, type Camera, type Intersection, type Ray, type Raycaster } from 'three'
-import { OPENING_MIN_SIZE, OPENING_SIZE_STEP } from '../../core/constants'
+import { OPENING_MIN_SIZE, ROUND_MAX, ROUND_MIN } from '../../core/constants'
 import { bottomOf, levelBase } from '../../core/levels'
 import { useHouse } from '../../core/store'
 import { useToolKey } from '../../core/toolKeys'
-import type { Opening, Wall } from '../../core/types'
+import { openingShape } from '../../core/openingShape'
+import type { Id, Opening, Wall } from '../../core/types'
 import { useUI } from '../../core/ui'
 import { handleColor, pixelsPerMetre } from '../../scene/handleLook'
+import { useHandled } from '../../scene/handled'
 import { HandleNumber } from '../../scene/HandleNumber'
 import { HandleRim } from '../../scene/HandleRim'
 import { shownPlace } from '../../scene/shownPlace'
 import { sizeText } from '../../scene/typedSize'
 import { bendsWithWall, openingPlacement } from '../walls'
 import { cutHeight } from '../walls/cutStore'
-import { placedOf, placedProblem, resizeOpening } from './edit'
+import { widenedAt, type Ask } from './changed'
+import { changeOpenings, placedOf } from './edit'
 import { alongRunAt, alongRunNearRay, alongRunOnSurface, runOf } from './alongRun'
 import { sizedAlong } from './cornerSnap'
 import { isStraightRun, runLine } from './runLine'
@@ -25,15 +28,16 @@ import { useOpeningGhost } from './ghostStore'
 import { frameCentre, frameDepth } from './openingModel'
 import { centreHeight, hiddenByCut } from './placement'
 import { useOpeningCut } from './openingCut'
-import { resizeEdges, widened, type Edge } from './resize'
-import { useResizePreview } from './resizeStore'
+import { resizeEdges, type Edge } from './resize'
+import { showSizes, useResizePreview } from './resizeStore'
 import { clickSlop, touchScale } from '../../core/pointer'
 
 const HANDLE_RADIUS = 0.09
 /** from far away a handle grows, to stay this many pixels across */
 const HANDLE_MIN_PX = 16
 /** v57: what a typed width is held to, as the card's */
-const WIDTH_RULE = { min: OPENING_MIN_SIZE, max: 10, step: OPENING_SIZE_STEP }
+const WIDTH_RULE = { min: OPENING_MIN_SIZE, max: 10, step: 0.01 }
+const DIAMETER_RULE = { min: ROUND_MIN, max: ROUND_MAX, step: 0.01 }
 /** v57: how far a dot reaches with its rim, for its number to keep clear of */
 const DOT_REACH_PX = 14
 /** below this |cos| between the view ray and the wall's normal, the wall's plane is seen too edge-on to read */
@@ -59,9 +63,13 @@ interface Session {
   plane: Plane
   from: { x: number; y: number }
   dragging: boolean
+  /** what it asks of all that are selected, as shown last */
+  ask: Ask | null
+  /** why it goes no further has been said */
+  told: boolean
 }
 
-function Handles({ opening, wall }: { opening: Opening; wall: Wall }) {
+function Handles({ ids, opening, wall }: { ids: readonly Id[]; opening: Opening; wall: Wall }) {
   const preview = useResizePreview((s) => (s.preview?.id === opening.id ? s.preview.placed : null))
   const { spec, offset } = preview ?? placedOf(opening)
   // v44 (SPEC v44 E2): the handles stand on, and read the pointer along, the opening's whole run, in its wall's frame;
@@ -135,16 +143,16 @@ function Handles({ opening, wall }: { opening: Opening; wall: Wall }) {
     const through = event.eventObject.getWorldPosition(new Vector3())
 
     const end = (commit: boolean) => {
-      if (!session.current) return
+      const held = session.current
+      if (!held) return
       session.current = null
       window.removeEventListener('pointerup', released)
       window.removeEventListener('pointercancel', cancelled)
       target.releasePointerCapture(event.pointerId)
       setHeld(null)
-      const shown = useResizePreview.getState().preview
       useResizePreview.setState({ preview: null })
       // An undo or a delete during the drag changed the house under it: drop the drag.
-      if (commit && shown && useHouse.getState().doc === doc) resizeOpening(opening.id, shown.placed)
+      if (commit && held.ask && useHouse.getState().doc === doc) changeOpenings('Resize', ids, held.ask)
     }
     // On the window, so a release anywhere ends the drag, even above the horizon.
     const released = (up: PointerEvent) => {
@@ -159,6 +167,8 @@ function Handles({ opening, wall }: { opening: Opening; wall: Wall }) {
       plane: new Plane().setFromNormalAndCoplanarPoint(level ? UP : across, through),
       from: { x: event.clientX, y: event.clientY },
       dragging: false,
+      ask: null,
+      told: false,
     }
     setHeld(edge)
   }
@@ -198,7 +208,19 @@ function Handles({ opening, wall }: { opening: Opening; wall: Wall }) {
     // A height is measured from the level's floor, not the lot's.
     const at = onSurface ?? (alongWall ? alongRunAt(run, { x: hit.x, z: hit.z }) : hit.y - base)
     // Always from the committed opening, so each move stands on its own; a side near a corner snaps onto it.
-    useResizePreview.setState({ preview: { id: opening.id, placed: sizedAlong(useHouse.getState().doc, opening, held.edge, at) } })
+    const placed = sizedAlong(useHouse.getState().doc, opening, held.edge, at)
+    if (ids.length === 1) {
+      held.ask = () => placed
+      return useResizePreview.setState({ preview: { id: opening.id, placed } })
+    }
+    // v57 (SPEC v57 rule 26): each by as much, at the same side; where one can go no further all stay where they are.
+    const { edge } = held
+    const by = placed.spec.width - opening.width
+    const ask: Ask = (own, doc) => (own.id === opening.id ? placed : edge === 'start' || edge === 'end' ? widenedAt(doc, own, edge, own.width + by) : placedOf(own))
+    const problem = showSizes(ids, opening.id, placed, ask)
+    if (!problem) held.ask = ask
+    else if (!held.told) useUI.getState().toast(problem)
+    held.told ||= problem !== null
   }
 
   const spots: Record<Edge, [x: number, y: number, z: number]> = bent
@@ -224,12 +246,9 @@ function Handles({ opening, wall }: { opening: Opening; wall: Wall }) {
     const by = edge === 'end' ? 1 : -1
     return { x: -z * by, y: 0, z: x * by }
   }
-  const type = (edge: 'start' | 'end') => (width: number) => {
-    const next = widened(placedOf(opening), edge, width)
-    const problem = placedProblem(useHouse.getState().doc, opening.id, next)
-    if (problem) useUI.getState().toast(problem)
-    else resizeOpening(opening.id, next)
-  }
+  const type = (edge: 'start' | 'end') => (width: number) => changeOpenings('Resize', ids, (own, doc) => widenedAt(doc, own, edge, width))
+  // One measure all round: its number stands at the head (OpeningArrows), and here where it is pointed at.
+  const round = openingShape(spec) === 'round'
 
   return (
     <group position={[center.x, base + centreHeight(spec), center.z]} rotation-y={rotationY}>
@@ -260,11 +279,12 @@ function Handles({ opening, wall }: { opening: Opening; wall: Wall }) {
           <HandleNumber
             key={edge}
             name={`resize-${edge}`}
-            word="Width"
+            word={round ? 'Diameter' : 'Width'}
+            quiet={round}
             at={() => shownPlace(face.current?.getObjectByName(`resize-${edge}`) ?? null)}
             out={outOf(edge)}
             value={() => spec.width}
-            rule={WIDTH_RULE}
+            rule={round ? DIAMETER_RULE : WIDTH_RULE}
             format={sizeText}
             reachPx={DOT_REACH_PX}
             pointed={hovered === edge}
@@ -280,16 +300,17 @@ function Handles({ opening, wall }: { opening: Opening; wall: Wall }) {
 /**
  * The handles of the selected opening, under the select tool and out of edit mode only (SPEC v9 Q4). None while
  * the cutaway hides the opening or a move drag stands in for it. Unmounting (deselect, tool switch, edit mode)
- * abandons a drag.
+ * abandons a drag. v57 (SPEC v57 rule 26): of several on the one selected last.
  */
 export function ResizeHandles() {
-  const id = useUI((s) => (s.tool === 'select' && !s.editing && s.selection?.kind === 'opening' ? s.selection.id : null))
-  const opening = useHouse((s) => (id === null ? undefined : s.doc.openings[id]))
+  const ids = useHandled('opening')
+  const id = ids.at(-1)
+  const opening = useHouse((s) => (id === undefined ? undefined : s.doc.openings[id]))
   const wall = useHouse((s) => (opening ? s.doc.walls[opening.wallId] : undefined))
   const moving = useOpeningGhost((s) => (opening ? isDragging(s.ghost, opening.id, opening.offset) : false))
   const unhandled = useIsUnhandled('opening', opening)
   const cut = useOpeningCut(opening)
   if (!opening || !wall || moving || unhandled || hiddenByCut(opening, cut)) return null
   // Keyed, so a drag never carries over to another opening.
-  return <Handles key={opening.id} opening={opening} wall={wall} />
+  return <Handles key={opening.id} ids={ids} opening={opening} wall={wall} />
 }

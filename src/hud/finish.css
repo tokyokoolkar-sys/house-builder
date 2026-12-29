@@ -103,7 +103,6 @@
 
 /* Under a card's other controls. */
 .options-card > * + .finish-picker,
-.options-card .opening-spec + .finish-picker,
 .options-card .wall-height .finish-picker {
   margin-top: 12px;
 }
