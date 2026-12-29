@@ -210,7 +210,8 @@ async function makeHouses(walls) {
   const addRailing = (doc, nodes, settings) => (doc.railings.part = game.newRailing('part', { levelId: ground(doc).id, base: 0 }, nodes, settings))
   /** the roof one click of the Roof tool lays over the whole house */
   const addRoof = (doc, style) => {
-    const made = game.wholeLevelRoofs(doc, { ...game.toolChoices(), levelId: ground(doc).id, style })
+    const { id: levelId } = ground(doc)
+    const made = game.roofsOver(doc, game.roofGroups(doc, levelId), { ...game.toolChoices(), levelId, style })
     if (typeof made === 'string') throw new Error(made)
     for (const roof of made.roofs) doc.roofs[roof.id] = roof
     doc.followers = Object.fromEntries(made.followers.map((follower) => [follower.id, follower]))

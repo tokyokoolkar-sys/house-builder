@@ -2,7 +2,7 @@
 // and the clipboard's paste: walls as full-height slabs, outlines as thin plates, columns as posts, free
 // shapes as their own solids (SPEC v10 Q21), all in the pop colour; v55: stairs and railings as themselves
 // (SPEC v55 rule 21, group/HeldParts). v57 (SPEC v57 rule 8): of what waits to be placed the walls, columns, doors, windows, floors,
-// openings in them, pieces and shapes too (group/HeldBodies). Red when it cannot go there. It never takes the pointer.
+// openings in them, roofs, pieces and shapes too (group/HeldBodies). Red when it cannot go there. It never takes the pointer.
 import { useEffect, useMemo } from 'react'
 import { BoxGeometry, DoubleSide, MeshBasicMaterial, type Matrix4 } from 'three'
 import { COLOR_INVALID, COLOR_POP } from '../core/constants'
@@ -78,7 +78,7 @@ export function GroupGhost({ clip, placement, levels, invalid, landed: house, re
       edges(placed ?? floorOutline(f), where(f.levelId).base, Math.max(PLATE, f.height), placed ? (p) => p : at)
     }
     for (const v of itself ? [] : clip.voids) edges(floorOutline(v), where(v.levelId).base, PLATE)
-    for (const r of clip.roofs) {
+    for (const r of itself ? [] : clip.roofs) {
       const { base, height } = where(r.levelId)
       edges(r.nodes, base + height, PLATE * 2)
     }

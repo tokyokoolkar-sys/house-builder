@@ -50,7 +50,7 @@ describe('what opens and closes the strip', () => {
     expect(shown()).toContain('New stair')
     ui().setTool('railing')
     expect(shown()).toContain('New railing')
-    ui().setTool('roof')
+    ui().setTool('shape')
     expect(strip()).toBeNull()
   })
 

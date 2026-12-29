@@ -53,8 +53,8 @@ export interface Toast {
   action?: ToastAction
 }
 
-/** What a new roof gets besides its style and pitch; `overhang` goes on every edge of it. */
-export type RoofSettings = { overhang: number } & Pick<RoofShape, 'baseOffset' | 'slabThickness'>
+/** What a new roof gets besides its style and pitch; `overhang` goes on every edge of it. v57: `finishes`, once one was painted by hand. */
+export type RoofSettings = { overhang: number; finishes?: Partial<Record<'flat' | 'pitched', Pick<RoofShape, 'slopes' | 'ends'>>> } & Pick<RoofShape, 'baseOffset' | 'slabThickness'>
 export type ColumnSettings = Pick<Column, 'section' | 'width' | 'height' | 'finish'>
 export type FloorSettings = Pick<FloorShape, 'height' | 'sideFinish'>
 export interface GridSizes {
@@ -141,7 +141,7 @@ interface UIState {
   voidShape: VoidShape
   /** v46 (SPEC v46 rule 16): the floor tool draws every point Smooth */
   floorDrawSmooth: boolean
-  /** v46: the roof tool draws every point Smooth, while its style is flat; kept for the page */
+  /** v46: the roof tool draws every point Smooth, while its style is flat */
   roofDrawSmooth: boolean
   /** what the floor tool gives a new floor besides its finish: a platform's height and sides */
   floorSettings: FloorSettings
@@ -256,7 +256,7 @@ export const useUI = create<UIState>()((set) => ({
   floorDrawSmooth: false,
   roofDrawSmooth: false,
   floorSettings: { height: 0, sideFinish: { kind: 'plaster', color: 'chalk' } },
-  roofStyle: 'flat',
+  roofStyle: 'gable',
   roofPitchDeg: ROOF_PITCH_DEFAULT,
   roofPitchDegB: ROOF_PITCH_DEFAULT,
   roofRidgeAlongFirstEdge: true,

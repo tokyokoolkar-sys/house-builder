@@ -1076,3 +1076,9 @@ function buildGeometry(triangles: readonly Triangle[]): BufferGeometry {
   geometry.computeVertexNormals()
   return geometry
 }
+
+/** A line round an outline, lifted like its fill, so that it does not flicker along the walls' tops. */
+export function roofLine({ nodes, bulges }: { nodes: readonly Vec2[]; bulges: readonly number[] }, y: number): [number, number, number][] {
+  const ring = sampleOutline(nodes, bulges)
+  return [...ring, ring[0]].map((p) => [p.x, y + FILL_LIFT, p.z])
+}
