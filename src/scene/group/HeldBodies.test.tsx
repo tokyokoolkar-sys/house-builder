@@ -1,12 +1,12 @@
 // SPEC v57 rule 8 and 12: what waits to be placed is drawn as itself where the click puts it, turned as it was, red where it cannot go.
-import { Box3, type Material, type Mesh, type MeshStandardMaterial } from 'three'
+import { Box3, Color, type Material, type Mesh, type MeshStandardMaterial } from 'three'
 import { afterEach, describe, expect, it } from 'vitest'
 import { COLOR_INVALID } from '../../core/constants'
 import { DEFAULT_FINISH } from '../../core/finishes'
 import { extractGroup, insertClip } from '../../core/group'
 import { clipCentre } from '../../core/groupActions'
 import { useHouse } from '../../core/store'
-import type { HouseDoc, Selection } from '../../core/types'
+import type { HouseDoc, Selection, StairStyle } from '../../core/types'
 import { DOOR_SPECS } from '../../features/bar/partPictures'
 import { newFurniture } from '../../features/furniture/furnitureKinds'
 import { METALS } from '../../features/openings/handles'
@@ -22,10 +22,11 @@ function house(): HouseDoc {
   addOpening(doc, 'd', 'w', 1.2)
   addOpening(doc, 'g', 'bent', 2, 'windowSmall')
   doc.columns.c = { id: 'c', levelId: id, at: { x: 1, z: 1 }, section: 'square', width: 0.3, height: 2, finish: DEFAULT_FINISH.steel() }
+  doc.floors.f = { id: 'f', levelId: id, nodes: [{ x: 0, z: 0 }, { x: 5, z: 0 }, { x: 4, z: 2 }], finish: DEFAULT_FINISH.floor('tile'), height: 0.4, sideFinish: DEFAULT_FINISH.wall() }
   doc.furniture = { t: newFurniture('desk', { x: 3, z: 1 }, id, 0, 't') }
   return doc
 }
-const ALL: Selection[] = [{ kind: 'wall', id: 'w' }, { kind: 'wall', id: 'bent' }, { kind: 'column', id: 'c' }, { kind: 'furniture', id: 't' }]
+const ALL: Selection[] = [{ kind: 'wall', id: 'w' }, { kind: 'wall', id: 'bent' }, { kind: 'column', id: 'c' }, { kind: 'furniture', id: 't' }, { kind: 'floor', id: 'f' }]
 
 let rig: Rig
 afterEach(() => rig.unmount())
@@ -34,7 +35,7 @@ afterEach(() => rig.unmount())
 const meshes = () => rig.find(isMesh).filter(({ material }) => (material as Material).name !== '' || !(material as { isMeshBasicMaterial?: boolean }).isMeshBasicMaterial) as Mesh[]
 const box = () => {
   const { min, max } = meshes().reduce((all, mesh) => all.union(new Box3().setFromObject(mesh)), new Box3())
-  return [...min.toArray(), ...max.toArray()].map((v) => Number(v.toFixed(2)))
+  return [...min.toArray(), ...max.toArray()].map((v) => Number(v.toFixed(2)) + 0)
 }
 
 describe('what waits to be placed', () => {
@@ -86,5 +87,34 @@ describe('what waits to be placed', () => {
     await rig.unmount()
     rig = await mountScene(draw(true))
     expect([...colours()].map((colour) => colour.toLowerCase())).toEqual([COLOR_INVALID.toLowerCase()])
+  })
+})
+
+describe('a floor and an opening in one that wait', () => {
+  const upstairs = (style?: StairStyle): HouseDoc => {
+    const doc = docWith({})
+    doc.levels.push({ id: 'up', height: 3 })
+    const ring = [{ x: 0, z: 0 }, { x: 2, z: 0 }, { x: 2, z: 2 }, { x: 0, z: 2 }]
+    doc.floors.f = { id: 'f', levelId: 'up', nodes: ring.map(({ x, z }) => ({ x: x * 2, z: z * 2 })), finish: DEFAULT_FINISH.floor('tile'), height: 0, sideFinish: DEFAULT_FINISH.wall() }
+    doc.voids.v = { id: 'v', levelId: 'up', nodes: ring, railing: true, railingFinish: DEFAULT_FINISH.steel(), ...(style ? { railingStyle: style } : {}) }
+    return doc
+  }
+  const draw = (clip: ReturnType<typeof extractGroup>['clip'], z: number, invalid = false) => <GroupGhost clip={clip} placement={placedBy(clipCentre(clip), 0, { x: 0, z })} invalid={invalid} itself />
+  const geometries = () => meshes().map(({ geometry }) => geometry.uuid)
+
+  it.each([undefined, 'classic'] as const)('are drawn once, with the railing (%s), and a slide or a refusal builds nothing', async (style) => {
+    useHouse.getState().load(upstairs(style))
+    const { clip } = extractGroup(useHouse.getState().doc, [{ kind: 'floor', id: 'f' }, { kind: 'void', id: 'v' }])
+    rig = await mountScene(draw(clip, 0))
+    const named = (name: string) => rig.find(isMesh).filter((mesh) => mesh.name === name)
+    expect([named('held-floor').length, named('held-void').length]).toEqual([1, 1])
+    expect(meshes().length).toBeGreaterThan(3)
+    const before = geometries()
+    await rig.render(draw(clip, 5))
+    expect(geometries()).toEqual(before)
+    await rig.render(draw(clip, 5, true))
+    const hues = rig.find(isMesh).filter(({ name }) => name.startsWith('held-')).map(({ material }) => (material as MeshStandardMaterial).color.getHex())
+    expect(new Set(hues)).toEqual(new Set([new Color(COLOR_INVALID).getHex()]))
+    expect(named('held-floor')[0].geometry.uuid).toBe(before.find((id) => id === named('held-floor')[0].geometry.uuid))
   })
 })

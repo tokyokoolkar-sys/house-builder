@@ -1,7 +1,5 @@
-// v46 phase B (SPEC v46 rules 9, 10, 12, 14, 16): switching points Smooth or Sharp, the card's row, the bend steps
+// v46 phase B (SPEC v46 rules 9, 10, 12, 14, 16): switching points Smooth or Sharp; the bend steps
 // and the curve the tools preview.
-import type { ReactElement } from 'react'
-import { renderToStaticMarkup } from 'react-dom/server'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { emptyDoc } from '../../core/doc'
 import { DEFAULT_FINISH } from '../../core/finishes'
@@ -14,7 +12,6 @@ import { edgeBulgeUnder, shapeBendStep } from '../roofs/handles'
 import { smoothPath } from '../roofs/smoothPoints'
 import { FLOOR_CROSSES, floorOutline } from './floorOutline'
 import { FLAT_ROOFS_ONLY, setAllSmooth, switchSmoothPoint, switchedAt } from './smoothEdit'
-import { PITCHED_NOTE, SmoothPointsRow } from './SmoothPointsRow'
 
 const P = (x: number, z: number): Vec2 => ({ x, z })
 const SQUARE = [P(0, 0), P(4, 0), P(4, 4), P(0, 4)]
@@ -50,18 +47,6 @@ function load(parts: { floor?: FloorShape; roof?: RoofShape }): void {
   if (parts.floor) doc.floors.f = parts.floor
   if (parts.roof) doc.roofs.r = parts.roof
   useHouse.getState().load(doc)
-}
-
-/** A server render sees each store's first state: the store's state as it is now is lent to it for the render. */
-function markup(element: ReactElement): string {
-  const first = useHouse.getInitialState() as object
-  const saved = { ...first }
-  Object.assign(first, useHouse.getState())
-  try {
-    return renderToStaticMarkup(element)
-  } finally {
-    Object.assign(first, saved)
-  }
 }
 
 const doc = () => useHouse.getState().doc
@@ -126,17 +111,6 @@ describe('all points at once (rule 12)', () => {
     expect(lastStep()).toBe('All points sharp')
   })
 
-  it('the card offers both on a floor and a flat roof, and a pitched roof\'s says why it has neither', () => {
-    load({ floor: floor(), roof: roof() })
-    const row = (kind: 'floor' | 'roof') => markup(<SmoothPointsRow kind={kind} id={kind === 'floor' ? 'f' : 'r'} />)
-    for (const kind of ['floor', 'roof'] as const) {
-      expect(row(kind)).toContain('All points smooth')
-      expect(row(kind)).toContain('All points sharp')
-    }
-    load({ roof: roof('gable') })
-    expect(row('roof')).toContain(PITCHED_NOTE)
-    expect(row('roof')).not.toContain('All points smooth')
-  })
 })
 
 describe('bend steps (rule 14)', () => {

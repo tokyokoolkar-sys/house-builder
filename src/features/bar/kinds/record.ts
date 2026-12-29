@@ -86,6 +86,15 @@ export interface HeldRecord {
   remove?: () => void
 }
 
+/** The button is Edit mode by another name: Tab does the same. */
+export interface EditRecord {
+  name: 'Points' | 'Tilt'
+  /** what one can do then */
+  title: string
+  /** why Edit mode shows nothing of this one */
+  never?: (doc: HouseDoc, id: Id) => string | null
+}
+
 /** A kind of thing that has a bar. */
 export interface ThingRecord {
   kind: ThingKind
@@ -115,6 +124,8 @@ export interface ThingRecord {
   /** what else stands in its bar, and the names of the lists that opens */
   Also?: FC<Which>
   menus?: readonly string[]
+  /** what Edit mode shows of one alone (SPEC v57 rule 17), for a kind that has that: a button for it, lit while it shows */
+  edit?: EditRecord
   /** what is wrong with it, under the bar; nothing most of the time */
   problem?: (doc: HouseDoc, id: Id) => string | null
   /** what More has of it, over what it has of everything */
@@ -181,6 +192,8 @@ export interface PartRecord {
     pick: (look: string) => void
     /** the small buttons; the first is lit whenever the part is taken anew */
     choices?: readonly Choice[]
+    /** whether the picture in the hand goes by them; left out: every one */
+    chosenFor?: (look: string) => boolean
     /** what else is chosen before placing, in the head while the part is in the hand (SPEC v57 rule 12): its own, which it keeps itself */
     Before?: FC
     /** the names of the pickers that opens */

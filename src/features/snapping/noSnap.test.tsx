@@ -58,7 +58,6 @@ const TOOLS: Record<string, string> = {
   'src/features/floors/useEdgeBend.ts': 'the bend of an edge of a floor or an opening in one: edgeBulgeUnder',
   'src/features/floors/FloorArrows.tsx': 'sizes: the fine step',
   'src/features/floors/PullArrows.tsx': 'sizes: the fine step',
-  'src/features/floors/RoomFloorTool.tsx': 'a click names a room; nothing is put at the pointer',
   'src/features/voids/VoidTool.tsx': 'the points of an opening in a floor, a circle too: snapPlanPoint, closed within 8 px',
   'src/features/voids/useVoidDrag.ts': 'a point of an opening in a floor: snapPlanPoint',
   'src/features/roofs/RoofTool.tsx': 'the points of a roof: snapInHouse, closed within 8 px; in Room mode a click names a room',

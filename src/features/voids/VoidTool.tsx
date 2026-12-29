@@ -1,4 +1,4 @@
-// The floor tool in Void mode: click to place nodes, close on the first node or Enter. It mirrors
+// The floor tool with an opening in the hand: click to place nodes, close on the first node or Enter. It mirrors
 // the floor tool's controller. Mounted only while drawing voids, and per level, so leaving either
 // drops a half-drawn shape. v39 (SPEC v39 rule 10): in Circle shape, a centre and a point on the edge
 // make a round void; changing the shape drops a half-drawn one too.
@@ -13,6 +13,7 @@ import { useToolKey } from '../../core/toolKeys'
 import type { Vec2 } from '../../core/types'
 import { useUI } from '../../core/ui'
 import { useGroundPointer } from '../../scene/groundPointer'
+import { useFloorDraft } from '../floors/floorDraft'
 import { curvesOnLot, floorOutline } from '../floors/floorOutline'
 import { useFloorGeometry } from '../floors/floorGeometry'
 import { previewMaterial } from '../floors/materials'
@@ -26,6 +27,13 @@ const CURSOR_RADIUS = 0.07
 /** above the floors, so the preview is never hidden under them */
 const PREVIEW_Y = FLOOR_Y + 0.004
 const DOT_Y = FLOOR_Y + 0.01
+/** v57 (SPEC v55 rule 50): the strip's Done, Back and Cancel and Esc go by whether something is begun, as with a floor. */
+function useDrawing(drawing: boolean): void {
+  useEffect(() => {
+    useFloorDraft.setState({ drawing })
+    return () => useFloorDraft.setState({ drawing: false })
+  }, [drawing])
+}
 /** Drawn over the floors, never picked: the ground under it must keep the clicks. */
 const noRaycast = () => null
 
@@ -103,6 +111,7 @@ function useVoidPointer(onPoint: (snapped: Vec2, raw: Vec2) => void) {
 
 function PointsTool() {
   const [nodes, setNodes] = useState<readonly Vec2[]>([])
+  useDrawing(nodes.length > 0)
   // Closing now would be invalid. Only a shape of three or more nodes can close at all.
   const invalid = nodes.length >= MIN_SHAPE_NODES && !canClose(nodes)
 
@@ -174,6 +183,7 @@ function circleRefusal(circle: ReturnType<typeof circleVoid>): string | null {
 /** v39 (SPEC v39 rule 10): the first click sets the centre, the second a point on the edge; one commit "Add void". */
 function CircleTool() {
   const [centre, setCentre] = useState<Vec2 | null>(null)
+  useDrawing(centre !== null)
   const { base, cursor } = useVoidPointer((snapped) => {
     if (!centre) {
       setCentre(snapped)

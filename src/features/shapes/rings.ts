@@ -35,6 +35,12 @@ export function ringAxes(shape: FreeShape): TurnAxis[] {
   return shape.kind === 'prism' ? [] : ['pitch', 'roll']
 }
 
+/** v57 (SPEC v57 rule 17): the one it turns by where it lies, on the ground or on a slope, which is there outside edit mode too. */
+export const lyingAxis = (shape: FreeShape): TurnAxis => (shape.host && !isFlat(shape) ? 'roll' : 'yaw')
+
+/** v57: whether any ring leans it over. */
+export const leans = (shape: FreeShape): boolean => ringAxes(shape).some((axis) => axis !== lyingAxis(shape))
+
 /**
  * Where each ring lies. The pose turns by yaw about up, then pitch about the yawed x, then roll about the yawed and
  * pitched z, all through the bottom centre: so changing one angle turns the shape about that angle's axis there.

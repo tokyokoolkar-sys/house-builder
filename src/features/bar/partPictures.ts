@@ -12,7 +12,7 @@ import {
   WALL_FINISH_KINDS,
 } from '../../core/constants'
 import type { FinishFamily } from '../../core/finishes'
-import type { ColumnSection, FloorFinishKind, FurnitureKind, OpeningSpec, PlantShape, RailingKind, RoofStyle, StreetStyle } from '../../core/types'
+import type { ColumnSection, Dormer, FloorFinishKind, FurnitureKind, OpeningSpec, PlantShape, RailingKind, RoofStyle, StreetStyle } from '../../core/types'
 import { kindLabel } from '../../hud/finishLabels'
 import { FURNITURE_KIND_IDS, FURNITURE_KINDS, FURNITURE_ROOMS, isPlantKind } from '../furniture/furnitureKinds'
 import { plantShapes, SHAPE_LABELS } from '../furniture/plantShapes'
@@ -89,8 +89,19 @@ export const FLOOR_PICTURES = pictures<FloorLook>('floor', [
   { look: 'opening:corners', name: 'Opening, by corners' },
 ])
 
+/** Under "Change this floor": all it can wear, the grounds too, whose pictures are Garden's (SPEC v57 rule 9). */
+export const FLOOR_FINISH_PICTURES: readonly PartPicture<FloorFinishKind>[] = [
+  ...pictures<FloorFinishKind>('floor', [...FLOOR_FINISH_KINDS, ...GLASS_FLOOR_KINDS].map((kind) => ({ look: kind, name: kindLabel(kind) }))),
+  ...pictures<FloorFinishKind>('garden-ground', GROUND_FINISH_KINDS.map((kind) => ({ look: kind, name: kindLabel(kind) }))),
+]
+
 const ROOFS: readonly RoofStyle[] = ['gable', 'hip', 'flat', 'shed', 'mansard', 'butterfly', 'cone']
 export const ROOF_PICTURES = pictures<RoofStyle>('roof', ROOFS.map((style) => ({ look: style, name: kindLabel(style) })))
+
+export const DORMER_PICTURES = pictures<Dormer['style']>('dormer', [
+  { look: 'gable', name: 'Gable' },
+  { look: 'shed', name: 'Shed' },
+])
 
 export const COLUMN_PICTURES = pictures<ColumnSection>('column', [
   { look: 'square', name: 'Square' },
@@ -170,6 +181,7 @@ export const PART_PICTURES = {
   window: WINDOW_PICTURES,
   floor: FLOOR_PICTURES,
   roof: ROOF_PICTURES,
+  dormer: DORMER_PICTURES,
   column: COLUMN_PICTURES,
   furniture: FURNITURE_PICTURES,
   paint: PAINT_PICTURES,

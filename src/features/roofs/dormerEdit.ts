@@ -9,6 +9,7 @@ import { useUI } from '../../core/ui'
 import { commitRoof } from './edit'
 import { DORMER_MISFIT, faceOfDormer, fittedDormer, fittedDormers, roofFaces } from './dormers'
 import type { EdgeFace } from './edgeSupports'
+import { takeDormer } from './heldDormer'
 import { pitchedEdgeFaces } from './pitchedFaces'
 
 /** The roof whose next click places a dormer ("Add dormer" armed), or none. Not saved, not in history. */
@@ -137,23 +138,31 @@ export function placeDormerAt(roofId: Id, at: Vec2): boolean {
     return false
   }
   const placed = commitDormer('Add dormer', roof, fitted)
-  if (placed) armDormer(null)
+  if (placed) {
+    armDormer(null)
+    // v57: what was just placed is in the bar, as every part is.
+    takeDormer(roofId, fitted.id)
+  }
   return placed
 }
 
 /**
- * The dormer in another style, as one commit. Made a shed, its pitch comes down below its face's (and its front, if
- * that is not enough) so that it meets the roof (fitDormer, its width kept); else it says so.
+ * The dormer in another style, or null where that does not fit. Made a shed, its pitch comes down below its face's (and its
+ * front, if that is not enough) so that it meets the roof (fitDormer, its width kept).
  */
-export function restyleDormer(roof: RoofShape, dormer: Dormer, style: Dormer['style']): boolean {
+export function restyledDormer(roof: RoofShape, dormer: Dormer, style: Dormer['style']): Dormer | null {
   const next = { ...dormer, style }
-  if (style !== 'shed') return commitDormer('Change dormer style', roof, next)
-  const fitted = fitDormer(roof, next, { widths: false, faces: facesNow(roof) })
-  if (!fitted) {
-    useUI.getState().toast(DORMER_MISFIT)
-    return false
-  }
-  return commitDormer('Change dormer style', roof, fitted)
+  const faces = facesNow(roof)
+  if (style === 'shed') return fitDormer(roof, next, { widths: false, faces })
+  return withDormer(roof, next, faces) ? next : null
+}
+
+/** That as one commit; else it says why not. */
+export function restyleDormer(roof: RoofShape, dormer: Dormer, style: Dormer['style']): boolean {
+  const next = restyledDormer(roof, dormer, style)
+  if (next) return commitDormer('Change dormer style', roof, next)
+  useUI.getState().toast(DORMER_MISFIT)
+  return false
 }
 
 /** The roof without one dormer, as one commit. */

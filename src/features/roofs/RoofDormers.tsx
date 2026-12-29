@@ -14,7 +14,7 @@ import { clickSlop } from '../../core/pointer'
 import { useHouse } from '../../core/store'
 import type { Dormer, RoofShape } from '../../core/types'
 import { useUI } from '../../core/ui'
-import { useIsShut } from '../../core/visibility'
+import { useAnyShut } from '../../core/visibility'
 import { surfaceMaterial } from '../finishes/materials'
 import { metricUVs } from '../finishes/uv'
 import { siteGlass } from '../glass/glassMaterial'
@@ -182,7 +182,7 @@ export function RoofDormers({ roof, shown, top, faces: key, inert, onClick }: { 
   const handles = useUI((s) => s.tool === 'select' && s.selection?.kind === 'roof' && s.selection.id === roof.id)
   const stored = useHouse((s) => s.doc.roofs[roof.id] !== undefined)
   // v57: none on what is locked, which its lock keeps as it is.
-  const shut = useIsShut('roof', roof)
+  const shut = useAnyShut('roof', [roof])
   const handled = handles && stored && !inert && !shut
   /** v57: a click on a dormer takes it where its roof is selected already; any other is the roof's, as it was. */
   const click = (id: string) => (event: ThreeEvent<MouseEvent>) => {

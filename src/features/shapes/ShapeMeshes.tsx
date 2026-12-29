@@ -19,7 +19,7 @@ import { useCutFailed } from './cut/cutStore'
 import { shapeCutKey } from './cut/targets'
 import { CUT_FAILED_EDGE, useCutGeometry } from './cut/useCut'
 import { shapeLocalGeometry, shapePose, solidOf, type ShapeSolid } from './geometry'
-import { beginShapeMove, endShapeDrag, moveShapeTo, pastClickSlop, useShapeDrag } from './shapeDrag'
+import { beginShapeMove, drawnShape, endShapeDrag, moveShapeTo, pastClickSlop, useShapeDrag } from './shapeDrag'
 import { eventSnapRadius } from '../snapping'
 import { displayGeometry } from './join/solidDraw'
 import { useJoinFailed, useJoinState } from './join/joinStore'
@@ -44,7 +44,7 @@ const solidKey = (shape: FreeShape) => JSON.stringify(solidOf(shape))
 function ShapeMesh({ shape, joined }: { shape: FreeShape; joined: boolean }) {
   const place = useLevelPlace(shape.levelId)
   // While a drag or a handle changes it, the shape is drawn as the drag has it.
-  const live = useShapeDrag((s) => (s.drag?.id === shape.id ? s.drag.shape : shape))
+  const live = useShapeDrag((s) => drawnShape(s.drag, shape))
   // An attached shape follows its wall, and every shape its level's base: the pose is read from the whole doc.
   const doc = useHouse((s) => s.doc)
   const selected = useUI((s) => s.selected.some((one) => one.kind === 'shape' && one.id === shape.id))

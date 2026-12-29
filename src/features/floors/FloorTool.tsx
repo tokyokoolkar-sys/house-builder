@@ -1,16 +1,18 @@
-// The floor tool: click to place nodes, close on the first node or Enter.
+// The floor tool (SPEC v57 rule 11): a click in a room gives its floor the finish, over a room below that has none here it lays one that
+// follows it, and with "Whole storey" all of them at once: what it takes is lit first. Beside the house, with Ctrl held or By corners a
+// click sets a corner, closed on the first or with Enter; a drag is a rectangle, wherever it begins.
 // Mounted only while the tool is active, and per level, so leaving either drops a half-drawn shape.
 import { Html } from '@react-three/drei'
 import { Line } from '../../scene/lines/Line'
 import { useFrame } from '@react-three/fiber'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { COLOR_INVALID, COLOR_POP, FLOOR_Y, GROUND_LEVEL_ID, MIN_SHAPE_NODES } from '../../core/constants'
 import { DEFAULT_FINISH } from '../../core/finishes'
 import { currentLevel, useActiveLevel } from '../../core/levels'
 import { useHouse } from '../../core/store'
 import { useToolKey } from '../../core/toolKeys'
-import { distance } from '../../core/geometry'
-import type { Vec2 } from '../../core/types'
+import { distance, pointInPolygon } from '../../core/geometry'
+import type { HouseDoc, Id, Vec2 } from '../../core/types'
 import { useUI } from '../../core/ui'
 import { useGroundPointer } from '../../scene/groundPointer'
 import { clearSnapMark, useClosingReach, useSnapRadius } from '../snapping'
@@ -18,9 +20,16 @@ import { SizeBox } from '../sizes/SizeBox'
 import { clearTypedSize, currentTypedSize, sizeKey, useTypedSize } from '../sizes/sizeStore'
 import { pointAlong, shortenToLot } from '../sizes/typedSize'
 import { formatMetres, LABEL_LIFT, labelStyle } from '../walls/label'
+import { useBar } from '../bar/barState'
+import { finishesThatFit } from '../catalog/catalogRules'
+import { openAt } from '../follow/roomTargets'
 import { useFloorDraft } from './floorDraft'
-import { useFloorGeometry } from './floorGeometry'
-import { previewMaterial } from './materials'
+import { floorPlaces, floorTake, floorTakeAt, layTake, type FloorReach, type FloorTake } from './floorReach'
+import { pitsInRoom } from './groundPits'
+import { floorLookOf } from './floorSettings'
+import { HeldFloor } from './HeldFloor'
+import { rectangle, useRectDrag } from './rectDrag'
+import { floorChoices } from './roomFloors'
 import { addNode, canClose, closesShape, landNode, refusal, sameSpot } from './shape'
 import { FLOOR_CROSSES, curvesOnLot, floorOutline, isFloorOutline } from './floorOutline'
 import { OFF_LOT } from '../../core/pullEdge'
@@ -44,9 +53,28 @@ function Dot({ at, radius, color }: { at: Vec2; radius: number; color: string })
   )
 }
 
-function Fill({ nodes, invalid }: { nodes: readonly Vec2[]; invalid: boolean }) {
-  const geometry = useFloorGeometry(nodes, PREVIEW_Y)
-  return <mesh geometry={geometry} material={previewMaterial(invalid)} raycast={noRaycast} renderOrder={1} />
+const closed = (ring: readonly Vec2[]) => [...ring, ring[0]].map((p): [number, number, number] => [p.x, PREVIEW_Y, p.z])
+
+/** What a floor that is only drawn stands over: only the ground takes a sunken one (v13), and a kept one may come from there. */
+const heightHere = (levelId: Id, height: number) => (levelId === GROUND_LEVEL_ID ? height : Math.max(0, height))
+
+/** The rooms or the floors a click would take, each as it would be, with a line round it; red where it cannot. */
+function Lit({ doc, levelId, take }: { doc: HouseDoc; levelId: Id; take: FloorTake }) {
+  const material = useUI((s) => s.floorMaterial)
+  const upstairs = levelId !== GROUND_LEVEL_ID
+  const invalid = 'refused' in take
+  // What is open there stays open: a stair's hole, an opening, a sunken floor.
+  const holesIn = (ring: readonly Vec2[]) => (upstairs ? openAt(doc, levelId).filter((hole) => hole.every((p) => pointInPolygon(p, ring))) : pitsInRoom(doc, ring))
+  const shown =
+    'made' in take
+      ? take.made.floors.map((floor) => ({ key: floor.id, ring: floorOutline(floor), finish: floor.finish, sideFinish: floor.sideFinish }))
+      : take.rooms.map((room) => ({ key: room.id, ring: room.polygon, finish: DEFAULT_FINISH.floor(material), sideFinish: undefined }))
+  return shown.map(({ key, ring, finish, sideFinish }) => (
+    <group key={key}>
+      <HeldFloor outline={ring} finish={finish} sideFinish={sideFinish} upstairs={upstairs} holes={holesIn(ring)} invalid={invalid} />
+      <Line points={closed(ring)} color={invalid ? COLOR_INVALID : COLOR_POP} lineWidth={2} raycast={noRaycast} />
+    </group>
+  ))
 }
 
 /**
@@ -63,14 +91,14 @@ function closeRefusal(nodes: readonly Vec2[], smooth: boolean): string | null {
 
 export function FloorTool() {
   const material = useUI((s) => s.floorMaterial)
-  // v46: every point drawn Smooth.
-  const smooth = useUI((s) => s.floorDrawSmooth)
+  // v46: every point drawn Smooth. v57: as the last floor was made; a ground of Garden's has sharp corners.
+  const smooth = useUI((s) => s.floorDrawSmooth && floorLookOf(s) !== null)
   const [nodes, setNodes] = useState<readonly Vec2[]>([])
   // The snapped cursor, drawn only while the pointer is over the lot.
   const [cursor, setCursor] = useState<Vec2 | null>(null)
   const shown = useRef<Vec2 | null>(null)
 
-  const { base } = useActiveLevel()
+  const { base, id: levelId } = useActiveLevel()
   const radiusAt = useSnapRadius()
   const reachAt = useClosingReach()
   // Ctrl turns object snapping off; the frame loop has no event, so it reads the last move's.
@@ -81,38 +109,59 @@ export function FloorTool() {
   }
   // Leaving the tool (or the level) drops the marker with the half-drawn shape.
   useEffect(() => () => clearSnapMark(), [])
-  const drawing = nodes.length > 0
-  useEffect(() => {
-    useFloorDraft.setState({ drawing })
-    return () => useFloorDraft.setState({ drawing: false })
-  }, [drawing])
   // Closing now would be invalid. Only a shape of three or more nodes can close at all.
   const invalid = nodes.length >= MIN_SHAPE_NODES && closeRefusal(nodes, smooth) !== null
 
-  const close = () => {
-    const problem = closeRefusal(nodes, smooth)
+  /** False where it cannot be, which it says. */
+  const lay = (corners: readonly Vec2[], round: boolean): boolean => {
+    const problem = closeRefusal(corners, round)
     if (problem) {
       useUI.getState().toast(problem)
-      return
+      return false
     }
     const id = crypto.randomUUID()
-    const outline = nodes.map(({ x, z }) => ({ x, z }))
-    const { floorSettings } = useUI.getState()
+    const outline = corners.map(({ x, z }) => ({ x, z }))
+    const { height, sideFinish } = useUI.getState().floorSettings
+    const { sides } = finishesThatFit(useHouse.getState().doc, { sides: sideFinish })
     useHouse.getState().commit('Add floor', (draft) => {
       draft.floors[id] = {
         id,
         levelId: currentLevel().id,
         nodes: outline,
-        ...(smooth ? { smooth: outline.map(() => true) } : {}),
+        ...(round ? { smooth: outline.map(() => true) } : {}),
         finish: DEFAULT_FINISH.floor(material),
-        ...structuredClone(floorSettings),
-        // v13: only the ground takes a sunken floor; the card may still show one from the ground on another level.
-        height: currentLevel().id === GROUND_LEVEL_ID ? floorSettings.height : Math.max(0, floorSettings.height),
+        sideFinish: structuredClone(sides),
+        height: heightHere(currentLevel().id, height),
       }
     })
-    setNodes([])
     clearSnapMark()
+    return true
   }
+  const close = () => {
+    if (lay(nodes, smooth)) setNodes([])
+  }
+  // A rectangle is one, also when the corners that are clicked are round.
+  const rect = useRectDrag((corners) => {
+    if (sameSpot(corners[0], corners[2])) return
+    lay(corners, false)
+  })
+
+  const drawing = nodes.length > 0 || rect.corners !== null
+  useEffect(() => {
+    useFloorDraft.setState({ drawing })
+    return () => useFloorDraft.setState({ drawing: false })
+  }, [drawing])
+
+  const doc = useHouse((s) => s.doc)
+  const reach = useBar((s) => (s.part === 'floor' ? ((s.choice as FloorReach | null) ?? 'corners') : 'corners'))
+  const places = useMemo(() => floorPlaces(doc, levelId), [doc, levelId])
+  /** What a click would take, by its name; null: it sets a corner. */
+  const [lit, setLit] = useState<string | null>(null)
+  const takeAt = (point: Vec2, ctrlKey: boolean) => (nodes.length > 0 || ctrlKey ? null : floorTakeAt(places, point, reach))
+  const settings = useUI((s) => s.floorSettings)
+  const take = useMemo(() => (lit && !rect.corners ? floorTake(doc, levelId, places, lit, { material, settings }) : null), [lit, rect.corners, doc, levelId, places, material, settings])
+  /** whether the click before this one took something: the second of a double-click is then no corner */
+  const took = useRef(false)
 
   // A typed size places the next node from the last one, towards the cursor (SPEC v14 rule 11).
   useTypedSize(nodes.length > 0)
@@ -125,13 +174,29 @@ export function FloorTool() {
   }
 
   const pointer = useGroundPointer(base, {
-    onMove: (_point, event) => {
+    onDown: (point, event) => {
+      if (nodes.length === 0) rect.down(snap(point, event.nativeEvent.ctrlKey), event)
+    },
+    onMove: (point, event) => {
       ctrl.current = event.nativeEvent.ctrlKey
+      if (event.buttons & 1) rect.move(snap(point, event.nativeEvent.ctrlKey), event)
     },
     onClick: (point, event) => {
       // v20 rule 2: a touch a second finger joined was the camera's.
       if (event.delta > clickSlop() || !tapAllowed(event)) return
       ctrl.current = event.nativeEvent.ctrlKey
+      const name = takeAt(point, ctrl.current)
+      if (name) {
+        took.current = true
+        const now = useHouse.getState().doc
+        const taken = floorTake(now, levelId, now === doc ? places : floorPlaces(now, levelId), name, floorChoices())
+        const refused = taken && layTake(levelId, taken, material)
+        if (refused) useUI.getState().toast(refused)
+        return
+      }
+      const second = took.current && event.nativeEvent.detail >= 2
+      took.current = false
+      if (second) return
       // The raw point decides closing: a click within the radius of the first node closes, snapped or not.
       const snapped = snap(point, event.nativeEvent.ctrlKey)
       const reach = reachAt(nodes[0], base)
@@ -145,7 +210,9 @@ export function FloorTool() {
   useFrame(() => {
     const point = pointer.current
     const inCanvas = useUI.getState().pointerWorld !== null
-    const next = inCanvas && point ? snap(point, ctrl.current) : null
+    const over = inCanvas && point ? takeAt(point, ctrl.current) : null
+    setLit(over)
+    const next = inCanvas && point && !over ? snap(point, ctrl.current) : null
     const last = shown.current
     if (next === null ? last === null : last !== null && sameSpot(last, next)) return
     // Off the lot there is nothing to catch: the marker goes with the cursor.
@@ -157,7 +224,7 @@ export function FloorTool() {
   // A key the tool has nothing to do with falls through: the handler returns false. A typed size is
   // taken first (SPEC v14 rule 11).
   useToolKey('Escape', () => {
-    if (sizeKey('Escape')) return true
+    if (rect.drop() || sizeKey('Escape')) return true
     if (!nodes.length) return false
     setNodes([])
     clearSnapMark()
@@ -181,16 +248,18 @@ export function FloorTool() {
   })
 
   const color = invalid ? COLOR_INVALID : COLOR_POP
-  const outline = cursor ? [...nodes, cursor] : nodes
+  const pulled = rect.corners && rectangle(...rect.corners)
+  const outline = pulled ? [...pulled, pulled[0]] : cursor ? [...nodes, cursor] : nodes
   // v46: drawn Smooth, the line is the curve the shape will have, its closing edge left out, and so is the fill.
-  const path = smooth ? smoothPath(outline, false) : outline
-  const fill = smooth && nodes.length >= MIN_SHAPE_NODES ? floorOutline({ nodes: [...nodes], smooth: nodes.map(() => true) }) : nodes
+  const path = smooth && !pulled ? smoothPath(outline, false) : outline
+  const fill = pulled ? (canClose(pulled) ? pulled : null) : nodes.length < MIN_SHAPE_NODES ? null : smooth ? floorOutline({ nodes: [...nodes], smooth: nodes.map(() => true) }) : nodes
   // Where the typed size shows: at the cursor, else at the last node.
   const tip = cursor ?? nodes.at(-1) ?? null
 
   return (
     <group position-y={base}>
-      {nodes.length >= MIN_SHAPE_NODES ? <Fill nodes={fill} invalid={invalid} /> : null}
+      {take ? <Lit doc={doc} levelId={levelId} take={take} /> : null}
+      {fill ? <HeldFloor outline={fill} finish={DEFAULT_FINISH.floor(material)} sideFinish={settings.sideFinish} height={heightHere(levelId, settings.height)} upstairs={levelId !== GROUND_LEVEL_ID} invalid={invalid} /> : null}
       {outline.length >= 2 ? (
         <Line
           points={path.map(({ x, z }) => [x, PREVIEW_Y, z] as [number, number, number])}
@@ -202,9 +271,9 @@ export function FloorTool() {
       {nodes.map((node, i) => (
         <Dot key={i} at={node} radius={NODE_RADIUS} color={color} />
       ))}
-      {cursor ? <Dot at={cursor} radius={CURSOR_RADIUS} color={color} /> : null}
+      {cursor && !pulled ? <Dot at={cursor} radius={CURSOR_RADIUS} color={color} /> : null}
       {/* The length of each side drawn, the last one to the cursor (SPEC v14 rule 11). */}
-      {outline.slice(1).map((to, i) => {
+      {(pulled ? pulled.slice(1, 3) : outline.slice(1)).map((to, i) => {
         const from = outline[i]
         return (
           <Html key={i} position={[(from.x + to.x) / 2, FLOOR_Y + LABEL_LIFT, (from.z + to.z) / 2]} center zIndexRange={[0, 0]} style={labelStyle}>

@@ -198,6 +198,13 @@ function stretches(length: number, holds: (t: number) => boolean): [number, numb
  */
 export const curveRuns = (edge: Curve, walls: readonly Wall[]): Run[] => (edge.bulge === 0 ? edgeRuns(edge.a, edge.b, walls) : arcRuns(edge, walls))
 
+/** v57 (SPEC v57 rule 8): the railing of one that waits to be placed, all round it but along the walls that come with it. */
+export function heldRuns(shape: Void, walls: readonly Wall[]): Run[] {
+  if (!shape.railing) return []
+  const bulges = floorBulges(shape)
+  return shape.nodes.flatMap((a, i) => curveRuns({ a, b: shape.nodes[(i + 1) % shape.nodes.length], bulge: bulges[i] }, walls))
+}
+
 /** Where this void's railing runs: none while it is off. A tall wall rising into the level counts. */
 export function voidRuns(doc: HouseDoc, shape: Void): Run[] {
   if (!shape.railing) return []

@@ -16,7 +16,7 @@ import { TurnRing } from '../../scene/group/TurnRing'
 import { keepClick } from '../../scene/handleSession'
 import { SHAPE_RING } from '../../scene/isHandle'
 import { shapeLocalBounds, shapePose } from './geometry'
-import { angleOnRing, ringBasis, ringPoint, shapeRings, turnedShape, wrapAngle, type ShapeRing, type TurnAxis } from './rings'
+import { angleOnRing, lyingAxis, ringBasis, ringPoint, shapeRings, turnedShape, wrapAngle, type ShapeRing, type TurnAxis } from './rings'
 import { endShapeDrag, previewShape, useShapeDrag } from './shapeDrag'
 import { clickSlop, touchScale } from '../../core/pointer'
 
@@ -254,7 +254,7 @@ function TurningRing({ ring, shape, quiet }: { ring: ShapeRing; shape: FreeShape
 }
 
 /**
- * The rings of one shape selected alone; `flat`: only the one it turns on the ground by, for beside its arrows (v57). Mount it keyed
+ * The rings of one shape selected alone; `flat`: only the one it turns by where it lies, for beside its arrows (v57). Mount it keyed
  * by the shape, so a turn never carries over to another.
  */
 export function ShapeRings({ shape, flat = false }: { shape: FreeShape; flat?: boolean }) {
@@ -263,5 +263,5 @@ export function ShapeRings({ shape, flat = false }: { shape: FreeShape; flat?: b
   // From the shape as stored: while one ring is held, they all stay where the turn began.
   const rings = useMemo(() => shapeRings(doc, shape), [doc, shape])
   if (relation === 'above') return null
-  return rings.filter(({ axis }) => !flat || axis === 'yaw').map((ring) => <TurningRing key={ring.axis} ring={ring} shape={shape} quiet={flat} />)
+  return rings.filter(({ axis }) => !flat || axis === lyingAxis(shape)).map((ring) => <TurningRing key={ring.axis} ring={ring} shape={shape} quiet={flat} />)
 }

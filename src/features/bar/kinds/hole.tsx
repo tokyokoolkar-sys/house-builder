@@ -33,6 +33,7 @@ export const hole: KindFile = {
       const own = Object.hasOwn(doc.voids, id) ? doc.voids[id] : undefined
       return own?.railing ? railingColours(own.railingStyle !== undefined, railingPart(id), railingRailPart(id)) : []
     },
+    edit: { name: 'Points', title: 'Move its points and bend its edges' },
     // It is no mesh, and one without a railing draws nothing.
     outline(doc, id) {
       const own = Object.hasOwn(doc.voids, id) ? doc.voids[id] : undefined

@@ -184,7 +184,7 @@ function Panel({ strip, thing }: { strip: Shown; thing: BarThing | null }) {
       buttons={
         <>
           {groups.length > 1 ? <Jumps groups={groups} inView={inView} line={line} /> : null}
-          {!thing && holding && own?.choices ? <ChoiceButtons choices={own.choices} /> : null}
+          {!thing && holding && own?.choices && (inHand === null || own.chosenFor?.(inHand) !== false) ? <ChoiceButtons choices={own.choices} /> : null}
           {!thing && holding && own?.Before ? <own.Before /> : null}
           {!thing && part && own?.remove && pictures.some((picture) => picture.look === inHand) ? (
             <button

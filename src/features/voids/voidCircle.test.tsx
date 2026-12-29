@@ -1,7 +1,6 @@
 // v39 (SPEC v39 rule 10): the floor tool's Void mode in Circle shape: a centre and a point on the edge make a round
 // void, one commit; too small, off the lot or on the ground is refused; Escape or Backspace drops the centre.
 import { act } from 'react'
-import { renderToStaticMarkup } from 'react-dom/server'
 import { Texture } from 'three'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { OFF_LOT } from '../../core/pullEdge'
@@ -10,7 +9,6 @@ import { emitToolKey } from '../../core/toolKeys'
 import type { Vec2 } from '../../core/types'
 import { useUI } from '../../core/ui'
 import { groundSubscribers } from '../../scene/groundPointer'
-import { FloorOptions } from '../floors/FloorOptions'
 import { mountScene, type Rig, type World } from '../walls/testRig'
 import { at, house } from './testDocs'
 import { circleVoid, GROUND_REFUSAL, SMALL_CIRCLE } from './voidEdits'
@@ -36,16 +34,6 @@ const clicks = async (...points: Vec2[]) => {
 }
 const key = (name: 'Escape' | 'Backspace' | 'Enter') => act(async () => void emitToolKey(name))
 
-/** A server render reads the store's first state, so the current one is poured into it for the render. */
-function card(): string {
-  const first = useUI.getInitialState() as object
-  const saved = { ...first }
-  Object.assign(first, useUI.getState())
-  const markup = renderToStaticMarkup(<FloorOptions />)
-  Object.assign(first, saved)
-  return markup
-}
-
 beforeEach(() => {
   vi.stubGlobal('window', new EventTarget())
   // Grid snapping only: the rig's 100 px screen makes object snapping reach about 1.5 m.
@@ -56,28 +44,6 @@ afterEach(async () => {
   groundSubscribers.clear()
   vi.unstubAllGlobals()
   useUI.setState({ objectSnap: true })
-})
-
-describe('the Shape choice', () => {
-  it('shows Points and Circle in Void mode only, Points first and chosen at the start', () => {
-    expect(card()).not.toContain('Shape')
-    useUI.setState({ floorMode: 'void' })
-    const markup = card()
-    expect(markup).toContain('<legend>Shape</legend>')
-    expect(markup.indexOf('Points')).toBeLessThan(markup.indexOf('Circle'))
-    expect(markup).toMatch(/aria-pressed="true"[^>]*>Points/)
-    expect(useUI.getInitialState().voidShape).toBe('points')
-  })
-
-  it('keeps Circle through a change of mode, and says how to draw one', () => {
-    useUI.setState({ floorMode: 'void' })
-    useUI.getState().setVoidShape('circle')
-    useUI.getState().setFloorMode('floor')
-    useUI.getState().setFloorMode('void')
-    expect(useUI.getState().voidShape).toBe('circle')
-    expect(card()).toMatch(/aria-pressed="true"[^>]*>Circle/)
-    expect(card()).toContain('Click the centre, then a point on the edge')
-  })
 })
 
 describe('drawing a round void', () => {

@@ -1,11 +1,10 @@
 // Push (SPEC v10 Q16): one arrow out of a face (a wall's, v50: a floor's or a roof's) sets a prism's depth by a signed
 // value, out of the face for a solid, into it for a cut. Pure, apart from the commit at the end.
 import { SHAPE_SIZE_MIN } from '../../core/constants'
-import { useHouse } from '../../core/store'
-import type { FreeShape, HouseDoc, Id, ShapeMode, ShapeThrough } from '../../core/types'
+import { editEach, given, type Given, type Ids } from '../../core/editEach'
+import type { FreeShape, HouseDoc, ShapeMode, ShapeThrough } from '../../core/types'
 import { wallThickness } from '../../core/wallFaces'
 import type { ValueRule } from '../../scene/arrowMath'
-import { useUI } from '../../core/ui'
 import { formatMetres } from '../walls/label'
 import { followWall } from './attach'
 import { bendReach } from './bend'
@@ -116,25 +115,22 @@ export function withPush(shape: FreeShape, { mode, depth, through }: Pushed): Fr
 }
 
 /**
- * A selected prism pushed to the arrow's value (SPEC v10 Q16): its new depth, switching between solid and cut when
- * dragged back past the face. One "Push" commit, none when nothing would change or the value makes nothing.
+ * Prisms pushed to the arrow's value (SPEC v10 Q16), or each by as much from its own: its new depth, switching between solid and cut
+ * when dragged back past the face. One "Push" commit, none when nothing would change or the value makes nothing.
  */
-export function pushShape(id: Id, value: number): boolean {
-  const house = useHouse.getState()
-  const stored = Object.hasOwn(house.doc.shapes, id) ? house.doc.shapes[id] : undefined
-  if (stored?.kind !== 'prism') return false
-  const shape = followWall(house.doc, stored)
-  const result = pushed(value, cutIntoOf(house.doc, shape), shape.bend)
-  if (!result || (result.mode === shape.mode && result.depth === shape.size.z)) return false
-  const next = withPush(shape, result)
-  if (isSloped(next) && !hasRoom(house.doc, next)) {
-    useUI.getState().toast(MEETS_NEXT)
-    return false
-  }
-  house.commit('Push', (draft) => {
-    draft.shapes[id] = next
+export const pushShape = (ids: Ids, value: Given<number>): boolean =>
+  editEach(
+    'Push',
+    'shape',
+    ids,
+    (stored, doc) => {
+      if (stored.kind !== 'prism') return stored
+      const shape = followWall(doc, stored)
+      const result = pushed(given(value, pushValue(shape)), cutIntoOf(doc, shape), shape.bend)
+      if (!result || (result.mode === shape.mode && result.depth === shape.size.z)) return stored
+      const next = withPush(shape, result)
+      return isSloped(next) && !hasRoom(doc, next) ? MEETS_NEXT : next
+    },
     // v16 rule 17: a cut leaves its join, and a partner left alone lets go too, in the same step.
-    settleJoins(draft)
-  })
-  return true
-}
+    settleJoins,
+  ).length > 0

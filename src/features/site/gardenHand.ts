@@ -93,10 +93,8 @@ function arm(): void {
   const { look, fence } = useGarden.getState()
   const [sort, kind] = look.split(':')
   if (sort === 'ground') {
-    const ui = useUI.getState()
-    ui.setFloorMaterial(kind as FloorFinishKind)
-    ui.setFloorSettings({ height: groundHeight(kind as FloorFinishKind) })
-    ui.setFloorMode('floor')
+    // At once: with an opening of Floor's still in the hand the pool's depth would be kept as Floor's own.
+    useUI.setState(({ floorSettings }) => ({ floorMaterial: kind as FloorFinishKind, floorSettings: { ...floorSettings, height: groundHeight(kind as FloorFinishKind) }, floorMode: 'floor' }))
   } else if (sort === 'fence') {
     const next = `plain-${kind}` as RailingSettings['look']
     useRailingSettings.setState(({ height }) => ({ look: next, height: heldRailingHeight(fence ?? height, kind as Parameters<typeof heldRailingHeight>[1]) }))

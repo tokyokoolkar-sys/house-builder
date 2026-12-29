@@ -7,7 +7,8 @@ import { handleKeyDown } from '../../core/keyboard'
 import { useHouse } from '../../core/store'
 import type { HouseDoc, Wall } from '../../core/types'
 import { useUI } from '../../core/ui'
-import { newShape, setShapeDiameter, setShapeLift, setShapeMode, setShapeSize } from './shapeRules'
+import { resizeShapes } from './resize'
+import { newShape, setShapeLift, setShapeMode } from './shapeRules'
 
 const plaster = { kind: 'plaster', color: 'chalk' } as const
 const wall: Wall = { id: 'w', levelId: 'ground', a: { x: 0, z: 0 }, b: { x: 4, z: 0 }, bulge: 0, finish: { left: plaster, right: plaster } }
@@ -30,7 +31,7 @@ beforeEach(() => {
   useHouse.getState().load(house())
 })
 
-describe('the shape card', () => {
+describe('what the bar and the handles change', () => {
   it('switches solid and cut, one commit each, none when nothing changes', () => {
     expect(setShapeMode('free', 'solid')).toBe(false)
     expect(setShapeMode('free', 'cut')).toBe(true)
@@ -38,15 +39,15 @@ describe('the shape card', () => {
     expect(labels()).toEqual(['Edit shape'])
   })
 
-  it('sets one size at a time, held to 0.05..24 m', () => {
-    setShapeSize('free', { x: 2.5 })
-    setShapeSize('free', { y: 40 })
-    expect(doc().shapes.free.size).toEqual({ x: 2.5, y: 24, z: 1 })
-    expect(labels()).toEqual(['Edit shape', 'Edit shape'])
+  it('sets one size at a time', () => {
+    resizeShapes('free', 'side:x+', 2.5)
+    resizeShapes('free', 'top', 4)
+    expect(doc().shapes.free.size).toEqual({ x: 2.5, y: 4, z: 1 })
+    expect(labels()).toEqual(['Resize shape', 'Resize shape'])
   })
 
   it('gives a sphere one diameter for all three sizes', () => {
-    setShapeDiameter('ball', 2)
+    resizeShapes('ball', 'radius', 2)
     expect(doc().shapes.ball.size).toEqual({ x: 2, y: 2, z: 2 })
   })
 

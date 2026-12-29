@@ -1,7 +1,7 @@
 // The railing along a void's open edges, and v12 round a stair's hole: steel posts and top rail, glass between. Measured from
 // the void's level floor, so it goes in a group at the level's base.
 import { memo, useEffect, useMemo } from 'react'
-import { BoxGeometry, Mesh, MeshStandardMaterial } from 'three'
+import { BoxGeometry, Mesh, MeshStandardMaterial, type Material } from 'three'
 import { DEFAULT_GLASS, RAILING_HEIGHT } from '../../core/constants'
 import { useLook } from '../../core/look'
 import { useHouse } from '../../core/store'
@@ -24,7 +24,9 @@ import {
   type Run,
 } from './railing'
 import { nearBoxes, useNearby, type EndBox } from '../railings/nearby'
+import { UNTRACED } from '../../scene/gi/giSource'
 import { onePaneUnit, unitUserData, type GlassUnitData } from '../../scene/gi/glass/unitData'
+import { INVALID, type Drawn } from '../stairStyles/ghost'
 import { stairStyleOf } from '../stairStyles/layout'
 import { StyledHoleRailing, StyledVoidRailing } from '../stairStyles/StyledStair'
 
@@ -47,13 +49,15 @@ interface PartProps {
   bottom: number
   /** along the run, up, across it */
   size: [number, number, number]
-  material: MeshStandardMaterial
+  material: Material
   pickable: boolean
   /** v21: a glass panel, whichever look's material it wears: never picked, casts no shadow; v35: and its unit */
   pane?: GlassUnitData
+  /** v57: only seen where it would be */
+  held?: boolean
 }
 
-function Part({ at, turn, bottom, size, material, pickable, pane }: PartProps) {
+function Part({ at, turn, bottom, size, material, pickable, pane, held = false }: PartProps) {
   // A box of its own size, so that a grain is laid in metres and not stretched with the part; v21: glass upright (glassUVs).
   const [length, height, depth] = size
   const glass = pane !== undefined
@@ -64,7 +68,7 @@ function Part({ at, turn, bottom, size, material, pickable, pane }: PartProps) {
   useEffect(() => () => geometry.dispose(), [geometry])
   const paneKey = pane?.paneKey
   // eslint-disable-next-line react-hooks/exhaustive-deps -- the paneKey stands for the unit
-  const userData = useMemo(() => (pane ? unitUserData(pane) : pickData({ part: 'body' })), [paneKey])
+  const userData = useMemo(() => (held ? { [UNTRACED]: true } : pane ? unitUserData(pane) : pickData({ part: 'body' })), [paneKey, held])
   return (
     <mesh
       geometry={geometry}
@@ -72,8 +76,8 @@ function Part({ at, turn, bottom, size, material, pickable, pane }: PartProps) {
       userData={userData}
       position={[at.x, bottom + size[1] / 2, at.z]}
       rotation-y={turn}
-      castShadow={!glass}
-      receiveShadow
+      castShadow={!glass && !held}
+      receiveShadow={!held}
       raycast={pickable ? Mesh.prototype.raycast : noRaycast}
     />
   )
@@ -83,17 +87,21 @@ interface BarsProps {
   /** the runs as JSON text, so the parts are rebuilt only when the runs move */
   runs: string
   /** the posts and rail */
-  steel: MeshStandardMaterial
+  steel: Material
   pickable: boolean
   /** v35: whose railing it is (`void:id`, `stair:id`), the start of its panels' unit keys */
   owner: string
+  /** v57: another than `solid` is one that waits to be placed */
+  look?: Drawn
 }
 
 /** The posts, rail and glass along these runs; shared by void and stair railings. */
-function RailingBars({ runs, steel, pickable, owner }: BarsProps) {
+export function RailingBars({ runs, steel, pickable, owner, look = 'solid' }: BarsProps) {
+  const held = look !== 'solid'
   const { posts, rails, panels } = useMemo(() => railingParts(JSON.parse(runs) as Run[]), [runs])
   // v21: void and stair railings have no glass of their own, so New draws the default glass (SPEC v21 rule R2).
-  const pane = siteGlass(glass, DEFAULT_GLASS, useLook())
+  const clear = siteGlass(glass, DEFAULT_GLASS, useLook())
+  const pane = look === 'solid' ? clear : look === 'ghost' ? glass : INVALID
   const shape = useMemo(() => {
     const box = ({ at, turn }: { at: Vec2; turn: number }, bottom: number, size: [number, number, number]): EndBox => ({ at: [at.x, bottom + size[1] / 2, at.z], size, yaw: turn })
     const boxes = () => [
@@ -106,10 +114,10 @@ function RailingBars({ runs, steel, pickable, owner }: BarsProps) {
   return (
     <group ref={useNearby(shape)}>
       {posts.map(({ at, turn }, i) => (
-        <Part key={`post-${i}`} at={at} turn={turn} bottom={0} size={[POST_SIZE, POST_HEIGHT, POST_SIZE]} material={steel} pickable={pickable} />
+        <Part key={`post-${i}`} at={at} turn={turn} bottom={0} size={[POST_SIZE, POST_HEIGHT, POST_SIZE]} material={steel} pickable={pickable} held={held} />
       ))}
       {rails.map(({ at, turn, length }, i) => (
-        <Part key={`rail-${i}`} at={at} turn={turn} bottom={POST_HEIGHT} size={[length, RAIL_HEIGHT, RAIL_WIDTH]} material={steel} pickable={pickable} />
+        <Part key={`rail-${i}`} at={at} turn={turn} bottom={POST_HEIGHT} size={[length, RAIL_HEIGHT, RAIL_WIDTH]} material={steel} pickable={pickable} held={held} />
       ))}
       {panels.map(({ at, turn, length }, i) => (
         <Part
@@ -120,6 +128,7 @@ function RailingBars({ runs, steel, pickable, owner }: BarsProps) {
           size={[length, GLASS_TOP - GLASS_BOTTOM, GLASS_THICKNESS]}
           material={pane}
           pickable={pickable}
+          held={held}
           // v35 (SPEC v35 rule 4): a one-pane unit of the panel's thickness, known by where the panel stands.
           pane={onePaneUnit(`${owner}:${at.x.toFixed(3)},${at.z.toFixed(3)}`, GLASS_THICKNESS)}
         />

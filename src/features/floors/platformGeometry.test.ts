@@ -1,15 +1,13 @@
 import { describe, expect, it } from 'vitest'
 import { emptyDoc } from '../../core/doc'
-import { AUTO_FLOOR_Y, FLOOR_Y, PLATFORM_HEIGHT_MAX } from '../../core/constants'
+import { AUTO_FLOOR_Y, FLOOR_Y } from '../../core/constants'
 import { pointInPolygon } from '../../core/geometry'
 import type { FloorShape, HouseDoc, Vec2 } from '../../core/types'
 import {
-  formatPlatformHeight,
   handlePlaneY,
   platformSides,
   platformTop,
   roomFloorHeights,
-  stepPlatformHeight,
 } from './platformGeometry'
 
 const square: Vec2[] = [
@@ -103,32 +101,6 @@ describe('platformSides', () => {
   })
 })
 
-describe('stepPlatformHeight', () => {
-  it('steps by 0.05 m', () => {
-    expect(stepPlatformHeight(0.45, 1)).toBe(0.5)
-    expect(stepPlatformHeight(0.45, -1)).toBe(0.4)
-    expect(stepPlatformHeight(0.1, 1)).toBe(0.15)
-  })
-
-  it('clamps to 0 and to the maximum', () => {
-    expect(stepPlatformHeight(0, -1)).toBe(0)
-    expect(stepPlatformHeight(PLATFORM_HEIGHT_MAX, 1)).toBe(PLATFORM_HEIGHT_MAX)
-  })
-
-  it('leaves no float drift after many steps', () => {
-    let h = 0
-    for (let i = 0; i < 9; i++) h = stepPlatformHeight(h, 1)
-    expect(h).toBe(0.45)
-  })
-})
-
-describe('formatPlatformHeight', () => {
-  it('reads flat at 0 and metres above', () => {
-    expect(formatPlatformHeight(0)).toBe('Flat')
-    expect(formatPlatformHeight(0.45)).toBe('0.45 m')
-  })
-})
-
 describe('handlePlaneY', () => {
   it('is the top of a platform on the ground, and its level base plus height above', () => {
     const doc = docWith([floor('a', 'ground', 0.45), floor('b', 'l1', 0.3)])
@@ -160,18 +132,6 @@ describe('sunken floors (v13): sides facing into the pit', () => {
   it('leaves a raised platform\'s sides as they were: outward, from the level floor up', () => {
     const { normals } = platformSides(square, 0.45)
     expect([normals[0], normals[1], normals[2]]).toEqual([0, 0, -1])
-  })
-})
-
-describe('stepPlatformHeight below flat (v13)', () => {
-  it('steps down through flat to the sunken depth on the ground', () => {
-    expect(stepPlatformHeight(0, -1, -1.2)).toBe(-0.05)
-    expect(stepPlatformHeight(-1.2, -1, -1.2)).toBe(-1.2)
-    expect(stepPlatformHeight(-0.4, 1, -1.2)).toBe(-0.35)
-  })
-
-  it('stops at flat when no minimum is given (every other level)', () => {
-    expect(stepPlatformHeight(0, -1)).toBe(0)
   })
 })
 

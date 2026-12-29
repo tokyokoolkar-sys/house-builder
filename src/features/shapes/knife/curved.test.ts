@@ -17,12 +17,12 @@ import { detachShape } from '../attach'
 import { bendOn, faceRadius, faceScale, TIGHTEST } from '../bend'
 import { shapeLocalBounds, shapeLocalGeometry, shapeWorldGeometry } from '../geometry'
 import { cutIntoOf, pushed, pushRule, pushShape } from '../push'
-import { setShapeMode, setShapeSize } from '../shapeRules'
+import { resizeShapes } from '../resize'
+import { setShapeDepth, setShapeMode } from '../shapeRules'
 import { outlineInStrips } from '../strips'
 import { wallPresetShape } from '../wallSnap'
 import { faceHit, faceOf, facePath, faceOut, faceWorld, type Face } from './face'
 import { circleOutline } from './outline'
-import { setOutlineSize } from './sizes'
 import { HOOK, knifed, p } from './testFloors'
 
 /** One wall, 4 m between its ends and turned, bowed out by `bulge`. */
@@ -257,7 +257,7 @@ describe('kept through edits', () => {
   })
 
   it('a flat one of an older save is wrapped when it is pushed or typed', () => {
-    for (const change of [() => pushShape('k', 0.3), () => setShapeSize('k', { z: 0.3 }), () => setShapeMode('k', 'cut')]) {
+    for (const change of [() => pushShape('k', 0.3), () => setShapeDepth('k', 0.3), () => setShapeMode('k', 'cut')]) {
       const doc = bowed(1.2)
       doc.shapes.k = knifed(doc, wallFace(doc, 'right').ref, [p(1, 1), p(1.5, 1), p(1.5, 1.5), p(1, 1.5)], { mode: 'solid', depth: 0.2 })
       delete doc.shapes.k.bend
@@ -274,7 +274,7 @@ describe('kept through edits', () => {
     const side = (['left', 'right'] as const).find((one) => bendOn(doc.walls.w, one)! < 0)!
     doc.shapes.k = knifed(doc, wallFace(doc, side).ref, [p(1, 1), p(1.5, 1), p(1.5, 1.5), p(1, 1.5)], { mode: 'solid', depth: 0.2 })
     house().load(doc)
-    setShapeSize('k', { z: 3 })
+    setShapeDepth('k', 3)
     expect(shape().size.z).toBeCloseTo(-shape().bend! - TIGHTEST, 9)
   })
 
@@ -288,7 +288,7 @@ describe('kept through edits', () => {
           const start = made.attach!.offset * faceScale(doc.walls.w, side) - made.size.x / 2
           expect(Math.min(start, arcLength(doc.walls.w) * faceScale(doc.walls.w, side) - start - made.size.x)).toBeGreaterThan(-1e-9)
           house().load({ ...structuredClone(doc), shapes: { k: made } })
-          setOutlineSize('k', { x: made.size.x - 0.01 })
+          resizeShapes('k', 'wide', made.size.x - 0.01)
           expect(shape().size.x).toBeCloseTo(made.size.x - 0.01, 9)
         }
       }
@@ -313,9 +313,9 @@ describe('kept through edits', () => {
     const middle = length / 2
     doc.shapes.k = knifed(doc, face.ref, [p(middle - 0.5, 0.5), p(middle + 0.5, 0.5), p(middle + 0.5, 1.5), p(middle - 0.5, 1.5)], pushed(-0.06, 0.15)!)
     house().load(doc)
-    setOutlineSize('k', { x: Math.floor(length * 100) / 100 })
+    resizeShapes('k', 'wide', Math.floor(length * 100) / 100)
     expect(shape().size.x).toBe(Math.floor(length * 100) / 100)
-    setOutlineSize('k', { x: length + 0.05 })
+    resizeShapes('k', 'wide', length + 0.05)
     expect(useUI.getState().toasts).toHaveLength(1)
   })
 })

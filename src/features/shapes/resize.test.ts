@@ -49,8 +49,9 @@ describe('which arrows a shape has', () => {
     expect(arrowNames(shape({ kind }))).toEqual(names)
   })
 
-  it('gives an attached box its top arrow only: its sides are its wall’s to move', () => {
-    expect(arrowNames(shape({ attach: { wallId: 'w', offset: 1, side: 'left' } }))).toEqual(['top'])
+  // v57: its card typed these two, and it has none now.
+  it('gives an attached box its width and depth about its middle, for its sides are its wall’s to move', () => {
+    expect(arrowNames(shape({ attach: { wallId: 'w', offset: 1, side: 'left' } }))).toEqual(['wide', 'deep', 'top'])
   })
 })
 

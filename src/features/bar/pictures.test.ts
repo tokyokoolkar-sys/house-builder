@@ -16,6 +16,8 @@ describe('the strip', () => {
     const there = existsSync(folder) ? readdirSync(folder) : []
     const named = new Set([...STAIR_PICTURES, ...RAILING_PICTURES, ...VOID_PICTURES, ...Object.values(PART_PICTURES).flat()].flatMap(({ file }) => file ?? []))
     expect(there.sort()).toEqual([...named].map((file) => `${file}.webp`).sort())
+    // An empty one, of bare ground alone, takes some 890 bytes; the plainest there is, white plaster, 1168.
+    expect(there.filter((name) => statSync(`${folder}/${name}`).size < 1000)).toEqual([])
     expect(there.reduce((sum, name) => sum + statSync(`${folder}/${name}`).size, 0)).toBeLessThan(1_400_000)
   })
 

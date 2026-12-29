@@ -1,16 +1,23 @@
 // The build-mode size arrows of a selected shape (SPEC v10 Q11): which arrows it has, where each stands, which
-// size it drags, and the shape a pull asks for. Pure.
+// size it drags, and the shape a pull asks for. Pure, apart from the commit at the end.
 import { Vector3 } from 'three'
 import { SHAPE_SIZE_MAX, SHAPE_SIZE_MIN } from '../../core/constants'
 import { onLot } from '../../core/lot'
 import { OFF_LOT, tidy } from '../../core/pullEdge'
 import type { FreeShape, HouseDoc } from '../../core/types'
+import type { Ids } from '../../core/editEach'
 import { METRE_STEPS, type Point3, type ValueRule } from '../../scene/arrowMath'
-import { shapePose, turnMatrix } from './geometry'
-import { heldLift } from './shapeRules'
+import { isLaid } from './flat'
+import { onFace, shapePose, turnMatrix } from './geometry'
+import { NO_ROOM, resized, sizedForm } from './knife/sizes'
+import { editShapes, heldLift } from './shapeRules'
 
-/** A side of the footprint (along the shape's own x or z, the + or - way out), the top, or a round shape's radius. */
-export type ShapeArrowName = 'side:x+' | 'side:x-' | 'side:z+' | 'side:z-' | 'top' | 'radius'
+/**
+ * A side of the footprint (along the shape's own x or z, the + or - way out), the top, or a round shape's radius; v57: the width and
+ * the depth of one on a wall, which stay about its middle there, and of an outline the width and the height of a rectangle ('wide' and
+ * 'high') and a circle's diameter ('across').
+ */
+export type ShapeArrowName = 'side:x+' | 'side:x-' | 'side:z+' | 'side:z-' | 'top' | 'radius' | 'wide' | 'deep' | 'high' | 'across'
 
 /** Every size an arrow drags: 0.05 m steps (0.01 m with Shift), 0.05..24 m. */
 export const SIZE_RULE: ValueRule = { min: SHAPE_SIZE_MIN, max: SHAPE_SIZE_MAX, ...METRE_STEPS }
@@ -26,20 +33,22 @@ export interface ShapeArrow {
 }
 
 /**
- * Which arrows a shape has. A prism has only the push arrow, which is the knife's (SPEC v10 Q16). An attached
- * shape's sides belong to its wall (moving along it is builder 3's), so it has no side arrows.
+ * Which arrows a shape has. A prism's depth is the push arrow's, which is the knife's (SPEC v10 Q16); of its outline only a
+ * rectangle and a circle have sizes (SPEC v50 rule 9).
  */
 export function arrowNames(shape: FreeShape): ShapeArrowName[] {
   switch (shape.kind) {
-    case 'prism':
-      return []
+    case 'prism': {
+      const form = sizedForm(shape)
+      return form === 'circle' ? ['across'] : form === 'rectangle' ? ['wide', 'high'] : []
+    }
     case 'sphere':
       return ['radius']
     case 'cylinder':
     case 'cone':
       return ['radius', 'top']
     default:
-      return shape.attach ? ['top'] : [...SIDES, 'top']
+      return shape.attach ? ['wide', 'deep', 'top'] : [...SIDES, 'top']
   }
 }
 
@@ -60,7 +69,23 @@ function localArrow(shape: FreeShape, name: ShapeArrowName): { at: Vector3; dire
       return { at: new Vector3(0, y, shape.kind === 'wedge' ? -z / 2 : 0), direction: new Vector3(0, 1, 0) }
     case 'radius':
       return { at: new Vector3(x / 2, y / 2, 0), direction: new Vector3(1, 0, 0) }
+    case 'deep':
+      // At its foot: by the middle of its front a hand takes hold of it to slide it along its wall.
+      return { at: new Vector3(0, 0, z / 2), direction: new Vector3(0, 0, 1) }
+    case 'wide':
+    case 'across':
+      return shape.kind === 'prism' ? edgeArrow(shape, x / 2, y / 2, 1, 0) : { at: new Vector3(x / 2, y / 2, 0), direction: new Vector3(1, 0, 0) }
+    case 'high':
+      return edgeArrow(shape, 0, y, 0, 1)
   }
+}
+
+/** how far apart two places of a face are taken for the way along it there, metres */
+const ALONG = 0.001
+/** At an outline's edge on its face, pointing on along the face. */
+function edgeArrow(shape: FreeShape, x: number, y: number, dx: number, dy: number): { at: Vector3; direction: Vector3 } {
+  const at = onFace(shape, x, y)
+  return { at, direction: at.clone().sub(onFace(shape, x - dx * ALONG, y - dy * ALONG)).normalize() }
 }
 
 /** The shape's arrows where it stands: in its turned frame, so a tipped shape's arrows stand on its tipped sides. */
@@ -76,12 +101,16 @@ export function shapeArrows(doc: HouseDoc, shape: FreeShape): ShapeArrow[] {
 
 /** The size an arrow drags: the width or depth across the side it stands on, the height, or the diameter. */
 export function arrowValue(shape: FreeShape, name: ShapeArrowName): number {
-  if (name === 'top') return shape.size.y
-  return name === 'side:z+' || name === 'side:z-' ? shape.size.z : shape.size.x
+  if (name === 'top' || name === 'high') return shape.size.y
+  return name === 'side:z+' || name === 'side:z-' || name === 'deep' ? shape.size.z : shape.size.x
 }
 
 /** A radius arrow moves its own side and the one across: the diameter grows by twice the pull. */
 export const radiusAlong = (along: number, start: number): number => start + 2 * along
+
+/** What of the shape stays where it is as that arrow is pulled: its middle, and so the pull counts twice, or the side across. */
+export const aboutMiddle = (shape: FreeShape, name: ShapeArrowName): boolean =>
+  name === 'radius' || name === 'wide' || name === 'deep' || name === 'across' || (name === 'high' && isLaid(shape))
 
 /**
  * The shape with the arrow's size set to `size` (snapped and in range already), or the placing rules' message when
@@ -92,6 +121,10 @@ export const radiusAlong = (along: number, start: number): number => start + 2 *
  */
 export function resizedShape(doc: HouseDoc, shape: FreeShape, name: ShapeArrowName, size: number): FreeShape | string {
   if (name === 'top') return { ...shape, size: { ...shape.size, y: size } }
+  if (name === 'across') return resized(doc, shape, size, size) ?? NO_ROOM
+  if (name === 'high') return resized(doc, shape, shape.size.x, size) ?? NO_ROOM
+  if (name === 'wide') return shape.kind === 'prism' ? (resized(doc, shape, size, shape.size.y) ?? NO_ROOM) : { ...shape, size: { ...shape.size, x: size } }
+  if (name === 'deep') return { ...shape, size: { ...shape.size, z: size } }
   if (name === 'radius') {
     return { ...shape, size: shape.kind === 'sphere' ? { x: size, y: size, z: size } : { ...shape.size, x: size, z: size } }
   }
@@ -103,3 +136,7 @@ export function resizedShape(doc: HouseDoc, shape: FreeShape, name: ShapeArrowNa
   const lift = heldLift(doc, { ...shape, lift: tidy(shape.lift + shift.y) })
   return { ...shape, at, lift, size: { ...shape.size, [axis]: size } }
 }
+
+/** A typed size given to each that has this arrow (SPEC v57 rule 26): one step to undo. */
+export const resizeShapes = (ids: Ids, name: ShapeArrowName, size: number): boolean =>
+  editShapes('Resize shape', ids, (shape, doc) => (arrowNames(shape).includes(name) ? resizedShape(doc, shape, name, size) : shape))

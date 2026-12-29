@@ -4,7 +4,7 @@
 // these wherever it re-homes openings. `at` and the yaw are written back from the wall each time, so that what is
 // stored still says where the shape stands.
 import { carrierOf, letGoOfHost } from '../../core/carrier'
-import { useHouse } from '../../core/store'
+import { editEach, type Ids } from '../../core/editEach'
 import type { FreeShape, HouseDoc, Id, ShapeAttach, Vec2 } from '../../core/types'
 import { arcLength } from '../walls/arc'
 import { bendOn } from './bend'
@@ -114,13 +114,5 @@ export function mirroredOnWall(shape: Attached, length: number): Attached {
   return mirrored
 }
 
-/** The card's Detach (SPEC v10 Q14): the shape keeps where it stands and stops following its wall, floor or roof. One commit. */
-export function detachShape(id: Id): void {
-  const house = useHouse.getState()
-  const shape = Object.hasOwn(house.doc.shapes, id) ? house.doc.shapes[id] : undefined
-  if (!shape || !carrierOf(shape)) return
-  const free = freed(house.doc, shape)
-  house.commit('Detach shape', (draft) => {
-    draft.shapes[id] = free
-  })
-}
+/** Detach (SPEC v10 Q14): the shape keeps where it stands and stops following its wall, floor or roof. One step to undo. */
+export const detachShape = (ids: Ids): void => void editEach('Detach shape', 'shape', ids, (shape, doc) => (carrierOf(shape) ? freed(doc, shape) : shape))

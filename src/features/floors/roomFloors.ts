@@ -1,11 +1,11 @@
-// v49 (round 2 Q3, Q4; round 3 Q1, Q2): the floors the Floor tool's Room mode makes on a level over the rooms of the
+// v49 (round 2 Q3, Q4; round 3 Q1, Q2): the floors the Floor tool makes on a level over the rooms of the
 // level directly below, each linked to its room (Room -> Floor): one room a click, or the whole level. Each returns
 // what one commit adds, as the settle leaves it (the preview draws that), or why it cannot.
 import { GROUND_LEVEL_ID, SLAB_THICKNESS } from '../../core/constants'
 import { DEFAULT_FINISH } from '../../core/finishes'
 import { levelBase, levelBelow, levelTop } from '../../core/levels'
 import { useHouse } from '../../core/store'
-import type { FloorFinishKind, FloorMode, FloorShape, Follower, HouseDoc, Id, Level, RoomWall } from '../../core/types'
+import type { FloorFinishKind, FloorShape, Follower, HouseDoc, Id, Level, RoomWall } from '../../core/types'
 import { useUI, type FloorSettings } from '../../core/ui'
 import { newFollower } from '../follow/pairs'
 import { linkOutline, linkTo } from '../follow/roomLink'
@@ -16,8 +16,8 @@ import { roomsFor } from '../walls/useRooms'
 
 export const ALREADY_FLOORED = 'Already has a floor'
 export const GROUND_HAS_FLOORS = 'Rooms here already have floors'
-export const NO_LEVEL_BELOW = 'No level directly below'
-export const NO_ROOMS_BELOW = 'No closed rooms on the level below'
+export const NO_LEVEL_BELOW = 'No storey directly below'
+export const NO_ROOMS_BELOW = 'No closed rooms on the storey below'
 export const ALL_FLOORED = 'Every room below has a floor over it, or the sky open above it'
 /** a level's floor within this of the slab's top over the level below stands on it (m) */
 const STANDS_ON = 1e-6
@@ -35,7 +35,7 @@ export interface NewFloorChoices {
 }
 
 /**
- * The level whose rooms Room mode floors from `levelId`: the one directly below, this level's floor on its top (one slab
+ * The level whose rooms are floored from `levelId`: the one directly below, this level's floor on its top (one slab
  * up); or why none. A level lifted clear of the one below, or a split level starting lower, stands on nothing there.
  */
 export function levelUnder(doc: HouseDoc, levelId: Id): Level | string {
@@ -74,7 +74,7 @@ function linkedFloor(levelId: Id, below: Id, outline: { nodes: FloorShape['nodes
   return { floors: [floor], followers: [newFollower(id, 'room-floor', below, 'left', room)] }
 }
 
-/** Room mode's click on a room below: a floor over it on `levelId`, linked, unless this level already covers it. */
+/** A click over a room below: a floor over it on `levelId`, linked, unless this level already covers it. */
 export function floorForRoom(doc: HouseDoc, levelId: Id, room: Room, choices: NewFloorChoices): FloorLinks | string {
   const below = levelUnder(doc, levelId)
   if (typeof below === 'string') return below
@@ -104,24 +104,13 @@ export function wholeLevelFloors(doc: HouseDoc, levelId: Id, choices: NewFloorCh
   return made.floors.length === 0 ? ALL_FLOORED : settledFloors(doc, made)
 }
 
-/**
- * The floor tool's mode as it works on the active level: Room needs a level directly below, so a Room kept from another
- * level draws as Floor here (the card greys Room, saying why).
- */
-export function useFloorMode(): FloorMode {
-  const mode = useUI((s) => s.floorMode)
-  const levelId = useUI((s) => s.activeLevelId)
-  const roomless = useHouse((s) => typeof levelUnder(s.doc, levelId) === 'string')
-  return mode === 'room' && roomless ? 'floor' : mode
-}
-
 /** The tool's choices as they stand. */
 export const floorChoices = (): NewFloorChoices => {
   const { floorMaterial, floorSettings } = useUI.getState()
   return { material: floorMaterial, settings: floorSettings }
 }
 
-/** One commit adding what a Room mode press made. */
+/** One commit adding what a press made. */
 export function commitFloorLinks(label: string, made: FloorLinks): void {
   useHouse.getState().commit(label, (house) => {
     for (const floor of made.floors) house.floors[floor.id] = structuredClone(floor)

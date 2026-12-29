@@ -18,7 +18,7 @@ import { siteGlass } from '../../glass/glassMaterial'
 import { glassOfItem } from '../../glass/glassModel'
 import { paneCount, paneOpacity } from '../../glass/glassUnit'
 import { shapePose, solidOf } from '../geometry'
-import { useShapeDrag } from '../shapeDrag'
+import { drawnShape, useShapeDrag } from '../shapeDrag'
 import { isGlazed, skylightParts, skylightUnit } from './skylight'
 
 const noRaycast = () => null
@@ -37,7 +37,7 @@ const FRAME_METAL = [0.4, 0.6] as const
 function Skylight({ shape }: { shape: FreeShape }) {
   const place = useLevelPlace(shape.levelId)
   // While a drag or a handle changes the hole, its glass goes with it.
-  const live = useShapeDrag((s) => (s.drag?.id === shape.id ? s.drag.shape : shape))
+  const live = useShapeDrag((s) => drawnShape(s.drag, shape))
   const doc = useHouse((s) => s.doc)
   const pose = useMemo(() => shapePose(doc, live), [doc, live])
   // Made again only when what it is made from changes, not for a move.

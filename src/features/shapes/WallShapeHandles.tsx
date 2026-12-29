@@ -1,62 +1,78 @@
-// What a shape selected alone in build mode has because of the knife and its wall: a prism's push arrow (SPEC v10
-// Q16), and an attached shape's body, which drags along the wall (Q14). Mounted under the select tool.
-import { useIsUnhandled } from '../../core/visibility'
+// What selected shapes have in build mode because of the knife and its wall: a prism's push arrow (SPEC v10 Q16), and the body
+// of an attached one selected alone, which drags along the wall (Q14). Mounted under the select tool.
 import type { ThreeEvent } from '@react-three/fiber'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Vector3 } from 'three'
-import { useLevelPlace } from '../../core/levels'
+import { SHAPE_SIZE_MAX } from '../../core/constants'
 import { pickData } from '../../core/pick'
 import { OFF_LOT } from '../../core/pullEdge'
 import { shapeStep } from '../../core/snap'
 import { useHouse } from '../../core/store'
 import { useToolKey } from '../../core/toolKeys'
 import type { FreeShape, HouseDoc } from '../../core/types'
-import { useEditing, useUI } from '../../core/ui'
+import { useUI } from '../../core/ui'
 import type { HandleCrowd } from '../../scene/handleCrowd'
+import { commonReach, tidied } from '../../scene/handled'
 import { followWall, isAttached, type Attached } from './attach'
+import { bendReach } from './bend'
 import { setCutDragging, setCutPreview } from './cut/cutStore'
 import { riseOf, standsAlong } from './flat'
 import { shapeLocalGeometry, shapePose } from './geometry'
 import { hasRoom } from './knife/seat'
-import { cutIntoOf, pushed, pushShape, pushValue, withPush } from './push'
+import { cutIntoOf, pushed, pushRule, pushShape, pushValue, withPush } from './push'
 import { PushArrow } from './PushArrow'
 import { ShapeGhost } from './ShapeGhost'
+import { setShapeDepth } from './shapeRules'
 import { slid, slideGrip, type SlideGrip } from './slide'
 import { clickSlop } from '../../core/pointer'
 
-function PrismPush({ shape: stored, crowd }: { shape: FreeShape; crowd: HandleCrowd }) {
+const NONE: readonly FreeShape[] = []
+
+/** Of the last of these prisms, for all of them (SPEC v57 rule 26). */
+function PrismPush({ prisms, crowd }: { prisms: readonly FreeShape[]; crowd: HandleCrowd }) {
   const doc = useHouse((s) => s.doc)
-  // As the push will leave it: a flat one of an older save is wrapped on its curved wall.
-  const shape = useMemo(() => followWall(doc, stored), [doc, stored])
+  // As the push will leave them: a flat one of an older save is wrapped on its curved wall.
+  const all = useMemo(() => prisms.map((one) => ({ shape: followWall(doc, one), into: cutIntoOf(doc, followWall(doc, one)) })), [doc, prisms])
+  const { shape, into } = all[all.length - 1]
+  const value = pushValue(shape)
   const [held, setHeld] = useState<number | null>(null)
-  const into = useMemo(() => cutIntoOf(doc, shape), [doc, shape])
   const pose = useMemo(() => shapePose(doc, shape), [doc, shape])
   const centre = useMemo(() => new Vector3(0, shape.size.y / 2, 0).applyMatrix4(pose), [pose, shape.size.y])
-  const preview = useMemo(() => {
-    const result = held === null ? null : pushed(held, into, shape.bend)
-    return result && withPush(shape, result)
-  }, [shape, held, into])
+  /** Each by as much from its own; one that it makes nothing of is left out, for it stays as it is. */
+  const previews = useMemo(() => {
+    if (held === null) return NONE
+    return all.flatMap(({ shape: one, into: own }) => {
+      const result = pushed(tidied(pushValue(one) + held - value), own, one.bend)
+      return result ? withPush(one, result) : []
+    })
+  }, [all, held, value])
   // On its wall a prism's own turn is not all of its pose, so there its way out is read off that.
-  const shown = preview ?? shape
+  const shown = previews.find(({ id }) => id === shape.id) ?? shape
   const out = useMemo(() => (shown.attach ? new Vector3(0, 0, 1).transformDirection(pose) : standsAlong(shown)), [shown, pose])
   // The cuts follow the push as it is held (SPEC v10 Q18).
-  useEffect(() => void (preview && setCutPreview([preview])), [preview])
+  useEffect(() => void (previews.length > 0 && setCutPreview(previews)), [previews])
+  const ids = prisms.map(({ id }) => id)
+  const most = shape.mode === 'cut' ? bendReach(shape.bend).in : bendReach(shape.bend).out
   return (
     <>
-      {preview ? <ShapeGhost shape={preview} invalid={!hasRoom(doc, preview)} /> : null}
+      {previews.map((one) => (
+        <ShapeGhost key={one.id} shape={one} invalid={!hasRoom(doc, one)} />
+      ))}
       <PushArrow
         centre={centre}
         out={out}
         rise={riseOf(shown)}
-        value={pushValue(shape)}
+        value={value}
         into={into}
+        reach={commonReach(all.map(({ shape: one, into: own }) => ({ ...pushRule(own, one.bend), value: pushValue(one) })))}
+        typed={{ max: Math.min(SHAPE_SIZE_MAX, most), onType: (depth) => void setShapeDepth(ids, depth), several: all.length > 1 }}
         bend={shape.bend}
         held={held}
         crowd={crowd}
         onDrag={setHeld}
-        onEnd={(value) => {
+        onEnd={(to) => {
           setHeld(null)
-          if (value !== null) pushShape(shape.id, value)
+          if (to !== null) pushShape(ids, (own) => tidied(own + to - value))
         }}
         label="Push"
       />
@@ -162,23 +178,16 @@ function SlideBody({ shape }: { shape: Attached }) {
   )
 }
 
-function Handles({ shape, crowd }: { shape: FreeShape; crowd: HandleCrowd }) {
-  // A level above the active one is hidden, and its shapes with it.
-  if (useLevelPlace(shape.levelId).relation === 'above') return null
+/** Mount it keyed by the last of them, whose they are. */
+export function WallShapeHandles({ shapes, crowd }: { shapes: readonly FreeShape[]; crowd: HandleCrowd }) {
+  const shape = shapes[shapes.length - 1]
+  const prisms = useMemo(() => shapes.filter(({ kind }) => kind === 'prism'), [shapes])
+  if (useUI((s) => s.viewing !== null)) return null
   return (
     <>
-      {isAttached(shape) ? <SlideBody shape={shape} /> : null}
-      {shape.kind === 'prism' ? <PrismPush shape={shape} crowd={crowd} /> : null}
+      {/* Several go along by their own drag. */}
+      {isAttached(shape) && shapes.length === 1 ? <SlideBody shape={shape} /> : null}
+      {shape.kind === 'prism' ? <PrismPush prisms={prisms} crowd={crowd} /> : null}
     </>
   )
-}
-
-export function WallShapeHandles({ crowd }: { crowd: HandleCrowd }) {
-  const id = useUI((s) => (s.selection?.kind === 'shape' ? s.selection.id : undefined))
-  const shape = useHouse((s) => (id ? s.doc.shapes[id] : undefined))
-  const editing = useEditing()
-  const viewing = useUI((s) => s.viewing !== null)
-  const unhandled = useIsUnhandled('shape', shape)
-  if (!shape || editing || viewing || unhandled) return null
-  return <Handles key={shape.id} shape={shape} crowd={crowd} />
 }

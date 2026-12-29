@@ -1,8 +1,8 @@
 // A see-through stand-in for a group at a new place (SPEC v8 Q15, Q16), shared by the gizmo's drag
 // and the clipboard's paste: walls as full-height slabs, outlines as thin plates, columns as posts, free
 // shapes as their own solids (SPEC v10 Q21), all in the pop colour; v55: stairs and railings as themselves
-// (SPEC v55 rule 21, group/HeldParts). v57 (SPEC v57 rule 8): of what waits to be placed the walls, columns, doors, windows, pieces and
-// shapes too (group/HeldBodies). Red when it cannot go there. It never takes the pointer.
+// (SPEC v55 rule 21, group/HeldParts). v57 (SPEC v57 rule 8): of what waits to be placed the walls, columns, doors, windows, floors,
+// openings in them, pieces and shapes too (group/HeldBodies). Red when it cannot go there. It never takes the pointer.
 import { useEffect, useMemo } from 'react'
 import { BoxGeometry, DoubleSide, MeshBasicMaterial, type Matrix4 } from 'three'
 import { COLOR_INVALID, COLOR_POP } from '../core/constants'
@@ -73,11 +73,11 @@ export function GroupGhost({ clip, placement, levels, invalid, landed: house, re
       const points = polyline(wall)
       for (let i = 0; i + 1 < points.length; i++) out.push({ from: at(points[i]), to: at(points[i + 1]), bottom: base + bottom, height: top - bottom, thickness: wallThickness(wall) })
     }
-    for (const f of clip.floors) {
+    for (const f of itself ? [] : clip.floors) {
       const placed = landed.get(f.id)
       edges(placed ?? floorOutline(f), where(f.levelId).base, Math.max(PLATE, f.height), placed ? (p) => p : at)
     }
-    for (const v of clip.voids) edges(floorOutline(v), where(v.levelId).base, PLATE)
+    for (const v of itself ? [] : clip.voids) edges(floorOutline(v), where(v.levelId).base, PLATE)
     for (const r of clip.roofs) {
       const { base, height } = where(r.levelId)
       edges(r.nodes, base + height, PLATE * 2)
@@ -114,7 +114,7 @@ export function GroupGhost({ clip, placement, levels, invalid, landed: house, re
   return (
     <group>
       <HeldParts clip={clip} placement={placement} levels={levels} invalid={invalid} landed={house} />
-      {itself ? <HeldBodies clip={clip} placement={placement} levels={levels} invalid={invalid} /> : null}
+      {itself ? <HeldBodies clip={clip} placement={placement} levels={levels} invalid={invalid} landed={landed} /> : null}
       {slabs.map(({ from, to, bottom, height, thickness }, i) => {
         const length = Math.hypot(to.x - from.x, to.z - from.z)
         return (

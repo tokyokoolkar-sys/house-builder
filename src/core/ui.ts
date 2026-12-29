@@ -137,9 +137,9 @@ interface UIState {
   floorMaterial: FloorFinishKind
   /** what the floor tool draws: floors (platforms) or voids */
   floorMode: FloorMode
-  /** v39: how Void mode draws, kept for the page */
+  /** v39: how a void is drawn */
   voidShape: VoidShape
-  /** v46 (SPEC v46 rule 16): the floor tool draws every point Smooth; kept for the page */
+  /** v46 (SPEC v46 rule 16): the floor tool draws every point Smooth */
   floorDrawSmooth: boolean
   /** v46: the roof tool draws every point Smooth, while its style is flat; kept for the page */
   roofDrawSmooth: boolean

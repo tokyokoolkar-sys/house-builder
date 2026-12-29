@@ -10,13 +10,14 @@ import { useUI } from '../../../core/ui'
 import { planOutline } from '../flat'
 import { docWith } from '../../walls/testDocs'
 import { cutIntoOf, NOTHING_UNDER, pushed, pushRule, pushShape } from '../push'
-import { setShapeMode, setShapeSize } from '../shapeRules'
+import { resizeShapes } from '../resize'
+import { setShapeDepth, setShapeMode } from '../shapeRules'
 import { useShapeTool } from '../shapeToolStore'
 import { faceHit, faceOf, faceWorld, flatHit, type FlatFaceRef } from './face'
 import { outlineWithin, segmentWithin } from './inside'
 import { knifeBackspace, knifeClick, knifePush, resetKnife, useKnife } from './knifeStore'
 import { canAdd, canClose, circleOutline, drawnFrom, outlineForm } from './outline'
-import { NO_ROOM, setOutlineSize } from './sizes'
+import { NO_ROOM } from './sizes'
 import { ELL, flatRoof, floor, HOOK, knifed, lot, on, p, PLATE, rooms, round4, turned } from './testFloors'
 
 const down = (x: number, z: number, y = 20) => new Ray(new Vector3(x, y, z), new Vector3(0, -1, 0))
@@ -279,19 +280,19 @@ describe('the card (rules 8, 9)', () => {
   it('sizes a rectangle about its middle, and refuses a size the floor has no room for', () => {
     load({ height: 0.5 })
     const was = middle()
-    setOutlineSize('k', { x: 1 })
-    setOutlineSize('k', { y: 0.6 })
+    resizeShapes('k', 'wide', 1)
+    resizeShapes('k', 'high', 0.6)
     expect([k().size.x, k().size.y, outlineForm(k().outline!)]).toEqual([1, 0.6, 'rectangle'])
     expect(Math.hypot(middle().x - was.x, middle().z - was.z)).toBeLessThan(1e-6)
-    setOutlineSize('k', { x: 5 })
+    resizeShapes('k', 'wide', 5)
     expect([k().size.x, JSON.stringify(useUI.getState().toasts).includes(NO_ROOM)]).toEqual([1, true])
   })
 
   it('holds a typed depth to what is under the floor', () => {
     load({ height: 0.5 })
-    setShapeSize('k', { z: 0.2 })
+    setShapeDepth('k', 0.2)
     expect(k().size.z).toBe(0.2)
-    setShapeSize('k', { z: 1.7 })
+    setShapeDepth('k', 1.7)
     expect(k().size.z).toBeCloseTo(0.52, 9)
   })
 

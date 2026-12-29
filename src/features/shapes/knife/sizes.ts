@@ -1,14 +1,11 @@
-// The typed sizes of a rectangle or a circle the knife drew (SPEC v50 rule 9): its outline scaled about its middle, on a
+// The sizes of a rectangle or a circle the knife drew (SPEC v50 rule 9): its outline scaled about its middle, on a
 // wall its foot kept where it is, refused where it would leave the face it is on.
 import { wallTop, bottomOf } from '../../../core/levels'
-import { useHouse } from '../../../core/store'
-import type { FreeShape, HouseDoc, Id } from '../../../core/types'
-import { useUI } from '../../../core/ui'
+import type { FreeShape, HouseDoc } from '../../../core/types'
 import { arcLength } from '../../walls/arc'
 import { followWall, isAttached } from '../attach'
 import { faceScale } from '../bend'
 import { isLaid, laidMiddle, placeAbout } from '../flat'
-import { clampShapeSize } from '../shapeRules'
 import { outlineForm } from './outline'
 import { fitsOn, surfaceUnder } from './seat'
 
@@ -16,7 +13,7 @@ export const NO_ROOM = "That size doesn't fit there"
 
 const SLACK = 1e-6
 
-/** What the card can size: a rectangle's two sides or a circle's diameter; null for any other outline. */
+/** What of its outline has sizes: a rectangle's two sides or a circle's diameter; null for any other outline. */
 export const sizedForm = ({ kind, outline }: FreeShape): ReturnType<typeof outlineForm> => (kind === 'prism' && outline ? outlineForm(outline) : null)
 
 /** The shape at another width (along the face) and length (across it), about its middle; null where it has no room. */
@@ -35,18 +32,4 @@ export function resized(doc: HouseDoc, shape: FreeShape, x: number, y: number): 
   Object.assign(next, placeAbout(next, laidMiddle(shape)))
   const surface = surfaceUnder(doc, shape)
   return !surface || fitsOn(surface, next) ? next : null
-}
-
-/** A rectangle's side or a circle's diameter typed on the card: one commit, or a message where there is no room. */
-export function setOutlineSize(id: Id, patch: { x?: number; y?: number }): void {
-  const house = useHouse.getState()
-  const shape = Object.hasOwn(house.doc.shapes, id) ? house.doc.shapes[id] : undefined
-  if (!shape) return
-  const [x, y] = [clampShapeSize(patch.x ?? shape.size.x), clampShapeSize(patch.y ?? shape.size.y)]
-  if (x === shape.size.x && y === shape.size.y) return
-  const next = resized(house.doc, shape, x, y)
-  if (!next) return useUI.getState().toast(NO_ROOM)
-  house.commit('Edit shape', (draft) => {
-    draft.shapes[id] = next
-  })
 }

@@ -1,32 +1,22 @@
-// The Glass switch and the glass of a hole through a roof, from its card (SPEC v50 rule 15): one commit for one change.
-import { useHouse } from '../../../core/store'
-import type { FreeShape, Glass, GlassUnit, Id } from '../../../core/types'
+// The Glass switch and the glass of holes through a roof (SPEC v50 rule 15), of one or of several (SPEC v57 rule 25): one step to undo.
+import { editEach, patched, type Given, type Ids } from '../../../core/editEach'
+import type { FreeShape, Glass, GlassUnit } from '../../../core/types'
 import { glassOfItem, sameGlass } from '../../glass/glassModel'
 import { sameUnit } from '../../glass/glassUnit'
 import { isGlazed, isRoofHole, skylightUnit } from './skylight'
 
-const roofHole = (id: Id): FreeShape | null => {
-  const { shapes } = useHouse.getState().doc
-  return Object.hasOwn(shapes, id) && isRoofHole(shapes[id]) ? shapes[id] : null
-}
+const editHoles = (label: string, ids: Ids, edit: (hole: FreeShape) => FreeShape): void =>
+  void editEach(label, 'shape', ids, (shape) => (isRoofHole(shape) ? edit(shape) : shape))
 
-export function setGlazed(id: Id, on: boolean): void {
-  const shape = roofHole(id)
-  if (!shape || isGlazed(shape) === on) return
-  useHouse.getState().commit('Roof glass', (draft) => {
-    if (on) delete draft.shapes[id].open
-    else draft.shapes[id].open = true
+export const setGlazed = (ids: Ids, on: boolean): void =>
+  editHoles('Roof glass', ids, (hole) => (isGlazed(hole) === on ? hole : patched(hole, { open: on ? undefined : true })))
+
+export const setSkylightGlass = (ids: Ids, glass: Given<Glass>): void =>
+  editHoles('Glass', ids, (hole) => {
+    const now = glassOfItem(hole)
+    const next = typeof glass === 'function' ? glass(now) : glass
+    return sameGlass(now, next) ? hole : { ...hole, glass: { ...next } }
   })
-}
 
-export function setSkylightGlass(id: Id, glass: Glass): void {
-  const shape = roofHole(id)
-  if (!shape || sameGlass(glassOfItem(shape), glass)) return
-  useHouse.getState().commit('Glass', (draft) => void (draft.shapes[id].glass = { ...glass }))
-}
-
-export function setSkylightUnit(id: Id, unit: GlassUnit): void {
-  const shape = roofHole(id)
-  if (!shape || sameUnit(skylightUnit(shape), unit)) return
-  useHouse.getState().commit('Glass thickness', (draft) => void (draft.shapes[id].unit = { ...unit }))
-}
+export const setSkylightUnit = (ids: Ids, unit: GlassUnit): void =>
+  editHoles('Glass thickness', ids, (hole) => (sameUnit(skylightUnit(hole), unit) ? hole : { ...hole, unit: { ...unit } }))

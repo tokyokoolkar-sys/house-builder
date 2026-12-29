@@ -327,7 +327,7 @@ describe('a roof', () => {
 
   it('a flat one takes a typed thickness', async () => {
     await show({ style: 'flat' })
-    expect(says('top')).toBe('0.20 m')
+    expect(says('top')).toBe('20 cm')
     await type('top', 0.3)
     expect(stored().slabThickness).toBe(0.3)
   })
@@ -482,7 +482,7 @@ it('a railing takes a typed height; its dots have no size but are there for the 
 it('a box takes a typed size at every side', async () => {
   const house = emptyDoc()
   house.shapes.b = { id: 'b', levelId: 'ground', kind: 'box', mode: 'solid', at: { x: 0, z: 0 }, lift: 0, size: { x: 1, y: 2, z: 3 }, rotation: { yaw: 0, pitch: 0, roll: 0 }, finish: { kind: 'painted', color: 'chalk' } } as unknown as HouseDoc['shapes'][string]
-  const Selected = () => <ShapeArrows shape={useHouse((s) => s.doc.shapes.b)} />
+  const Selected = () => <ShapeArrows shape={useHouse((s) => s.doc.shapes.b)} others={[]} />
   await open(house, { kind: 'shape', id: 'b' }, <Selected />)
   expect([says('side:x+'), says('top'), says('side:z-')]).toEqual(['1.00 m', '2.00 m', '3.00 m'])
   await type('side:x+', 1.5)

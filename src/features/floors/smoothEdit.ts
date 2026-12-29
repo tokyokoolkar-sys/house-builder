@@ -2,10 +2,10 @@
 // (a double-click on its handle) or all at once (the card), each one undo step. Refused, with nothing changed, where
 // the curves they give would cross or leave the lot; a pitched roof is refused outright.
 import { OFF_LOT } from '../../core/pullEdge'
+import { editEach, patched, type Ids } from '../../core/editEach'
 import { useHouse } from '../../core/store'
-import type { Id } from '../../core/types'
-import { useUI } from '../../core/ui'
-import { commitRoof } from '../roofs/edit'
+import type { FloorShape, HouseDoc, Id, RoofShape } from '../../core/types'
+import { closingError } from '../roofs/draft'
 import { storedSmooth } from '../roofs/smoothPoints'
 import { FLOOR_CROSSES, curvesOnLot, isFloorOutline } from './floorOutline'
 
@@ -17,43 +17,27 @@ export type SmoothPart = 'floor' | 'roof'
 export const switchedAt = (smooth: readonly boolean[] | undefined, count: number, index: number): boolean[] =>
   Array.from({ length: count }, (_, i) => (i === index ? !smooth?.[i] : !!smooth?.[i]))
 
-/** The part with `next` for its Smooth points, as one undo step named `label`; whether it changed. */
-function commitSmooth(kind: SmoothPart, id: Id, label: string, next: (count: number, smooth: readonly boolean[] | undefined) => boolean[]): boolean {
-  const { doc, commit } = useHouse.getState()
-  const toast = useUI.getState().toast
-  if (kind === 'roof') {
-    const roof = doc.roofs[id]
-    if (!roof) return false
-    if (roof.style !== 'flat') {
-      toast(FLAT_ROOFS_ONLY)
-      return false
-    }
-    const smooth = storedSmooth(next(roof.nodes.length, roof.smooth))
-    if (JSON.stringify(smooth ?? null) === JSON.stringify(roof.smooth ?? null)) return false
-    const to = { ...roof, smooth }
-    if (!smooth) delete to.smooth
-    commitRoof(label, roof, to)
-    return useHouse.getState().doc !== doc
-  }
-  const floor = doc.floors[id]
-  if (!floor) return false
-  const smooth = storedSmooth(next(floor.nodes.length, floor.smooth))
-  if (JSON.stringify(smooth ?? null) === JSON.stringify(floor.smooth ?? null)) return false
-  const to = { ...floor, smooth }
-  if (!isFloorOutline(to)) {
-    toast(FLOOR_CROSSES)
-    return false
-  }
-  if (!curvesOnLot(doc, to)) {
-    toast(OFF_LOT)
-    return false
-  }
-  commit(label, (draft) => {
-    if (smooth) draft.floors[id].smooth = smooth
-    else delete draft.floors[id].smooth
-  })
-  return true
+/** Changes one floor or flat roof, or several, each as `edit` says of it (editEach); whether any changed. */
+export function editParts(kind: SmoothPart, label: string, ids: Ids, edit: <Part extends FloorShape | RoofShape>(own: Part, doc: HouseDoc) => Part | string): boolean {
+  if (kind === 'floor') return editEach(label, 'floor', ids, edit).length > 0
+  return editEach(label, 'roof', ids, (own, doc) => (own.style === 'flat' ? edit(own, doc) : FLAT_ROOFS_ONLY)).length > 0
 }
+
+/** Why it cannot have this outline, or null. */
+function outlineProblem(kind: SmoothPart, part: FloorShape | RoofShape, doc: HouseDoc): string | null {
+  if (kind === 'roof') return closingError(part.nodes, 'flat', (part as RoofShape).bulges, part.smooth)
+  if (!isFloorOutline(part)) return FLOOR_CROSSES
+  return curvesOnLot(doc, part) ? null : OFF_LOT
+}
+
+/** Each with `next` for its Smooth points, as one undo step named `label`; whether any changed. */
+const commitSmooth = (kind: SmoothPart, ids: Ids, label: string, next: (count: number, smooth: readonly boolean[] | undefined) => boolean[]): boolean =>
+  editParts(kind, label, ids, (own, doc) => {
+    const smooth = storedSmooth(next(own.nodes.length, own.smooth))
+    if (JSON.stringify(smooth ?? null) === JSON.stringify(own.smooth ?? null)) return own
+    const to = patched(own, { smooth } as Partial<typeof own>)
+    return outlineProblem(kind, to, doc) ?? to
+  })
 
 /** Rule 10: point `index` switched, "Smooth point" or "Sharp point". */
 export function switchSmoothPoint(kind: SmoothPart, id: Id, index: number): boolean {
@@ -64,6 +48,6 @@ export function switchSmoothPoint(kind: SmoothPart, id: Id, index: number): bool
 }
 
 /** Rule 12: every point Smooth ("All points smooth") or Sharp ("All points sharp"). */
-export function setAllSmooth(kind: SmoothPart, id: Id, value: boolean): boolean {
-  return commitSmooth(kind, id, value ? 'All points smooth' : 'All points sharp', (count) => Array.from({ length: count }, () => value))
+export function setAllSmooth(kind: SmoothPart, ids: Ids, value: boolean): boolean {
+  return commitSmooth(kind, ids, value ? 'All points smooth' : 'All points sharp', (count) => Array.from({ length: count }, () => value))
 }
