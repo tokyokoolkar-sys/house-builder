@@ -6,8 +6,10 @@ import { useHouse } from '../../core/store'
 import { FinishPicker } from '../../hud/FinishPicker'
 import { thumbUrl } from '../catalog/catalogList'
 import { finishThumbnail, makeThumbnailsAhead } from '../finishes/thumbnails'
+import { useBar } from './barState'
 import type { BarThing } from './barThing'
-import { coloursOf, type Colour } from './colours'
+import { coloursOf, type SharedColour } from './colours'
+import { MIXED } from './mixed'
 import { Popover } from './Popover'
 
 /**
@@ -27,20 +29,30 @@ function Swatch({ part, finish }: { part: FinishPart; finish: AnyFinish }) {
   return <span className="bar-swatch" style={{ backgroundColor: color, backgroundImage: pattern ? `url("${pattern}")` : undefined }} />
 }
 
-function ColourButton({ colour: { menu, label, part } }: { colour: Colour }) {
+/** v57 (SPEC v57 rule 25): of several that differ: a half of the last one's colour and a half of one that is another. */
+function MixedSwatch({ finish, parts }: { finish: AnyFinish; parts: readonly FinishPart[] }) {
+  const own = resolveColor(finish.color)
+  const other = useHouse((s) => parts.map((part) => part.read(s.doc)?.color).find((color) => color && resolveColor(color) !== own))
+  return <span className="bar-swatch" style={{ backgroundImage: `linear-gradient(135deg, ${own} 50%, ${other ? resolveColor(other) : own} 50%)` }} />
+}
+
+function ColourButton({ colour: { menu, label, part, parts } }: { colour: SharedColour }) {
   const finish = useHouse((s) => part.read(s.doc))
+  const mixed = useHouse((s) => parts !== undefined && part.mixed?.(s.doc) === true)
   if (!finish) return null
+  const face = mixed && parts ? <MixedSwatch finish={finish} parts={parts} /> : <Swatch part={part} finish={finish} />
   return (
-    <Popover menu={menu} kind="dialog" label={`Colour: ${label}`} className="bar-icon" width={336} face={<Swatch part={part} finish={finish} />}>
-      <h3 className="bar-pop-title">{label}</h3>
+    <Popover menu={menu} kind="dialog" label={`Colour: ${label}${mixed ? `, ${MIXED.toLowerCase()}` : ''}`} className="bar-icon" width={336} face={face}>
+      <h3 className="bar-pop-title">{mixed ? `${label} · ${MIXED}` : label}</h3>
       <FinishPicker parts={[{ key: menu, label, part }]} />
     </Popover>
   )
 }
 
-export function Swatches({ thing: { kind, id } }: { thing: BarThing }) {
+export function Swatches({ thing }: { thing: BarThing }) {
   const doc = useHouse((s) => s.doc)
-  const colours = useMemo(() => coloursOf(doc, { kind, id }), [doc, kind, id])
+  const sides = useBar((s) => s.sides)
+  const colours = useMemo(() => coloursOf(doc, thing, sides), [doc, thing, sides])
   // The tiles of the pickers these open, made while one looks at the bar.
   useEffect(() => makeThumbnailsAhead(colours.flatMap(({ part: { family, kinds } }) => kinds.map((finish) => [family, finish] as const))), [colours])
   if (colours.length === 0) return null

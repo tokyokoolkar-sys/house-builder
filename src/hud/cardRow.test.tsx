@@ -155,7 +155,8 @@ describe('the options card', () => {
     useUI.getState().setSelected([wallA, wallB])
     expect(html(<OptionsCard />)).toMatch(/<p class="edit-hint">Edit mode · Tab to leave<\/p><h2>2 selected<\/h2>/)
     useUI.getState().setSelected([])
-    expect(html(<OptionsCard />)).toMatch(/<p class="edit-hint">Edit mode · Tab to leave<\/p><h2>Select<\/h2>/)
+    // v57 (SPEC v57 rule 5): with nothing selected there is no card, and the line in the strip's place says it (hand.test).
+    expect(html(<OptionsCard />)).toBe('')
   })
 })
 

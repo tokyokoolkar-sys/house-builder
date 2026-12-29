@@ -48,8 +48,8 @@ describe('draft buttons', () => {
     for (const tool of ['select', 'paint', 'furniture', 'site'] as const) expect(card(tool), tool).not.toContain('Done')
   })
 
-  it('names the drawing tools the brief lists; v55: but the railing, whose three are in its strip (strip.test)', () => {
-    expect([...DRAFT_TOOLS].sort()).toEqual(['floor', 'measure', 'roof', 'shape', 'wall'])
+  it('names the drawing tools the brief lists; v55: but the railing, whose three are in its strip (strip.test); v57: and Measure, by its line (hand.test)', () => {
+    expect([...DRAFT_TOOLS].sort()).toEqual(['floor', 'roof', 'shape', 'wall'])
   })
 
   it('emits the key each button is for, which the tools already listen to', () => {
@@ -63,8 +63,8 @@ describe('draft buttons', () => {
 })
 
 describe('Turn (R) for a finger', () => {
-  it('is shown for opening, furniture, roof, wall and room, and nowhere else', () => {
-    expect([...TURN_TOOLS].sort()).toEqual(['furniture', 'opening', 'roof', 'room', 'wall'])
+  it('is shown for opening, furniture, roof and wall, and nowhere else; v57: Room’s stands by its line (hand.test)', () => {
+    expect([...TURN_TOOLS].sort()).toEqual(['furniture', 'opening', 'roof', 'wall'])
     for (const tool of TURN_TOOLS) expect(card(tool).filter((label) => label === 'Turn'), tool).toHaveLength(1)
     for (const tool of ['select', 'floor', 'shape', 'railing', 'measure', 'paint', 'column', 'stair', 'site'] as const) {
       expect(card(tool), tool).not.toContain('Turn')

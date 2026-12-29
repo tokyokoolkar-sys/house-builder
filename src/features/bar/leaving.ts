@@ -6,7 +6,7 @@ import { useLayoutEffect, type RefObject } from 'react'
 const LEAVE_MS = 100
 
 /** It and the lines in it that scroll. */
-const scrollers = (element: HTMLElement) => [element, ...element.querySelectorAll<HTMLElement>('.strip-line')]
+const scrollers = (element: HTMLElement) => [element, ...element.querySelectorAll<HTMLElement>('.side-line')]
 
 function fadeOut(gone: HTMLElement, parent: HTMLElement, scrolled: readonly { left: number; top: number }[]): void {
   const picture = gone.cloneNode(true) as HTMLElement

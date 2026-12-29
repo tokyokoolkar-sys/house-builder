@@ -1,5 +1,6 @@
 // The changes made to voids, each one commit. Deleting a void or one of its points is the store's own.
 import { distance } from '../../core/geometry'
+import { editEach, type Ids } from '../../core/editEach'
 import { useHouse } from '../../core/store'
 import { styledVoid } from '../../core/stairStyles'
 import type { Id, StairStyle, Vec2, Void } from '../../core/types'
@@ -50,10 +51,8 @@ export function moveVoidPoint(id: Id, nodes: Vec2[], bulges?: number[]): void {
 }
 
 /** No commit when the railing is already so. */
-export function setRailing(id: Id, railing: boolean): void {
-  const { doc, commit } = useHouse.getState()
-  if (!Object.hasOwn(doc.voids, id) || doc.voids[id].railing === railing) return
-  commit(railing ? 'Railing on' : 'Railing off', (draft) => void (draft.voids[id].railing = railing))
+export function setRailing(ids: Ids, railing: boolean): void {
+  editEach(railing ? 'Railing on' : 'Railing off', 'void', ids, (shape) => ({ ...shape, railing }))
 }
 
 /** v55 (SPEC v55 rule 42): how the railing round an opening looks. */
@@ -62,10 +61,7 @@ export type VoidLook = StairStyle | 'plain' | 'none'
 export const voidLookOf = ({ railing, railingStyle }: Pick<Void, 'railing' | 'railingStyle'>): VoidLook => (railing ? (railingStyle ?? 'plain') : 'none')
 
 /** v55 (SPEC v55 rule 39): another picture picked for it: one commit. Switched off, it keeps its style for when it comes back. */
-export function setVoidLook(id: Id, look: VoidLook): void {
-  if (look === 'none') return setRailing(id, false)
-  const { doc, commit } = useHouse.getState()
-  const current = doc.voids[id]
-  if (!current || voidLookOf(current) === look) return
-  commit('Style', (draft) => void (draft.voids[id] = { ...styledVoid(current, look === 'plain' ? undefined : look), railing: true }))
+export function setVoidLook(ids: Ids, look: VoidLook): void {
+  if (look === 'none') return setRailing(ids, false)
+  editEach('Style', 'void', ids, (shape) => (voidLookOf(shape) === look ? shape : { ...styledVoid(shape, look === 'plain' ? undefined : look), railing: true }))
 }

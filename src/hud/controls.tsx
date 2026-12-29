@@ -55,22 +55,24 @@ interface NumberFieldProps {
   onStep?: (direction: 1 | -1) => void
   /** shown in place of the formatted value, e.g. "Level 1 top · 5.7 m"; typing still takes a number */
   text?: string
+  /** v57 (SPEC v57 rule 25): it stands for several things that differ, and `value` is one of theirs: the box says so, starts empty, and any number typed is a change */
+  mixed?: boolean
 }
 
 /**
  * One row: minus | value | plus, with 44 px touch targets, where the value is a box you can type in
  * (SPEC v7 Q3). Enter or leaving the box commits; Escape, or text that is no number, puts it back. v55: the focus stays in the row.
  */
-export function NumberField({ label, value, rule, format, onCommit, onStep, text }: NumberFieldProps) {
+export function NumberField({ label, value, rule, format, onCommit, onStep, text, mixed = false }: NumberFieldProps) {
   const name = label.toLowerCase()
   // What is typed while the box has focus; null while it shows the value.
   const [draft, setDraft] = useState<string | null>(null)
   const rest = useRef<HTMLSpanElement>(null)
-  const shown = text ?? format(value)
+  const shown = mixed ? 'Mixed' : (text ?? format(value))
   const commit = (typed: string) => {
     setDraft(null)
     const next = fieldValue(typed, rule)
-    if (next !== null && next !== value) onCommit(next)
+    if (next !== null && (mixed || next !== value)) onCommit(next)
   }
   const step = (direction: 1 | -1) => {
     if (onStep) return onStep(direction)
@@ -91,7 +93,7 @@ export function NumberField({ label, value, rule, format, onCommit, onStep, text
   }
   return (
     <div className="stepper number-field">
-      <button type="button" className="option-button" aria-label={`Smaller ${name}`} disabled={value <= rule.min} onClick={() => step(-1)}>
+      <button type="button" className="option-button" aria-label={`Smaller ${name}`} disabled={!mixed && value <= rule.min} onClick={() => step(-1)}>
         −
       </button>
       <input
@@ -100,7 +102,7 @@ export function NumberField({ label, value, rule, format, onCommit, onStep, text
         aria-label={label}
         value={draft ?? shown}
         onFocus={(event) => {
-          setDraft(String(value))
+          setDraft(mixed ? '' : String(value))
           // After the re-render that puts the bare number in, or the selection is lost.
           const input = event.currentTarget
           requestAnimationFrame(() => input.select())
@@ -115,7 +117,7 @@ export function NumberField({ label, value, rule, format, onCommit, onStep, text
         }}
       />
       <FieldRest ref={rest} says={`${label}: ${shown}`} />
-      <button type="button" className="option-button" aria-label={`Larger ${name}`} disabled={value >= rule.max} onClick={() => step(1)}>
+      <button type="button" className="option-button" aria-label={`Larger ${name}`} disabled={!mixed && value >= rule.max} onClick={() => step(1)}>
         +
       </button>
     </div>

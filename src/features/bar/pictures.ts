@@ -13,7 +13,17 @@ export interface Picture<Look extends string> {
   name: string
   /** its file's name without the ending; null: no picture, a sign for "none" */
   file: string | null
+  /** v57 (SPEC v57 rule 10): the pictures of one group stand together, and its name in the strip's head goes to them */
+  group?: string
 }
+
+/** Pictures that come and go while the strip is open (Saved): `now` gives the very same list until `subscribe` has told of another. */
+export interface LivePictures {
+  now: () => readonly Picture<string>[]
+  subscribe: (heard: () => void) => () => void
+}
+export type Pictures = readonly Picture<string>[] | LivePictures
+export const picturesNow = (pictures: Pictures): readonly Picture<string>[] => ('now' in pictures ? pictures.now() : pictures)
 
 const STYLES: readonly { look: StairStyle; name: string }[] = [
   { look: 'classic', name: 'White classic' },

@@ -85,7 +85,7 @@ describe('the camera switch (SPEC v14 rule 3)', () => {
   const cameraButtons = (markup: string) =>
     [...markup.matchAll(/<button[^>]*aria-label="(Orbit|Plan|Elevation|Walk)"[^>]*aria-pressed="(true|false)"/g)].map((m) => [m[1], m[2]])
 
-  it('can go icons only: each label is a camera-label, hidden under 1200 px, the name kept as aria-label and title', async () => {
+  it('can go icons only: each label is a camera-label, hidden under 1400 px (v57: until the new top bar), the name kept as aria-label and title', async () => {
     const markup = html(<ActionCluster />)
     const buttons = [...markup.matchAll(/<button[^>]*class="[^"]*camera-button[^"]*"[^>]*>[\s\S]*?<\/button>/g)].map(([button]) => button)
     expect(buttons).toHaveLength(4)
@@ -97,7 +97,7 @@ describe('the camera switch (SPEC v14 rule 3)', () => {
     // The test run leaves CSS out of imports, so the sheet is read as a file (node's fs, typed here: no node types in src).
     const fs = (await import(/* @vite-ignore */ ['node', 'fs'].join(':'))) as { readFileSync: (path: URL, encoding: 'utf8') => string }
     const css = fs.readFileSync(new URL('./hud.css', import.meta.url), 'utf8')
-    expect(css).toMatch(/@media \(max-width: 1199\.98px\) \{\s*\.camera-label \{\s*display: none;/)
+    expect(css).toMatch(/@media \(max-width: 1399\.98px\) \{\s*\.camera-label \{\s*display: none;/)
   })
 
   it('has Orbit, Plan, Elevation and Walk before the cutaway button, Orbit pressed', () => {

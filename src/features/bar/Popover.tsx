@@ -1,7 +1,7 @@
 // v55 (SPEC v55 rules 36, 44 and 53): a button of the bar with a list or a picker beside it, one open at a time.
 import { useEffect, useLayoutEffect, useRef, type FocusEvent, type KeyboardEvent, type ReactNode, type RefObject } from 'react'
 import { layout, thingOutline } from './barLayout'
-import { setMenu, useBar, type BarMenu } from './barStore'
+import { setMenu, useBar } from './barState'
 import { useLeaving } from './leaving'
 import { besidePlace, panelPlace } from './panelPlace'
 
@@ -79,7 +79,8 @@ function Panel({ label, width, opener, children }: PanelProps) {
 }
 
 interface PopoverProps {
-  menu: BarMenu
+  /** which of the bar's lists and pickers it is */
+  menu: string
   /** what the panel is: a short list, or a picker */
   kind: 'menu' | 'dialog'
   /** the button's name */
@@ -144,7 +145,8 @@ const STEPS: Record<string, (at: number, count: number) => number> = {
 
 interface ChoicesProps<Value extends string> {
   label: string
-  value: Value
+  /** null: none of them, for several things that differ */
+  value: Value | null
   choices: readonly { value: Value; label: string }[]
   onPick: (value: Value) => void
 }

@@ -318,7 +318,11 @@ describe('the HUD while viewing', () => {
   const labels = (markup: string) => [...markup.matchAll(/<button[^>]*aria-label="([^"]*)"/g)].map((match) => match[1])
 
   it('offers View beside the editing buttons', () => {
-    expect(labels(html())).toEqual(expect.arrayContaining(['View', 'Undo', 'Add level', 'Select']))
+    const markup = html()
+    expect(labels(markup)).toEqual(expect.arrayContaining(['View', 'Undo', 'Add level']))
+    // v57 (SPEC v57 rule 1): the row is words, and has no Select.
+    expect(markup).toContain('role="toolbar"')
+    expect(markup).toContain('>Room</button>')
   })
 
   it('keeps only the camera switch, view, roofs, blur, grid and the slices', () => {

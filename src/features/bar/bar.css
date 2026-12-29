@@ -1,5 +1,5 @@
-/* v55 (SPEC v55 rules 36 to 53): the bar beside a selected stair, railing or opening, its panels, More and the strip. The cards'
-   cream and sand; nothing here is under 14 px, and every button is 40 px high or more. */
+/* v55 (SPEC v55 rules 36 to 53): the bar beside what is selected, its panels, More, the strip and (v57) the row of names. The
+   cards' cream and sand; nothing here is under 14 px, and every button is 40 px high or more. */
 .hud {
   --bar-in: 0.15s cubic-bezier(0.23, 1, 0.32, 1);
   --bar-out: 0.1s cubic-bezier(0.23, 1, 0.32, 1);
@@ -224,7 +224,8 @@
   font-size: 16px;
 }
 
-@media (max-width: 1599.98px) {
+/* It would run into the row of names. */
+@media (max-width: 1679.98px) {
   .hud .bar-more {
     bottom: var(--above-toolbar);
     max-height: calc(100% - var(--above-toolbar) - 190px);
@@ -348,7 +349,9 @@
   width: 100%;
 }
 
-.bar-look [data-missing] + .picture-name {
+/* The word stands where there is no picture, or where several have not the same. */
+.bar-look [data-missing] + .picture-name,
+.bar-look .picture-name:only-child {
   display: block;
 }
 
@@ -356,7 +359,65 @@
   box-shadow: 0 0 0 3px var(--pop);
 }
 
-/* The strip: one line of pictures in the middle, over the row of tools. */
+/* v57 (SPEC v57 rule 1): the parts of a house in words, all of them in sight from 1280 px on. */
+.toolbar {
+  position: absolute;
+  bottom: var(--edge);
+  left: 50%;
+  translate: -50% 0;
+  max-width: calc(100% - 2 * var(--edge));
+  padding: 6px;
+  border-radius: 18px;
+  background: var(--cream);
+  box-shadow: var(--shadow);
+  font-size: 18px;
+}
+
+.toolbar .side-line {
+  gap: 2px;
+  padding: 0;
+}
+
+.hud .part-name {
+  flex: none;
+  height: 44px;
+  padding: 0 16px;
+  border-radius: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.hud .part-name[aria-pressed='true'] {
+  background: var(--pop-deep);
+  color: var(--cream);
+}
+
+/* Inside the line, which cuts off what stands out of it. */
+.hud .toolbar .part-name:focus-visible {
+  outline-offset: -3px;
+}
+
+.hud .toolbar .part-name[aria-pressed='true']:focus-visible {
+  outline-color: var(--cream);
+}
+
+@media (max-width: 1919.98px) {
+  .toolbar {
+    font-size: 16px;
+  }
+
+  .hud .part-name {
+    padding: 0 14px;
+  }
+}
+
+@media (max-width: 1279.98px) {
+  .hud .part-name {
+    padding: 0 10px;
+  }
+}
+
+/* The strip: one line of pictures in the middle, over the row of names. */
 .strip {
   position: absolute;
   bottom: var(--above-toolbar);
@@ -399,17 +460,66 @@
   color: var(--ink-soft);
 }
 
+/* The names it jumps to, and how much one click takes: they may go on to a line of their own. */
+.strip-head:has(.strip-buttons) {
+  flex-wrap: wrap;
+}
+
+.strip-head:has(.strip-buttons) p {
+  flex-basis: 240px;
+}
+
+.strip-buttons {
+  display: flex;
+  gap: 2px;
+}
+
+.hud .strip-button {
+  min-height: 40px;
+  padding: 0 12px;
+  border-radius: 12px;
+  font-size: 16px;
+}
+
+.hud .strip-button[aria-pressed='true'] {
+  background: var(--sage);
+  font-weight: 600;
+}
+
+/* What is said where no pictures are (HandLine). */
+.hand-line {
+  position: absolute;
+  bottom: var(--above-toolbar);
+  left: 50%;
+  translate: -50% 0;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 52px;
+  max-width: calc(100% - 2 * var(--edge));
+  padding: 6px;
+  border-radius: 18px;
+  background: var(--cream);
+  box-shadow: var(--shadow);
+  font-size: 16px;
+}
+
+.hand-line p {
+  margin: 0;
+  padding: 0 12px;
+}
+
 .strip-close span {
   font-size: 24px;
   line-height: 1;
 }
 
-.strip-view {
+.side-view {
   position: relative;
   min-width: 0;
 }
 
-.strip-line {
+.side-line {
   position: relative;
   display: flex;
   gap: 4px;
@@ -421,6 +531,7 @@
 .hud .picture {
   flex: none;
   display: grid;
+  align-content: start;
   gap: 4px;
   width: 132px;
   padding: 6px;
@@ -434,9 +545,15 @@
   width: 100%;
 }
 
+/* A long one goes on to a second line, and its picture stays level with the others. */
 .picture-name {
-  line-height: 24px;
-  white-space: nowrap;
+  line-height: 20px;
+  text-wrap: balance;
+}
+
+.hud .picture .picture-name {
+  min-height: 24px;
+  padding-top: 2px;
 }
 
 .hud .picture[aria-current='true'] {
@@ -463,19 +580,19 @@
 }
 
 /* There is more that way: the pictures fade out there, and a button goes on. */
-.strip-view[data-before] .strip-line {
+.side-view[data-before] .side-line {
   mask-image: linear-gradient(to right, transparent 32px, #000 88px);
 }
 
-.strip-view[data-after] .strip-line {
+.side-view[data-after] .side-line {
   mask-image: linear-gradient(to left, transparent 32px, #000 88px);
 }
 
-.strip-view[data-before][data-after] .strip-line {
+.side-view[data-before][data-after] .side-line {
   mask-image: linear-gradient(to right, transparent 32px, #000 88px, #000 calc(100% - 88px), transparent calc(100% - 32px));
 }
 
-.hud .strip-page {
+.hud .side-page {
   position: absolute;
   top: 50%;
   translate: 0 -50%;
@@ -488,22 +605,22 @@
   background: var(--sand);
 }
 
-.hud .strip-page[data-way='before'] {
+.hud .side-page[data-way='before'] {
   left: 0;
   rotate: 180deg;
 }
 
-.hud .strip-page[data-way='after'] {
+.hud .side-page[data-way='after'] {
   right: 0;
 }
 
-.strip-page .bar-chevron {
+.side-page .bar-chevron {
   margin: 0 4px 0 0;
   rotate: -45deg;
 }
 
-.hud .strip-view[data-before] [data-way='before'],
-.hud .strip-view[data-after] [data-way='after'] {
+.hud .side-view[data-before] [data-way='before'],
+.hud .side-view[data-after] [data-way='after'] {
   display: grid;
 }
 
@@ -512,6 +629,8 @@
     background: var(--sand);
   }
 
+  .hud .part-name:hover:not([aria-pressed='true']),
+  .hud .strip-button:hover:not([aria-pressed='true']),
   .hud .bar-icon:hover:not(:disabled, [aria-pressed='true']),
   .hud .bar-choice:hover:not([aria-checked='true']) {
     background: var(--sand);
@@ -539,7 +658,8 @@
 .bar[data-spot] .bar-body,
 .bar-more,
 .bar-pop,
-.strip {
+.strip,
+.hand-line {
   animation: bar-fade-in var(--bar-in);
 }
 
@@ -577,7 +697,8 @@
     animation-name: bar-grow;
   }
 
-  .strip {
+  .strip,
+  .hand-line {
     animation-name: strip-rise;
     animation-duration: 0.16s;
   }

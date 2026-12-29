@@ -54,13 +54,13 @@ describe('what opens and closes the strip', () => {
     expect(strip()).toBeNull()
   })
 
-  it("the Select tool's help is left out while it is open with the hand empty, and is back once it is closed", () => {
+  it('with the hand empty there is no card, neither while it is open nor once it is closed (SPEC v57 rule 5)', () => {
     ui().setTool('stair')
     ui().setTool('select')
     expect(strip()).not.toBeNull()
     expect(markup(<OptionsCard />)).toBe('')
     closeStrip()
-    expect(markup(<OptionsCard />)).toContain('to select it')
+    expect(markup(<OptionsCard />)).toBe('')
   })
 
   it('stays for what was just placed, and goes for anything else selected', () => {
@@ -250,7 +250,7 @@ describe('a colour picked by hand (rule 15)', () => {
     for (const look of ['plain', 'classic', 'spiral', 'glass'] as const) pickChange(barThing()!, look)
     expect(house().doc.stairs.s.frame).toEqual(red)
     pickChange(barThing()!, 'plain')
-    expect(coloursOf(house().doc, barThing()!)).toHaveLength(1)
+    expect(coloursOf(house().doc, barThing()!, {})).toHaveLength(1)
   })
 
   it('so is a handrail’s, of a railing through every Plain kind and of an opening', () => {

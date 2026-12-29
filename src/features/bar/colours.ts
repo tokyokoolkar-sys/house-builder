@@ -1,34 +1,34 @@
-// v55 (SPEC v55 rule 44): the colours a thing has, for the bar's round swatches.
-import { railingPart, railingRailPart, railingToolPart, railingToolRailPart, stairFramePart, stairPart, type FinishPart } from '../../core/finishEdit'
-import type { HouseDoc } from '../../core/types'
-import { stairStyleOf } from '../stairStyles/layout'
+// v55 (SPEC v55 rule 44): the colours a thing has, for the bar's round swatches; (SPEC v57 rule 25) several have them together.
+import { shared } from '../../core/editEach'
+import type { FinishPart } from '../../core/finishEdit'
+import type { HouseDoc, Id } from '../../core/types'
 import type { BarThing } from './barThing'
+import { thingRecord } from './kinds'
+import type { Colour } from './kinds/record'
 
-export interface Colour {
-  menu: 'wood' | 'frame'
-  /** what wears it */
-  label: string
-  part: FinishPart
+/** One picker for the same colour of several: it shows the last one's, and a pick is given to each by itself (FinishPart.each). */
+function together(colours: readonly Colour[]): SharedColour {
+  const last = colours[colours.length - 1]
+  const parts = colours.map(({ part }) => part)
+  const part: FinishPart = {
+    ...last.part,
+    each: parts,
+    write: (draft, finish) => parts.forEach((one) => one.write(draft, finish)),
+    mixed: (doc) => parts.some((one) => one.mixed?.(doc) === true) || shared(parts, (one) => one.read(doc)).mixed,
+  }
+  return { ...last, part, parts }
 }
 
-/** Its wood and its frame in a style, one in Plain; none for a screen, whose pattern is its own, nor for an opening without a railing. */
-export function coloursOf(doc: HouseDoc, { kind, id }: Pick<BarThing, 'kind' | 'id'>): Colour[] {
-  if (kind === 'stair') {
-    const stair = Object.hasOwn(doc.stairs, id) ? doc.stairs[id] : undefined
-    if (!stair) return []
-    if (!stairStyleOf(stair)) return [{ menu: 'wood', label: 'Stair', part: stairPart(id) }]
-    return [
-      { menu: 'wood', label: 'Steps and handrail', part: stairPart(id) },
-      { menu: 'frame', label: 'Frame', part: stairFramePart(id) },
-    ]
-  }
-  const railing = kind === 'railing' && Object.hasOwn(doc.railings, id) ? doc.railings[id] : undefined
-  const hole = kind === 'void' && Object.hasOwn(doc.voids, id) ? doc.voids[id] : undefined
-  if (railing ? railing.kind === 'screen' : !hole?.railing) return []
-  const [frame, rail] = railing ? [railingToolPart(id), railingToolRailPart(id)] : [railingPart(id), railingRailPart(id)]
-  if (!(railing ? railing.style : hole?.railingStyle)) return [{ menu: 'frame', label: 'Railing', part: frame }]
-  return [
-    { menu: 'wood', label: 'Handrail', part: rail },
-    { menu: 'frame', label: 'Frame', part: frame },
-  ]
+/** `parts`: each one's own, where several share it. */
+export interface SharedColour extends Colour {
+  parts?: readonly FinishPart[]
+}
+
+/** `sides`: the side one sees of each, for a kind whose colours go by that (sides.ts). */
+export function coloursOf(doc: HouseDoc, { kind, id, ids }: Pick<BarThing, 'kind' | 'id' | 'ids'>, sides: Readonly<Record<Id, string>>): SharedColour[] {
+  const colours = thingRecord(kind)?.colours
+  if (!colours) return []
+  if (!ids) return colours(doc, id, sides[id])
+  const all = ids.flatMap((one) => colours(doc, one, sides[one]))
+  return [...new Set(all.map(({ menu }) => menu))].map((menu) => together(all.filter((colour) => colour.menu === menu)))
 }

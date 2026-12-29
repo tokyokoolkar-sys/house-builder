@@ -4,8 +4,6 @@
 import { useFrame, useThree } from '@react-three/fiber'
 import { useEffect, useRef } from 'react'
 import { Mesh, Vector3, type Camera, type Material, type Object3D } from 'three'
-import { floorOutline } from '../floors/floorOutline'
-import { levelBase } from '../../core/levels'
 import { clickSlop } from '../../core/pointer'
 import { useHouse } from '../../core/store'
 import { useUI } from '../../core/ui'
@@ -16,7 +14,9 @@ import { barElement, giveOutline, layout, setDocked } from './barLayout'
 import { barPlace, type BarSpot, type ScreenRect } from './barPlace'
 import { closeStrip, useBar } from './barStore'
 import { barThing } from './barThing'
+import { thingRecord } from './kinds'
 import { outermost } from './outermost'
+import { seeSides } from './sides'
 import type { ScreenPoint } from './panelPlace'
 
 /** The frames after a change at which the points are found again: meshes and arrows follow the house by a frame or more. */
@@ -49,11 +49,16 @@ function ringPoints(): Vector3[] {
 
 function extentOf(scene: Object3D): Extent {
   const { doc } = useHouse.getState()
-  const { selection, selected } = useUI.getState()
-  const extent: Extent = { points: outermost(meshesOf(scene, doc, selection ? [selection] : selected)), handles: [], ring: ringPoints() }
-  // An opening is no mesh: its outline counts, for one without a railing too.
-  const hole = selection?.kind === 'void' && !selectionHidden(selection) ? doc.voids[selection.id] : undefined
-  if (hole) for (const { x, z } of floorOutline(hole)) extent.points.push(new Vector3(x, levelBase(doc, hole.levelId), z))
+  const thing = barThing()
+  const held = thingRecord(thing?.kind)?.held
+  const selected = held ? [] : useUI.getState().selected
+  const extent: Extent = { points: outermost(meshesOf(scene, doc, selected)), handles: [], ring: held ? [] : ringPoints() }
+  if (held) for (const { x, y, z } of thingRecord(thing!.kind)?.outline?.(doc, thing!.id) ?? []) extent.points.push(new Vector3(x, y, z))
+  // What no mesh shows counts too: the outline of an opening.
+  for (const one of selected) {
+    const outline = thingRecord(one.kind)?.outline
+    if (outline && !selectionHidden(one)) for (const { x, y, z } of outline(doc, one.id)) extent.points.push(new Vector3(x, y, z))
+  }
   // Where two arrows come too close one is left out for as long as they do. It counts all the same: it can be back any frame.
   scene.traverse((object) => void (isHandle(object) && extent.handles.push(object)))
   return extent
@@ -140,7 +145,9 @@ export function BarTracker() {
     const own = now.current
     const element = barElement()
     if (element !== own.element) Object.assign(own, { element, extent: null, since: 0, spot: null, moved: '', press: null, away: false })
-    if (!element || layout.bar.width === 0 || !barThing()) return
+    const thing = barThing()
+    seeSides(useHouse.getState().doc, thing, camera.position)
+    if (!element || layout.bar.width === 0 || !thing) return
     own.since += 1
     if (LOOKS.includes(own.since)) own.extent = extentOf(scene)
     // A thing placed this moment is not drawn yet: the bar waits for it rather than show in the wrong place first.

@@ -145,7 +145,7 @@ describe('More of a railing and of an opening', () => {
 })
 
 describe('the colours (rule 44)', () => {
-  const of = (doc: HouseDoc, { kind, id }: Selection) => coloursOf(doc, { kind: kind as 'stair' | 'railing' | 'void', id }).map(({ label }) => label)
+  const of = (doc: HouseDoc, { kind, id }: Selection) => coloursOf(doc, { kind: kind as 'stair' | 'railing' | 'void', id }, {}).map(({ label }) => label)
 
   it('are two in a style and one in Plain', () => {
     expect(of(barHouse(), stair)).toEqual(['Stair'])
