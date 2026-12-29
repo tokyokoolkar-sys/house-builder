@@ -104,7 +104,7 @@ describe('what goes with the bar', () => {
     setMore(true)
     useBar.setState({ strip: { mode: 'change', kind: 'railing' } })
     unlink('F')
-    expect(barThing()).toBeNull()
+    expect(barThing()).toMatchObject({ kind: 'railing', count: 3, ids: ['x', 'y', 'z'] })
     expect(useBar.getState()).toMatchObject({ more: false, strip: null, menu: null })
   })
 

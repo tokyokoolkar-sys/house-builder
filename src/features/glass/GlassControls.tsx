@@ -1,8 +1,10 @@
 // The Glass group on a selected opening's card (fill glass) and a selected glass railing's card (SPEC v21 rules U1, U2):
 // pattern, size, tint and frost. One change is one commit, made by the caller.
 import { GLASS_PATTERNS, GLASS_TINTS } from '../../core/constants'
+import { patched } from '../../core/editEach'
 import type { Glass, GlassPattern, GlassTint } from '../../core/types'
 import { NumberField, OptionButton, OptionGroup } from '../../hud/controls'
+import { MIXED } from '../bar/mixed'
 import { metresOf, rectangularOf, squareOf } from './blockChoice'
 import { GLASS_TINT_COLOR } from './tints'
 
@@ -19,21 +21,26 @@ const millimetres = (metres: number) => Math.round(metres * 1000)
 
 interface GlassControlsProps {
   glass: Glass
-  /** the whole glass as asked for; the caller makes the one commit */
-  onChange: (glass: Glass) => void
+  /** the whole glass as asked for, and of it what was pressed; the caller makes the one commit */
+  onChange: (glass: Glass, patch: Partial<Glass>) => void
+  /** v57 (SPEC v57 rule 25): the fields in which several differ, of which `glass` is one's */
+  mixed?: ReadonlySet<keyof Glass>
 }
 
-export function GlassControls({ glass, onChange }: GlassControlsProps) {
+export function GlassControls({ glass, onChange, mixed }: GlassControlsProps) {
+  const change = (patch: Partial<Glass>) => onChange(patched(glass, patch), patch)
+  const differs = (field: keyof Glass) => mixed?.has(field) === true
   // The block grid (v24) is read only with the Blocks pattern; the card shows its fields only then.
   const block = glass.pattern === 'blocks' ? glass.block : undefined
   return (
     <>
       <OptionGroup label="Pattern">
         {GLASS_PATTERNS.map((pattern) => (
-          <OptionButton key={pattern} selected={glass.pattern === pattern} onClick={() => onChange({ ...glass, pattern })}>
+          <OptionButton key={pattern} selected={!differs('pattern') && glass.pattern === pattern} onClick={() => change({ pattern })}>
             {PATTERN_LABELS[pattern]}
           </OptionButton>
         ))}
+        {differs('pattern') ? <span>{MIXED}</span> : null}
       </OptionGroup>
       {glass.pattern !== 'none' && !block ? (
         <OptionGroup label="Size">
@@ -42,18 +49,20 @@ export function GlassControls({ glass, onChange }: GlassControlsProps) {
             value={centimetres(glass.size)}
             rule={SIZE_CM}
             format={(cm) => `${cm} cm`}
-            onCommit={(cm) => onChange({ ...glass, size: Number((cm / 100).toFixed(6)) })}
+            mixed={differs('size')}
+            onCommit={(cm) => change({ size: Number((cm / 100).toFixed(6)) })}
           />
         </OptionGroup>
       ) : null}
       {glass.pattern === 'blocks' ? (
         <OptionGroup label="Block">
-          <OptionButton selected={!block} onClick={() => onChange(squareOf(glass))}>
+          <OptionButton selected={!differs('block') && !block} onClick={() => onChange(squareOf(glass), { block: undefined })}>
             Square
           </OptionButton>
-          <OptionButton selected={!!block} onClick={() => onChange(block ? glass : rectangularOf(glass))}>
+          <OptionButton selected={!differs('block') && !!block} onClick={() => change({ block: block ?? rectangularOf(glass).block })}>
             Rectangular
           </OptionButton>
+          {differs('block') ? <span>{MIXED}</span> : null}
         </OptionGroup>
       ) : null}
       {block ? (
@@ -64,7 +73,8 @@ export function GlassControls({ glass, onChange }: GlassControlsProps) {
               value={millimetres(block.w)}
               rule={BLOCK_SIDE_MM}
               format={(mm) => `${mm} mm`}
-              onCommit={(mm) => onChange({ ...glass, block: { ...block, w: metresOf(mm) } })}
+              mixed={differs('block')}
+              onCommit={(mm) => change({ block: { ...block, w: metresOf(mm) } })}
             />
           </OptionGroup>
           <OptionGroup label="Height">
@@ -73,7 +83,8 @@ export function GlassControls({ glass, onChange }: GlassControlsProps) {
               value={millimetres(block.h)}
               rule={BLOCK_SIDE_MM}
               format={(mm) => `${mm} mm`}
-              onCommit={(mm) => onChange({ ...glass, block: { ...block, h: metresOf(mm) } })}
+              mixed={differs('block')}
+              onCommit={(mm) => change({ block: { ...block, h: metresOf(mm) } })}
             />
           </OptionGroup>
           <OptionGroup label="Joint">
@@ -82,17 +93,19 @@ export function GlassControls({ glass, onChange }: GlassControlsProps) {
               value={millimetres(block.joint)}
               rule={JOINT_MM}
               format={(mm) => `${mm} mm`}
-              onCommit={(mm) => onChange({ ...glass, block: { ...block, joint: metresOf(mm) } })}
+              mixed={differs('block')}
+              onCommit={(mm) => change({ block: { ...block, joint: metresOf(mm) } })}
             />
           </OptionGroup>
         </>
       ) : null}
       <OptionGroup label="Tint">
         {GLASS_TINTS.map((tint) => (
-          <OptionButton key={tint} selected={glass.tint === tint} swatch={GLASS_TINT_COLOR[tint]} onClick={() => onChange({ ...glass, tint })}>
+          <OptionButton key={tint} selected={!differs('tint') && glass.tint === tint} swatch={GLASS_TINT_COLOR[tint]} onClick={() => change({ tint })}>
             {TINT_LABELS[tint]}
           </OptionButton>
         ))}
+        {differs('tint') ? <span>{MIXED}</span> : null}
       </OptionGroup>
       <OptionGroup label="Frosted">
         <NumberField
@@ -100,7 +113,8 @@ export function GlassControls({ glass, onChange }: GlassControlsProps) {
           value={glass.roughness}
           rule={FROST}
           format={(value) => value.toFixed(2)}
-          onCommit={(roughness) => onChange({ ...glass, roughness })}
+          mixed={differs('roughness')}
+          onCommit={(roughness) => change({ roughness })}
         />
       </OptionGroup>
     </>

@@ -1,38 +1,29 @@
-// v55 (SPEC v55 rule 36): the bar beside one selected stair, railing or opening in a floor: what it is, what can be done with
-// it, and what it says. BarTracker keeps it beside its thing.
+// v55 (SPEC v55 rule 36): the bar beside what is selected, one thing or (SPEC v57 rule 24) several of one kind: what it is, what can
+// be done with it, and what it says. What a kind has of its own is in its record (kinds). BarTracker keeps it beside its thing.
 import { useEffect, useMemo, useRef, type ReactNode } from 'react'
-import { usePlacing, cancelPlacing, canTurn, turnSelection } from '../../core/groupActions'
+import { usePlacing, cancelPlacing, canTurn, mirrorGroup, turnSelection } from '../../core/groupActions'
 import { duplicate } from '../../core/clipboard'
 import { useHouse } from '../../core/store'
-import type { Id, Stair } from '../../core/types'
 import { useEditing, useUI } from '../../core/ui'
 import { selectionHidden, selectionLocked, toggleHidden, toggleLocked } from '../../core/visibility'
 import { EyeOffIcon, LockIcon } from '../../hud/CardRow'
 import { Icon } from '../../hud/Icon'
-import { useFollowerOf } from '../follow/useFollower'
-import { setStairHandrail } from '../stairs/stairEdit'
-import { stairProblem } from '../stairs/stairRules'
 import { measured } from './barLayout'
 import { setMenu, setMore, toggleChange, useBar } from './barStore'
-import { BAR_NAMES, useBarThing, type BarThing } from './barThing'
+import { nameOfThing, thisThing, useBarThing, type BarThing } from './barThing'
+import { thingRecord } from './kinds'
+import { everyOf } from './kinds/record'
 import { useLeaving } from './leaving'
 import { Look } from './Look'
-import { pictureOf, STAYS_SCREEN, thingLook } from './looks'
-import { Choices, Popover } from './Popover'
+import { boundThing, thingLook, thingPictures } from './looks'
+import { MIXED } from './mixed'
 import { Swatches } from './Swatches'
 import './bar.css'
 
-const HANDRAILS = [
-  { value: 'auto', label: 'By itself' },
-  { value: 'none', label: 'None' },
-  { value: 'left', label: 'Left' },
-  { value: 'right', label: 'Right' },
-  { value: 'both', label: 'Both' },
-] as const
-
 interface IconButtonProps {
   label: string
-  keys: string
+  /** none for what has no key */
+  keys?: string
   pressed?: boolean
   disabled?: boolean
   onClick: () => void
@@ -41,14 +32,14 @@ interface IconButtonProps {
 
 function IconButton({ label, keys, pressed, disabled, onClick, children }: IconButtonProps) {
   return (
-    <button type="button" className="bar-icon" aria-label={label} title={`${label} (${keys})`} aria-pressed={pressed} disabled={disabled} onClick={onClick}>
+    <button type="button" className="bar-icon" aria-label={label} title={keys ? `${label} (${keys})` : label} aria-pressed={pressed} disabled={disabled} onClick={onClick}>
       {children}
     </button>
   )
 }
 
 /** The first card rows of every other thing (hud/CardRow), as icons. */
-function Actions() {
+function Actions({ turns, several }: { turns: boolean; several: boolean }) {
   const doc = useHouse((s) => s.doc)
   const selected = useUI((s) => s.selected)
   // What follows another turns with it.
@@ -57,16 +48,34 @@ function Actions() {
   const locked = selected.length > 0 && selected.every((one) => selectionLocked(one))
   return (
     <div className="bar-icons">
-      <IconButton label="Turn left" keys="Shift+R" disabled={!turnable} onClick={() => void turnSelection('left')}>
-        <Icon>
-          <path d="M3.5 12a8.5 8.5 0 1 0 2.6-6.1L3.5 8.5M3.5 3.5v5h5" />
-        </Icon>
-      </IconButton>
-      <IconButton label="Turn right" keys="R" disabled={!turnable} onClick={() => void turnSelection('right')}>
-        <Icon>
-          <path d="M20.5 12a8.5 8.5 0 1 1-2.6-6.1l2.6 2.6M20.5 3.5v5h-5" />
-        </Icon>
-      </IconButton>
+      {turns ? (
+        <>
+          <IconButton label="Turn left" keys="Shift+R" disabled={!turnable} onClick={() => void turnSelection('left')}>
+            <Icon>
+              <path d="M3.5 12a8.5 8.5 0 1 0 2.6-6.1L3.5 8.5M3.5 3.5v5h5" />
+            </Icon>
+          </IconButton>
+          <IconButton label="Turn right" keys="R" disabled={!turnable} onClick={() => void turnSelection('right')}>
+            <Icon>
+              <path d="M20.5 12a8.5 8.5 0 1 1-2.6-6.1l2.6 2.6M20.5 3.5v5h-5" />
+            </Icon>
+          </IconButton>
+        </>
+      ) : null}
+      {several ? (
+        <>
+          <IconButton label="Mirror left to right" onClick={() => void mirrorGroup('x')}>
+            <Icon>
+              <path d="M12 3.5v17M8.5 7 3 17.5h5.5zM15.5 7 21 17.5h-5.5z" />
+            </Icon>
+          </IconButton>
+          <IconButton label="Mirror front to back" onClick={() => void mirrorGroup('z')}>
+            <Icon>
+              <path d="M3.5 12h17M7 8.5 17.5 3v5.5zM7 15.5 17.5 21v-5.5z" />
+            </Icon>
+          </IconButton>
+        </>
+      ) : null}
       <IconButton label="Duplicate" keys="Ctrl+D" onClick={duplicate}>
         <Icon>
           <rect x="9" y="9" width="11.5" height="11.5" rx="2" />
@@ -90,63 +99,44 @@ function Actions() {
 
 /** How it looks, small; it opens the pictures to change that (rule 38). */
 function SmallPicture({ thing }: { thing: BarThing }) {
-  const { kind, id } = thing
-  const look = useHouse((s) => thingLook(s.doc, thing))
-  const follows = useFollowerOf('railing', kind === 'railing' ? id : undefined) !== undefined
+  const { kind } = thing
+  const doc = useHouse((s) => s.doc)
+  const { value, mixed } = useMemo(() => thingLook(doc, thing), [doc, thing])
+  const bound = useMemo(() => boundThing(doc, thing), [doc, thing])
   const open = useBar((s) => s.strip?.mode === 'change' && s.strip.kind === kind)
-  const picture = look === null ? undefined : pictureOf(kind, look)
+  const picture = value === null ? undefined : thingPictures(doc, thing).find(({ look }) => look === value)
   // A copy in a repeat is as its original is.
   if (!picture) return null
-  const title = `Change this ${BAR_NAMES[kind].toLowerCase()}`
+  const name = mixed ? MIXED : picture.name
+  const what = thisThing(doc, thing)
   return (
     <button
       type="button"
       className="bar-look"
-      aria-label={`${picture.name}. ${follows ? STAYS_SCREEN : title}`}
-      title={follows ? STAYS_SCREEN : `${picture.name}: ${title.toLowerCase()}`}
+      aria-label={`${name}. ${bound ?? `Change ${what}`}`}
+      title={bound ?? `${name}: change ${what}`}
       aria-expanded={open}
-      disabled={follows}
+      disabled={bound !== null}
       onClick={() => toggleChange(kind)}
     >
       <Look file={picture.file} />
-      <span className="picture-name">{picture.name}</span>
+      <span className="picture-name">{name}</span>
     </button>
   )
 }
 
-function Handrail({ stair }: { stair: Stair }) {
-  const value = stair.handrail ?? 'none'
-  const { label } = HANDRAILS.find((choice) => choice.value === value)!
-  return (
-    <Popover
-      menu="handrail"
-      kind="menu"
-      label={`Handrail: ${label}`}
-      className="bar-button"
-      width={200}
-      face={
-        <>
-          <span>
-            Handrail: <b>{label}</b>
-          </span>
-          <span className="bar-chevron" aria-hidden="true" />
-        </>
-      }
-    >
-      <Choices label="Handrail" value={value} choices={HANDRAILS} onPick={(next) => setStairHandrail(stair.id, next)} />
-    </Popover>
-  )
-}
-
-/** Why a stair is red (SPEC v55 rules 34 and 37): what was put or changed round it since can leave it nowhere to stand. */
-function Problem({ id }: { id: Id }) {
+/** What is wrong with it, each thing once. */
+function Problems({ thing }: { thing: BarThing }) {
   const doc = useHouse((s) => s.doc)
-  const problem = useMemo(() => (Object.hasOwn(doc.stairs, id) ? stairProblem(doc, doc.stairs[id]) : null), [doc, id])
-  return problem ? (
-    <p className="bar-problem" role="alert">
+  const problems = useMemo(() => {
+    const { problem } = thingRecord(thing.kind)!
+    return problem ? [...new Set(everyOf(thing).map((id) => problem(doc, id)))].filter((one) => one !== null) : []
+  }, [doc, thing])
+  return problems.map((problem) => (
+    <p key={problem} className="bar-problem" role="alert">
       {problem}
     </p>
-  ) : null
+  ))
 }
 
 /** The line under the bar: what it has to say, and nothing most of the time. */
@@ -156,7 +146,7 @@ function Line({ thing }: { thing: BarThing }) {
   return (
     <div className="bar-line">
       {editing ? <p>Edit mode · Tab to leave</p> : null}
-      {thing.kind === 'stair' ? <Problem id={thing.id} /> : null}
+      <Problems thing={thing} />
       {/* A copy being placed is given up here by a finger, as Esc does. */}
       {placing ? (
         <button type="button" className="bar-button" aria-label="Cancel placing" title="Cancel placing (Esc)" onClick={() => cancelPlacing()}>
@@ -177,8 +167,9 @@ function MoreButton() {
 }
 
 function Bar({ thing }: { thing: BarThing }) {
-  const { kind, id, count } = thing
-  const stair = useHouse((s) => (kind === 'stair' && Object.hasOwn(s.doc.stairs, id) ? s.doc.stairs[id] : undefined))
+  const { Also, turns } = thingRecord(thing.kind)!
+  const name = useHouse((s) => nameOfThing(s.doc, thing))
+  const label = useHouse((s) => nameOfThing(s.doc, thing.ids ? thing : { ...thing, count: 1 }))
   const place = useRef<HTMLDivElement>(null)
   useLeaving(place)
   useEffect(() => {
@@ -188,15 +179,14 @@ function Bar({ thing }: { thing: BarThing }) {
       setMenu(null)
     }
   }, [])
-  const name = BAR_NAMES[kind]
   return (
-    <div ref={place} className="bar" role="group" aria-label={name}>
+    <div ref={place} className="bar" role="group" aria-label={label}>
       <div className="bar-body">
         <div className="bar-row">
-          <strong className="bar-name">{count > 1 ? `${name} · ${count}` : name}</strong>
+          <strong className="bar-name">{name}</strong>
           <SmallPicture thing={thing} />
-          <Actions />
-          {stair ? <Handrail stair={stair} /> : null}
+          <Actions turns={turns !== false} several={thing.ids !== undefined} />
+          {Also ? <Also id={thing.id} ids={thing.ids} /> : null}
           <Swatches thing={thing} />
           <MoreButton />
         </div>

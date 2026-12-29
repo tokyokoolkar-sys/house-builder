@@ -5,8 +5,6 @@ import { useFrame, useThree } from '@react-three/fiber'
 import { useEffect, useRef } from 'react'
 import { Mesh, Vector3, type Camera, type Material, type Object3D } from 'three'
 import { unfollowed } from '../follow/group'
-import { floorOutline } from '../floors/floorOutline'
-import { levelBase } from '../../core/levels'
 import { clickSlop } from '../../core/pointer'
 import { useHouse } from '../../core/store'
 import type { HouseDoc } from '../../core/types'
@@ -19,6 +17,7 @@ import { barElement, giveOutline, layout, setDocked } from './barLayout'
 import { barPlace, type BarSpot, type ScreenRect } from './barPlace'
 import { closeStrip, useBar } from './barStore'
 import { barThing } from './barThing'
+import { thingRecord } from './kinds'
 import { outermost } from './outermost'
 import type { ScreenPoint } from './panelPlace'
 
@@ -54,11 +53,13 @@ function ringPoints(doc: HouseDoc): Vector3[] {
 
 function extentOf(scene: Object3D): Extent {
   const { doc } = useHouse.getState()
-  const { selection, selected } = useUI.getState()
-  const extent: Extent = { points: outermost(meshesOf(scene, doc, selection ? [selection] : selected)), handles: [], ring: ringPoints(doc) }
-  // An opening is no mesh: its outline counts, for one without a railing too.
-  const hole = selection?.kind === 'void' && !selectionHidden(selection) ? doc.voids[selection.id] : undefined
-  if (hole) for (const { x, z } of floorOutline(hole)) extent.points.push(new Vector3(x, levelBase(doc, hole.levelId), z))
+  const { selected } = useUI.getState()
+  const extent: Extent = { points: outermost(meshesOf(scene, doc, selected)), handles: [], ring: ringPoints(doc) }
+  // What no mesh shows counts too: the outline of an opening.
+  for (const one of selected) {
+    const outline = thingRecord(one.kind)?.outline
+    if (outline && !selectionHidden(one)) for (const { x, y, z } of outline(doc, one.id)) extent.points.push(new Vector3(x, y, z))
+  }
   // Where two arrows come too close one is left out for as long as they do. It counts all the same: it can be back any frame.
   scene.traverse((object) => void (isHandle(object) && extent.handles.push(object)))
   return extent

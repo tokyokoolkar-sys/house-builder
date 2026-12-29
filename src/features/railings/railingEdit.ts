@@ -1,5 +1,6 @@
 // v15 track R: the one-commit changes a railing takes, from its tool, its card and its button. Plain functions, so the
 // components beside them export components only.
+import { editEach, given, type Given, type Ids } from '../../core/editEach'
 import { useHouse } from '../../core/store'
 import type { Glass, HouseDoc, Id, Railing, RailingKind, Vec2 } from '../../core/types'
 import { useUI } from '../../core/ui'
@@ -14,6 +15,7 @@ import { hasScreenLength } from './screen/screenFace'
 import type { RailingAlong } from '../../core/types'
 import { alongEdge } from './railingFollow'
 import { sameEdge, type EdgeCandidate } from './railingEdges'
+import { followerOfSelection } from '../follow/group'
 
 /** A railing with this look and height; null for a screen too short to stand (v36 E2 review). */
 export function newRailing(id: Id, { levelId, base }: Pick<EdgeCandidate, 'levelId' | 'base'>, nodes: Vec2[], { look, height }: RailingSettings): Railing | null {
@@ -66,42 +68,40 @@ export function addEdgeRailing(along: RailingAlong): boolean {
   return true
 }
 
-/** Commits a changed railing, and the tool's next takes after it (rememberRailing); none when it is the same, nor (v36 E2 review) a screen with no length to it, which nobody could pick. */
-function save(label: string, next: Railing): void {
-  const { doc, commit } = useHouse.getState()
-  const current = doc.railings[next.id]
-  if (JSON.stringify(next) === JSON.stringify(current)) return
-  if (next.kind === 'screen' && current.kind !== 'screen' && !hasScreenLength(current.nodes)) return
-  commit(label, (draft) => void (draft.railings[next.id] = next))
-  rememberRailing(next)
+/** v55 (SPEC v55 rule 42): why no picture changes one that is made by what it follows. */
+export const STAYS_SCREEN = 'It follows another part, so it stays a Screen'
+
+/** Commits each changed railing, and the tool's next takes after the last (rememberRailing); none when it is the same, nor (v36 E2 review) a screen with no length to it, which nobody could pick. */
+function edit(label: string, ids: Ids, to: (railing: Railing, doc: HouseDoc) => Railing | string): void {
+  const last = editEach(label, 'railing', ids, (railing, doc) => {
+    const next = to(railing, doc)
+    return typeof next !== 'string' && next.kind === 'screen' && railing.kind !== 'screen' && !hasScreenLength(railing.nodes) ? railing : next
+  }).at(-1)
+  if (last) rememberRailing(last)
 }
 
 /** v55 (SPEC v55 rule 39): another picture picked for a railing: one commit. */
-export function setRailingLook(id: Id, look: RailingLook): void {
-  const current = useHouse.getState().doc.railings[id]
-  if (current) save('Style', withLook(current, look))
-}
+export const setRailingLook = (ids: Ids, look: RailingLook): void => edit('Style', ids, (railing, doc) => (followerOfSelection(doc, { kind: 'railing', id: railing.id }) ? STAYS_SCREEN : withLook(railing, look)))
 
 /** One commit per change of a railing's kind, which is Plain then, or of its height, held to what its kind may be. */
-export function editRailing(id: Id, patch: { kind?: RailingKind; height?: number }): void {
-  const current = useHouse.getState().doc.railings[id]
-  if (!current) return
-  const next = patch.kind ? withLook(current, `plain-${patch.kind}`) : current
-  save('Edit railing', { ...next, height: heldRailingHeight(patch.height ?? current.height, next.kind) })
+export function editRailing(ids: Ids, patch: { kind?: RailingKind; height?: Given<number> }): void {
+  edit('Edit railing', ids, (railing) => {
+    const next = patch.kind ? withLook(railing, `plain-${patch.kind}`) : railing
+    return { ...next, height: heldRailingHeight(patch.height === undefined ? railing.height : given(patch.height, railing.height), next.kind) }
+  })
 }
 
 /** v55 (SPEC v55 rule 47): its height as an arrow left it, one commit. */
-export function setRailingHeight(id: Id, height: number): void {
-  const current = useHouse.getState().doc.railings[id]
-  if (current) save('Change railing height', { ...current, height: heldRailingHeight(height, current.kind) })
-}
+export const setRailingHeight = (id: Id, height: number): void =>
+  edit('Change railing height', id, (railing) => ({ ...railing, height: heldRailingHeight(height, railing.kind) }))
 
 /** The glass of a selected glass railing (SPEC v21 rule U2): one commit, "Glass", or none when it is the same. */
-export function editRailingGlass(id: Id, glass: Glass): void {
-  const { doc, commit } = useHouse.getState()
-  const railing = doc.railings[id]
-  if (!railing || sameGlass(glassOfItem(railing), glass)) return
-  commit('Glass', (draft) => void (draft.railings[id].glass = { ...glass }))
+export function editRailingGlass(ids: Ids, glass: Glass | ((own: Glass) => Glass)): void {
+  editEach('Glass', 'railing', ids, (railing) => {
+    const own = glassOfItem(railing)
+    const next = typeof glass === 'function' ? glass(own) : glass
+    return sameGlass(own, next) ? railing : { ...railing, glass: { ...next } }
+  })
 }
 
 export const NO_FREE_EDGE = 'Every edge already has a railing or a wall'

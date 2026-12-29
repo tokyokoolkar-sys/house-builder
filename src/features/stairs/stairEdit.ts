@@ -1,16 +1,16 @@
 // The one-commit changes to stairs that a click or a card makes. Each is checked against the doc as it is now.
 import { STAIR_GOING_MAX, STAIR_GOING_MIN, STAIR_GOING_STEP, STAIR_TREAD } from '../../core/constants'
+import { editEach, given, type Given, type Ids } from '../../core/editEach'
 import { stairRise } from '../../core/levels'
 import { isBent, stairBends, stairKind, stairSplit, withBends } from '../../core/stairs'
 import { useHouse } from '../../core/store'
 import { styledStair } from '../../core/stairStyles'
 import type { HouseDoc, Id, Side, Stair, StairBend, StairKind, StairStyle } from '../../core/types'
-import { useUI } from '../../core/ui'
 import { stairLookOf, type StairLook } from '../bar/pictures'
 import { withStanding } from './landing'
 import { STAIR_REFUSED, stairProblem } from './stairRules'
 import { rememberStair } from './stairSettings'
-import { STAIR_NO_FOOTING, withClimb, withHeadKept } from './stairShape'
+import { highestClimb, STAIR_NO_FOOTING, withClimb, withHeadKept } from './stairShape'
 
 /** Commits a stair as it now is. v55 (SPEC v55 rule 35): the tool's next stair takes after it. */
 function save(label: string, stair: Stair): void {
@@ -35,41 +35,35 @@ export function saveShaped(stair: Stair): void {
   if (JSON.stringify(stair) !== JSON.stringify(useHouse.getState().doc.stairs[stair.id])) save('Edit stair', stair)
 }
 
-/** Says why a stair was not changed. v55: one with `bends` can be refused for its own shape, so it is told which rule. */
-const refuse = (stair: Stair, problem: string) => useUI.getState().toast(isBent(stair) ? problem : STAIR_REFUSED)
+const same = (a: Stair, b: Stair) => JSON.stringify(a) === JSON.stringify(b)
 
-/** Commits a changed copy of a stair, or says why not. */
-function change(id: Id, patch: (stair: Stair) => Partial<Stair>): void {
-  const { doc } = useHouse.getState()
-  const current = doc.stairs[id]
-  if (!current) return
-  const next: Stair = { ...current, ...patch(current) }
-  if (JSON.stringify(next) === JSON.stringify(current)) return
-  const problem = stairProblem(doc, next)
-  if (problem) {
-    refuse(next, problem)
-    return
-  }
-  save('Edit stair', next)
+/** v57: one commit that changes each of these stairs, or says why not; the tool's next stair takes after the last of them. */
+function edit(label: string, ids: Ids, to: (stair: Stair, doc: HouseDoc) => Stair | string): void {
+  const last = editEach(label, 'stair', ids, to).at(-1)
+  if (last) rememberStair(last)
 }
 
-export const editStairWidth = (id: Id, width: number) => change(id, () => ({ width }))
+/** The stair as it would be, or why it was not changed. v55: one with `bends` can be refused for its own shape, so it is told which rule. */
+function allowed(doc: HouseDoc, current: Stair, next: Stair): Stair | string {
+  if (same(next, current)) return current
+  const problem = stairProblem(doc, next)
+  return problem ? (isBent(next) ? problem : STAIR_REFUSED) : next
+}
+
+/** Commits a changed copy of each stair, or says why not. */
+const change = (ids: Ids, patch: (stair: Stair) => Partial<Stair>): void => edit('Edit stair', ids, (stair, doc) => allowed(doc, stair, { ...stair, ...patch(stair) }))
+
+export const editStairWidth = (ids: Ids, width: Given<number>) => change(ids, (stair) => ({ width: given(width, stair.width) }))
+
+/** A stair of another shape with its head kept, or why it cannot be. */
+function reshaped(doc: HouseDoc, current: Stair, shaped: Stair): Stair | string {
+  if (same(shaped, current)) return current
+  const next = withHeadKept(doc, current, shaped)
+  return next ? (stairProblem(doc, next) ?? next) : STAIR_NO_FOOTING
+}
 
 /** Commits a stair of another shape with its head kept, or says why not. */
-function reshape(id: Id, shape: (stair: Stair, height: number) => Stair): void {
-  const { doc } = useHouse.getState()
-  const current = doc.stairs[id]
-  if (!current) return
-  const shaped = shape(current, stairRise(doc, current))
-  if (JSON.stringify(shaped) === JSON.stringify(current)) return
-  const next = withHeadKept(doc, current, shaped)
-  const problem = next ? stairProblem(doc, next) : STAIR_NO_FOOTING
-  if (!next || problem) {
-    useUI.getState().toast(problem ?? STAIR_NO_FOOTING)
-    return
-  }
-  save('Edit stair', next)
-}
+const reshape = (ids: Ids, shape: (stair: Stair, height: number) => Stair): void => edit('Edit stair', ids, (stair, doc) => reshaped(doc, stair, shape(stair, stairRise(doc, stair))))
 
 /** v55 (SPEC v55 rules 1, 2, 9): the stair shaped by these landings, its head where it was; one commit, or the reason it cannot. */
 export const editStairBends = (id: Id, bends: StairBend[]) => reshape(id, (stair) => withBends(stair, bends))
@@ -97,11 +91,12 @@ export function editStairKind(id: Id, kind: StairKind): void {
   if (bends) reshape(id, (stair, height) => ofKind({ ...stair, bends }, kind, height))
   else change(id, () => ({ kind }))
 }
-export function editStairTurn(id: Id, turn: Side): void {
-  const stair = useHouse.getState().doc.stairs[id]
-  if (!stair || !isBent(stair)) return change(id, () => ({ turn }))
-  if (stair.bends.length === 0 || stair.bends[0].turn === turn) return
-  editStairBends(id, stair.bends.map((bend) => ({ ...bend, turn: bend.turn === 'left' ? 'right' : 'left' })))
+export function editStairTurn(ids: Ids, turn: Side): void {
+  edit('Edit stair', ids, (stair, doc) => {
+    if (!isBent(stair)) return allowed(doc, stair, { ...stair, turn })
+    if (stair.bends.length === 0 || stair.bends[0].turn === turn) return stair
+    return reshaped(doc, stair, withBends(stair, stair.bends.map((bend) => ({ ...bend, turn: bend.turn === 'left' ? 'right' : 'left' }))))
+  })
 }
 export function editStairSplit(id: Id, split: number): void {
   const stair = useHouse.getState().doc.stairs[id]
@@ -152,54 +147,35 @@ export function otherShapeProblem(doc: HouseDoc, stair: Stair): string | null {
 }
 
 /** v55 (SPEC v55 rules 39 and 41): another picture picked for a stair: its style and its shape in one commit, or the reason it cannot. */
-export function setStairLook(id: Id, look: StairLook): void {
-  const { doc } = useHouse.getState()
-  const current = doc.stairs[id]
-  if (!current || stairLookOf(current) === look) return
-  const next = asLook(doc, current, look)
-  if (typeof next === 'string') useUI.getState().toast(next)
-  else save('Style', next)
-}
+export const setStairLook = (ids: Ids, look: StairLook): void => edit('Style', ids, (stair, doc) => (stairLookOf(stair) === look ? stair : asLook(doc, stair, look)))
 
 /**
  * v25: the card's Going (SPEC V23), kept in range on the 0.01 m steps; one commit, refused when the new outline cannot
  * stand. Back at STAIR_TREAD the field is left out again, as a stair saved before v25 has it.
  */
-export function editStairGoing(id: Id, going: number): void {
-  const { doc } = useHouse.getState()
-  const current = doc.stairs[id]
-  if (!current) return
-  const stepped = Math.round(going / STAIR_GOING_STEP) * STAIR_GOING_STEP
-  const kept = Number(Math.min(STAIR_GOING_MAX, Math.max(STAIR_GOING_MIN, stepped)).toFixed(2))
-  const next: Stair = { ...current }
-  if (Math.abs(kept - STAIR_TREAD) < 1e-9) delete next.going
-  else next.going = kept
-  if (JSON.stringify(next) === JSON.stringify(current)) return
-  const problem = stairProblem(doc, next)
-  if (problem) {
-    refuse(next, problem)
-    return
-  }
-  save('Edit stair', next)
+export function editStairGoing(ids: Ids, going: Given<number>): void {
+  edit('Edit stair', ids, (stair, doc) => {
+    const stepped = Math.round(given(going, stair.going ?? STAIR_TREAD) / STAIR_GOING_STEP) * STAIR_GOING_STEP
+    const kept = Number(Math.min(STAIR_GOING_MAX, Math.max(STAIR_GOING_MIN, stepped)).toFixed(2))
+    const next: Stair = { ...stair }
+    if (Math.abs(kept - STAIR_TREAD) < 1e-9) delete next.going
+    else next.going = kept
+    return allowed(doc, stair, next)
+  })
 }
 
 /** v12: the railing round the stair's hole, on or off. The outline does not change, so nothing can refuse it. */
-export function setStairRailing(id: Id, railing: boolean): void {
-  const { doc, commit } = useHouse.getState()
-  const current = doc.stairs[id]
-  if (!current || (current.railing ?? false) === railing) return
-  commit('Edit stair', (draft) => void (draft.stairs[id].railing = railing))
+export function setStairRailing(ids: Ids, railing: boolean): void {
+  editEach('Edit stair', 'stair', ids, (stair) => ((stair.railing ?? false) === railing ? stair : { ...stair, railing }))
 }
 
 /** v15: which flights carry a handrail, seen climbing; none is left out of the stair; v55: 'auto' for every open side. One commit, none when unchanged. */
-export function setStairHandrail(id: Id, handrail: NonNullable<Stair['handrail']> | 'none'): void {
-  const { doc, commit } = useHouse.getState()
-  const current = doc.stairs[id]
-  const next = handrail === 'none' ? undefined : handrail
-  if (!current || current.handrail === next) return
-  commit('Handrail', (draft) => {
-    if (next === undefined) delete draft.stairs[id].handrail
-    else draft.stairs[id].handrail = next
+export function setStairHandrail(ids: Ids, handrail: NonNullable<Stair['handrail']> | 'none'): void {
+  editEach('Handrail', 'stair', ids, (stair) => {
+    const next = { ...stair }
+    if (handrail === 'none') delete next.handrail
+    else next.handrail = handrail
+    return next
   })
 }
 
@@ -207,17 +183,12 @@ export function setStairHandrail(id: Id, handrail: NonNullable<Stair['handrail']
  * v13: the card's Climb, the metres the stair rises from its bottom (SPEC v13 rule 17). Back at the climb up to the
  * floor above, the field is left out again, as a stair saved before v13 has it.
  */
-export function editStairClimb(id: Id, climb: number): void {
-  const { doc } = useHouse.getState()
-  const current = doc.stairs[id]
-  if (!current) return
-  const next = withClimb(doc, current, climb)
-  if (JSON.stringify(next) === JSON.stringify(current)) return
-  // The rule that refuses it says why (a wall upstairs, no room), not only "cross a wall or leave the lot".
-  const problem = stairProblem(doc, next)
-  if (problem) {
-    useUI.getState().toast(problem)
-    return
-  }
-  save('Edit stair', next)
+export function editStairClimb(ids: Ids, climb: Given<number>): void {
+  edit('Edit stair', ids, (stair, doc) => {
+    const own = stairRise(doc, stair)
+    // A step more of several ends where each one's own climb does; a height typed for all is refused by those it is too high for.
+    const next = withClimb(doc, stair, typeof climb === 'number' ? climb : Math.min(climb(own), Math.max(own, highestClimb(doc, stair))))
+    // The rule that refuses it says why (a wall upstairs, no room), not only "cross a wall or leave the lot".
+    return same(next, stair) ? stair : (stairProblem(doc, next) ?? next)
+  })
 }

@@ -1,43 +1,30 @@
-// v55 (SPEC v55 rules 38 to 42, 50 and 52): one line of pictures over the row of tools, for the next stair or railing or for the
-// selected thing.
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode, type WheelEvent } from 'react'
+// v55 (SPEC v55 rules 38 to 42, 50 and 52): one line of pictures over the row of tools, for the next of a part of the row or for what
+// is selected.
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode, type WheelEvent } from 'react'
 import { useHouse } from '../../core/store'
-import { emitToolKey, type ToolKey } from '../../core/toolKeys'
+import { emitToolKey } from '../../core/toolKeys'
 import { useUI } from '../../core/ui'
-import { DRAFT_BUTTONS, TURN_BUTTON } from '../../hud/draftKeys'
-import { useRailingDraft } from '../railings/railingDraft'
 import { measured } from './barLayout'
-import { closeStrip, isStripTool, useBar, type Strip as Shown } from './barStore'
-import { useBarThing, type BarKind, type BarThing } from './barThing'
+import { closeStrip, useBar, type Strip as Shown } from './barStore'
+import { thisThing, useBarThing, type BarThing } from './barThing'
+import { partRecord } from './kinds'
+import type { KeyFor } from './kinds/record'
+import { nameOf, type PartId } from './kinds/row'
 import { useLeaving } from './leaving'
 import { Look } from './Look'
-import { pickChange, pickNew, PICTURES, thingLook, useNewLook, useRefused, type AnyLook } from './looks'
+import { pickChange, pickNew, thingLook, thingPictures, useRefused, type AnyLook } from './looks'
 import type { Picture } from './pictures'
 import './bar.css'
 
-const NOUNS: Record<BarKind, string> = { stair: 'stair', railing: 'railing', void: 'opening' }
-/** How to place one, in a sentence: the two tools have no card. */
-const HOW: Record<'stair' | 'railing', string> = {
-  stair: 'Press where it starts and drag the way it climbs; Shift places more than one.',
-  railing: 'Click an edge for all of it, drag one straight piece, or click point after point; Done finishes.',
-}
 const ANOTHER = 'Pick one to place another.'
 
-function KeyButton({ button: { key, label, title } }: { button: { key: ToolKey; label: string; title: string } }) {
-  return (
-    <button type="button" className="bar-button" title={title} onClick={() => void emitToolKey(key)}>
+/** What a finger has no key for (rule 50), while the part is in the hand. */
+function Keys({ useKeys }: { useKeys: () => readonly KeyFor[] }) {
+  return useKeys().map(({ key, label, title }) => (
+    <button key={label} type="button" className="bar-button" title={title} onClick={() => void emitToolKey(key)}>
       {label}
     </button>
-  )
-}
-
-/** What a finger has no key for (rule 50), while the tool is in the hand. */
-function Keys({ kind }: { kind: 'stair' | 'railing' }) {
-  const inHand = useUI((s) => s.tool === kind)
-  const drawing = useRailingDraft((s) => s.points.length > 0)
-  if (!inHand) return null
-  if (kind === 'stair') return <KeyButton button={TURN_BUTTON} />
-  return drawing ? DRAFT_BUTTONS.map((button) => <KeyButton key={button.label} button={button} />) : null
+  ))
 }
 
 /** what the buttons at its ends cover */
@@ -165,26 +152,33 @@ function Frame({ mode, title, says, keys, children }: { mode: Shown['mode']; tit
   )
 }
 
-/** One panel for both: "New stair" becomes "Change this stair" where it stands. */
+const useNone = () => null
+
+/** One panel for both: "New stair" becomes "Change this stair" where it stands, for the part and its thing have one name. */
 function Panel({ strip, thing }: { strip: Shown; thing: BarThing | null }) {
   const { mode, kind } = strip
-  const inHand = useNewLook(kind)
-  const holding = useUI((s) => s.tool === kind)
-  const own = useHouse((s) => (thing ? thingLook(s.doc, thing) : null))
+  const part = partRecord(kind as PartId)
+  const own = part?.strip
+  const useLook: () => AnyLook | null = own?.useLook ?? useNone
+  const inHand = useLook()
+  const holding = useUI((s) => part !== undefined && s.tool === nameOf(part.id).tool)
+  const doc = useHouse((s) => s.doc)
+  const look = useMemo(() => (thing ? thingLook(doc, thing) : null), [doc, thing])
   const refused = useRefused(thing)
-  const title = `${thing ? 'Change this' : 'New'} ${NOUNS[kind]}`
-  const tool = !thing && isStripTool(kind) ? kind : null
-  const says = tool ? (holding ? HOW[tool] : ANOTHER) : (refused?.says ?? null)
+  const pictures = thing ? thingPictures(doc, thing) : (own?.pictures ?? [])
+  if (pictures.length === 0) return null
+  const title = thing ? `Change ${thisThing(doc, thing)}` : `New ${own?.noun}`
+  const says = thing ? (refused?.says ?? null) : holding ? (own?.how ?? null) : ANOTHER
   return (
-    <Frame mode={mode} title={title} says={says} keys={tool ? <Keys kind={tool} /> : null}>
+    <Frame mode={mode} title={title} says={says} keys={!thing && holding && part?.useKeys ? <Keys useKeys={part.useKeys} /> : null}>
       <Pictures
         label={title}
-        pictures={PICTURES[kind]}
-        framed={thing ? own : inHand}
+        pictures={pictures}
+        framed={look ? (look.mixed ? null : look.value) : inHand}
         refused={refused?.looks ?? []}
-        onPick={(look) => {
-          if (thing) pickChange(thing, look)
-          else if (tool) pickNew(tool, look)
+        onPick={(next) => {
+          if (thing) pickChange(thing, next)
+          else if (part) pickNew(part.id, next)
         }}
       />
     </Frame>

@@ -1,18 +1,22 @@
 // v55 (SPEC v55 rule 45): More: what is neither on the thing nor in the bar, on one page where the card of anything else stands.
 import { useEffect, useLayoutEffect, useRef } from 'react'
+import { useHouse } from '../../core/store'
 import { CardRow } from '../../hud/CardRow'
 import { measured } from './barLayout'
 import { setMore, useBar } from './barStore'
-import { BAR_NAMES, useBarThing, type BarThing } from './barThing'
+import { nameOfThing, thisThing, useBarThing, type BarThing } from './barThing'
+import { thingRecord } from './kinds'
 import { useLeaving } from './leaving'
-import { RailingMore } from './RailingMore'
-import { StairMore } from './StairMore'
 import { useStillRows } from './stillRows'
 import './bar.css'
 
 const moreButton = () => document.querySelector<HTMLElement>('.bar .bar-more-button')
 
-function Card({ thing: { kind, id } }: { thing: BarThing }) {
+function Card({ thing }: { thing: BarThing }) {
+  const { More: Own } = thingRecord(thing.kind)!
+  // The parts that follow one thing are set as one here.
+  const name = useHouse((s) => nameOfThing(s.doc, thing.ids ? thing : { ...thing, count: 1 }))
+  const what = useHouse((s) => thisThing(s.doc, thing))
   const card = useRef<HTMLElement>(null)
   useLeaving(card, moreButton)
   useStillRows(card)
@@ -26,16 +30,15 @@ function Card({ thing: { kind, id } }: { thing: BarThing }) {
     if (button) element.style.transformOrigin = `${button.left - own.left}px ${button.top - own.top}px`
     element.focus({ preventScroll: true })
   }, [])
-  const name = BAR_NAMES[kind]
   return (
-    <section ref={card} className="options-card bar-more" aria-label={`More of this ${name.toLowerCase()}`} tabIndex={-1}>
+    <section ref={card} className="options-card bar-more" aria-label={`More of ${what}`} tabIndex={-1}>
       <div className="bar-more-head">
         <h2>{name}</h2>
         <button type="button" className="bar-icon bar-close" aria-label="Close" title="Close (Esc)" onClick={() => setMore(false)}>
           <span aria-hidden="true">×</span>
         </button>
       </div>
-      {kind === 'stair' ? <StairMore id={id} /> : kind === 'railing' ? <RailingMore id={id} /> : null}
+      {Own ? <Own id={thing.id} ids={thing.ids} /> : null}
       <CardRow keepOnly />
     </section>
   )

@@ -5,14 +5,14 @@ import { CardRow } from './CardRow'
 import { DraftButtons, PlacingCancel, TurnButton } from './DraftButtons'
 import { DRAFT_TOOLS, TURN_TOOLS } from './draftKeys'
 import { isStripTool, useBar } from '../features/bar/barStore'
-import { isBarKind } from '../features/bar/barThing'
+import { useBarThing } from '../features/bar/barThing'
 import { useFollowerGroup } from '../features/follow/useFollower'
 import { GroupCard } from './GroupCard'
 import { AddToggle } from './StickyToggles'
 import { selectionPanel, tools } from './tools'
 
 /** Shown for tools that have nothing to choose. v55: the stair's and the railing's words are in their strip (SPEC v55 rule 38). */
-const HINTS: Record<Exclude<ToolId, 'stair' | 'railing'>, string> = {
+const HINTS: Partial<Record<ToolId, string>> = {
   select: 'Click a wall, opening, floor, room, roof, column or stair to select it. Del removes it. Tab shows its points; right-click one to remove it.',
   wall: 'Drag to draw a straight wall. Ends snap to the grid; hold Alt and nothing snaps.',
   room: 'Drag a rectangle to raise four walls.',
@@ -42,7 +42,9 @@ export function OptionsCard() {
   // v48 (SPEC v48 rule 5): a follower's parts selected together have their kind's card.
   const followerKind = useFollowerGroup()
   const strip = useBar((s) => s.strip !== null)
-  if (!tool || isStripTool(tool.id)) return null
+  // v55 (SPEC v55 rule 36): what has a bar beside it has no card.
+  const barred = useBarThing() !== null
+  if (!tool || isStripTool(tool.id) || barred) return null
   // A group being placed can be cancelled from the card, as Esc cancels it (SPEC v20 20c rule 3).
   const cancel = placing ? <PlacingCancel /> : null
   if (groupSize > 1 && !followerKind) {
@@ -58,8 +60,6 @@ export function OptionsCard() {
   }
   // Under the select tool, a selected object's own card replaces the hint.
   const shownKind = selectedKind ?? followerKind
-  // v55 (SPEC v55 rule 36): these three have a bar beside them instead.
-  if (shownKind && isBarKind(shownKind)) return null
   const panel = shownKind ? selectionPanel(shownKind) : undefined
   if (panel) {
     return (

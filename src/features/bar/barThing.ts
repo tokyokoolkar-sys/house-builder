@@ -1,29 +1,44 @@
-// v55 (SPEC v55 rule 36): the one thing the bar belongs to.
+// v55 (SPEC v55 rule 36): what the bar belongs to: one thing, or (SPEC v57 rule 24) several of one kind.
 import { useMemo } from 'react'
 import { useHouse } from '../../core/store'
-import type { HouseDoc, Id, Selection } from '../../core/types'
+import type { HouseDoc, Selection } from '../../core/types'
 import { useUI } from '../../core/ui'
 import { followerGroup } from '../follow/group'
+import { thingRecord } from './kinds'
+import { everyOf, type Nouns, type ThingKind, type Which } from './kinds/record'
 
-export type BarKind = 'stair' | 'railing' | 'void'
-
-export interface BarThing {
-  kind: BarKind
-  /** the thing's, or the first of the parts that follow another together: they share what can be set */
-  id: Id
+/** `id`: the thing's, or the first of the parts that follow another together: they share what can be set. */
+export interface BarThing extends Which {
+  kind: ThingKind
   /** how many parts it is */
   count: number
 }
 
-export const BAR_NAMES: Record<BarKind, string> = { stair: 'Stair', railing: 'Railing', void: 'Opening' }
-
-export const isBarKind = (kind: string | undefined): kind is BarKind => kind !== undefined && Object.hasOwn(BAR_NAMES, kind)
-
-/** One stair, railing or opening, or a follower's railings together; null for anything else, which keeps its card. */
+/** One of a kind with a record, several of one, or a follower's parts together; null for anything else, which keeps its card. */
 export function barThingOf(doc: HouseDoc, selection: Selection | null, selected: readonly Selection[]): BarThing | null {
-  if (selection) return isBarKind(selection.kind) ? { kind: selection.kind, id: selection.id, count: 1 } : null
-  const kind = selected.length > 1 ? followerGroup(doc, selected) : null
-  return kind && isBarKind(kind) ? { kind, id: selected[0].id, count: selected.length } : null
+  if (selection) return thingRecord(selection.kind) ? { kind: selection.kind, id: selection.id, count: 1 } : null
+  if (selected.length < 2) return null
+  const count = selected.length
+  const follower = followerGroup(doc, selected)
+  if (follower) return thingRecord(follower) ? { kind: follower, id: selected[0].id, count } : null
+  const { kind, id } = selected[count - 1]
+  return thingRecord(kind) && selected.every((one) => one.kind === kind) ? { kind, id, count, ids: selected.map((one) => one.id) } : null
+}
+
+const nounsOf = (doc: HouseDoc, thing: BarThing): Nouns => thingRecord(thing.kind)!.nouns(doc, everyOf(thing))
+
+/** Its name: "Stair", "Railing · 3" for the parts that follow one thing, "3 stairs" for several. */
+export function nameOfThing(doc: HouseDoc, thing: BarThing): string {
+  const { one, many } = nounsOf(doc, thing)
+  if (thing.ids) return `${thing.count} ${many}`
+  const name = one.charAt(0).toUpperCase() + one.slice(1)
+  return thing.count > 1 ? `${name} · ${thing.count}` : name
+}
+
+/** The same inside a sentence: "this stair", "these 3 stairs". */
+export function thisThing(doc: HouseDoc, thing: BarThing): string {
+  const { one, many } = nounsOf(doc, thing)
+  return thing.ids ? `these ${thing.count} ${many}` : `this ${one}`
 }
 
 /** What has the bar now: something selected, under the select tool, outside View mode. */

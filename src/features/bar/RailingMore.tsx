@@ -1,17 +1,19 @@
 // v55 (SPEC v55 rule 45): what More has of a railing: its height, its glass, a screen's pattern and what it follows.
 import { RAILING_MIN } from '../../core/constants'
+import { patched, shared } from '../../core/editEach'
 import { useHouse } from '../../core/store'
-import type { Id } from '../../core/types'
+import type { Glass, Id } from '../../core/types'
 import { NumberField, OptionGroup } from '../../hud/controls'
 import { FacadeHintLines, FacadePicker, PatternCard } from '../facade/card/PatternCard'
 import { screenHost } from '../facade/card/patternHost'
 import { FollowsGroup } from '../follow/FollowRows'
-import { useFollowerOf } from '../follow/useFollower'
+import { followerOfSelection } from '../follow/group'
 import { GlassControls } from '../glass/GlassControls'
 import { glassOfItem } from '../glass/glassModel'
 import { editRailing, editRailingGlass } from '../railings/railingEdit'
 import { railingMax } from '../railings/railingKinds'
 import { stepRailingHeight } from '../railings/railingSettings'
+import { everyOf, type Which } from './kinds/record'
 
 /** v36 (SPEC v36 rule 14): a screen's pattern, with the wall's own pattern card. */
 function ScreenPattern({ id, pattern }: { id: Id; pattern: boolean }) {
@@ -25,29 +27,46 @@ function ScreenPattern({ id, pattern }: { id: Id; pattern: boolean }) {
   )
 }
 
-export function RailingMore({ id }: { id: Id }) {
-  const railing = useHouse((s) => (Object.hasOwn(s.doc.railings, id) ? s.doc.railings[id] : undefined))
-  const follows = useFollowerOf('railing', id) !== undefined
+const GLASS_FIELDS = ['pattern', 'size', 'tint', 'roughness', 'block'] as const satisfies readonly (keyof Glass)[]
+
+export function RailingMore(which: Which) {
+  const doc = useHouse((s) => s.doc)
+  const { id } = which
+  const several = which.ids !== undefined
+  const railings = everyOf(which).flatMap((one) => (Object.hasOwn(doc.railings, one) ? [doc.railings[one]] : []))
+  const railing = railings.at(-1)
   if (!railing) return null
-  const { kind, height } = railing
+  const { kind } = railing
+  // v48 (SPEC v48 rules 5 and 19): the height of one that follows is its source's.
+  const free = railings.filter((one) => !followerOfSelection(doc, { kind: 'railing', id: one.id }))
+  const freeIds = free.map((one) => one.id)
+  const height = shared(free, (one) => one.height)
+  // What one step more may come to: each is held to its own kind besides.
+  const tallest = free.reduce((most, one) => (railingMax(one.kind) > railingMax(most) ? one.kind : most), kind)
+  const panes = railings.filter((one) => one.kind === 'glass')
+  const glasses = panes.map(glassOfItem)
+  const mixed = new Set(GLASS_FIELDS.filter((field) => shared(glasses, (glass) => glass[field]).mixed))
   return (
     <>
-      <FollowsGroup kind="railing" id={id} />
-      {/* v48 (SPEC v48 rules 5 and 19): the height of one that follows is its source's. */}
-      {follows ? null : (
+      {several ? null : <FollowsGroup kind="railing" id={id} />}
+      {free.length === 0 ? null : (
         <OptionGroup label="Height">
           <NumberField
             label="Height"
-            value={height}
-            rule={{ min: RAILING_MIN, max: railingMax(kind), step: 0.05 }}
+            value={height.value}
+            mixed={height.mixed}
+            rule={{ min: RAILING_MIN, max: railingMax(tallest), step: 0.05 }}
             format={(value) => `${value.toFixed(2)} m`}
-            onCommit={(next) => editRailing(id, { height: next })}
-            onStep={(direction) => editRailing(id, { height: stepRailingHeight(height, direction, kind) })}
+            onCommit={(next) => editRailing(freeIds, { height: next })}
+            onStep={(direction) => editRailing(freeIds, { height: (own) => stepRailingHeight(own, direction, tallest) })}
           />
         </OptionGroup>
       )}
-      {kind === 'glass' ? <GlassControls key={id} glass={glassOfItem(railing)} onChange={(glass) => editRailingGlass(id, glass)} /> : null}
-      {kind === 'screen' ? <ScreenPattern key={id} id={id} pattern={railing.facade?.kind === 'pattern'} /> : null}
+      {glasses.length > 0 ? (
+        <GlassControls key={id} glass={glasses[glasses.length - 1]} mixed={mixed} onChange={(_glass, patch) => editRailingGlass(panes.map((one) => one.id), (own) => patched(own, patch))} />
+      ) : null}
+      {/* Its pattern is one screen's own work, cell by cell. */}
+      {kind === 'screen' && !several ? <ScreenPattern key={id} id={id} pattern={railing.facade?.kind === 'pattern'} /> : null}
     </>
   )
 }
