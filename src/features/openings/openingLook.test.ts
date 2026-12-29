@@ -13,7 +13,7 @@ import { opening as openingBar } from '../bar/kinds/opening'
 import { openingsAs, placedOf } from './changed'
 import { chainOf } from './corner'
 import { changeOpenings, pictureOpenings } from './edit'
-import { lookOf, lookOfOpening, partOfLook, pictured, picturesFor, picturesOf, specOfLook, type OpeningLook, type Seen } from './openingLook'
+import { hasPanels, lookOf, lookOfOpening, partOfLook, pictured, picturesFor, picturesOf, specOfLook, type OpeningLook, type Seen } from './openingLook'
 
 const LOOKS = [...picturesOf('door'), ...picturesOf('window')].map(({ look }) => look)
 const WALL_TOP = 3
@@ -102,6 +102,59 @@ describe('which picture it is', () => {
   })
 })
 
+describe('v57 (SPEC v57 rule 39): glass that slides is a sliding door, and the rest is a window', () => {
+  const glass = (spec: Partial<Opening>, wallTop?: number) => lookOfOpening(inWall({ fill: 'glass', sill: 0, ...spec }, wallTop), 'o')
+  const slides = (spec: Partial<Opening>, wallTop?: number) => glass(spec, wallTop) === 'door:glass'
+
+  // Each check below fails when its rule is broken: the sizes in lookOf (SLIDES_FROM), glassFixed, the blocks, the sill, or the arch.
+  it('slides from 1.6 m high, and not at 1.59 (the height limit of SLIDES_FROM)', () => {
+    expect(slides({ height: 1.6, width: 0.8 })).toBe(true)
+    expect(slides({ height: 1.59, width: 0.8 })).toBe(false)
+  })
+
+  it('slides from 0.6 m wide, and not at 0.59 (the width limit of SLIDES_FROM)', () => {
+    expect(slides({ height: 2.1, width: 0.6 })).toBe(true)
+    expect(slides({ height: 2.1, width: 0.59 })).toBe(false)
+  })
+
+  it('up to the top of its wall it is a glass wall, which does not slide (the wholeWall test)', () => {
+    expect(glass({ height: 3, width: 0.8 }, 3)).toBe('window:glassWall')
+  })
+
+  it('fixed glass does not slide (glassFixed)', () => {
+    expect(slides({ height: 2.1, width: 0.8, glazing: 'fixed' })).toBe(false)
+  })
+
+  it('glass blocks set to sliding are a window, whatever their setting says (the blocks test)', () => {
+    expect(slides({ height: 2.1, width: 0.8, glazing: 'sliding', glass: { pattern: 'blocks', size: 0.2, tint: 'clear', roughness: 0 } })).toBe(false)
+  })
+
+  it('a glass arch is a door:arch, with no panels, as before (the arch keeps its own rule)', () => {
+    expect(glass({ height: 2.3, shape: 'arch' })).toBe('door:arch')
+  })
+
+  it('glass that stands 2 cm up is a window, not a door (the sill test)', () => {
+    expect(slides({ height: 2.1, width: 0.8, sill: 0.02 })).toBe(false)
+  })
+
+  it('hasPanels is the look: a sliding door, and no more', () => {
+    const doc = inWall({ fill: 'glass', sill: 0, height: 2.1, width: 0.8 })
+    const opening = doc.openings.o
+    expect(hasPanels(opening, WALL_TOP)).toBe(true)
+    expect(hasPanels({ ...opening, height: 1.5 }, WALL_TOP)).toBe(false)
+  })
+
+  it('the picture Sliding given to a wall of glass blocks gives clear glass, and undo brings the blocks back', () => {
+    const blocks = { pattern: 'blocks', size: 0.2, tint: 'clear', roughness: 0 } as const
+    useHouse.getState().load(inWall({ glass: blocks, glazing: 'sliding' }))
+    pictureOpenings('o', 'door:glass')
+    expect(useHouse.getState().doc.openings.o.glass).toBeUndefined()
+    expect(useHouse.getState().doc.openings.o.glazing).toBeUndefined()
+    useHouse.getState().undo()
+    expect(useHouse.getState().doc.openings.o.glass).toEqual(blocks)
+  })
+})
+
 describe('the pictures', () => {
   it('stand under "New ..." with their own sort alone, and under "Change this ..." with their own sort first', () => {
     expect(picturesOf('window').map(({ look }) => look)).toEqual(LOOKS.slice(5))
@@ -112,7 +165,7 @@ describe('the pictures', () => {
   it('no two are called alike, though Arch and Glass stand under both', () => {
     const names = picturesFor('door').map(({ name }) => name)
     expect(new Set(names).size).toBe(names.length)
-    expect(names).toEqual(expect.arrayContaining(['Arch door', 'Arch window', 'Glass door', 'Glass wall']))
+    expect(names).toEqual(expect.arrayContaining(['Arch door', 'Arch window', 'Sliding door', 'Glass wall']))
   })
 })
 
@@ -176,7 +229,8 @@ describe('another picture picked for it (rule 9)', () => {
     expect(opening().glazing).toBeUndefined()
     load(inWall({ glass: { pattern: 'blocks', size: 0.2, tint: 'clear', roughness: 0 } }))
     pictureOpenings('o', 'door:glass')
-    expect(opening().glazing).toBe('sliding')
+    expect(opening().glass).toBeUndefined()
+    expect(opening().glazing).toBeUndefined()
   })
 
   it('is the picture that was picked, or it stays as it was and says why: of every spec, for every picture', () => {

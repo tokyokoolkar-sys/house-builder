@@ -111,6 +111,23 @@ describe('what is changed by hand on one is as the next of its sort has it', () 
     expect(placed()).toMatchObject({ width: 0.8, panes: { across: 1, down: 1 }, glass: { pattern: 'ribs' }, frame: { color: 'forest' } })
   })
 
+  const blocks = { pattern: 'blocks', size: 0.2, tint: 'clear', roughness: 0 } as const
+  it('with blocks used last by a Door, the picture Sliding places a door of clear glass (rule 45)', () => {
+    useOpeningSettings.setState((all) => ({ door: { ...all.door, used: { ...all.door.used, glass: blocks, glazing: 'sliding' } } }))
+    pickNew('door', 'door:glass')
+    expect(placed().glass).toBeUndefined()
+    expect(placed().glazing).toBeUndefined()
+  })
+
+  it('a sliding door given glass blocks is a window from then on, and it is the next window that has them', () => {
+    pictureOpenings('door', 'door:glass')
+    editOpeningGlass('door', blocks)
+    pickNew('door', 'door:glass')
+    expect(placed().glass).toBeUndefined()
+    takePart('window')
+    expect(placed().glass).toEqual(blocks)
+  })
+
   it('a Glass door slides, whatever the last one did', () => {
     pictureOpenings('door', 'door:glass')
     editOpeningGlazing('door', 'fixed')

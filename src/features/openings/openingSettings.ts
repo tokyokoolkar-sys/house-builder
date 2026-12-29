@@ -129,8 +129,9 @@ function put(part: OpeningPart): void {
   // First, so that whoever hears of the tool's new spec finds whose it is.
   useOpeningSettings.setState({ hand: { part, spec } })
   rememberUnit(unit ?? FIRST_UNIT)
-  // Of Door's glass what slides is the picture's to say.
-  holdGlass(glass ?? null, (look === 'door:glass' ? sliding(glass) : glazing) ?? null)
+  // Of Door's glass what slides is the picture's to say. Glass blocks never slide, so a Sliding door of them is in clear glass (SPEC v57 rule 45).
+  const blocks = look === 'door:glass' && glass?.pattern === 'blocks'
+  holdGlass(blocks ? null : (glass ?? null), blocks ? null : ((look === 'door:glass' ? sliding(glass) : glazing) ?? null))
   useUI.setState({ openingSpec: spec, openingPreset: presetOfLook(look), openingDepth: undefined })
 }
 

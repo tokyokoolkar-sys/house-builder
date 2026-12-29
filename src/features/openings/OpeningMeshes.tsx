@@ -17,8 +17,10 @@ import { glassOfItem } from '../glass/glassModel'
 import { glassUVs } from '../glass/uv'
 import { paneCount, paneOpacity } from '../glass/glassUnit'
 import { bentOpeningParts, type BentPart } from './bentOpening'
-import { bentGeometry, partGeometry, partPosition } from './bentGeometry'
-import { openingParts, openingSite, type OpeningPart } from './openingModel'
+import { bentGeometry, mergedBentGeometry, mergedGeometry, partGeometry, partPosition } from './bentGeometry'
+import { openingSite, type OpeningPart, type PartMaterial } from './openingModel'
+import { slidesIn } from './openingLook'
+import { drawnParts } from './slidingDoor'
 import { cornerCuts, type CornerCut } from './corner'
 import { openingLine, wallLine, type Line } from './runLine'
 import { useOpeningGhost } from './ghostStore'
@@ -48,14 +50,17 @@ const GLASS_OPACITY = 0.35
 const noRaycast = () => null
 
 /** the parts that take no finish */
-type FixedPart = 'brass' | 'glass' | 'spacer'
+type FixedPart = 'brass' | 'steel' | 'glass' | 'spacer'
 
-/** the handles' brass and the glass: the parts that take no finish; v34: a glass unit's spacer, a flat dark grey */
+/** the handles' brass, a sliding door's steel, and the glass: the parts that take no finish; v34: a glass unit's spacer, a flat dark grey */
 const FIXED: Record<FixedPart, { color: string; roughness: number; metalness: number }> = {
   brass: { color: '#c9a54a', roughness: 0.4, metalness: 0.6 },
+  steel: { color: '#b9bec4', roughness: 0.35, metalness: 0.65 },
   glass: { color: '#cfe6ef', roughness: 0.85, metalness: 0 },
   spacer: { color: '#3a3d41', roughness: 0.85, metalness: 0 },
 }
+/** v57: the parts of these materials are drawn as one mesh each, an opening's frame, leaf, handles and steel */
+const SOLID: readonly PartMaterial[] = ['frame', 'leaf', 'brass', 'steel']
 /** v34 (SPEC v34 rule 5): in the New look the spacer is slightly metallic */
 const NEW_SPACER = { roughness: 0.45, metalness: 0.4 }
 
@@ -113,12 +118,13 @@ function partMaterial(part: Pick<OpeningPart, 'material'>, opening: Pick<Opening
 }
 
 /**
- * The brush's name for a box: the frame or the door; brass, glass and spacers take no finish. v34: a spacer is left out of
- * the bounced light's rays, as the glass it stands between is (SPEC v34 rule 11, giSource's UNTRACED). v56: none is a name of its
- * own, not undefined, which R3F passes over: the handle of a door made of a window kept the name of the frame it had been.
+ * The brush's name for a box: the frame or the door; glass takes no finish. v34: a spacer is left out of the bounced light's rays, as the
+ * glass it stands between is (SPEC v34 rule 11, giSource's UNTRACED). v57: the handles and the rails and bars are left out too, as small
+ * things the light leaves out. v56: none is a name of its own, not undefined, which R3F passes over: the handle of a door made of a
+ * window kept the name of the frame it had been.
  */
 const brushPart = ({ material }: Pick<OpeningPart, 'material'>) =>
-  material === 'frame' ? pickData({ part: 'frame' }) : material === 'leaf' ? pickData({ part: 'door' }) : material === 'spacer' ? UNTRACED_DATA : NO_DATA
+  material === 'frame' ? pickData({ part: 'frame' }) : material === 'leaf' ? pickData({ part: 'door' }) : material === 'spacer' || material === 'brass' || material === 'steel' ? UNTRACED_DATA : NO_DATA
 const UNTRACED_DATA = { [UNTRACED]: true }
 const NO_DATA = {}
 
@@ -173,6 +179,55 @@ function BentPartMesh({ part, material, inert, owner }: { part: BentPart; materi
   )
 }
 
+/** v57: the parts of each solid material, as one mesh per material. Left out when they are not solid, so that each is drawn as before. */
+function solidGroups<Part extends { material: PartMaterial }>(parts: readonly Part[]): [PartMaterial, Part[]][] {
+  const groups = new Map<PartMaterial, Part[]>()
+  for (const part of parts) if (SOLID.includes(part.material)) groups.set(part.material, [...(groups.get(part.material) ?? []), part])
+  return [...groups]
+}
+
+/**
+ * v57: the flat parts of one material as one mesh. Its geometry is made anew only when the parts differ by value, not when a colour
+ * changes (the key stands for them).
+ */
+function MergedMesh({ parts, material, inert }: { parts: OpeningPart[]; material: MeshStandardMaterial; inert: boolean }) {
+  // A handle is told by its id, not by its thousands of numbers (SPEC v57, the handles' triangles).
+  const key = JSON.stringify(parts.map(({ mesh, ...part }) => ({ ...part, mesh: mesh?.id })))
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- the key stands for the parts
+  const geometry = useMemo(() => mergedGeometry(parts), [key])
+  useEffect(() => () => geometry.dispose(), [geometry])
+  const kind = parts[0].material
+  const userData = useMemo(() => brushPart({ material: kind }), [kind])
+  return (
+    <mesh
+      geometry={geometry}
+      material={material}
+      userData={userData}
+      castShadow={parts.every((part) => part.castShadow)}
+      receiveShadow
+      raycast={inert ? noRaycast : Mesh.prototype.raycast}
+    />
+  )
+}
+
+/** v57: the bent parts of one material as one mesh, as MergedMesh draws the flat ones. */
+function BentMergedMesh({ parts, material, inert }: { parts: BentPart[]; material: MeshStandardMaterial; inert: boolean }) {
+  const geometry = useMemo(() => mergedBentGeometry(parts), [parts])
+  useEffect(() => () => geometry.dispose(), [geometry])
+  const kind = parts[0].material
+  const userData = useMemo(() => brushPart({ material: kind }), [kind])
+  return (
+    <mesh
+      geometry={geometry}
+      material={material}
+      userData={userData}
+      castShadow={parts.every((part) => part.castShadow)}
+      receiveShadow
+      raycast={inert ? noRaycast : Mesh.prototype.raycast}
+    />
+  )
+}
+
 /**
  * Lands the drag: one commit if the new spot is valid and different, else the
  * opening stays where it was. Either way the ghost goes. A house changed since the
@@ -206,9 +261,11 @@ interface OpeningMeshProps {
   /** v44 (SPEC v44 D2): the line it is drawn along, its run's, and whether that is straight (one line, any walls) */
   line?: Line
   straight?: boolean
+  /** v57: drawn as a sliding door's panels (slidesIn, from the stored opening) */
+  slides: boolean
 }
 
-function OpeningMesh({ opening: stored, wall, tool, selected, corners, line = wallLine(wall), straight = !arcOf(wall) }: OpeningMeshProps) {
+function OpeningMesh({ opening: stored, wall, tool, selected, corners, line = wallLine(wall), straight = !arcOf(wall), slides }: OpeningMeshProps) {
   // v44 (SPEC v44 P2): one up through a floor onto a level not drawn is drawn cut off at the walls' drawn top.
   const clip = useOpeningClip(stored)
   const opening = useMemo(() => (clip !== null && stored.sill + stored.height > clip ? { ...stored, height: Math.max(0, clip - stored.sill) } : stored), [stored, clip])
@@ -227,8 +284,11 @@ function OpeningMesh({ opening: stored, wall, tool, selected, corners, line = wa
   const site = useMemo(() => openingSite(wall, opening), [wall, opening])
   // v34: the glass unit drawn; an opening bent along a curve keeps its glass sweep's own thickness (SPEC v34 rule 1).
   const unit = bent ? undefined : opening.unit
-  const parts = useMemo(() => (bent ? [] : openingParts(opening, flip, site, corners, unit)), [bent, opening, flip, site, corners, unit])
-  const bentParts = useMemo(() => (bent ? bentOpeningParts(line, opening, offset, site, flip, corners) : []), [bent, line, opening, offset, site, flip, corners])
+  const parts = useMemo(() => (bent ? [] : drawnParts(opening, flip, slides, site, corners, unit)), [bent, opening, flip, slides, site, corners, unit])
+  const bentParts = useMemo(() => (bent ? bentOpeningParts(line, opening, offset, site, flip, corners, slides) : []), [bent, line, opening, offset, site, flip, corners, slides])
+  // v57: the parts of each solid material, worked out once for each redraw.
+  const solids = useMemo(() => solidGroups(parts), [parts])
+  const bentSolids = useMemo(() => solidGroups(bentParts), [bentParts])
   // v44 (SPEC v44 rule 4): red whether selected or not when a later change left it where it may not stand.
   const tooHigh = useHouse((s) => !inert && standingProblems(s.doc).has(opening.id))
   const look: Look = tooHigh ? 'invalid' : 'plain'
@@ -336,12 +396,14 @@ function OpeningMesh({ opening: stored, wall, tool, selected, corners, line = wa
         onPointerDown={pressDrag}
         onPointerUp={releaseDrag}
       >
-        {parts.map((part, i) => (
-          <PartMesh key={i} part={part} material={partMaterial(part, opening, look, drawn, unit)} inert={inert} owner={id} />
+        {solids.map(([material, group]) => (
+          <MergedMesh key={material} parts={group} material={partMaterial(group[0], opening, look, drawn, unit)} inert={inert} />
         ))}
-        {bentParts.map((part, i) => (
-          <BentPartMesh key={i} part={part} material={partMaterial(part, opening, look, drawn)} inert={inert} owner={id} />
+        {parts.map((part, i) => (SOLID.includes(part.material) ? null : <PartMesh key={i} part={part} material={partMaterial(part, opening, look, drawn, unit)} inert={inert} owner={id} />))}
+        {bentSolids.map(([material, group]) => (
+          <BentMergedMesh key={material} parts={group} material={partMaterial(group[0], opening, look, drawn)} inert={inert} />
         ))}
+        {bentParts.map((part, i) => (SOLID.includes(part.material) ? null : <BentPartMesh key={i} part={part} material={partMaterial(part, opening, look, drawn)} inert={inert} owner={id} />))}
       </group>
     </group>
   )
@@ -377,6 +439,7 @@ export function OpeningMeshes() {
         corners={corners.get(opening.id)}
         line={drawn?.line}
         straight={drawn?.straight}
+        slides={slidesIn(doc, wall, opening)}
       />
     )
   })

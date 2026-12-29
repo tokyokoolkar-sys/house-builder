@@ -46,7 +46,7 @@ export type WindowLook = 'small' | 'tall' | 'wide' | 'round' | 'arch' | 'glassWa
 export const DOOR_PICTURES = pictures<DoorLook>('door', [
   { look: 'door', name: 'Door' },
   { look: 'double', name: 'Double' },
-  { look: 'glass', name: 'Glass' },
+  { look: 'glass', name: 'Sliding' },
   { look: 'arch', name: 'Arch' },
   { look: 'open', name: 'Open doorway' },
 ])

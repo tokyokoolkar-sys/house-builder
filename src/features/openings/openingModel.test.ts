@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { OPENING_PRESETS } from '../../core/constants'
 import type { OpeningPreset, OpeningSpec } from '../../core/types'
-import { FRAME_DEPTH, openingParts, type OpeningPart } from './openingModel'
+import { FRAME_DEPTH, FRAME_WIDTH, insetOutline, openingParts, type OpeningPart } from './openingModel'
 
 const kinds: OpeningPreset[] = ['door', 'doubleDoor', 'windowSmall', 'windowTall']
 const ofMaterial = (parts: OpeningPart[], material: OpeningPart['material']) =>
@@ -27,17 +27,17 @@ describe('openingParts', () => {
     }
   })
 
-  it('gives a door a leaf and a handle, and no glass', () => {
+  it('gives a door a leaf and a lever on each face, and no glass', () => {
     const parts = openingParts(OPENING_PRESETS.door, false)
     expect(ofMaterial(parts, 'leaf')).toHaveLength(1)
-    expect(ofMaterial(parts, 'brass')).toHaveLength(1)
+    expect(ofMaterial(parts, 'brass')).toHaveLength(2)
     expect(ofMaterial(parts, 'glass')).toHaveLength(0)
   })
 
-  it('gives a double door two leaves and two handles', () => {
+  it('gives a double door two leaves and four levers, two on each leaf', () => {
     const parts = openingParts(OPENING_PRESETS.doubleDoor, false)
     expect(ofMaterial(parts, 'leaf')).toHaveLength(2)
-    expect(ofMaterial(parts, 'brass')).toHaveLength(2)
+    expect(ofMaterial(parts, 'brass')).toHaveLength(4)
   })
 
   it('moves the leaf to the other face and the handle to the other hand when flipped', () => {
@@ -118,6 +118,55 @@ describe('holes and modern windows', () => {
       expect(Math.abs(handle.position[0])).toBeLessThan(leaf.size[0] / 2)
       expect(handle.position[1] + spec.height / 2).toBeCloseTo(1)
     }
+  })
+})
+
+describe('v57: a lever on an arch and over its leaf', () => {
+  /** the lever's triangles that lie in its plate: at or behind z 0.008, where the plate is */
+  const plateOf = (part: OpeningPart) => {
+    const mesh = part.mesh!
+    const points: [number, number][] = []
+    for (let i = 0; i < mesh.positions.length; i += 3) if (mesh.positions[i + 2] <= 0.0081) points.push([part.position[0] + mesh.positions[i], part.position[1] + mesh.positions[i + 1]])
+    return points
+  }
+  /** inside a convex, counter-clockwise outline, to a micrometre */
+  const insideOutline = ([x, y]: [number, number], outline: [number, number][]) => {
+    const area = outline.reduce((sum, [ax, ay], i) => sum + ax * outline[(i + 1) % outline.length][1] - outline[(i + 1) % outline.length][0] * ay, 0)
+    const turn = Math.sign(area) || 1
+    return outline.every(([ax, ay], i) => {
+      const [bx, by] = outline[(i + 1) % outline.length]
+      return turn * ((bx - ax) * (y - ay) - (by - ay) * (x - ax)) >= -1e-6
+    })
+  }
+
+  // Fails if a lever stands out of the arch: a lever's plate, moved by its own scale, must lie inside the leaf's outline.
+  it('keeps the whole plate of a lever inside the leaf of an arched door, 0.7 to 1.4 m wide and 1.2 to 2.4 m high', () => {
+    for (let width = 0.7; width <= 1.4 + 1e-9; width += 0.1)
+      for (let height = 1.2; height <= 2.4 + 1e-9; height += 0.1) {
+        const spec = { ...OPENING_PRESETS.door, shape: 'arch' as const, width, height }
+        const outline = insetOutline(spec, FRAME_WIDTH, 0)
+        for (const part of openingParts(spec, false).filter((p) => p.material === 'brass'))
+          for (const point of plateOf(part)) expect(insideOutline(point, outline), `${width.toFixed(2)} x ${height.toFixed(2)} at ${point}`).toBe(true)
+      }
+  })
+
+  // Fails if a lever is placed off its leaf: the plate and the lever must lie over the leaf's box.
+  it('keeps the plate and the lever over the leaf of a door, 0.3 to 1.2 m wide and 0.5 to 2.4 m high', () => {
+    for (let width = 0.3; width <= 1.2 + 1e-9; width += 0.1)
+      for (let height = 0.5; height <= 2.4 + 1e-9; height += 0.1) {
+        const spec = { ...OPENING_PRESETS.door, width, height }
+        const parts = openingParts(spec, false)
+        const [leaf] = parts.filter((p) => p.material === 'leaf')
+        for (const part of parts.filter((p) => p.material === 'brass')) {
+          const mesh = part.mesh!
+          for (let i = 0; i < mesh.positions.length; i += 3) {
+            const x = part.position[0] + mesh.positions[i]
+            const y = part.position[1] + mesh.positions[i + 1]
+            expect(Math.abs(x - leaf.position[0])).toBeLessThanOrEqual(leaf.size[0] / 2)
+            expect(Math.abs(y - leaf.position[1])).toBeLessThanOrEqual(leaf.size[1] / 2)
+          }
+        }
+      }
   })
 })
 

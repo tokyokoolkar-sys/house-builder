@@ -30,6 +30,8 @@ export function samePlaced(a: Placed, b: Placed): boolean {
 export interface Asked extends Placed {
   /** its glazing too, where the key is there */
   glazing?: Opening['glazing']
+  /** v57: its glass too, where the key is there: undefined is clear glass */
+  glass?: Opening['glass']
   /** the windows it makes a corner window with become the same: filling and panes, not the height alone */
   whole?: true
 }
@@ -52,6 +54,10 @@ export function resizedOpening(doc: HouseDoc, opening: Opening, next: Asked): Op
     if (next.glazing === undefined) delete asked.glazing
     else asked.glazing = next.glazing
   }
+  if ('glass' in next) {
+    if (next.glass === undefined) delete asked.glass
+    else asked.glass = next.glass
+  }
   // A window whose style flips between classic and modern takes the new style's default frame, but only while its frame is still the old
   // style's: a frame the user chose stays (v40: a textured one is chosen, sameFinish compares the texture too).
   if (asked.fill === 'glass' && asked.style !== opening.style && sameFinish(opening.frame, DEFAULT_FINISH.frame(opening.style))) {
@@ -64,7 +70,8 @@ export function resizedOpening(doc: HouseDoc, opening: Opening, next: Asked): Op
 const unchanged = (opening: Opening, next: Asked): boolean =>
   samePlaced(placedOf(opening), next) &&
   (next.depth === undefined || next.depth === (opening.depth ?? 'middle')) &&
-  (!('glazing' in next) || next.glazing === opening.glazing)
+  (!('glazing' in next) || next.glazing === opening.glazing) &&
+  (!('glass' in next) || next.glass === opening.glass)
 
 /**
  * Why this opening cannot become `next` in `doc`, as a toast says it, or null when it can. Red already (a later
@@ -114,7 +121,7 @@ function chainAsked(doc: HouseDoc, members: readonly Id[], ask: Ask): Change[] |
     const level = { sill: rounded(opening.sill + shift), height: led.spec.height }
     const { fill, panes } = led.spec
     const next: Asked = led.whole
-      ? { ...own, spec: { ...own.spec, ...level, fill, panes }, ...('glazing' in led && { glazing: led.glazing }) }
+      ? { ...own, spec: { ...own.spec, ...level, fill, panes }, ...('glazing' in led && { glazing: led.glazing }), ...('glass' in led && { glass: led.glass }) }
       : { ...own, spec: { ...own.spec, ...level } }
     if (asked) asked.next = next
     else changes.push({ opening, next })
