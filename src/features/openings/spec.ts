@@ -52,7 +52,6 @@ export function patchSpec(spec: OpeningSpec, patch: Partial<OpeningSpec>): Openi
 export const doorMakesRect = (spec: OpeningSpec, patch: Partial<OpeningSpec>): boolean =>
   (patch.fill === 'door' || patch.fill === 'doubleDoor') && openingShape(spec) === 'round' && patch.shape === undefined
 
-
 /**
  * What a card edit asks for, and the toast it shows (SPEC v16 rule 5): a door fill on a round opening makes it a
  * rectangle in the same edit, and a door asked to be round stays as it is.
