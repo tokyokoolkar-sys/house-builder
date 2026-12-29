@@ -1,6 +1,7 @@
-// The shape rules that need no three.js: what a click places, and the card's one-commit edits.
+// The shape rules that need no three.js: what a click places, and what the bar, More and the handles change, one step to undo.
 import { SHAPE_SIZE_MAX, SHAPE_SIZE_MIN } from '../../core/constants'
 import { DEFAULT_FINISH } from '../../core/finishes'
+import { editEach, given, type Given, type Ids } from '../../core/editEach'
 import { currentLevel, levelBase, stackTop } from '../../core/levels'
 import { onLot } from '../../core/lot'
 import { roofTop } from '../../core/parapets'
@@ -12,7 +13,7 @@ import { hostTops, topAt } from './knife/surfaces'
 import { cutIntoOf, MEETS_NEXT, NOTHING_UNDER, pushed, withPush } from './push'
 import { OFF_LOT } from '../../core/pullEdge'
 import { useHouse } from '../../core/store'
-import type { FreeShape, FreeShapeKind, HouseDoc, Id, ShapeLean, ShapeMode, ShapeSize, Vec2 } from '../../core/types'
+import type { FreeShape, FreeShapeKind, HouseDoc, Id, ShapeLean, ShapeMode, Vec2 } from '../../core/types'
 import { useUI } from '../../core/ui'
 import { settleJoins } from './join/joins'
 
@@ -77,81 +78,62 @@ export function heldLift(doc: HouseDoc, shape: Pick<FreeShape, 'levelId' | 'lift
   return Math.min(max, Math.max(min, shape.lift))
 }
 
-/** One "Edit shape" commit, or none when `change` leaves the shape as it was. */
-function editShape(id: Id, change: (shape: FreeShape) => FreeShape): boolean {
-  const house = useHouse.getState()
-  const current = house.doc.shapes[id]
-  if (!current) return false
-  const next = change(current)
-  if (JSON.stringify(next) === JSON.stringify(current)) return false
-  house.commit('Edit shape', (draft) => {
-    // v50: a flat one an older save has on a curved wall is wrapped as it is edited.
-    draft.shapes[id] = followWall(house.doc, next)
-  })
-  return true
-}
-
 /**
- * Solid or cut, one commit. A cut takes no part in a join: its join goes, and a join left with one solid member goes
- * too, in the same commit (SPEC v16 rule 17).
+ * Changes each as `change` says: it gives the shape as it would be, or why that cannot be. All in one step to undo, none when nothing
+ * changes. True when one changed.
  */
-export function setShapeMode(id: Id, mode: ShapeMode): boolean {
-  const house = useHouse.getState()
-  const current = house.doc.shapes[id]
-  if (!current) return false
-  let next: FreeShape = { ...current, mode }
-  // v50: one lying on a floor or a roof cuts no deeper than there is something under it, as its arrow does.
-  if (isLaid(current)) {
-    const result = pushed(mode === 'cut' ? -current.size.z : current.size.z, cutIntoOf(house.doc, current))
-    if (!result) {
-      useUI.getState().toast(NOTHING_UNDER)
-      return false
-    }
-    next = withPush(current, result)
-    if (!hasRoom(house.doc, next)) {
-      useUI.getState().toast(MEETS_NEXT)
-      return false
-    }
-  }
-  if (mode === 'cut') delete next.join
-  // One let go of with its end at a ceiling is a solid like any other.
-  else delete next.through
-  if (JSON.stringify(next) === JSON.stringify(current)) return false
-  house.commit('Edit shape', (draft) => {
-    draft.shapes[id] = followWall(house.doc, next)
-    settleJoins(draft)
-  })
-  return true
-}
+export const editShapes = (label: string, ids: Ids, change: (shape: FreeShape, doc: HouseDoc) => FreeShape | string): boolean =>
+  editEach(
+    label,
+    'shape',
+    ids,
+    (shape, doc) => {
+      const next = change(shape, doc)
+      if (typeof next === 'string') return next
+      // v50: a flat one an older save has on a curved wall is wrapped as it is edited.
+      return JSON.stringify(next) === JSON.stringify(shape) ? shape : followWall(doc, next)
+    },
+    // v16 rule 17: a cut leaves its join, and a partner left alone lets go too.
+    settleJoins,
+  ).length > 0
 
-/** Each given size, held to the limits. */
-export const setShapeSize = (id: Id, patch: Partial<ShapeSize>) =>
-  editShape(id, (shape) => {
-    const size = { ...shape.size }
-    for (const axis of ['x', 'y', 'z'] as const) if (patch[axis] !== undefined) size[axis] = clampShapeSize(patch[axis])
+/** Solid or cut. A cut takes no part in a join: its join goes, and a join left with one solid member goes too (SPEC v16 rule 17). */
+export const setShapeMode = (ids: Ids, mode: ShapeMode): boolean =>
+  editShapes('Edit shape', ids, (shape, doc) => {
+    let next: FreeShape = { ...shape, mode }
+    // v50: one lying on a floor or a roof cuts no deeper than there is something under it, as its arrow does.
+    if (isLaid(shape)) {
+      const result = pushed(mode === 'cut' ? -shape.size.z : shape.size.z, cutIntoOf(doc, shape))
+      if (!result) return NOTHING_UNDER
+      next = withPush(shape, result)
+      if (!hasRoom(doc, next)) return MEETS_NEXT
+    }
+    if (mode === 'cut') delete next.join
+    // One let go of with its end at a ceiling is a solid like any other.
+    else delete next.through
+    return next
+  })
+
+/** How deep a prism is, typed: further out than its arrow goes, and in no deeper than there is something to cut. */
+export const setShapeDepth = (ids: Ids, depth: number): boolean =>
+  editShapes('Edit shape', ids, (shape, doc) => {
+    if (shape.kind !== 'prism') return shape
     // v50: wrapped on a curve, it goes no nearer the middle of that than the arrow takes it.
     const reach = bendReach(shape.bend)
-    size.z = Math.max(SHAPE_SIZE_MIN, Math.min(size.z, shape.mode === 'cut' ? reach.in : reach.out))
-    const result = patch.z !== undefined && shape.mode === 'cut' && isLaid(shape) ? pushed(-size.z, cutIntoOf(useHouse.getState().doc, shape)) : null
-    return result ? withPush({ ...shape, size }, result) : { ...shape, size }
+    const z = Math.max(SHAPE_SIZE_MIN, Math.min(clampShapeSize(depth), shape.mode === 'cut' ? reach.in : reach.out))
+    const result = shape.mode === 'cut' && isLaid(shape) ? pushed(-z, cutIntoOf(doc, shape)) : null
+    const sized = { ...shape, size: { ...shape.size, z } }
+    return result ? withPush(sized, result) : sized
   })
 
-/** A round shape's diameter is its width and depth; a sphere's is its height too. */
-export const setShapeDiameter = (id: Id, diameter: number) =>
-  setShapeSize(id, useHouse.getState().doc.shapes[id]?.kind === 'sphere' ? { x: diameter, y: diameter, z: diameter } : { x: diameter, z: diameter })
-
 /** v50: how a shape on a slope stands: square to it or upright (SPEC v50 rule 12). */
-export function setShapeLean(id: Id, lean: ShapeLean): boolean {
-  const { doc } = useHouse.getState()
-  const shape = Object.hasOwn(doc.shapes, id) ? doc.shapes[id] : undefined
-  if (!shape || leanOf(shape) === lean) return false
-  const next: FreeShape = { ...shape, lean }
-  if (!hasRoom(doc, next)) {
-    useUI.getState().toast(MEETS_NEXT)
-    return false
-  }
-  return editShape(id, () => next)
-}
+export const setShapeLean = (ids: Ids, lean: ShapeLean): boolean =>
+  editShapes('Edit shape', ids, (shape, doc) => {
+    if (leanOf(shape) === lean) return shape
+    const next: FreeShape = { ...shape, lean }
+    return hasRoom(doc, next) ? next : MEETS_NEXT
+  })
 
-export const setShapeLift = (id: Id, lift: number) =>
-  editShape(id, (shape) => ({ ...shape, lift: heldLift(useHouse.getState().doc, { ...shape, lift }) }))
+/** One on a floor or a roof is as high as that. */
+export const setShapeLift = (ids: Ids, lift: Given<number>): boolean =>
+  editShapes('Edit shape', ids, (shape, doc) => (shape.host ? shape : { ...shape, lift: heldLift(doc, { ...shape, lift: given(lift, shape.lift) }) }))

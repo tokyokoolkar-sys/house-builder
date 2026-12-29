@@ -34,9 +34,9 @@ export const refusedText = (refused: readonly string[], asked: number, why = ref
 /**
  * Changes each as `edit` says: it gives the thing as it would be, or why that cannot be. Each is asked of the house as those
  * before it left it, so that no two are allowed what only one has room for. All in one commit, none when nothing changes; what
- * is refused stays as it was, and one toast says why. Gives back those that changed.
+ * is refused stays as it was, and one toast says why. `also` is done in the same commit. Gives back those that changed.
  */
-export function editEach<K extends EditKind>(label: string, kind: K, ids: Ids, edit: (item: Item<K>, doc: HouseDoc) => Item<K> | string): Item<K>[] {
+export function editEach<K extends EditKind>(label: string, kind: K, ids: Ids, edit: (item: Item<K>, doc: HouseDoc) => Item<K> | string, also?: (draft: HouseDoc) => void): Item<K>[] {
   const all = listOf(ids)
   const { doc, commit } = useHouse.getState()
   const field = fieldOf(kind)
@@ -57,6 +57,7 @@ export function editEach<K extends EditKind>(label: string, kind: K, ids: Ids, e
     commit(label, (draft) => {
       const records = recordsOf(draft, kind) as Record<Id, Item<K>>
       for (const next of changed) records[next.id] = next
+      also?.(draft)
     })
   if (refused.size > 0) useUI.getState().toast(refusedText([...refused.values()], all.length, reasonOf(refused, all)))
   return changed

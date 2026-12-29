@@ -15,11 +15,12 @@ import { room } from './room'
 import type { PartId } from './row'
 import { saved } from './saved'
 import { several } from './several'
+import { shape } from './shape'
 import { stair } from './stair'
 import { street } from './street'
 import { wall } from './wall'
 
-export const KINDS: KindFile[] = [wall, room, opening, column, stair, railing, floor, roof, garden, street, hole, dormer, repeat, several, paint, saved, measure]
+export const KINDS: KindFile[] = [wall, room, opening, column, stair, railing, floor, roof, garden, street, hole, dormer, shape, repeat, several, paint, saved, measure]
 
 /** What the bar knows of a kind of thing; undefined for one that still has its card. */
 export const thingRecord = (kind: string | undefined): ThingRecord | undefined => KINDS.find(({ thing }) => thing !== undefined && thing.kind === kind)?.thing

@@ -89,21 +89,21 @@ describe('which arrows show', () => {
     expect(arrows()).toEqual(expected)
   })
 
-  it('gives a prism only its push arrow, and an attached box its top arrow only, beside the lift', async () => {
+  it('gives a prism only its push arrow, and an attached box its width, depth and top (v57), beside the lift', async () => {
     await open({ kind: 'prism', patch: { outline: [{ x: -0.5, z: 0 }, { x: 0.5, z: 0 }, { x: 0, z: 1 }] } })
     expect(arrows()).toEqual(['lift', 'push'])
     await rig.unmount()
     await open({ patch: { attach: { wallId: 'gone', offset: 1, side: 'left' } } })
-    expect(arrows()).toEqual(['lift', 'top'])
+    expect(arrows()).toEqual(['deep', 'lift', 'top', 'wide'])
   })
 
-  it('shows none in edit mode, with two selected, or under another tool', async () => {
+  it('shows none in edit mode or under another tool; with two selected the last has them (v57)', async () => {
     await open({ editing: true })
     expect(arrows()).toEqual([])
     await act(async () => useUI.getState().setEditing(false))
     expect(arrows()).toHaveLength(6)
     await act(async () => useUI.getState().setSelected([{ kind: 'shape', id: 's' }, { kind: 'shape', id: 't' }]))
-    expect(arrows()).toEqual([])
+    expect(arrows()).toHaveLength(6)
     await act(async () => useUI.getState().setTool('shape'))
     expect(arrows()).toEqual([])
   })

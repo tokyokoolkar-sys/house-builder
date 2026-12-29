@@ -7,7 +7,7 @@ import { levelBase } from '../../core/levels'
 import type { FreeShape, HouseDoc, ShapeTurn, Vec2 } from '../../core/types'
 import { arcLength, pointAt, tangentAt } from '../walls/arc'
 import { bendStep, bent, wrapRadius } from './bend'
-import { conePoint, coneStrips, type OnCone, type Sheet } from './cone'
+import { conePoint, coneStrips, rolled, type OnCone, type Sheet } from './cone'
 import { sheetOf, slopeSolid, type SlopeSolid } from './flat'
 import { outlineInStrips, welded, type StripsOf } from './strips'
 
@@ -102,6 +102,18 @@ function wrapped(outline: readonly Vector2[], bend: number, near: number, far: n
 
 /** v50: the sheet a prism on a cone roof is wrapped by, in its own outline's x and y (SPEC v50 rule 17); null for any other. */
 export const coneSheet = ({ tip, slope, size }: Pick<ShapeSolid, 'tip' | 'slope' | 'size'>): Sheet | null => (tip === undefined || !slope ? null : sheetOf(tip, size, slope.up))
+
+/** v57: a place of a prism's outline, `x` along its face and `y` up from its lowest, where the face it is wrapped on has it. */
+export function onFace(shape: FreeShape, x: number, y: number): Vector3 {
+  const sheet = coneSheet(solidOf(shape))
+  if (sheet) {
+    const at = conePoint(sheet, rolled(sheet, { x, z: y }), 0)
+    return new Vector3(at.x, at.y, at.z)
+  }
+  if (shape.bend === undefined) return new Vector3(x, y, 0)
+  const at = bent(x, 0, wrapRadius(shape.bend, shape.size.x))
+  return new Vector3(at.x, y, at.z)
+}
 
 /** v50: an outline wrapped round a cone and run plumb, its two ends as prismCaps has them on a slope. */
 function onConeRoof(outline: readonly Vector2[], sheet: Sheet, { mode, size, slope }: ShapeSolid, overshoot: number): Solid {

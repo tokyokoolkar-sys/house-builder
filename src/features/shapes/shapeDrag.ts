@@ -48,7 +48,15 @@ export interface ShapeDrag {
   toasted: boolean
   /** a joined shape's move (SPEC v16 rule 17): every member as drawn, the dragged one included, all moved alike */
   group?: FreeShape[]
+  /** v57 (SPEC v57 rule 26): the others a size is dragged of, as drawn */
+  also?: readonly FreeShape[]
 }
+
+/** All that a drag changes, as it draws them. */
+const partsOf = ({ shape, group, also = [] }: ShapeDrag): readonly FreeShape[] => group ?? [shape, ...also]
+
+/** The shape as the drag has it, where it is one of the dragged. */
+export const drawnShape = (drag: ShapeDrag | null, shape: FreeShape): FreeShape => (drag && partsOf(drag).find(({ id }) => id === shape.id)) ?? shape
 
 const LABELS: Record<ShapeDragKind, string> = { move: 'Move shape', resize: 'Resize shape', turn: 'Turn shape' }
 
@@ -59,7 +67,7 @@ useShapeDrag.subscribe(({ drag }, before) => {
   if (drag === before.drag) return
   if (!drag) return setCutDragging(false)
   setCutDragging(true)
-  setCutPreview(drag.group ?? [drag.shape])
+  setCutPreview(partsOf(drag))
 })
 
 /** The element holding pointer capture for the move in progress. */
@@ -140,12 +148,12 @@ function onSlope(doc: HouseDoc, shape: FreeShape): FreeShape {
   return goesRoundOnce(next) ? next : (useShapeDrag.getState().drag?.shape ?? shape)
 }
 
-/** Shows the shape as an arrow or a ring has it, until endShapeDrag ends it (true commits it). */
-export function previewShape(kind: 'resize' | 'turn', shape: FreeShape): void {
+/** Shows the shape, and what else is sized with it, as an arrow or a ring has it, until endShapeDrag ends it (true commits it). */
+export function previewShape(kind: 'resize' | 'turn', shape: FreeShape, also?: readonly FreeShape[]): void {
   const { drag } = useShapeDrag.getState()
   // The arrow and the ring give a drag up once the house changes under them, so the house now is the one it began on.
   const doc = drag?.id === shape.id && drag.kind === kind ? drag.doc : useHouse.getState().doc
-  useShapeDrag.setState({ drag: { id: shape.id, kind, shape, start: { x: 0, y: 0 }, grip: null, doc, toasted: false } })
+  useShapeDrag.setState({ drag: { id: shape.id, kind, shape, start: { x: 0, y: 0 }, grip: null, doc, toasted: false, also } })
 }
 
 /** Ends the drag in progress. With commit, a changed shape is saved as one undo step; otherwise it goes back. */
@@ -170,9 +178,10 @@ function onCancel(event: Event): void {
 }
 
 /** One commit per drag; none when nothing changed, a shape is gone, or the house is not the one it began on. */
-function applyDrag({ kind, shape, doc, group }: ShapeDrag): void {
+function applyDrag(drag: ShapeDrag): void {
+  const { kind, doc } = drag
   const house = useHouse.getState()
-  const parts = group ?? [shape]
+  const parts = partsOf(drag)
   if (house.doc !== doc || parts.some((part) => !house.doc.shapes[part.id])) return
   if (parts.every((part) => JSON.stringify(house.doc.shapes[part.id]) === JSON.stringify(part))) return
   house.commit(LABELS[kind], (draft) => {

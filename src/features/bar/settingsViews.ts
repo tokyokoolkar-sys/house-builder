@@ -80,14 +80,23 @@ export const VIEWS = {
     'drawn floor, made by Follow: Roof',
     'drawn floor upstairs, made by Follow: Roof',
   ],
+  shapes: [
+    'box',
+    'sphere',
+    'cut box',
+    'outline shape',
+    'shape on a wall, a floor or a roof',
+    'shape on a slope',
+    'outline shape, a circle or a rectangle',
+    'window in a roof',
+  ],
   garden: ['in the hand: site', 'in the hand: site, with a street', "a challenge's brief"],
 } as const satisfies Record<string, readonly string[]>
 
 /** Those whose own piece of v57 has yet to come; none at its end. */
 export const STILL_TO_COME: readonly string[] = [
-  // roofs in the hand, and what cuts one
+  // Roof in the hand
   'in the hand: roof',
-  'window in a roof',
   // Floor in the hand
   'in the hand: floor',
   'in the hand upstairs: floor',
@@ -96,13 +105,6 @@ export const STILL_TO_COME: readonly string[] = [
   'plant',
   'ceiling light',
   'in the hand: furniture',
-  // shapes
-  'box',
-  'sphere',
-  'cut box',
-  'outline shape',
+  // Shape in the hand
   'in the hand: shape',
-  'shape on a wall, a floor or a roof',
-  'shape on a slope',
-  'outline shape, a circle or a rectangle',
 ]

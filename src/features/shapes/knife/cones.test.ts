@@ -23,7 +23,7 @@ import { faceHit, faceOf, facePath, faceOut, faceWorld, flatHit, type Face } fro
 import { knifeClick, knifeDrawn, knifePoint, knifePush, resetKnife, useKnife } from './knifeStore'
 import { circleOutline, outlineForm } from './outline'
 import { fitsOn } from './seat'
-import { NO_ROOM, setOutlineSize } from './sizes'
+import { resized } from './sizes'
 import { hostSurface, hostTops, topAt } from './surfaces'
 import { flatRoof, HOOK, knifed, lot, p } from './testFloors'
 
@@ -440,11 +440,10 @@ describe('kept as the roof and the shape change', () => {
     }
     const into = cutIntoOf(doc(), k())
     expect(into).toEqual(cutIntoOf(doc(), withPush(k(), { mode: 'cut', depth: 0.1 })))
-    setOutlineSize('k', { x: 1.2 })
-    expect(k().size.x).toBe(1.2)
-    expect(offTop(doc(), k())).toBeLessThan(1e-6)
-    setOutlineSize('k', { y: 3.9 })
-    expect(toasts()).toContain(NO_ROOM)
+    const wider = resized(doc(), k(), 1.2, k().size.y)!
+    expect(wider.size.x).toBe(1.2)
+    expect(offTop(doc(), wider)).toBeLessThan(1e-6)
+    expect(resized(doc(), k(), 1.2, 3.9)).toBeNull()
   })
 })
 

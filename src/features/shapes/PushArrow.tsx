@@ -2,7 +2,7 @@
 // makes a solid, in a cut; it rides on the solid's end while held. Its numbers are in push.ts.
 import { useEffect, useRef } from 'react'
 import { ArrowHandle, HANDLE_GAP_PX } from '../../scene/ArrowHandle'
-import type { Point3 } from '../../scene/arrowMath'
+import type { Point3, ValueRule } from '../../scene/arrowMath'
 import { ALWAYS, type HandleCrowd } from '../../scene/handleCrowd'
 import { sizeText } from '../../scene/typedSize'
 import { setCutDragging } from './cut/cutStore'
@@ -35,9 +35,13 @@ export interface PushArrowProps {
   held: number | null
   /** v57: the other handles of the shape, which wait for it where they come too close */
   crowd?: HandleCrowd
+  /** v57 (SPEC v57 rule 26): how far it goes where others are pushed with it */
+  reach?: Pick<ValueRule, 'min' | 'max'>
+  /** v57: a typed depth, how deep it may be, and whether several get it; left out: what a drag to there does */
+  typed?: { max: number; onType: (depth: number) => void; several?: boolean }
 }
 
-export function PushArrow({ centre, out, rise = 0, value, into, bend, onDrag, onEnd, label, held, crowd }: PushArrowProps) {
+export function PushArrow({ centre, out, rise = 0, value, into, bend, onDrag, onEnd, label, held, crowd, reach, typed }: PushArrowProps) {
   const dragging = useRef(false)
   const releasing = useRef(false)
   // A let-go button is told apart from a drag given up, which ends the arrow's drag with the same null. Heard in the
@@ -63,18 +67,18 @@ export function PushArrow({ centre, out, rise = 0, value, into, bend, onDrag, on
   )
 
   // On a solid's end, out of the face; a cut's arrow stays on the face.
-  const reach = (held ?? value) > 0 ? (held ?? value) + rise : 0
+  const far = (held ?? value) > 0 ? (held ?? value) + rise : 0
   const rule = pushRule(into, bend)
   return (
     <ArrowHandle
       name="push"
       crowd={crowd}
       rank={ALWAYS}
-      at={{ x: centre.x + out.x * reach, y: centre.y + out.y * reach, z: centre.z + out.z * reach }}
+      at={{ x: centre.x + out.x * far, y: centre.y + out.y * far, z: centre.z + out.z * far }}
       direction={out}
       gapPx={HANDLE_GAP_PX}
       value={value}
-      rule={rule}
+      rule={{ ...rule, ...reach }}
       format={sizeText}
       number={{
         word: 'Depth',
@@ -82,7 +86,8 @@ export function PushArrow({ centre, out, rise = 0, value, into, bend, onDrag, on
         text: (next) => pushLabel(pushed(next, into, bend)),
         of: Math.abs,
         to: (depth) => (value < 0 ? -depth : depth),
-        rule: { min: 0, max: value < 0 ? -rule.min : rule.max, step: rule.step },
+        rule: { min: 0, max: typed?.max ?? (value < 0 ? -rule.min : rule.max), step: rule.step },
+        ...(typed && { onType: typed.onType, several: typed.several }),
         // An outline not pushed yet has no depth.
         onlyHeld: value === 0,
       }}

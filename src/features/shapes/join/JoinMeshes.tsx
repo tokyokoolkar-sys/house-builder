@@ -15,9 +15,9 @@ import { eventSnapRadius } from '../../snapping'
 import { wallMaterial } from '../../walls/materials'
 import { useCutGeometry } from '../cut/useCut'
 import { shapePose } from '../geometry'
-import { beginShapeMove, endShapeDrag, moveShapeTo, pastClickSlop, useShapeDrag } from '../shapeDrag'
+import { beginShapeMove, drawnShape, endShapeDrag, moveShapeTo, pastClickSlop, useShapeDrag } from '../shapeDrag'
 import { needJoinLibrary, setJoinFailed, useJoinState } from './joinStore'
-import { keyOf, unionGroups } from './joins'
+import { unionGroups } from './joins'
 import { displayGeometry } from './solidDraw'
 import { placedParts, unionOf } from './unionOf'
 import { clickSlop } from '../../../core/pointer'
@@ -44,9 +44,9 @@ function JoinMesh({ join, members }: { join: Id; members: readonly FreeShape[] }
   const tool = useUI((s) => s.tool)
   // The whole selection is the members: a press on the union then drags them all, as a single shape's body drag moves it.
   const movable = useUI((s) => !isEditing(s) && s.selected.length === members.length && members.every((m) => s.selected.some((o) => o.kind === 'shape' && o.id === m.id)))
-  // While a body drag moves the union, it is drawn where the drag has its members (SPEC v16 rule 17).
-  const dragged = useShapeDrag((s) => (s.drag?.group && keyOf(s.drag.group[0]) === join ? s.drag.group : null))
-  const shown = dragged ?? members
+  // While a drag moves or sizes them, the union is drawn where that has its members (SPEC v16 rule 17). Of another's drag it hears nothing.
+  const drag = useShapeDrag((s) => (members.some((member) => drawnShape(s.drag, member) !== member) ? s.drag : null))
+  const shown = members.map((member) => drawnShape(drag, member))
   const placed = placedMembers(doc, shown)
   const union = useMemo(() => unionOf(placed), [placed])
   const drawn = useMemo(() => (union instanceof Error ? null : displayGeometry(union)), [union])
