@@ -8,12 +8,12 @@ import type { FloorShape, HouseDoc, Id, Vec2 } from '../../core/types'
 import { byText } from '../../core/byText'
 import type { ThroughWindow } from '../openings/throughWindows'
 import { roomsFor } from '../walls/useRooms'
-import { floorsRest, heldAt } from './besideWindows'
+import { floorsRest, heldAt, slabsRest } from './besideWindows'
 import { floorOutline } from './floorOutline'
 import { drawnOutline, overlapsRoom } from './flush'
 import { glassRoom, roomWalls, SLAB_PROUD, slabOutline, tallInto } from './slab'
 
-/** Per doc (v55: but for its stairs and railings, which are not read), each level's slab outlines: every solid railing, drawn floor and roof of the level asks on every change. */
+/** Per doc (v57: per what is read of it, slabsRest), each level's slab outlines: every solid railing, drawn floor and roof of the level asks on every change. */
 const slabsOf = new WeakMap<object, Map<Id, Vec2[][]>>()
 
 /**
@@ -22,7 +22,7 @@ const slabsOf = new WeakMap<object, Map<Id, Vec2[][]>>()
  */
 export function levelSlabOutlines(doc: HouseDoc, levelId: Id): Vec2[][] {
   if (levelIndex(doc, levelId) < 1) return []
-  const rest = floorsRest(doc)
+  const rest = slabsRest(doc)
   let levels = slabsOf.get(rest)
   if (!levels) slabsOf.set(rest, (levels = new Map()))
   let outlines = levels.get(levelId)

@@ -2,11 +2,12 @@
 // above, a ceiling under each slab. Derived, never stored; each room wears the finishes pinned in it
 // (oak and chalk when none). Under the select tool a click selects the room (v6).
 import type { ThreeEvent } from '@react-three/fiber'
-import { useEffect, useMemo } from 'react'
+import { memo, useEffect, useMemo } from 'react'
 import { Matrix4, Mesh, type BufferGeometry } from 'three'
 import { useShallow } from 'zustand/react/shallow'
 import { AUTO_FLOOR_Y, GROUND_LEVEL_ID, SLAB_THICKNESS } from '../../core/constants'
 import { hasLevelAbove, levelTop, useLevelPlace } from '../../core/levels'
+import { sameValue } from '../../core/sameValue'
 import { useHouse } from '../../core/store'
 import type { HouseDoc, Id, Vec2, WallFinish } from '../../core/types'
 import { useUI } from '../../core/ui'
@@ -23,8 +24,7 @@ import { pitsInRoom } from './groundPits'
 import { useFloorGeometry, useSlabHoles } from './floorGeometry'
 import { floorMaterial, slabEdgeFor } from './materials'
 import { roomFloorHeights } from './platformGeometry'
-import { roomSlabCuts, windowCuts } from './fit'
-import { glassRoom, slabOutline, tallInto } from './slab'
+import { levelSlabOutlines, roomSlabCuts, windowCuts } from './fit'
 import { HoledSlab } from './SlabMesh'
 import { pickData } from '../../core/pick'
 import { useGridFloor } from '../../scene/gridFloors'
@@ -60,14 +60,17 @@ function useRoomPick(levelId: Id): RoomPick {
   return { onClick: selecting ? select : undefined, raycast: selecting || painting || measuring ? Mesh.prototype.raycast : noRaycast }
 }
 
+const NO_PITS: Vec2[][] = []
+
 function RoomFloor({ room, y }: { room: Room; y: number }) {
   const plain = useFloorGeometry(room.polygon, y)
   // v13: a floor sunk into the ground opens a hole of its outline in the room's floor; with none, the floor is as before.
-  const doc = useHouse((s) => s.doc)
-  const pits = useMemo(
-    () => pitsInRoom(doc, room.polygon),
-    [doc, room.polygon],
-  )
+  // v57: asked as text, so that a change that leaves them as they were does not draw the floors of the whole storey again.
+  const pitKey = useHouse((s) => {
+    const found = pitsInRoom(s.doc, room.polygon)
+    return found.length ? JSON.stringify(found) : ''
+  })
+  const pits = useMemo(() => (pitKey ? (JSON.parse(pitKey) as Vec2[][]) : NO_PITS), [pitKey])
   const holed = useMemo(() => (pits.length > 0 ? holedFloorGeometry(room.polygon, pits, y) : null), [pits, room.polygon, y])
   useEffect(() => () => holed?.dispose(), [holed])
   const geometry = holed ?? plain
@@ -203,7 +206,7 @@ function LevelCeilings({ levelId, aboveId }: { levelId: Id; aboveId: Id }) {
   const lifted = useHouse((s) => ceilingFloor(s.doc, levelId, aboveId))
   if (!under || here.relation === 'above' || over.relation === 'above') return null
   return rooms.map((room) => (
-    <CeilingOf
+    <SameCeiling
       key={room.id}
       levelId={levelId}
       aboveId={aboveId}
@@ -214,32 +217,29 @@ function LevelCeilings({ levelId, aboveId }: { levelId: Id; aboveId: Id }) {
   ))
 }
 
+/**
+ * v57: compared by value (as the walls are): a wall that moves finds every room of its storey anew, and most of them say what they
+ * said. All else that these draw by they ask the house for themselves.
+ */
+const [SameRoomFloor, SameRoomSlab, SameCeiling] = [memo(RoomFloor, sameValue), memo(RoomSlab, sameValue), memo(CeilingOf, sameValue)]
+
 function LevelSlabs({ levelId }: { levelId: Id }) {
   const { base, relation } = useLevelPlace(levelId)
   const rooms = useRooms(levelId)
   const heights = useNestedHeights(rooms)
-  const tall = useHouse(useShallow((s) => tallInto(s.doc, levelId)))
-  const allWalls = useHouse((s) => s.doc.walls)
+  // v57: the ones the walls' rests and the runs were worked out from (levelSlabOutlines), not the same once more.
+  const drawn = useHouse((s) => levelSlabOutlines(s.doc, levelId))
   const windows = useWindowsThrough(levelId)
-  const glass = useHouse(useShallow((s) => rooms.map((room) => glassRoom(s.doc, levelId, room))))
   // v42 (SPEC v42 rule F3): each room's slab less where its neighbours' stand, so no two lie over one strip.
   const slabs = useMemo(() => {
-    const outlines = rooms.map((room, i) => ({
-      polygon: room.polygon,
-      slab: slabOutline(
-        room.polygon,
-        tall,
-        room.wallIds.flatMap((id) => (allWalls[id] ? [allWalls[id]] : [])),
-        glass[i],
-      ),
-    }))
+    const outlines = rooms.map((room, i) => ({ polygon: room.polygon, slab: drawn[i] }))
     return outlines.map((own, i) => ({ outline: own.slab, cuts: [...roomSlabCuts(outlines, i), ...windowCuts(windows, own.slab)] }))
-  }, [rooms, tall, allWalls, glass, windows])
+  }, [rooms, drawn, windows])
   if (relation === 'above') return null
   return (
     <group position-y={base} userData={pickData({ room: { levelId } })}>
       {rooms.map((room, i) => (
-        <RoomSlab
+        <SameRoomSlab
           key={room.id}
           levelId={levelId}
           base={base}
@@ -261,7 +261,7 @@ export function AutoFloors() {
   return (
     <>
       {rooms.map((room) => (
-        <RoomFloor key={room.id} room={room} y={heights.get(room.id)!} />
+        <SameRoomFloor key={room.id} room={room} y={heights.get(room.id)!} />
       ))}
       {upper.map((levelId) => (
         <LevelSlabs key={levelId} levelId={levelId} />

@@ -1,6 +1,7 @@
 // v43 (SPEC v43 J3): where the walls standing on an upper level's floor meet that level's slabs. A slab's side gives way
 // above the floor to the walls' faces there, and a wall's rest (the slab-thick piece it stands on) to the slab under it.
 import { byList } from '../../core/byList'
+import { byLists } from '../../core/byLists'
 import { byText } from '../../core/byText'
 import { SLAB_THICKNESS } from '../../core/constants'
 import polygonClipping, { type Polygon } from 'polygon-clipping'
@@ -35,12 +36,31 @@ interface Standing {
   band: Band
 }
 
-/** v55: these and all that is kept by restOf here outlive a change of a stair or a railing: nothing of either is read for them. */
+/** v57: the lists read for the walls on a level, what they stand on and what they leave of it, besides the roofs (bodiesRest). */
+export const BODY_LISTS = ['levels', 'walls', 'openings', 'floors', 'voids', 'rooms', 'repeats'] as const
+
+const bodyRests = new WeakMap<HouseDoc, { house: object; rest: object }>()
+
+/**
+ * v57 (letting go in time): what stands for a house where its walls' bodies and rests are kept: one object while those lists say the
+ * same, so that a tree, a column or the pitch of a roof has none of it worked out again. Of the roofs only the outlines of the flat
+ * ones that lie in a floor are read (terraces), unless a wall goes up to one: then nothing but the stairs and railings is left out.
+ */
+export function bodiesRest(view: HouseDoc): object {
+  const house = restOf(view)
+  const last = bodyRests.get(view)
+  if (last?.house === house) return last.rest
+  const rest = Object.values(view.walls).some((wall) => wall.toRoof) ? house : byLists(view, BODY_LISTS, JSON.stringify(view.levels.map(({ id }) => terraces(view, id))))
+  bodyRests.set(view, { house, rest })
+  return rest
+}
+
+/** v55: these and all that is kept by bodiesRest here outlive a change of a stair or a railing: nothing of either is read for them. */
 const standingOf = new WeakMap<object, Map<Id, Standing[]>>()
 
 /** The walls of a level standing on its floor (not on a platform), each with its lowest band. */
 export function standing(view: HouseDoc, levelId: Id): Standing[] {
-  const rest = restOf(view)
+  const rest = bodiesRest(view)
   let levels = standingOf.get(rest)
   if (!levels) standingOf.set(rest, (levels = new Map()))
   let found = levels.get(levelId)
@@ -67,7 +87,7 @@ const wallBodiesOf = new WeakMap<object, Map<string, WallBodies>>()
 const inner = (rings: Vec2[][]) => JSON.stringify(rings).slice(1, -1)
 
 function wallBodies(view: HouseDoc, levelId: Id, height: number): WallBodies {
-  const rest = restOf(view)
+  const rest = bodiesRest(view)
   let levels = wallBodiesOf.get(rest)
   if (!levels) wallBodiesOf.set(rest, (levels = new Map()))
   const key = `${levelId}|${height}`
@@ -258,28 +278,32 @@ export function wallRests(doc: HouseDoc): Map<Id, RestLeft> {
   found = new Map(
     view.levels.slice(1).flatMap(({ id }) => {
       const stairs = stairHoles(view, id)
-      return [...keptRests([restOf(view), id, JSON.stringify(stairs)], view, id, stairs)]
+      const drawn = drawnFlat(view, id)
+      return [...keptRests([bodiesRest(view), id, JSON.stringify([stairs, drawn])], view, id, stairs, drawn)]
     }),
   )
   restsOf.set(view, found)
   return found
 }
 
-/** v55: a change of a stair or a railing leaves a level's rests as they were, unless it changes the stairs' holes in it. */
-const keptRests = byList((_, view: HouseDoc, levelId: Id, stairs: Vec2[][]) => levelRests(view, levelId, stairs))
+/** v55: a change of a stair or a railing leaves a level's rests as they were, unless it changes the stairs' holes in it; v57: or the outlines of its floors. */
+const keptRests = byList((_, view: HouseDoc, levelId: Id, stairs: Vec2[][], drawn: Vec2[][]) => levelRests(view, levelId, stairs, drawn))
 
-/** The rests of one level's walls. `stairs`: the holes of the stairs into it, all that is read of them; of railings, nothing is. */
-function levelRests(view: HouseDoc, levelId: Id, stairs: Vec2[][]): Map<Id, RestLeft> {
+/** The outlines of the floors drawn flat on a level, glass ones left out. A stair's hole by an opening through the floor changes them too (floorsRest). */
+const drawnFlat = (view: HouseDoc, levelId: Id): Vec2[][] =>
+  Object.values(view.floors)
+    .filter((floor) => floor.levelId === levelId && floor.height === 0 && floor.nodes.length >= 3 && !isHidden(view, 'floor', floor) && !isGlass(floor.finish))
+    // The outline each floor is drawn with, worked out once per doc (drawnOf): the floors' meshes ask for it too.
+    .map((floor) => drawnOf(view, floor))
+
+/** The rests of one level's walls. `stairs`: the holes of the stairs into it, all that is read of them; of railings, nothing is. `drawn`: drawnFlat. */
+function levelRests(view: HouseDoc, levelId: Id, stairs: Vec2[][], drawn: Vec2[][]): Map<Id, RestLeft> {
   const found = new Map<Id, RestLeft>()
   const walls = standing(view, levelId)
   if (walls.length) {
     const rooms = roomsFor(view, levelId)
     const outlines = levelSlabOutlines(view, levelId).filter((_, i) => !isGlass(roomLook(view, levelId, rooms[i]).floor))
     const holes = [...stairs, ...voidHoles(view, levelId)]
-    const drawn = Object.values(view.floors)
-      .filter((floor) => floor.levelId === levelId && floor.height === 0 && floor.nodes.length >= 3 && !isHidden(view, 'floor', floor) && !isGlass(floor.finish))
-      // The outline each floor is drawn with, worked out once per doc (drawnOf): the floors' meshes ask for it too.
-      .map((floor) => drawnOf(view, floor))
     const tall = [...throughWallBodies(view, levelId), ...terraces(view, levelId), ...windowBodies([...throughPieces(view, levelId), ...tallWindowPieces(view, levelId)])]
     // v56: each wall asks only the rings by it, and is asked for again only when one of them or the wall itself is another: all of the
     // storey's walls were clipped by all of its rings whenever one wall moved.
@@ -431,7 +455,7 @@ const throughOf = new WeakMap<object, Map<Id, Vec2[][]>>()
  */
 export function throughWallBodies(doc: HouseDoc, levelId: Id): Vec2[][] {
   const view = houseView(doc)
-  const rest = restOf(view)
+  const rest = bodiesRest(view)
   let levels = throughOf.get(rest)
   if (!levels) throughOf.set(rest, (levels = new Map()))
   let found = levels.get(levelId)

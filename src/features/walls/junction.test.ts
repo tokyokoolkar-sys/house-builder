@@ -34,6 +34,36 @@ function twoLevels(doc: HouseDoc): HouseDoc {
   return doc
 }
 
+describe('a move asked about twice', () => {
+  const store = () => useHouse.getState()
+  const ask = (to: Vec2, doc = store().doc) => moveJunction(doc, 'ground', at(0, 0), to)
+  const plain = (to: Vec2) => moveJunction(structuredClone(store().doc), 'ground', at(0, 0), to)
+
+  it('is worked out once for the ghost and for letting go, and given out no more after that', () => {
+    store().load(house())
+    const ghost = ask(at(-1, 0))
+    const released = ask(at(-1, 0))
+    expect(released).toBe(ghost)
+    // What was let go of is written into: whoever asks next gets a house of their own.
+    const next = ask(at(-1, 0))
+    expect(next).not.toBe(ghost)
+    expect(next).toEqual(ghost)
+  })
+
+  it('is worked out anew for another place, another house, and a house that may still change', () => {
+    store().load(house())
+    ask(at(-1, 0))
+    expect(ask(at(-1.5, 0))).toEqual(plain(at(-1.5, 0)))
+    ask(at(-1, 0))
+    store().commit('Thicker', (d) => void (d.walls.n.thickness = 0.4))
+    expect(ask(at(-1, 0))).toEqual(plain(at(-1, 0)))
+    const copy = structuredClone(store().doc)
+    ask(at(-1, 0), copy)
+    copy.walls.w.locked = true
+    expect(ask(at(-1, 0), copy)).toEqual({ error: 'Locked' })
+  })
+})
+
 describe('wallsEndingAt', () => {
   it('lists the walls of the level with an end at the point, and which end', () => {
     expect(wallsEndingAt(house(), 'ground', at(0, 0))).toEqual([
