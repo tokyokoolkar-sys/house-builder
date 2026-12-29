@@ -2,6 +2,7 @@
 import { existsSync, readdirSync, statSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { RAILING_LOOKS } from '../railings/railingLook'
+import { PART_PICTURES } from './partPictures'
 import { RAILING_PICTURES, STAIR_PICTURES, stairLookOf, VOID_PICTURES } from './pictures'
 
 describe('the strip', () => {
@@ -10,12 +11,12 @@ describe('the strip', () => {
   })
 
   // Made by scripts/part-pictures.mjs, which says how to run it.
-  it('finds each picture it names in public/pictures, and none that nothing names, all under 400 KB', () => {
+  it('finds each picture it names in public/pictures, and none that nothing names, all under 1.4 MB', () => {
     const folder = 'public/pictures'
     const there = existsSync(folder) ? readdirSync(folder) : []
-    const named = new Set([...STAIR_PICTURES, ...RAILING_PICTURES, ...VOID_PICTURES].flatMap(({ file }) => file ?? []))
+    const named = new Set([...STAIR_PICTURES, ...RAILING_PICTURES, ...VOID_PICTURES, ...Object.values(PART_PICTURES).flat()].flatMap(({ file }) => file ?? []))
     expect(there.sort()).toEqual([...named].map((file) => `${file}.webp`).sort())
-    expect(there.reduce((sum, name) => sum + statSync(`${folder}/${name}`).size, 0)).toBeLessThan(400_000)
+    expect(there.reduce((sum, name) => sum + statSync(`${folder}/${name}`).size, 0)).toBeLessThan(1_400_000)
   })
 
   it('names no two pictures of a strip alike', () => {
