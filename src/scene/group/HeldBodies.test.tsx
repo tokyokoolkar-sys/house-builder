@@ -7,7 +7,9 @@ import { extractGroup, insertClip } from '../../core/group'
 import { clipCentre } from '../../core/groupActions'
 import { useHouse } from '../../core/store'
 import type { HouseDoc, Selection } from '../../core/types'
+import { DOOR_SPECS } from '../../features/bar/partPictures'
 import { newFurniture } from '../../features/furniture/furnitureKinds'
+import { METALS } from '../../features/openings/handles'
 import { addOpening, docWith } from '../../features/walls/testDocs'
 import { isMesh, mountScene, type Rig } from '../../features/walls/testRig'
 import { GroupGhost } from '../GroupGhost'
@@ -51,6 +53,25 @@ describe('what waits to be placed', () => {
     const there = extractGroup(landed.doc, landed.selected).clip
     rig = await mountScene(<GroupGhost clip={there} placement={placedBy(clipCentre(there), 0, { x: 0, z: 0 })} invalid={false} itself />)
     expect(waits).toEqual(box())
+  })
+
+  it.each([0, 0.4])('a sliding door waits as one, with its bars and rails in steel (wall bent by %d)', async (bulge) => {
+    const doc = docWith({ w: [0, 0, 4, 0] })
+    doc.walls.w.bulge = bulge
+    addOpening(doc, 'd', 'w', 2)
+    Object.assign(doc.openings.d, structuredClone(DOOR_SPECS.glass))
+    useHouse.getState().load(doc)
+    const clip = () => extractGroup(useHouse.getState().doc, [{ kind: 'wall', id: 'w' }]).clip
+    const steel = () => meshes().filter(({ material }) => !Array.isArray(material) && (material as MeshStandardMaterial).color.getHexString() === METALS.steel.slice(1)).length
+    const draw = () => <GroupGhost clip={clip()} placement={placedBy(clipCentre(clip()), 0, { x: 0, z: 5 })} invalid={false} itself />
+    rig = await mountScene(draw())
+    expect(steel()).toBe(4)
+    await rig.unmount()
+    // Fixed glass is no door: it has none of that.
+    doc.openings.d.glazing = 'fixed'
+    useHouse.getState().load(structuredClone(doc))
+    rig = await mountScene(draw())
+    expect(steel()).toBe(0)
   })
 
   it('has its own finishes, its doors and windows in their holes, and is red all over where it cannot go', async () => {

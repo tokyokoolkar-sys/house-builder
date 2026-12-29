@@ -18,6 +18,7 @@ import { glassUVs } from '../glass/uv'
 import { paneCount, paneOpacity } from '../glass/glassUnit'
 import { bentOpeningParts, type BentPart } from './bentOpening'
 import { bentGeometry, mergedBentGeometry, mergedGeometry, partGeometry, partPosition } from './bentGeometry'
+import { METALS } from './handles'
 import { openingSite, type OpeningPart, type PartMaterial } from './openingModel'
 import { slidesIn } from './openingLook'
 import { drawnParts } from './slidingDoor'
@@ -54,8 +55,8 @@ type FixedPart = 'brass' | 'steel' | 'glass' | 'spacer'
 
 /** the handles' brass, a sliding door's steel, and the glass: the parts that take no finish; v34: a glass unit's spacer, a flat dark grey */
 const FIXED: Record<FixedPart, { color: string; roughness: number; metalness: number }> = {
-  brass: { color: '#c9a54a', roughness: 0.4, metalness: 0.6 },
-  steel: { color: '#b9bec4', roughness: 0.35, metalness: 0.65 },
+  brass: { color: METALS.brass, roughness: 0.4, metalness: 0.6 },
+  steel: { color: METALS.steel, roughness: 0.35, metalness: 0.65 },
   glass: { color: '#cfe6ef', roughness: 0.85, metalness: 0 },
   spacer: { color: '#3a3d41', roughness: 0.85, metalness: 0 },
 }

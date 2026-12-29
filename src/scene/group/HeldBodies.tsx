@@ -6,7 +6,7 @@ import type { BufferGeometry, Material, MeshStandardMaterial } from 'three'
 import { placePoint, type Clip, type Placement } from '../../core/group'
 import { bottomOf, levelBase, levelHeight, levelIndex } from '../../core/levels'
 import { useHouse } from '../../core/store'
-import type { Furniture, HouseDoc, Id, Opening, Wall } from '../../core/types'
+import type { Furniture, HouseDoc, Id, Opening, TrimFinish, Wall } from '../../core/types'
 import { ColumnGeometry } from '../../features/columns/ColumnMeshes'
 import { furnitureGeometry } from '../../features/furniture/furnitureGeometry'
 import { defaultFurnitureFinish } from '../../features/furniture/furnitureKinds'
@@ -15,7 +15,9 @@ import { isPlant } from '../../features/furniture/plants'
 import { bentGeometry, partGeometry, partPosition } from '../../features/openings/bentGeometry'
 import { bentParts, type BentPart } from '../../features/openings/bentOpening'
 import { ghostLook } from '../../features/openings/ghostParts'
-import type { OpeningPart } from '../../features/openings/openingModel'
+import { METALS } from '../../features/openings/handles'
+import { slidesIn } from '../../features/openings/openingLook'
+import type { OpeningPart, PartMaterial } from '../../features/openings/openingModel'
 import { centreHeight } from '../../features/openings/placement'
 import { openingLine } from '../../features/openings/runLine'
 import { PLANT_MATERIAL } from '../../features/plants/plantGeometry'
@@ -37,13 +39,16 @@ function OpeningPiece({ part, material }: { part: OpeningPart | BentPart; materi
   return <mesh position={'positions' in part ? HERE : partPosition(part)} geometry={geometry} material={material} raycast={noRaycast} />
 }
 
+const finishOf = ({ leaf, frame }: Opening, material: PartMaterial): TrimFinish =>
+  material === 'leaf' ? leaf : material === 'brass' || material === 'steel' ? { kind: 'metal', color: METALS[material] } : frame
+
 /** In its own hole, on the wall as it was copied: `own` is a house of the group alone. */
 function HeldOpening({ opening, wall, own, base, invalid }: { opening: Opening; wall: Wall; own: HouseDoc; base: number; invalid: boolean }) {
   const { parts, at, turn } = useMemo(() => {
     const drawn = openingLine(own, opening)
     const bent = drawn && !drawn.straight ? drawn.line : null
     const { thickness, offset } = wall
-    const look = ghostLook({ spec: opening, flip: opening.flip, depth: opening.depth, wall: { thickness, offset }, unit: bent ? undefined : opening.unit, cut: true })
+    const look = ghostLook({ spec: opening, flip: opening.flip, depth: opening.depth, wall: { thickness, offset }, unit: bent ? undefined : opening.unit, cut: true, slides: slidesIn(own, wall, opening) })
     const { center, rotationY } = openingPlacement(wall, opening.offset, opening.width)
     // Bent ones stand where they are in the world, and flat ones about the middle of the hole.
     const pieces: readonly (OpeningPart | BentPart)[] = bent ? bentParts(bent, look.parts, opening.offset) : look.parts
@@ -52,7 +57,7 @@ function HeldOpening({ opening, wall, own, base, invalid }: { opening: Opening; 
   return (
     <group position={[at.x, base + centreHeight(opening), at.z]} rotation-y={turn}>
       {parts.map(({ part, material }, i) => (
-        <OpeningPiece key={i} part={part} material={trimLook(material === 'leaf' ? opening.leaf : opening.frame, invalid)} />
+        <OpeningPiece key={i} part={part} material={trimLook(finishOf(opening, material), invalid)} />
       ))}
     </group>
   )
