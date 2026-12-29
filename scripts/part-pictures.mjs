@@ -33,7 +33,7 @@ const MOST = 16_000
  * `fills`: the thing runs past the picture's edges, which are else bare ground. `lot`: with the lot, the street and the sky.
  * `sunk`: the thing goes into the ground. `upstairs`: it is on the storey above, and heights are from that floor. `glass`: clear
  * glass nearly vanishes on cream at the strip's size, so it is this much deeper in colour, and less so in front of steps or a floor,
- * whose wood should stay wood.
+ * whose wood should stay wood. `unshaded`: under a ceiling, which would leave a white lamp blue: nothing takes the sun from it.
  */
 const VIEWS = {
   stair: { from: [-3.5, 3, 5.3], to: [-0.12, 1.05, 0], fov: 27, glass: 0.48 },
@@ -54,8 +54,8 @@ const VIEWS = {
   // More from the foot and from above, which shows how wide it is.
   'furniture-bed-': { way: [-0.35, 0.8, 1], fov: 25 },
   'furniture-bedside': { way: [-0.55, 0.5, 1], fov: 25 },
-  'furniture-ceiling-light': { way: [-0.5, -0.55, 1], around: [[-0.4, -0.3, -0.4], [0.4, 0, 0.4]], fov: 25, upstairs: true },
-  'furniture-pendant': { way: [-0.5, -0.3, 1], around: [[-0.4, -0.8, -0.4], [0.4, 0, 0.4]], fov: 25, upstairs: true },
+  'furniture-ceiling-light': { way: [-0.5, -0.55, 1], around: [[-0.4, -0.3, -0.4], [0.4, 0, 0.4]], fov: 25, upstairs: true, unshaded: true },
+  'furniture-pendant': { way: [-0.5, -0.3, 1], around: [[-0.4, -0.8, -0.4], [0.4, 0, 0.4]], fov: 25, upstairs: true, unshaded: true },
   'furniture-wall-light': { way: [-0.75, 0.3, 1], fov: 25, share: 0.6, fills: true },
   'furniture-wall-cabinet': { way: [-0.55, 0.3, 1], fov: 25, share: 0.8, fills: true },
   'paint-wall': { way: [-0.45, 0.2, 1], around: [[-0.6, 2.3, 0], [0.6, 3.2, 0]], fov: 30, share: 1, fills: true },
@@ -78,6 +78,8 @@ const VIEWS = {
   'shape-shelf': { way: [-0.55, 0.3, 1], around: [[-1, 0, -0.1], [1, 1.95, 0.25]], fov: 25 },
   'shape-knife': { way: [-0.55, 0.3, 1], around: [[-1, 0, -0.1], [1, 1.95, 0.25]], fov: 25 },
 }
+/** The rooms whose pieces are white or give light, which cream hides: before a wall and on a floor of this colour, by what is seen of it. */
+const WALLS = { Kitchen: '#b9b4aa', Bath: '#b9b4aa', Lighting: '#5f564d' }
 /** what clear glass is coloured in the pictures */
 const GLASS = '#3f9fa3'
 /** a picture of the sheet, in its pixels, and how many of a strip go on a line */
@@ -173,7 +175,7 @@ async function openPage(program) {
 // From here to "The pictures" the functions run in the page.
 
 /** Gives the page `houseOf`: a house with only one part in it, as the game's own tools make it; and says which pictures there are. */
-async function makeHouses() {
+async function makeHouses(walls) {
   const modules = await Promise.all(
     [
       'core/constants', 'core/doc', 'core/finishes', 'core/save', 'core/streetStyle', 'core/ui',
@@ -272,13 +274,19 @@ async function makeHouses() {
     },
     furniture(doc, look) {
       const piece = game.newFurniture(look, p(0, 0), ground(doc).id, 0, 'part')
-      const { mount } = game.FURNITURE_KINDS[look]
-      if (mount === 'ceiling') {
+      const { mount, room } = game.FURNITURE_KINDS[look]
+      const color = walls[room]
+      if (color) {
+        const plain = { finish: { left: { kind: 'plaster', color }, right: { kind: 'plaster', color } } }
         ground(doc).height = 2.6
-        addFloor(doc, addUpstairs(doc).id, square(-0.4, -0.4, 0.4, 0.4), 'oak')
+        // Its back stands against the wall's face.
+        addWall(doc, p(-8, -piece.depth / 2 - 0.075), p(8, -piece.depth / 2 - 0.075), plain)
+        const hangs = mount === 'ceiling'
+        const { id: levelId } = hangs ? addUpstairs(doc) : ground(doc)
+        const floor = addFloor(doc, levelId, square(-8, -piece.depth / 2, 8, 6), 'concrete')
+        floor.finish.color = color
+        floor.sideFinish.color = color
       }
-      // Its back stands against the wall's face.
-      if (mount === 'wall' || look === 'wall-cabinet') addWall(doc, p(-4, -piece.depth / 2 - 0.075), p(4, -piece.depth / 2 - 0.075))
       // A table lamp is made to stand on a table: here on the ground.
       if (look === 'table-lamp') delete piece.base
       doc.furniture.part = piece
@@ -333,7 +341,7 @@ async function makeHouses() {
   }
 
   const strips = { stair: game.STAIR_PICTURES, railing: game.RAILING_PICTURES, opening: game.VOID_PICTURES, ...game.PART_PICTURES }
-  return Object.entries(strips).flatMap(([strip, all]) => all.filter(({ file }) => file).map(({ look, name, file }) => ({ strip, look, name, file })))
+  return Object.entries(strips).flatMap(([strip, all]) => all.filter(({ file }) => file).map(({ look, name, file, group }) => ({ strip, look, name, file, group })))
 }
 
 /** Waits for the game and clears the lot and the sky out of the picture; says what colour the ground has instead. */
@@ -432,6 +440,8 @@ async function prepare(clear) {
     return { from: target.clone().addScaledVector(back, distance).toArray(), to: target.toArray() }
   }
 
+  /** what casts no shadow only for the picture before */
+  const unshaded = new Set()
   window.pose = async (strip, look, view) => {
     glass.opacity = view.glass ?? plainGlass
     glassFloor.opacity = view.glass ?? plainGlass
@@ -465,6 +475,10 @@ async function prepare(clear) {
     scenery()
     await pause(700)
     scenery()
+    for (const mesh of unshaded) mesh.castShadow = true
+    unshaded.clear()
+    if (view.unshaded) scene.traverse((one) => one.isMesh && one.castShadow && unshaded.add(one))
+    for (const mesh of unshaded) mesh.castShadow = false
     if (!state()) throw new Error(`the game's 3D view did not survive the ${strip}'s ${look}`)
   }
   return `#${cream.getHexString()}`
@@ -522,7 +536,7 @@ async function inGame(work) {
     await page.send('Page.navigate', { url: options.base })
     for (let i = 0; i < 100 && !(await page.run(() => location.href !== 'about:blank' && document.readyState === 'complete').catch(() => false)); i++) await pause(200)
     const cream = await page.run(prepare, GLASS)
-    return await work(page, { files: await page.run(makeHouses), cream })
+    return await work(page, { files: await page.run(makeHouses, WALLS), cream })
   } finally {
     await page.close()
   }
@@ -532,7 +546,7 @@ async function inGame(work) {
 const viewOf = (file) => VIEWS[Object.keys(VIEWS).filter((start) => file.startsWith(start)).sort((a, b) => b.length - a.length)[0]]
 
 /** One picture: posed, photographed until it is still, brought down to size and written. */
-async function draw({ send, run, lost }, { strip, look, file }, cream) {
+async function draw({ send, run, lost }, { strip, look, file, group }, cream) {
   const shoot = async () => (await send('Page.captureScreenshot', { format: 'png' })).data
   const view = viewOf(file)
   await run('(...given) => window.pose(...given)', strip, look, view)
@@ -548,7 +562,7 @@ async function draw({ send, run, lost }, { strip, look, file }, cream) {
   if (lost()) throw new Error(lost())
   const { corners, webp } = await run(reduce, png, WIDTH, HEIGHT, QUALITY, MOST)
   const ground = cream.match(/\w\w/g).map((part) => parseInt(part, 16))
-  if (!view.fills && !view.lot && corners.some((corner) => corner.some((value, i) => Math.abs(value - ground[i]) > 2))) throw new Error(`${file}: its corners are ${JSON.stringify(corners)}, not the page's ${cream}`)
+  if (!view.fills && !view.lot && !(group in WALLS) && corners.some((corner) => corner.some((value, i) => Math.abs(value - ground[i]) > 2))) throw new Error(`${file}: its corners are ${JSON.stringify(corners)}, not the page's ${cream}`)
   const bytes = Buffer.from(webp, 'base64')
   writeFileSync(join(options.out, `${file}.webp`), bytes)
   console.log(file, bytes.length)
