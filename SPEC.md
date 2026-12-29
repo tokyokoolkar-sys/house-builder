@@ -2686,3 +2686,151 @@ Words: a slab's **edge** is its upright outside face and its underside; a **rim*
 Roofs that flicker where they meet (fusing); paint on one side or all sides of a wall at once (the new screen); the pointed end of a low flat roof at a slantwise wall (roofs); a button for Alt on a touch screen; other new doors.
 
 Right when: one rim painted leaves the others alone; no floor hides the grid; with Alt held nothing placed or dragged snaps; the user has seen the new limits in pictures and says they look right; a saved house looks as before but for the strip, what stood before the glass, and the pale band under its upper walls (rule 2); typecheck, lint, tests and build pass and a reviewer has tried to break each phase; the 40-room house stays under 33.3 ms at 2560x1440 with Bounced light on.
+
+## v57: The new screen (the user's answers, 2026-12-26 to 2026-12-29; DECISIONS "v55 round 1", "v57 the new screen" rounds 1 and 2, "v37 controls at the object" as changed by them)
+
+Why: "How to build things in our game is still overwhelming like everything is nested and still not giving me the eas of building like sims 4 or bloxburg." A selected window showed 94 controls on the left in small type. From here on one picks from pictures, places without a form, and changes a thing on the thing itself.
+
+Three parts, each tried by the user and put live by itself: **1 the screen** (below), **2 building** (the empty hand, things on any storey in sight, the storey above, roofs that move up, soft light), **3 paint**. This is part 1. The rules of v55 for the bar, the strip and the arrows (SPEC v55 36 to 53) hold for every part of the house now; where a rule here says otherwise, it goes before.
+
+Words: a **part** is a name in the row; what is **in the hand** is what the next click places; a **reach** is what one click takes (one room, the whole house). A **setting** is anything a card, a button or a list could change in v56.
+
+### The row
+
+1. One row of words at the bottom in the middle, no icons: Room, Wall, Door, Window, Floor, Roof, Stair, Railing, Column, Furniture, Paint, Garden, Shape; Saved after them while this browser has a saved part. It is there where the row of tools is today. Select, Measure and Site are not in it.
+2. A press on a name puts that part in the hand as it was used last and opens its strip. The name is lit while its part is in the hand. Pressed again after the strip was closed it brings the strip back.
+3. The keys: 1 and Esc empty the hand; 2 Wall, 3 Room, 4 Door and pressed again Window and Door in turn, 5 Floor, 6 Roof, 7 Paint, 8 Column, 9 Stair, 0 Shape, N Railing, F Furniture, O Garden, M Measure. A name's key stands in its tooltip.
+4. A name is not a tool: Door and Window share one, and Garden's things are laid by those of floors, railings and furniture. The name that was pressed stays lit and its own strip stays, whichever tool draws.
+5. With an empty hand the mouse selects. No card says so.
+
+### The strip
+
+6. Every part has the strip of SPEC v55 38 to 43, 50 and 52, but for Room, which has one picture and so no strip. Where a part or Measure has none, a line in the strip's place says how to use it only when there is something to say: Measure "Click two points to measure between them"; Room as in rule 38.
+7. The head of a strip holds its title ("New window", "Change this window"), one sentence on how to place, and only where the part has them: names to jump to (rule 10), the reach (rule 11), the few things that must be chosen before (rule 12), the finger's buttons (SPEC v55 50), Close.
+8. **The pictures:**
+
+| Part | Pictures |
+|---|---|
+| Wall | Wall; Low wall, 1 m high (the wall's own `low`); Curve, which carries on from a wall's free end |
+| Door | Door 0.9 x 2.1; Double 1.6 x 2.1; Glass 1.8 x 2.1, sliding; Arch 1.0 x 2.3; Open doorway 1.0 x 2.1 |
+| Window | Small 0.8 x 0.8, 1.2 up; Tall 0.8 x 1.6, 0.6 up; Wide 1.8 x 1.3, 0.9 up, three panes by two; Round 0.8 across, 1.2 up; Arch 1.0 x 1.5, 0.7 up; Glass wall, as today up to the wall's top |
+| Floor | the six indoor finishes and glass; Opening, round; Opening, by corners |
+| Roof | Gable, Hip, Flat, Shed, Mansard, Butterfly, Cone |
+| Stair, Railing | as they are |
+| Column | Square, Round |
+| Furniture | every piece but the plants, by room |
+| Paint | every finish, by what takes it |
+| Garden | the five grounds; the four fences; every plant in each of its shapes; the four streets |
+| Shape | Box, Cylinder, Wedge, Cone, Sphere, Niche, Shelf; Knife, rectangle; Knife, circle; Knife, by corners |
+| Saved | every saved part, seen from above, drawn from its own data; the framed one can be deleted |
+
+9. **A picture under "New ..."** is always the next piece, never the one just placed. It gives all that the table of rule 8 says of it, a window its panes too. Everything else is as used last for that part: how thick a wall, how wide a column, how steep a roof, which glass and frame. What is changed by hand on a thing counts as used for the next of its kind, but for what the picture gives. The last picture and these are kept in the browser. The very first are Wall, Door, Wide, oak, Gable, Square, Box; first sizes are today's.
+   **A picture under "Change this ..."** changes, in one step to undo:
+
+| Picture | Changes | Stays |
+|---|---|---|
+| Wall, Low wall | the height: the storey's, or 1 m | all else |
+| Door, Double, Glass, Open doorway, Small, Tall, Wide, Glass wall | filling, straight shape, width, height, height above the floor, panes | the middle along the wall, which way it opens, frame, glass, depth, colours |
+| Arch, Round | the shape; the size as near as the shape allows, as the Shape buttons did | all else |
+| a floor finish | the top's finish, in its own colour | sides, height, points |
+| a roof | the style, as the Style buttons did, for one that follows its rooms too | slopes and overhangs where the new style has them, colours |
+| Square, Round (column) | the section | all else |
+| a plant's shape | the shape, of the same plant | place, size |
+| a street | the style of every side | the sides, the neighbours' colours, the wind |
+
+   Where the thing cannot be that there, the picture is grey and says why. Which picture a thing has is worked out from what it is, so that every thing in every saved house has one. Furniture and free shapes have no small picture: another piece is another thing.
+10. **Names to jump to** stand in the head where a strip has groups: the rooms for Furniture; Ground, Fences, Plants, Street for Garden; Walls, Floors, Roofs, Trim, Stairs for Paint. They move the one line of pictures along, nothing opens. The one whose pictures are in view is lit. "Change this" of an opening in a wall shows the doors and the windows, its own first.
+11. **What a click takes is read off the pointer**, and it lights up before the click. All on the storey in view:
+    - Roof, over a closed room no roof covers yet: one roof over all the rooms that belong together there (one of the groups `wholeLevelRoofs` makes), following them, falling back to hip or flat with its message as now. Over a drawn floor no room holds: a roof over that floor.
+    - Floor, in a closed room: the room's own floor gets the finish. Over a room of the storey below where this one has none: a floor that follows it (v49).
+    - Railing, near an edge: all along it (SPEC v55 48).
+    - Beside all of these, and wherever Ctrl is held, a click sets the first corner. For a floor and a roof a drag is a rectangle, wherever it begins. The two Opening pictures of Floor are drawn as today.
+    What is less or more than that (one room's roof out of a group, every room's floor at once, a railing on every free edge) is chosen by small buttons in the head, the first one lit whenever the part is taken anew: Roof *Whole house, One room, By corners*; Floor *One room, Whole storey, By corners*; Railing *One edge, All round, By corners*. **Asked on 2026-12-29 and not answered yet: whether these buttons are there or the pointer alone decides. The three strips are built last.**
+12. **Chosen before placing**, in the head because it cannot be read off the pointer: which side of the drawn line a wall stands on (Middle, Left, Right); whether a shape Adds or Cuts; for Paint its colour, your own texture, "Colour only" and Pick, all that its card holds today; a door or window and a piece can be turned round before it is placed (R, and a button for a finger). Nothing else is asked before placing.
+13. **Garden's street:** with a street in the hand the side of the lot under the pointer lights up; a click puts that street there, and the style is that of every side. A click on a side that has this very street takes it away. While Garden is in the hand the lot's edges carry two arrows with its width and depth.
+
+### On the thing
+
+14. **Every size with a handle shows its number beside it** while the thing is selected: 16 px on a small light label, "1.30 m", "15 cm", "35°". A click on it makes it a field: a number with or without its unit, comma or point, held to the limits the old card had; Enter keeps it, Esc puts it back, Tab goes to the next. A wall's thickness offers 10, 15, 20 and 30 cm under the field. A wall whose height is tied to a storey's top says so, "Upstairs top, 5.7 m", as the card did.
+15. Labels stand on the outer side of their handle, clear of every handle, the bar, the strip and the page's other panels. Of two that would overlap the farther from the eye is left out until its handle is pointed at. An outline of more than four sides shows a side's number only then. While a handle is held only its own number shows. From straight above, where an upright arrow is a dot, its number stands beside the thing with its word before it, "Height 2.70 m". They move with the camera, and a held one counts, without the page being drawn anew: moved and written by the frame, as the bar is moved. None for what is locked or what another part decides.
+16. **The handles:**
+
+| Thing | Handles with their numbers |
+|---|---|
+| Wall | both ends (length), height, thickness, bend in the middle, stands at |
+| Door, window | width at both sides, height, height above the floor, rise of an arch |
+| Floor | each side, height |
+| Opening in a floor | each side, or its diameter |
+| Roof | each side, each overhang, every slope (shed, hip and butterfly too), height above the walls, a flat roof's thickness, a mansard's break |
+| Dormer | place, width, front height |
+| Stair, railing | as they are, with numbers |
+| Column | width, height, stands at |
+| Furniture, plants | width, depth, height, where that kind may change it |
+| Shape | its sizes, lift |
+| Whatever turns | its ring, with the angle |
+
+17. **Edit mode has no button.** What only it showed is there on the selected thing: a wall's bend and ends, the turning ring. Floor, roof, drawn opening and shape have "Points" in their bar, which shows the points as Edit mode does, lit while they show. Tab goes on doing it. Where handles come too close, the crowd rule of v55 (32) decides which wait.
+18. **A dormer has a bar of its own:** a click on one of a selected roof takes it, Esc goes back to the roof, Delete removes it and not the roof. It is held beside the selection and is no new kind of selected thing: its roof stays the selected thing, and whatever else can be done with a selection is done with the roof.
+
+### The bar and More
+
+19. **Every kind has the bar**, with the six icons it can use, and no card on the left for anything. Nothing opens on the left by itself; More opens there, as in v55.
+
+| Thing | Pictures | Also in the bar | More |
+|---|---|---|---|
+| Wall | Wall, Low wall | colour of the side one sees, and in its picker the other side; Up to roof, where there is one | lower band, ends, top, smooth curve, pattern of each side |
+| Door | rule 10 | colours of door and frame | depth in the wall, leaf, glass or none, straight or arched top; a glass door what a window has |
+| Window | rule 10 | colour of the frame | glass or none, thin or classic frame, panes across and down, glass pattern, tint, frosted, thickness, blocks and their joints, sliding, straight, arched or round, depth in the wall |
+| Floor | the finishes, the grounds too | Points; colours of top and sides | smooth corners and how round, smooth blend, railing on free edges |
+| Opening in a floor | its railing | Points; colour | what it has today |
+| Roof | the seven | Points; colours of slopes and ends | ceiling, beams with their size and spacing, new dormer, high side, follow the room under it, smooth corners and blend, railing on free edges |
+| Dormer | Gable, Shed | | slope, window, panes |
+| Stair, railing | as they are | as they are | without the sizes that stand on the thing |
+| Column | Square, Round | colour | |
+| Furniture | | colour | |
+| Plant | its shapes | | grow another |
+| Shape | | Adds or cuts; Points; colour | detach, how it leans, the glass of a hole in a roof |
+| Room | | its name, typed there; colours of floor and ceiling | |
+| Repeat | | | direction, spacing, count, grid, edit original, break apart |
+| Street | the four | Shuffle | neighbours in colour or clay, hex tiling, wind, the challenge's brief |
+
+20. More holds for all of them what fits from: Repeat, Save as part, Add to selection, what it follows and its numbers, "Add along it" (floor, roof, columns, pattern) and what follows it. One page, a line for each setting, under 14 px nothing. A size that stands on the thing is not in it.
+21. A wall's pattern: More's line opens the wide panel on the right (agreed 2026-12-16) with the patterns, their numbers and rules. A screen railing's opens the same.
+22. A click on the street beside the lot, with an empty hand, brings its bar; anything selected or Esc takes it away. It is no selected thing either.
+23. A room's bar has no turn and no duplicate; Delete puts its colours back, as today.
+
+### Several at once
+
+24. Two or more selected have one bar: "3 windows" when all are of one kind, else "5 things". The six icons, Mirror both ways, and Join or Break apart for shapes.
+25. Of one kind they also have the pictures, the colours and More, for all of them in one step to undo. What differs between them shows as "Mixed" and stays so until it is changed.
+26. The handles and numbers stand on the one selected last. Dragging one changes all by as much, each from its own size, and stops for all where the first can go no further. A typed number, a picture or a colour is given to each; those that cannot take it stay as they are, and one message says how many.
+
+### The top, the storeys, the lot
+
+27. The top bar, in words: Undo, Redo, Measure · Orbit, Plan, Elevation, Walk · Walls, Display, Projects, each of the last three opening one panel under it. Only the reference picture's own panel opens out of Display.
+28. **Walls:** Walls up, Roofs off, Cutaway, Walls down. C goes round them.
+29. **Display**, one panel in groups: what shows (grid and its sizes, snapping to objects, clearances, dimensions, reference picture, sun and wind; those only for Plan say so and are off elsewhere), light (mood, time, day, latitude, north, atmosphere, bounced light, traced glass), look (New or Classic, photo textures), blur, View mode, and the list of what is hidden or locked with its number. Every key of today goes on working.
+30. **Projects:** the list as today, a new project, a new challenge, Export, Import, Clear the lot with its question.
+31. The storeys at the top left: "+ Storey", then their names from the top down: Ground, Upstairs, Storey 3 and on. The lit one pressed opens its own small card, as today. Where a storey starts is in the card and the tooltip.
+32. View mode, Walk and Elevation keep what they show, in the new words.
+
+### How it reads
+
+33. Names in the row and the top bar are 18 px in a window 1920 or wider and 16 px below; in the bar, strip, labels, panels and More 16 px, nothing under 14 px. Every button is at least 40 px high. From 1280 px wide the whole row and top bar fit without scrolling; under that they come closer together and then scroll sideways, showing that there is more.
+34. Designed and tried with a mouse at 2560 x 1440. Everything also works with the keyboard alone and by finger; tablets are not tuned, phones get nothing new.
+35. The colours, glass, rim and shadow are those of the bar of v55. Panels and strips come and go as in SPEC v55 53.
+
+### Nothing is lost
+
+36. Every setting of v56 can still be reached. The list of all of them was read off the running v56 on 2026-12-29 by pressing through every card (`src/features/bar/settingsOfV56.json`), not from the code and not by whoever takes the cards away. A test goes through it: each with where it is now, changed there, and the house or view that comes of it the same as the old card's.
+37. A saved house opens as before, pixel for pixel where nothing is selected, and is saved as before: no new field, the version stays 36.
+
+### The empty lot
+
+38. An empty lot, at the first start, in a new project and after Clear the lot, has Room in the hand and one line, "Drag on the grass to make your first room". It goes when something is built or Room is put down.
+
+### Not in part 1
+
+The hand that empties by itself, things placed on another storey, the storey above, roofs that move up, soft light (part 2); Both sides, Whole room, Whole outside, a front in one click, patterns with the brush (part 3): until then Paint paints what it paints today. New furniture, doors, windows; a round room; a phone layout; fusing.
+
+Right when: no card opens on the left by itself and rule 36's list is whole; the small house of the plan (a room, door, window, stair, second storey, room, roof, sofa) is built with the mouse in 17 presses and drags (counted on paper, two windows; today's best was 21); six windows made taller together take one drag; saved houses open unchanged; the 40-room house stays under 33.3 ms a frame at 2560 x 1440 in the New look with Bounced light on while a handle is dragged with several selected, a strip opens, a picture is pressed and the camera turns; typecheck, lint, tests and build pass and a reviewer has tried to break it; the user has tried it on their own PC and likes it.
