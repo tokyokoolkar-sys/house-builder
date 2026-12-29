@@ -13,7 +13,7 @@ import { arrowCentre, arrowStart, dragArrow, heldNumbers, pixelsApart } from '..
 import { groundSubscribers } from '../../scene/groundPointer'
 import { previewMaterial } from '../floors/materials'
 import { isMesh, mountScene, worldBox, type Rig, type World } from '../walls/testRig'
-import { house, rect } from './testDocs'
+import { at, house, rect } from './testDocs'
 import { VoidSideArrows } from './VoidSideArrows'
 import { VoidsLayer } from './VoidsLayer'
 
@@ -39,6 +39,7 @@ const ghosts = () => rig.find(isMesh).filter((mesh) => mesh.material === preview
 
 interface Setup {
   nodes?: Vec2[]
+  bulges?: number[]
   levelId?: string
   tool?: ToolId
   editing?: boolean
@@ -47,9 +48,9 @@ interface Setup {
   layer?: boolean
 }
 
-async function open({ nodes = NODES, levelId = 'l1', tool = 'select', editing = false, selected, layer = false }: Setup = {}) {
+async function open({ nodes = NODES, bulges, levelId = 'l1', tool = 'select', editing = false, selected, layer = false }: Setup = {}) {
   const doc = house()
-  doc.voids.v = { id: 'v', levelId, nodes, railing: false, railingFinish: { kind: 'metal', color: '#6e757d' } }
+  doc.voids.v = { id: 'v', levelId, nodes, ...(bulges ? { bulges } : {}), railing: false, railingFinish: { kind: 'metal', color: '#6e757d' } }
   doc.voids.w = { id: 'w', levelId, nodes: rect(2, 2, 2.5, 2.5), railing: false, railingFinish: { kind: 'metal', color: '#6e757d' } }
   useHouse.getState().load(doc)
   useUI.setState({ tool, editing, activeLevelId: 'l1', floorMode: 'floor', toasts: [] })
@@ -253,5 +254,52 @@ describe("pulling a void's side arrow", () => {
     await pull('side:0', [])
     await pull('side:0', [[0, 0, -3], [0, 0, 0]])
     expect(history()).toEqual([])
+  })
+})
+
+describe('a round void (SPEC v57 rule 16)', () => {
+  const ROUND = { nodes: [at(-1, 0), at(1, 0)], bulges: [1, 1] }
+
+  it('has one arrow, for its diameter, out from the second of its points', async () => {
+    await open(ROUND)
+    expect(arrows()).toEqual(['diameter'])
+    near(arrowCentre(rig, 'diameter'), [1 + OUT, BASE + FLOOR_Y, 0])
+  })
+
+  it('grows on both sides about its middle, one commit, shown while it is held', async () => {
+    await open(ROUND)
+    const from = arrowCentre(rig, 'diameter')!
+    await rig.send('Down', from, 1)
+    await rig.send('Move', [from[0] + 3, from[1], from[2]], 1)
+    await rig.send('Move', [from[0] + 0.5, from[1], from[2]], 1)
+    expect(heldNumbers()).toEqual(['Diameter 3.00 m'])
+    expect(ghosts()).toHaveLength(1)
+    expect(history()).toEqual([])
+    await act(async () => void emitToolKey('Escape'))
+    expect(ghosts()).toHaveLength(0)
+    expect(stored().nodes).toEqual(ROUND.nodes)
+    window.dispatchEvent(Object.assign(new Event('pointerup'), { button: 0 }))
+    await act(async () => {})
+    await pull('diameter', [[3, 0, 0], [0.5, 0, 0]])
+    expect(stored()).toMatchObject({ nodes: [at(-1.5, 0), at(1.5, 0)], bulges: [1.5, 1.5] })
+    expect(history()).toEqual(['Resize void'])
+  })
+
+  it('stops at the least diameter one is drawn with', async () => {
+    await open(ROUND)
+    await pull('diameter', [[-3, 0, 0]])
+    expect(stored()).toMatchObject({ nodes: [at(-0.25, 0), at(0.25, 0)], bulges: [0.25, 0.25] })
+  })
+
+  it('stops at the edge of the lot, saying so once', async () => {
+    await open({ nodes: [at(-1, 10.5), at(1, 10.5)], bulges: [1, 1] })
+    await pull('diameter', [[3, 0, 0], [2, 0, 0]])
+    expect(stored().nodes).toEqual([at(-1.5, 10.5), at(1.5, 10.5)])
+    expect(toasts(OFF_LOT)).toHaveLength(1)
+  })
+
+  it('has none where its two bends differ', async () => {
+    await open({ nodes: ROUND.nodes, bulges: [1, 0.5] })
+    expect(arrows()).toEqual([])
   })
 })
