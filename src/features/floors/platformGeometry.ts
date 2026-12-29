@@ -3,7 +3,7 @@
 // Pure except the hook at the end, and tested.
 import { useEffect, useMemo } from 'react'
 import { BufferAttribute, BufferGeometry } from 'three'
-import { AUTO_FLOOR_Y, FLOOR_Y, PLATFORM_HEIGHT_MAX, PLATFORM_HEIGHT_STEP } from '../../core/constants'
+import { AUTO_FLOOR_Y, FLOOR_Y } from '../../core/constants'
 import { pointInPolygon, signedArea } from '../../core/geometry'
 import { levelBase } from '../../core/levels'
 import type { FloorShape, HouseDoc, Vec2 } from '../../core/types'
@@ -155,19 +155,6 @@ export function pitRim(rooms: readonly { id: string; polygon: readonly Vec2[] }[
   const heights = roomFloorHeights(rooms)
   const holding = rooms.filter((room) => outline.every((p) => onOrInside(p, room.polygon)))
   return holding.reduce((rim, room) => Math.max(rim, heights.get(room.id) ?? 0), 0)
-}
-
-/** Steps a platform height by one 0.05 m stop, clamped to min..1.2 m (0..1.2 unless a sunken floor on the ground, v13). */
-export function stepPlatformHeight(height: number, direction: 1 | -1, min = 0): number {
-  const stops = Math.round(height / PLATFORM_HEIGHT_STEP) + direction
-  const top = Math.round(PLATFORM_HEIGHT_MAX / PLATFORM_HEIGHT_STEP)
-  const clamped = Math.min(Math.max(stops, Math.round(min / PLATFORM_HEIGHT_STEP)), top)
-  return Math.round(clamped * PLATFORM_HEIGHT_STEP * 100) / 100
-}
-
-/** The height as the card shows it: `Flat` at 0, else metres. */
-export function formatPlatformHeight(height: number): string {
-  return height === 0 ? 'Flat' : `${height.toFixed(2)} m`
 }
 
 /** The plane a dragged node of this floor moves on: the top of its platform, or the level floor when flat. */

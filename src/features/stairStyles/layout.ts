@@ -17,7 +17,7 @@ import { reachesAbove } from '../stairs/landing'
 import { openSides } from '../stairs/openSides'
 import { bodyInFrame } from '../stairs/stairRules'
 import { arcLength } from '../walls/arc'
-import { curveRuns, runCurve, stairRuns, voidRuns, type Run } from '../voids/railing'
+import { curveRuns, runCurve, stairRuns, heldRuns, voidRuns, type Run } from '../voids/railing'
 import { railingBlockers, type Blocker } from './blockers'
 import { drawRailing, type Drawn } from './drawRailing'
 import { addTracks, edgeBoards, trackOfNodes, tracksOf } from './holeLegs'
@@ -170,6 +170,12 @@ export function voidSite(doc: HouseDoc, shape: Void): VoidSite {
     way: floorSide(outline),
     walls: bodiesOf(doc, wallsOnLevel(doc, shape.levelId), WORLD, levelBase(doc, shape.levelId), outline),
   }
+}
+
+/** v57 (SPEC v57 rule 8): of one that waits to be placed, with the walls that come with it. */
+export const heldVoidSite = (shape: Void, walls: readonly Wall[]): VoidSite => {
+  const runs = heldRuns(shape, walls)
+  return { runs, boards: runs, way: floorSide(floorOutline(shape)), walls: [] }
 }
 
 /** The railing round a drawn opening, measured from its level's floor. */

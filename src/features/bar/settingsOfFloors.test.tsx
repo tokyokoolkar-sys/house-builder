@@ -5,6 +5,7 @@ import { patched } from '../../core/editEach'
 import { DEFAULT_FINISH } from '../../core/finishes'
 import { useHouse } from '../../core/store'
 import type { FloorShape, FollowPair, HouseDoc, Id } from '../../core/types'
+import { subscribeToolKey } from '../../core/toolKeys'
 import { useUI } from '../../core/ui'
 import { numberOf } from '../../scene/arrowTestKit'
 import { FloorArrows } from '../floors/FloorArrows'
@@ -13,11 +14,17 @@ import { railingsForFreeEdges } from '../railings/railingEdit'
 import { at, docWith } from '../walls/testDocs'
 import { mountScene, type Rig } from '../walls/testRig'
 import { loadCatalog } from '../catalog/catalogList'
+import { GROUND_REFUSAL } from '../voids/voidEdits'
+import { useFloorDraft } from '../floors/floorDraft'
+import { useBar } from './barState'
+import { takePart } from './barStore'
+import { pickNew } from './looks'
 import { shown } from './settingsButtons'
 import { pickColour, pickFinish, pickTexture, pressTexture, swatch, textured, typeScale, withColour, withFinish, withTexture } from './settingsColours'
 import { addAlong, followLine, followerIn, madeBy, more } from './settingsFollow'
-import { allViewsOf, FIRST_ROWS, pressIn, testCards, testNames, typeIn, type Loose, type Setting } from './settingsKit'
-import { barHouse, open } from './testBar'
+import { allViewsOf, FIRST_ROWS, LISTS, pressIn, testCards, testNames, typeIn, type Loose, type Setting } from './settingsKit'
+import { Strip } from './Strip'
+import { barHouse, markup, names, open } from './testBar'
 
 vi.mock('@react-three/drei', () => ({ Html: () => null, Line: () => null, Edges: () => null }))
 vi.mock('../../hud/controls', async (real) => (await import('./settingsControls')).watched(await real<typeof import('../../hud/controls')>()))
@@ -189,7 +196,9 @@ afterEach(async () => {
   vi.unstubAllGlobals()
 })
 
-allViewsOf('floors', [...Object.keys(HOUSES), OPENING])
+const IN_THE_HAND = ['in the hand: floor', 'in the hand upstairs: floor'] as const
+
+allViewsOf('floors', [...Object.keys(HOUSES), OPENING, ...IN_THE_HAND])
 
 const CARDS = { houses: HOUSES, of: mine, now: floor, settings: SETTINGS, loose: LOOSE }
 
@@ -219,4 +228,96 @@ describe('an opening in a floor, which had its bar already', () => {
   }
   beforeEach(() => loadCatalog())
   it('has every name it had', () => testNames(OPENING, () => open(barHouse(), of), { bar: worn }))
+})
+
+describe.each(IN_THE_HAND)('%s', (view) => {
+  const list = LISTS[view] as Record<string, readonly string[]>
+  const ui = () => useUI.getState()
+  const press = (name: string) => shown(<Strip />).press(name)
+  const REACHES: Record<string, string> = { Floor: 'By corners', Room: 'One room' }
+  const OPENINGS: Record<string, string> = { Void: 'Opening, by corners', Points: 'Opening, by corners', Circle: 'Opening, round' }
+  const edited = (change: Partial<FloorShape>) => useHouse.getState().commit('Edit floor', (draft) => void Object.assign(draft.floors.f, change))
+
+  /** By the name of the row it was in. */
+  const ROWS: Record<string, (option: string) => void> = {
+    'card: Mode'(option) {
+      if (option === 'Void') return ROWS['card: Shape'](option)
+      press(REACHES[option])
+      expect([ui().floorMode, useBar.getState().choice]).toEqual(['floor', option === 'Room' ? 'room' : 'corners'])
+    },
+    // On the ground these are grey, with the reason that the tool gave once it was used there.
+    'card: Shape'(option) {
+      if (!view.includes('upstairs')) {
+        expect(shown(<Strip />).html()).toContain(OPENINGS[option])
+        return
+      }
+      press(OPENINGS[option])
+      expect([ui().floorMode, ui().voidShape]).toEqual(['void', option === 'Circle' ? 'circle' : 'points'])
+    },
+    'card: Finish'(option) {
+      press(option)
+      expect([ui().floorMode, ui().floorMaterial]).toEqual(['floor', option.toLowerCase()])
+    },
+    'card: Glass': (option) => ROWS['card: Finish'](option),
+    'card: Rooms below'() {
+      press('Whole storey')
+      expect(useBar.getState().choice).toBe('storey')
+    },
+    // A ground is Garden's.
+    'card: Ground'(option) {
+      takePart('garden')
+      press(option)
+      expect([ui().tool, ui().floorMaterial]).toEqual(['floor', option.toLowerCase()])
+    },
+    // Rule 12: these two are set on the placed one, which the next takes after.
+    'card: Points'(option) {
+      edited({ smooth: option === 'Smooth' ? undefined : [true, true, true, true] })
+      ui().setTool('select')
+      ui().setSelection({ kind: 'floor', id: 'f' })
+      pressIn(more(), 'Corners', option)
+      expect(ui().floorDrawSmooth).toBe(option === 'Smooth')
+    },
+    'card: Height'() {
+      edited({ height: 0.7 })
+      expect(ui().floorSettings.height).toBe(0.7)
+    },
+    card(option) {
+      const heard = vi.fn()
+      const off = (['Enter', 'Backspace', 'Escape'] as const).map((key) => subscribeToolKey(key, () => (heard(key), true)))
+      useFloorDraft.setState({ drawing: true })
+      press(option)
+      off.forEach((stop) => stop())
+      useFloorDraft.setState({ drawing: false })
+      expect(heard).toHaveBeenCalledExactlyOnceWith({ Done: 'Enter', Back: 'Backspace', Cancel: 'Escape' }[option])
+    },
+  }
+
+  beforeEach(() => {
+    open(drawn(view.includes('upstairs')))
+    useUI.setState({ activeLevelId: view.includes('upstairs') ? 'up' : doc().levels[0].id, floorSettings: useUI.getInitialState().floorSettings, floorDrawSmooth: false })
+    takePart('floor')
+    press('Oak')
+  })
+
+  it.each(Object.entries(list).flatMap(([row, options]) => options.map((option) => [row, option] as const)))('%s, %s', (row, option) => ROWS[row](option))
+})
+
+it('an opening is grey on the ground and says why, and not upstairs', () => {
+  open(drawn(true))
+  useUI.setState({ activeLevelId: doc().levels[0].id })
+  takePart('floor')
+  const grey = () => [...markup(<Strip />).matchAll(/data-look="(opening[^"]+)"[^>]*aria-disabled="true"/g)].map(([, look]) => look)
+  expect(grey()).toEqual(['opening:round', 'opening:corners'])
+  expect(markup(<Strip />)).toContain(GROUND_REFUSAL)
+  useUI.setState({ activeLevelId: 'up' })
+  expect(grey()).toEqual([])
+})
+
+it('what one click takes is asked of a floor, not of an opening', () => {
+  open(drawn(true))
+  takePart('floor')
+  pickNew('floor', 'tile')
+  expect(names(markup(<Strip />))).toEqual(expect.arrayContaining(['One room', 'Whole storey', 'By corners']))
+  pickNew('floor', 'opening:round')
+  expect(names(markup(<Strip />))).not.toContain('One room')
 })

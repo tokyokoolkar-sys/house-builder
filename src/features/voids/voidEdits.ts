@@ -8,11 +8,11 @@ import { DEFAULT_FINISH } from '../../core/finishes'
 import { isStyle } from '../railings/railingLook'
 import { useRailingSettings } from '../railings/railingSettings'
 
-export const GROUND_REFUSAL = 'Voids cut the floor of an upper level'
+export const GROUND_REFUSAL = 'An opening is cut in the floor of a storey over the ground'
 
 /** a round void's least radius, metres (SPEC v39 rule 10) */
 export const MIN_VOID_RADIUS = 0.25
-export const SMALL_CIRCLE = 'A round void needs a radius of at least 0.25 m'
+export const SMALL_CIRCLE = 'A round opening needs a radius of at least 0.25 m'
 
 /** The round void a centre and a point on its edge make: 2 points, the centre less and plus the radius towards it. */
 export function circleVoid(centre: Vec2, edge: Vec2): { nodes: Vec2[]; bulges: number[]; radius: number } {

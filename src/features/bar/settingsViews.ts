@@ -63,6 +63,8 @@ export const VIEWS = {
     'drawn floor, made by Follow: Floor above',
     'drawn floor upstairs',
     'opening in a floor',
+    'in the hand: floor',
+    'in the hand upstairs: floor',
   ],
   roofs: [
     'wall, made by Follow: Roof',
@@ -97,9 +99,6 @@ export const VIEWS = {
 export const STILL_TO_COME: readonly string[] = [
   // Roof in the hand
   'in the hand: roof',
-  // Floor in the hand
-  'in the hand: floor',
-  'in the hand upstairs: floor',
   // furniture and plants
   'furniture',
   'plant',

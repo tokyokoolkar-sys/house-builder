@@ -8,7 +8,7 @@ export const CUT_NOT_JOINABLE = "Cut shapes can't be joined"
 export const WALL_NOT_JOINABLE = "Shapes on a wall can't be joined"
 export const FLOOR_NOT_JOINABLE = "Shapes on a floor or roof can't be joined"
 export const REPEAT_NOT_JOINABLE = "A repeat's shapes can't be joined"
-export const LEVELS_NOT_JOINABLE = 'Join shapes on one level'
+export const LEVELS_NOT_JOINABLE = 'Join shapes on one storey'
 
 /** A join's identity: its level and its id, as one string (the key the unions, failures and helpers share). */
 export const joinKey = (levelId: Id, join: Id): string => JSON.stringify([levelId, join])

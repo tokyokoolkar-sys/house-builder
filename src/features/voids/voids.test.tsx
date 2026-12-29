@@ -14,6 +14,7 @@ import { useUI } from '../../core/ui'
 import { groundSubscribers } from '../../scene/groundPointer'
 import { isMesh, mountScene, type Rig, type World } from '../walls/testRig'
 import { house, rect } from './testDocs'
+import { GROUND_REFUSAL } from './voidEdits'
 import { VoidsLayer } from './VoidsLayer'
 
 // There is no canvas to paint the textures on here.
@@ -160,7 +161,7 @@ describe('drawing a void', () => {
   it('adds nothing on the ground and says why', async () => {
     await drawing({ level: 'ground' })
     await clicks(on(-1, -1, 0))
-    expect(toasts()).toEqual(['Voids cut the floor of an upper level'])
+    expect(toasts()).toEqual([GROUND_REFUSAL])
     expect(circles()).toHaveLength(0)
     await clicks(on(1, -1, 0), on(1, 1, 0))
     await key('Enter')

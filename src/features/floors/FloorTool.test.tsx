@@ -23,6 +23,7 @@ async function aim(at: [number, number, number]) {
 }
 
 beforeEach(() => {
+  vi.stubGlobal('window', new EventTarget())
   vi.clearAllMocks()
   useHouse.getState().load(emptyDoc())
   useUI.setState({ tool: 'floor', editing: false, selection: null, toasts: [], objectSnap: false, pointerWorld: new THREE.Vector3(0, 0, 0) })
@@ -32,6 +33,7 @@ beforeEach(() => {
 afterEach(async () => {
   await unmount()
   groundSubscribers.clear()
+  vi.unstubAllGlobals()
 })
 
 describe('typed sizes in the floor tool', () => {

@@ -192,6 +192,8 @@ export interface PartRecord {
     pick: (look: string) => void
     /** the small buttons; the first is lit whenever the part is taken anew */
     choices?: readonly Choice[]
+    /** whether the picture in the hand goes by them; left out: every one */
+    chosenFor?: (look: string) => boolean
     /** what else is chosen before placing, in the head while the part is in the hand (SPEC v57 rule 12): its own, which it keeps itself */
     Before?: FC
     /** the names of the pickers that opens */

@@ -1,13 +1,16 @@
-// v57 (SPEC v57 rule 8): the walls, columns, doors, windows and pieces of a group that waits to be placed, each as itself out of its own data.
+// v57 (SPEC v57 rule 8): the walls, columns, doors, windows, floors, openings in floors and pieces of a group that waits to be placed, each as itself out of its own data.
 // They are built once, where they were when they were copied, and the whole of them is moved and turned: a slide builds nothing. Only the
-// pieces of furniture are put down one by one, for each stands on what is under it.
+// pieces of furniture are put down one by one, for each stands on what is under it, and a floor that grows together with the floors it
+// lands beside.
 import { useEffect, useMemo } from 'react'
 import type { BufferGeometry, Material, MeshStandardMaterial } from 'three'
 import { placePoint, type Clip, type Placement } from '../../core/group'
 import { bottomOf, levelBase, levelHeight, levelIndex } from '../../core/levels'
 import { useHouse } from '../../core/store'
-import type { Furniture, HouseDoc, Id, Opening, TrimFinish, Wall } from '../../core/types'
+import type { FloorShape, Furniture, HouseDoc, Id, Opening, TrimFinish, Vec2, Wall } from '../../core/types'
 import { ColumnGeometry } from '../../features/columns/ColumnMeshes'
+import { floorOutline } from '../../features/floors/floorOutline'
+import { HeldFloor } from '../../features/floors/HeldFloor'
 import { furnitureGeometry } from '../../features/furniture/furnitureGeometry'
 import { defaultFurnitureFinish } from '../../features/furniture/furnitureKinds'
 import { drawnHeight, furnitureLift, furnitureYaw } from '../../features/furniture/furniturePose'
@@ -25,11 +28,10 @@ import { openingPlacement } from '../../features/walls'
 import { WallBody } from '../../features/walls/WallBody'
 import { wallEnds } from '../../features/walls/wallShape'
 import { heldWall, REFUSED_PLANT, trimLook } from './heldLook'
+import { HeldVoid } from './HeldVoid'
 
 const noRaycast = () => null
 const NO_OPENINGS: readonly Opening[] = []
-
-type At = (levelId: Id) => { base: number; height: number }
 
 const HERE = [0, 0, 0] as const
 
@@ -85,14 +87,27 @@ interface HeldBodiesProps {
   /** clip level id → level id in this house; missing ones keep their id */
   levels?: Record<Id, Id>
   invalid: boolean
+  /** the floors that take another shape where they land (groupLanding), as they are there */
+  landed: ReadonlyMap<Id, readonly Vec2[]>
 }
 
-export function HeldBodies({ clip, placement, levels, invalid }: HeldBodiesProps) {
+type At = (levelId: Id) => { base: number; height: number; upstairs: boolean }
+
+function HeldPlate({ floor, outline, at, invalid }: { floor: FloorShape; outline: readonly Vec2[]; at: At; invalid: boolean }) {
+  const { base, upstairs } = at(floor.levelId)
+  return (
+    <group position-y={base}>
+      <HeldFloor outline={outline} finish={floor.finish} height={floor.height} sideFinish={floor.sideFinish} upstairs={upstairs} invalid={invalid} />
+    </group>
+  )
+}
+
+export function HeldBodies({ clip, placement, levels, invalid, landed }: HeldBodiesProps) {
   const doc = useHouse((s) => s.doc)
   const at = useMemo<At>(
     () => (id) => {
       const level = levels?.[id] ?? id
-      return levelIndex(doc, level) < 0 ? { base: 0, height: 3 } : { base: levelBase(doc, level), height: levelHeight(doc, level) }
+      return levelIndex(doc, level) < 0 ? { base: 0, height: 3, upstairs: false } : { base: levelBase(doc, level), height: levelHeight(doc, level), upstairs: levelIndex(doc, level) > 0 }
     },
     [doc, levels],
   )
@@ -123,9 +138,15 @@ export function HeldBodies({ clip, placement, levels, invalid }: HeldBodiesProps
             <ColumnGeometry section={column.section} width={column.width} height={column.height} />
           </mesh>
         ))}
+        {clip.voids.map((shape) => (
+          <group key={shape.id} position-y={at(shape.levelId).base}>
+            <HeldVoid shape={shape} walls={wallsOf(shape.levelId)} invalid={invalid} />
+          </group>
+        ))}
       </>
     )
   }, [clip, doc, at, invalid])
+  const plates = useMemo(() => clip.floors.map((floor) => ({ floor, outline: floorOutline(floor) })), [clip])
   // As placePoint does it: about the centre, then along. A turn there is from +x to +z, which is the other way round here.
   const angle = placement.angle ?? 0
   const foot = placePoint({ x: 0, z: 0 }, placement)
@@ -133,7 +154,12 @@ export function HeldBodies({ clip, placement, levels, invalid }: HeldBodiesProps
     <>
       <group position={[foot.x, 0, foot.z]} rotation-y={-angle}>
         {still}
+        {plates.map(({ floor, outline }) => (landed.has(floor.id) ? null : <HeldPlate key={floor.id} floor={floor} outline={outline} at={at} invalid={invalid} />))}
       </group>
+      {plates.map(({ floor }) => {
+        const outline = landed.get(floor.id)
+        return outline && <HeldPlate key={floor.id} floor={floor} outline={outline} at={at} invalid={invalid} />
+      })}
       {(clip.furniture ?? []).map((piece) => {
         const levelId = levels?.[piece.levelId] ?? piece.levelId
         return levelIndex(doc, levelId) < 0 ? null : <HeldPiece key={piece.id} piece={{ ...piece, levelId }} placement={placement} house={doc} invalid={invalid} />

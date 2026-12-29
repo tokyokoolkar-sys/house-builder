@@ -50,12 +50,12 @@ export function StyledHoleRailing({ stair, pickable }: { stair: Stair & { style:
   )
 }
 
-/** The railing round a drawn opening. */
-export function StyledVoidRailing({ shape, style, pickable }: { shape: Void; style: StairStyle; pickable: boolean }) {
-  const site = useHouse((s) => JSON.stringify(voidSite(s.doc, shape)))
+/** The railing round a drawn opening. `site` is given for one that waits to be placed (v57). */
+export function StyledVoidRailing({ shape, style, site: given, pickable, look = 'solid' }: { shape: Void; style: StairStyle; site?: string; pickable: boolean; look?: Drawn }) {
+  const site = useHouse((s) => given ?? JSON.stringify(voidSite(s.doc, shape)))
   const parts = useMemo(() => voidLayout(style, JSON.parse(site) as VoidSite), [style, site])
   const own = STYLE_COLOURS[style]
-  return <StyleParts parts={parts} wood={surfaceMaterial('trim', shape.railingRail ?? own.wood.trim)} frame={surfaceMaterial('trim', shape.railingFinish)} owner={`void:${shape.id}`} pickable={pickable} />
+  return <StyleParts parts={parts} wood={surfaceMaterial('trim', shape.railingRail ?? own.wood.trim, seeThrough(look))} frame={surfaceMaterial('trim', shape.railingFinish, seeThrough(look))} owner={`void:${shape.id}`} pickable={pickable} look={look} />
 }
 
 /** A railing on its own, in a group at its foot. */
