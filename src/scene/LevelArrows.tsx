@@ -64,7 +64,7 @@ function Arrow({ levelId }: { levelId: Id }) {
         setDraft(null)
         if (value !== null) setLevelHeight(levelId, value)
       }}
-      label="Change level height"
+      label="Change wall height"
       number={{ word: 'Wall height' }}
     />
   )

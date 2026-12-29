@@ -6,6 +6,12 @@ import { PAINT_PICTURES, type PaintLook } from '../partPictures'
 import type { KindFile } from './record'
 
 const HOW = 'Click one side of a wall, or any other part of the house; drag over several to paint them all.'
+/** With Pick still on, the next click would take another finish up in place of the one just pressed. */
+function take(look: string): void {
+  useStickyKeys.getState().setPick(false)
+  armBrush(look as PaintLook)
+}
+
 const PICKS = 'Click what the finish is to be taken from.'
 
 export const paint: KindFile = {
@@ -22,7 +28,7 @@ export const paint: KindFile = {
         pictures: PAINT_PICTURES,
         // A texture stands in place of the finish, and "Colour only" leaves each part its own.
         useLook: () => useBrush((s) => (s.texture || s.colourOnly ? null : `${s.family}:${s.kind}`)),
-        pick: (look) => armBrush(look as PaintLook),
+        pick: take,
         Before: PaintHead,
         menus: [COLOUR_MENU, TEXTURE_MENU],
       },

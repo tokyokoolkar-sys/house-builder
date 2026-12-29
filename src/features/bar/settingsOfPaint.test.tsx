@@ -139,6 +139,16 @@ describe('the strip', () => {
     expect(strip()).not.toContain('role="dialog"')
   })
 
+  it('a finish or a texture that is chosen puts Pick out, or the next click would take another up in its place', () => {
+    press(<Strip />, 'Pick')
+    press(<Strip />, 'Brick')
+    expect([useStickyKeys.getState().pick, framed(), strip().includes('Click one side of a wall')]).toEqual([false, 'wall:brick', true])
+    press(<Strip />, 'Pick')
+    press(<Strip />, 'Texture…')
+    expect(useTextureChooser.getState().open!.pick(catalogEntry(ASPHALT)!)).toBe('picked')
+    expect([useStickyKeys.getState().pick, brush().texture]).toEqual([false, texture()])
+  })
+
   it('goes on standing once the hand is empty, and a picture takes the brush again', () => {
     pressEscape(false)
     expect([useUI.getState().tool, strip().includes('Pick one to paint with it.'), names(strip()).includes('Colour')]).toEqual(['select', true, false])

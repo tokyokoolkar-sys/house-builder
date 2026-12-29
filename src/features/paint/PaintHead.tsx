@@ -22,6 +22,8 @@ const BRUSH: TextureTarget = {
   family: null,
   current: { get: () => useBrush.getState().texture?.id, subscribe: useBrush.subscribe },
   pick: (entry) => {
+    // As a picture's press does (kinds/paint).
+    useStickyKeys.getState().setPick(false)
     loadBrushTexture(entry.id, entry.mean)
     return 'picked'
   },
