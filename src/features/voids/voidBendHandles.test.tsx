@@ -124,10 +124,12 @@ describe('bending a void edge', () => {
     it('straightens the edge on a double-click', async () => {
       await open(withVoid(voidOf(rect(-1, -1, 1, 1), [0.5, 0, 0.25, 0])))
       const [edge0] = spheres()
-      // R3F sends a double-click only to what the press under it hit.
-      await rig.send('Down', where(edge0), 1)
-      await rig.send('Up', where(edge0))
-      await release()
+      // v57: both its presses on the handle.
+      for (let press = 0; press < 2; press++) {
+        await rig.send('Down', where(edge0), 1)
+        await rig.send('Up', where(edge0))
+        await release()
+      }
       await rig.send('DoubleClick', where(edge0))
       expect(stored().bulges).toEqual([0, 0, 0.25, 0])
       expect(history()).toEqual([VOID_BEND_LABEL])

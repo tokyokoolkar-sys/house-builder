@@ -14,6 +14,7 @@ import { useInCrowd, type HandleCrowd } from '../../scene/handleCrowd'
 import { HandleRim } from '../../scene/HandleRim'
 import { keepClick } from '../../scene/handleSession'
 import { raycastFirst } from '../../scene/pickFirst'
+import { usePressedTwice } from '../../scene/pressedTwice'
 import { bendLabel } from './bend'
 import { useBendStore } from './bendStore'
 import { useWallCutHeight } from './cutStore'
@@ -149,10 +150,17 @@ export function BendHandle({ wall, crowd, rank = 0 }: { wall: Wall; crowd?: Hand
     true,
   )
 
+  // v57: a double-click straightens only when both its presses were here: the first may have been the click that selected the wall.
+  const pressed = usePressedTwice()
+  const straighten = () => {
+    if (pressed.twice()) applyBend(wall.id, 0)
+  }
+
   const onPointerDown = (event: ThreeEvent<PointerEvent>) => {
     // The other buttons belong to the camera.
     if (event.button !== 0) return
     event.stopPropagation()
+    pressed.press()
     session.current?.end(false)
     const target = event.target as Element
     target.setPointerCapture(event.pointerId)
@@ -225,12 +233,12 @@ export function BendHandle({ wall, crowd, rank = 0 }: { wall: Wall; crowd?: Hand
         // Otherwise the ground behind hears the click and drops the selection. A finger's double-tap straightens (v20 rule 1).
         onClick={(event) => {
           event.stopPropagation()
-          if (doubleTap(event)) applyBend(wall.id, 0)
+          if (doubleTap(event)) straighten()
         }}
         onDoubleClick={(event) => {
           event.stopPropagation()
           // A finger's double-tap was taken by its second tap, above.
-          if (!fromFinger(event)) applyBend(wall.id, 0)
+          if (!fromFinger(event)) straighten()
         }}
       >
         <sphereGeometry args={[HANDLE_RADIUS, 24, 16]} />

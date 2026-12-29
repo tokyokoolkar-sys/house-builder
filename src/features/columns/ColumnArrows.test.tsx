@@ -92,7 +92,15 @@ describe('the arrow for where the column stands', () => {
     expect([arrowCentre(rig, 'stands'), arrowCentre(rig, 'height')]).toEqual([undefined, undefined])
   })
 
-  it('waits where the column is too small on screen for all three, and the height stays', async () => {
+  it('goes by steps of 5 cm with Shift or Alt too, as the card’s field does', async () => {
+    await open()
+    const from = arrowCentre(rig, 'stands')!
+    await rig.send('Down', from, 1)
+    await rig.send('Move', [from[0], from[1] + 1.02, from[2]], 1, false, true)
+    expect(useColumnDrag.getState().drag?.column.base).toBe(1)
+  })
+
+  it('waits where the column is too small on screen for all three; the two that were always there stay', async () => {
     await open()
     rig.camera().position.set(0, 1.5, 120)
     rig.camera().updateMatrixWorld()
@@ -102,7 +110,7 @@ describe('the arrow for where the column stands', () => {
       for (let o = rig.find((one): one is typeof one => one.name === `arrow:${name}`)[0]; o; o = o.parent!) drawn &&= o.visible
       return drawn
     }
-    expect([shown('height'), shown('width'), shown('stands')]).toEqual([true, false, false])
+    expect([shown('height'), shown('width'), shown('stands')]).toEqual([true, true, false])
   })
 
   it('commits nothing when it is let go where it began', async () => {

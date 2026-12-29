@@ -11,8 +11,8 @@ import type { Screen } from '../group/math'
 /** Whether one finger pressed here turns the view: the same test the group gestures make for their box. */
 export function fingerTurns(view: View, at: Screen): boolean {
   if (useUI.getState().tool !== 'select' || usePlacing.getState().placing) return false
-  const { handle, tag } = view.under(at)
-  return !handle && !tag && !ringUnder(view, at)
+  const { handle, ring, tag } = view.under(at)
+  return !handle && !ring && !tag && !ringUnder(view, at)
 }
 
 interface OneFingerControls {

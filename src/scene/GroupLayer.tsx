@@ -6,13 +6,14 @@ import { useEffect, useRef, useSyncExternalStore } from 'react'
 import { COLOR_POP } from '../core/constants'
 import { usePlacing } from '../core/groupActions'
 import { useHouse } from '../core/store'
+import { giveUpDrags } from '../core/pointer'
 import { useToolKey } from '../core/toolKeys'
 import { useUI } from '../core/ui'
 import { useColumnDrag } from '../features/columns/columnDrag'
 import { useFurnitureDrag } from '../features/furniture/furnitureDrag'
 import { useStairDrag } from '../features/stairs/stairDrag'
 import { createGestures, turningRing, useGroupDrag, type Gestures, type Pointer } from './group/gestures'
-import type { Rect } from './group/math'
+import { isAway, type Rect } from './group/math'
 import { TurnRing } from './group/TurnRing'
 import { createView } from './group/view'
 import { GroupGhost } from './GroupGhost'
@@ -64,9 +65,17 @@ function useGestures() {
       if (event.target !== canvas && event.target !== element) return
       if (own.down(pointerOf(event))) event.stopPropagation()
     }
+    const turning = () => useGroupDrag.getState().drag?.kind === 'turn'
+    let givingUp = false
     // A move or release can land anywhere once a drag is under way, so these are on the window.
     const move = (event: PointerEvent) => {
+      const before = turning()
       if (own.move(pointerOf(event))) event.stopPropagation()
+      if (before || !turning()) return
+      // v57: the press went on to what lies under the ring, which must not go along with it now.
+      givingUp = true
+      giveUpDrags(event.pointerId)
+      givingUp = false
     }
     const hover = (event: PointerEvent) => own.hover(pointerOf(event))
     // The release goes on to everyone: the camera and R3F have to see their pointer end.
@@ -74,7 +83,9 @@ function useGestures() {
     const click = (event: MouseEvent) => {
       if (own.click()) event.stopPropagation()
     }
-    const lost = () => void own.cancel()
+    const lost = () => {
+      if (!givingUp) own.cancel()
+    }
     element.addEventListener('pointerdown', down, true)
     element.addEventListener('pointermove', hover, true)
     element.addEventListener('click', click, true)
@@ -114,10 +125,11 @@ export function GroupLayer() {
   const drag = useGroupDrag((s) => s.drag)
   const lit = useGroupDrag((s) => s.ringHover)
   const ring = useSyncExternalStore(subscribeToRing, turningRing)
-  // v57: a column, a stair or a piece of furniture dragged by its own drag is shown elsewhere; the ring is there again once it stands.
-  const column = useColumnDrag((s) => s.drag !== null)
-  const stair = useStairDrag((s) => s.drag !== null)
-  const furniture = useFurnitureDrag((s) => s.drag !== null)
+  // v57: a column, a stair or a piece of furniture carried off or changed by its own drag is shown elsewhere; the ring is there again
+  // once it stands. A press alone changes nothing, or every click on the thing would make the ring flicker.
+  const column = useColumnDrag(({ drag }) => drag !== null && (!drag.grip || isAway(drag.column, drag.doc.columns[drag.id])))
+  const stair = useStairDrag(({ drag }) => drag !== null && (!!drag.arrow || isAway(drag.stair, drag.doc.stairs[drag.stair.id])))
+  const furniture = useFurnitureDrag(({ drag }) => drag !== null && isAway(drag.piece, drag.doc.furniture[drag.id]))
   const carried = column || stair || furniture
   // While the group slides, the ring goes along with the ghost.
   const offset = drag?.placement.offset

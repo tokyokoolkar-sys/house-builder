@@ -139,6 +139,8 @@ function JunctionDot({ junction, levelId, base, among }: { junction: Junction; l
   // Events can outrun renders, so the handlers read the ref; the state is what is drawn.
   const session = useRef<Session | null>(null)
   const [to, setTo] = useState<Vec2 | null>(null)
+  /** the walls that move with the point, from the press on */
+  const moving = useRef<ReadonlySet<Id>>(new Set())
   const [hovered, setHovered] = useState(false)
   const [held, setHeld] = useState(false)
   const dot = useRef<Mesh>(null)
@@ -178,6 +180,7 @@ function JunctionDot({ junction, levelId, base, among }: { junction: Junction; l
     // A ray that misses the floor cannot say where the drag starts.
     if (!event.ray.intersectPlane(floor, hit)) return
     const grab = { x: hit.x, z: hit.z }
+    moving.current = new Set(wallsEndingAt(doc, levelId, point).map(({ wallId }) => wallId))
     const target = event.target as Element
     target.setPointerCapture(event.pointerId)
 
@@ -221,7 +224,7 @@ function JunctionDot({ junction, levelId, base, among }: { junction: Junction; l
     // moves by what the pointer has moved on the floor, as a dragged group does, and does not jump to it.
     const candidate = { x: point.x + hit.x - current.grab.x, z: point.z + hit.z - current.grab.z }
     // Shift or not, the nearest grid point, or an object caught: with several walls here there is no ray to lock to.
-    // The walls that move with the point never catch it (SPEC v11 rule 2).
+    // The walls that move with the point never catch it (SPEC v11 rule 2): v57, all that end there, not only the selected.
     const next = clampToLot(
       current.doc,
       snapPlanPoint({
@@ -231,7 +234,7 @@ function JunctionDot({ junction, levelId, base, among }: { junction: Junction; l
         radius: eventSnapRadius(event, candidate, base + top),
         ctrlKey: event.ctrlKey,
         profile: 'walls',
-        exclude: new Set(wallIds),
+        exclude: moving.current,
         grid: wallGrid,
       }),
     )

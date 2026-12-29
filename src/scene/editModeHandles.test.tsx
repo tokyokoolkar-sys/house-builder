@@ -116,7 +116,7 @@ describe('build mode and edit mode', () => {
     [
       'roof',
       { kind: 'roof', id: 'r' },
-      [...SIDES(4), 'arrow:top', 'arrow:wedge:0', 'arrow:wedge:1', 'arrow:wedge:2', 'arrow:wedge:3'],
+      [...SIDES(4), 'arrow:above', 'arrow:top', 'arrow:wedge:0', 'arrow:wedge:1', 'arrow:wedge:2', 'arrow:wedge:3'],
     ],
   ])('gives a %s its size arrows in build mode only', async (_kind, selection, expected) => {
     await open([selection])
@@ -132,7 +132,8 @@ describe('build mode and edit mode', () => {
     ['floor', { kind: 'floor', id: 'f' }, { dots: 4, ring: 2 }],
     ['void', { kind: 'void', id: 'v' }, { dots: 4, ring: 2 }],
     ['roof', { kind: 'roof', id: 'r' }, { roofPoints: 8, ring: 2 }],
-    ['column', { kind: 'column', id: 'c' }, { ring: 2 }],
+    // v57: alone it has no ring, for turning it changes nothing.
+    ['column', { kind: 'column', id: 'c' }, {}],
   ])('gives a %s its points in edit mode only, and its ring in both (v57 rule 17)', async (_kind, selection, shown) => {
     await open([selection])
     // A floor and a void draw their outline in both modes, as a line too.

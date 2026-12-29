@@ -10,6 +10,7 @@ import type { Selection, Vec2 } from '../../core/types'
 import { useUI } from '../../core/ui'
 import { useStickyKeys } from '../../core/stickyKeys'
 import { roomSelectionAt } from '../../features/rooms/roomFinish'
+import { newShape } from '../../features/shapes/shapeRules'
 import { addOpening, docWith } from '../../features/walls/testDocs'
 import { enterView, leaveView } from '../../features/view/view'
 import { createGestures, turningRing, useGroupDrag, type Gestures, type Pointer, type Under } from './gestures'
@@ -277,13 +278,33 @@ describe('the ring', () => {
     at(2 + radius * Math.cos((deg * Math.PI) / 180), 2 + radius * Math.sin((deg * Math.PI) / 180), extra)
   /** the first wall's ring: centre (2, 0), radius 2.4 */
   const onFirst = (extra: Partial<Pointer> = {}) => at(4.4, 0, extra)
+  /** whether a drag of 2 m from this press turns; nothing is kept of it */
+  const turns = (press: Pointer): boolean => {
+    gestures.down(press)
+    gestures.move({ ...press, y: press.y + 20 })
+    const turning = useGroupDrag.getState().drag?.kind === 'turn'
+    gestures.cancel()
+    gestures.click()
+    return turning
+  }
 
   it('is there with Edit mode and without (v57 rule 17)', () => {
     select(wall('a'), wall('b'))
-    expect(gestures.down(onRing(0))).toBe(true)
-    gestures.cancel()
+    expect(turns(onRing(0))).toBe(true)
     useUI.setState({ editing: true })
-    expect(gestures.down(onRing(0))).toBe(true)
+    expect(turns(onRing(0))).toBe(true)
+  })
+
+  it('is not there for a column alone, which looks the same however it is turned', () => {
+    house().load({ ...house().doc, columns: { k: { id: 'k', levelId: 'ground', at: { x: 2, z: 2 }, section: 'round', width: 0.2 } as never } })
+    const column: Selection = { kind: 'column', id: 'k' }
+    for (const editing of [false, true]) {
+      useUI.setState({ editing })
+      select(column)
+      expect(turningRing()).toBeNull()
+      select(column, wall('a'))
+      expect(turningRing()).not.toBeNull()
+    }
   })
 
   it('is not there under another tool, in View mode, with a group in the hand or round nothing', () => {
@@ -348,25 +369,68 @@ describe('the ring', () => {
     house().undo()
     select(wall('a'))
     useUI.setState({ editing: true })
-    expect(gestures.down(onFirst())).toBe(true)
+    expect(turns(onFirst())).toBe(true)
   })
 
-  it('goes over another thing', () => {
-    select(wall('a'))
-    under = on(wall('b'))
-    expect(gestures.down(onFirst())).toBe(true)
+  // Only a press that travels turns: any other is a click on what is under the ring, as if there were none.
+  describe.each([['without Edit mode', false], ['in Edit mode', true]])('over another thing, %s', (_, editing) => {
+    beforeEach(() => {
+      useUI.setState({ editing })
+      select(wall('a'))
+      under = on(wall('b'))
+    })
+
+    it('leaves a click to that, also one that jitters', () => {
+      expect(drag(onFirst())).toEqual({ down: false, moves: [], click: false })
+      expect(drag(onFirst(), at(4.6, 0))).toEqual({ down: false, moves: [false], click: false })
+      expect(house().past).toHaveLength(0)
+    })
+
+    it('turns by a drag, whose click is nobody else’s', () => {
+      expect(drag(onFirst(), at(2, 2.4))).toEqual({ down: false, moves: [true], click: true })
+      expect(house().past.map((e) => e.label)).toEqual(['Rotate 1 object'])
+    })
+
+    it('has no part in a press with Shift: a click adds, and a drag from bare ground draws the box', () => {
+      expect(drag(onFirst({ shiftKey: true }))).toMatchObject({ down: true, click: true })
+      expect(selected()).toEqual(['wall:a', 'wall:b'])
+      select(wall('b'))
+      // the second wall's ring: centre (2, 4), radius 2.4
+      under = nothing
+      gestures.down(at(4.4, 4, { shiftKey: true }))
+      gestures.move(at(-1, -1, { shiftKey: true }))
+      expect(useGroupDrag.getState()).toMatchObject({ drag: null, box: { left: -10, right: 44 } })
+      gestures.up(at(-1, -1, { shiftKey: true, buttons: 0 }))
+      expect(selected()).toEqual(['wall:b', 'wall:a'])
+      expect(house().past).toHaveLength(0)
+    })
+
+    it('is not lit with Shift held', () => {
+      gestures.hover(onFirst({ buttons: 0 }))
+      expect(useGroupDrag.getState().ringHover).toBe(true)
+      gestures.hover(onFirst({ buttons: 0, shiftKey: true }))
+      expect(useGroupDrag.getState().ringHover).toBe(false)
+    })
+  })
+
+  it('of a shape takes its own press, but not one with Shift', () => {
+    house().load({ ...house().doc, shapes: { s: newShape('s', 'ground', 'box', 'solid', { x: 2, z: 2 }) } })
+    select({ kind: 'shape', id: 's' })
+    under = { ...on(wall('b')), ring: true }
+    expect(drag(at(3, 2), at(3, 4))).toEqual({ down: false, moves: [false], click: false })
+    expect(drag(at(3, 2, { shiftKey: true }))).toMatchObject({ down: true, click: true })
+    expect(selected()).toEqual(['shape:s', 'wall:b'])
   })
 
   it('is taken within 6 px of its line, no farther: beside it a press is what it was', () => {
     select(wall('a'))
-    expect(gestures.down(at(4.4 + 0.5, 0))).toBe(true)
-    gestures.cancel()
-    expect(gestures.down(at(4.4 + 0.7, 0))).toBe(false)
+    expect(turns(at(4.4 + 0.5, 0))).toBe(true)
+    expect(turns(at(4.4 + 0.7, 0))).toBe(false)
   })
 
   it('turns the group in 15° steps about its centre, one commit', () => {
     select(wall('a'), wall('b'))
-    expect(gestures.down(onRing(0))).toBe(true)
+    expect(gestures.down(onRing(0))).toBe(false)
     expect(gestures.move(onRing(88))).toBe(true)
     expect(useGroupDrag.getState().drag).toMatchObject({ kind: 'turn', degrees: 90, invalid: false })
     gestures.up(onRing(88, { buttons: 0 }))
@@ -448,24 +512,13 @@ describe('the ring', () => {
     expect(useGroupDrag.getState().ringHover).toBe(false)
   })
 
-  it('leaves a lone column its own drag, even where its ring passes over it', () => {
-    house().load({ ...house().doc, columns: { k: { id: 'k', levelId: 'ground', at: { x: 2, z: 2 }, section: 'round', width: 0.2 } as never } })
-    const column: Selection = { kind: 'column', id: 'k' }
-    select(column)
-    under = on(column)
-    // the lone column's ring is 0.4 m out; zoomed out that is on the column itself
-    expect(drag(at(2.4, 2), at(2, 2.4))).toEqual({ down: false, moves: [false], click: false })
-    under = nothing
-    expect(gestures.down(at(2.4, 2))).toBe(true)
-  })
-
   it('leaves a lone piece of furniture its own drag there too', () => {
     house().load({ ...house().doc, furniture: { k: { id: 'k', kind: 'coffee-table', levelId: 'ground', at: { x: 2, z: 2 }, rotationDeg: 0, width: 0.8, depth: 0.8, height: 0.4 } } })
     const table: Selection = { kind: 'furniture', id: 'k' }
     select(table)
     const { x, z } = { x: 2 + Math.hypot(0.4, 0.4) + 0.4, z: 2 }
     under = nothing
-    expect(gestures.down(at(x, z))).toBe(true)
+    expect(turns(at(x, z))).toBe(true)
     under = on(table)
     expect(drag(at(x, z), at(2, 3))).toEqual({ down: false, moves: [false], click: false })
   })
@@ -473,6 +526,6 @@ describe('the ring', () => {
   it('yields to a handle lying over it', () => {
     select(wall('a'), wall('b'))
     under = { ...nothing, handle: true }
-    expect(gestures.down(onRing(0))).toBe(false)
+    expect(turns(onRing(0))).toBe(false)
   })
 })

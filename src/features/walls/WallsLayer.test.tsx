@@ -703,8 +703,15 @@ describe('bend handle', () => {
     initial.walls.w.bulge = 2
     await select(initial)
     const top: World = [0, WALL_HEIGHT, -2]
+    // v57: with only its second press here (the first selected the wall) it is no double-click of the handle's.
     await send('Down', top, 1)
     await letGo(top)
+    await send('DoubleClick', top)
+    expect(doc().walls.w.bulge).toBe(2)
+    for (let press = 0; press < 2; press++) {
+      await send('Down', top, 1)
+      await letGo(top)
+    }
     await send('DoubleClick', top)
     expect(doc().walls.w.bulge).toBe(0)
     expect(labels()).toEqual(['Bend wall'])

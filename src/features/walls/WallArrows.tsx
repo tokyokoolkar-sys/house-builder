@@ -1,6 +1,6 @@
-// The selected wall's handles. The height arrow (SPEC v7 Q2): up, from its top a quarter of the way along. While held, the wall's
-// new top shows as a ghost over (or inside) the wall; one commit on release, through its run. v57 (SPEC v57 rule 16): with it how
-// high the wall stands, its thickness, its bend and its two ends, all in one crowd.
+// The selected wall's handles. The height arrow (SPEC v7 Q2): up, from its top a quarter of the way along, or where it has room
+// (roomyPlace). While held, the wall's new top shows as a ghost over (or inside) the wall; one commit on release, through its run.
+// v57 (SPEC v57 rule 16): with it how high the wall stands, its thickness, its bend and its two ends, all in one crowd.
 import { useIsUnhandled } from '../../core/visibility'
 import { useMemo, useState } from 'react'
 import { BoxGeometry, Quaternion, Vector3 } from 'three'
@@ -12,10 +12,12 @@ import { useHouse } from '../../core/store'
 import type { Wall } from '../../core/types'
 import { WALL_THICKNESS_MAX, WALL_THICKNESS_MIN, wallSides, wallThickness } from '../../core/wallFaces'
 import { useUI } from '../../core/ui'
-import { ArrowHandle, HANDLE_GAP_PX } from '../../scene/ArrowHandle'
-import { METRE_STEPS } from '../../scene/arrowMath'
-import { useHandleCrowd, type HandleCrowd } from '../../scene/handleCrowd'
+import { ArrowHandle } from '../../scene/ArrowHandle'
+import { METRE_STEPS, type Point3 } from '../../scene/arrowMath'
+import { ALWAYS, useHandleCrowd, type HandleCrowd } from '../../scene/handleCrowd'
 import { BendHandle } from './BendHandle'
+import { useWallCutHeight } from './cutStore'
+import { useRoomyPlace } from './roomyPlace'
 import { WallEnds } from './JunctionHandles'
 import { formatMetres } from './label'
 import { heightRange, setWallHeight, wallHeightProblem } from './wallHeight'
@@ -23,17 +25,38 @@ import { wallLeftNormalAt, wallLength, wallPointAt, wallPolyline } from './wallM
 import { outsideSide, setWallThickness, withThickness } from './thickness'
 
 const GHOST_OPACITY = 0.35
-/** where along the wall the height arrow stands, as a share of its length */
-const ARROW_ALONG = 0.25
 /** v57: and the arrow for how high it stands, clear of that one, the bend and the ends seen from above */
 const STANDS_ALONG = 0.75
-/** v57: on a wall shorter than this, metres, the height arrow stands clear over the ends, which would have its room */
-const SHORT_WALL = 1
-const OVER_ENDS_PX = 26
+/**
+ * Where along the wall the height arrow stands, as a share of its length, and v57 how far over its top it starts, on screen. A quarter
+ * along, from either end, not the middle: the bend handle sits on the middle of the top. Over the middle only where a lift is no help:
+ * seen from above.
+ */
+const HEIGHT_PLACES = [
+  { along: 0.25, gapPx: 0 },
+  { along: 0.25, gapPx: 26 },
+  { along: 0.25, gapPx: 44 },
+  { along: 0.75, gapPx: 26 },
+  { along: 0.75, gapPx: 44 },
+  { along: 0.25, gapPx: 70 },
+  { along: 0.5, gapPx: 26 },
+  { along: 0.5, gapPx: 70 },
+] as const
+/**
+ * Where up the wall the thickness arrow is, as a share of its height, and v57 how far out it starts, on screen: clear of the bend, which
+ * is right behind it seen from above. Lower where it would meet an end from behind the wall.
+ */
+const THICKNESS_PLACES = [
+  { up: 0.5, gapPx: 22 },
+  { up: 0.25, gapPx: 22 },
+  { up: 0, gapPx: 22 },
+  { up: 0, gapPx: 8 },
+] as const
 /** v57: how far over the wall's foot the middle of that arrow is, on screen */
 const STANDS_GAP_PX = 26
-/** v57: which stay where two come too close, the highest first: what is used most (SPEC v55 rule 32) */
-const RANK = { end: 4, height: 3, bend: 2, thickness: 1, stands: 0 }
+/** v57: which stay where two come too close (SPEC v55 rule 32): what was always there, then the ends, for they are used most */
+const RANK = { height: ALWAYS, thickness: ALWAYS, end: 2, bend: 1, stands: 0 }
+const UP = { x: 0, y: 1, z: 0 }
 const noRaycast = () => null
 
 /** One box per stretch of the wall, from `from` to `to` metres above its floor. */
@@ -71,6 +94,12 @@ function Ghost({ wall, from, to, thickness = wallThickness(wall), offset = wall.
   )
 }
 
+/** v57: the wall's two ends as its dots mark them, on its top as it is drawn, which may be cut. */
+function useWallEnds(wall: Wall): Point3[] {
+  const y = useLevelPlace(wall.levelId).base + bottomOf(wall) + useWallCutHeight(wall.id)
+  return [{ ...wall.a, y }, { ...wall.b, y }]
+}
+
 /** Centimetres, as the thickness arrow's label reads. */
 const centimetres = (metres: number) => `${Math.round(metres * 100)} cm`
 const formatCentimetres = centimetres
@@ -97,6 +126,10 @@ function ThicknessArrow({ wall, crowd }: { wall: Wall; crowd: HandleCrowd }) {
   const bottom = bottomOf(wall)
   const face = { x: middle.x + normal.x * outward * reach, z: middle.z + normal.z * outward * reach }
   const held = draft === null ? null : withThickness(doc, wall, draft)
+  // v13 (SPEC rule 19): out of the outside face; pulling out thickens the wall, which still grows inwards.
+  const direction = { x: normal.x * outward, y: 0, z: normal.z * outward }
+  const places = THICKNESS_PLACES.map(({ up, gapPx }) => ({ at: { x: face.x, y: base + bottom + (top - bottom) * up, z: face.z }, gapPx }))
+  const { at, gapPx } = useRoomyPlace(places, direction, useWallEnds(wall), draft !== null)
   return (
     <>
       {draft !== null ? <Ghost wall={wall} from={base + bottom} to={base + top} thickness={draft} offset={held?.offset ?? 0} /> : null}
@@ -104,11 +137,9 @@ function ThicknessArrow({ wall, crowd }: { wall: Wall; crowd: HandleCrowd }) {
         name="thickness"
         crowd={crowd}
         rank={RANK.thickness}
-        // Clear of the bend, which is right behind it seen from above.
-        gapPx={HANDLE_GAP_PX}
-        at={{ x: face.x, y: base + (bottom + top) / 2, z: face.z }}
-        // v13 (SPEC rule 19): out of the outside face; pulling out thickens the wall, which still grows inwards.
-        direction={{ x: normal.x * outward, y: 0, z: normal.z * outward }}
+        gapPx={gapPx}
+        at={at}
+        direction={direction}
         value={wallThickness(wall)}
         rule={{ min: WALL_THICKNESS_MIN, max: WALL_THICKNESS_MAX, ...THICKNESS_STEPS }}
         format={formatCentimetres}
@@ -131,9 +162,11 @@ function Arrow({ wall, crowd }: { wall: Wall; crowd: HandleCrowd }) {
   const top = wallTop(doc, wall)
   const [min, max] = heightRange(doc, wall)
   const shown = draft ?? top
-  // A quarter of the way along, not the middle: the bend handle sits on the middle of the top and
-  // would take the press (handles are picked by the nearest centre).
-  const mid = wallPointAt(wall, wallLength(wall) * ARROW_ALONG)
+  const places = HEIGHT_PLACES.map(({ along, gapPx }) => {
+    const { x, z } = wallPointAt(wall, wallLength(wall) * along)
+    return { at: { x, y: base + shown, z }, gapPx }
+  })
+  const { at, gapPx } = useRoomyPlace(places, UP, useWallEnds(wall), draft !== null)
   return (
     <>
       {draft !== null ? <Ghost wall={wall} from={base + top} to={base + draft} /> : null}
@@ -141,9 +174,9 @@ function Arrow({ wall, crowd }: { wall: Wall; crowd: HandleCrowd }) {
         name="height"
         crowd={crowd}
         rank={RANK.height}
-        gapPx={wallLength(wall) < SHORT_WALL ? OVER_ENDS_PX : 0}
-        at={{ x: mid.x, y: base + shown, z: mid.z }}
-        direction={{ x: 0, y: 1, z: 0 }}
+        gapPx={gapPx}
+        at={at}
+        direction={UP}
         value={top}
         rule={{ min, max, ...METRE_STEPS }}
         format={formatMetres}

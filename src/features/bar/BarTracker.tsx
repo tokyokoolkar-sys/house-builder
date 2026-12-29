@@ -6,7 +6,7 @@ import { useEffect, useRef } from 'react'
 import { Mesh, Vector3, type Camera, type Material, type Object3D } from 'three'
 import { clickSlop } from '../../core/pointer'
 import { useHouse } from '../../core/store'
-import { useUI } from '../../core/ui'
+import { isEditing, useUI } from '../../core/ui'
 import { selectionHidden } from '../../core/visibility'
 import { turningRing, useGroupDrag } from '../../scene/group/gestures'
 import { meshesOf } from '../../scene/highlight/pickMeshes'
@@ -37,9 +37,9 @@ interface Extent {
   ring: Vector3[]
 }
 
-/** The turning ring. */
+/** The turning ring, in edit mode. v57: without it, it is there all the time and thin, and the bar may cross it. */
 function ringPoints(): Vector3[] {
-  const ring = turningRing()
+  const ring = isEditing(useUI.getState()) ? turningRing() : null
   if (!ring) return []
   return Array.from({ length: RING_POINTS }, (_, i) => {
     const angle = (i / RING_POINTS) * Math.PI * 2

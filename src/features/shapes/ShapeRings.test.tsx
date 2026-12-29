@@ -33,10 +33,11 @@ interface Setup {
   editing?: boolean
   selected?: Selection[]
   shift?: boolean
+  screen?: { width: number; height: number }
 }
 
 /** A 1 m box at the origin, selected alone, in edit mode. */
-async function open({ patch = {}, editing = true, selected = [{ kind: 'shape', id: 's' }], shift = false }: Setup = {}) {
+async function open({ patch = {}, editing = true, selected = [{ kind: 'shape', id: 's' }], shift = false, screen }: Setup = {}) {
   const doc = emptyDoc()
   doc.shapes.s = { ...newShape('s', 'ground', 'box', 'solid', { x: 0, z: 0 }), ...patch }
   doc.shapes.t = newShape('t', 'ground', 'box', 'solid', { x: -6, z: -6 })
@@ -48,6 +49,7 @@ async function open({ patch = {}, editing = true, selected = [{ kind: 'shape', i
       <ShapesLayer />
       {shift ? <HoldShift /> : null}
     </>,
+    screen,
   )
 }
 
@@ -140,6 +142,58 @@ describe('the flat ring without edit mode', () => {
     // An arrow is caught at a thousandth of how far its middle is missed, in metres: always less than this.
     expect(hits[0].distance).toBeGreaterThanOrEqual(0.01)
     expect(hits[0].distance).toBeLessThan(0.02)
+  })
+
+  // Only a press that travels turns: any other is a click on what is under the ring, as if there were none.
+  it.each([['without edit mode', false], ['in edit mode', true]])('leaves a click to what is under it, %s', async (_, editing) => {
+    await open({ editing })
+    above()
+    const at = onRing('yaw', [1, 0, 1], 0)
+    // A small box right under the ring.
+    await act(async () => useHouse.getState().commit('Add shape', (draft) => void (draft.shapes.t = { ...draft.shapes.t, at: { x: at[0], z: at[2] }, size: { x: 0.2, y: 0.2, z: 0.2 } })))
+    await rig.click(at)
+    expect(useUI.getState().selection).toEqual({ kind: 'shape', id: 't' })
+    expect(history()).toEqual(['Add shape'])
+  })
+
+  it('leaves a click to the ground too, but not the one its own drag ends in', async () => {
+    await open({ editing: false })
+    above()
+    const onClick = vi.fn()
+    groundSubscribers.add({ height: 0, handlers: { current: { onClick } }, point: { current: null } })
+    await rig.click(onRing('yaw', [1, 0, 1], 0))
+    expect(onClick).toHaveBeenCalledTimes(1)
+    const end = onRing('yaw', [1, 0, 1], 33)
+    await turn('yaw', [1, 0, 1], 33)
+    await rig.send('Click', end)
+    expect(onClick).toHaveBeenCalledTimes(1)
+  })
+
+  it('has no part in a press with Shift, which the gestures have', async () => {
+    await open({ editing: false })
+    above()
+    const [start, end] = [onRing('yaw', [1, 0, 1], 0), onRing('yaw', [1, 0, 1], 45)]
+    await rig.send('Down', start, 1, false, true)
+    await rig.send('Move', end, 1, false, true)
+    expect(useShapeDrag.getState().drag).toBeNull()
+    await release(end)
+    expect(history()).toEqual([])
+  })
+
+  it('stays while the shape is only pressed, and goes while it is carried', async () => {
+    // On a screen of the size it is made for, the arrows leave the box some room.
+    await open({ editing: false, screen: { width: 2560, height: 1440 } })
+    above()
+    await rig.frame()
+    const lines = () => rig.find((o): o is Object3D => o.name === 'line').length
+    const ring = lines()
+    await rig.send('Down', [0.3, 1, 0.3], 1)
+    expect(useShapeDrag.getState().drag).not.toBeNull()
+    expect(lines()).toBe(ring)
+    await rig.send('Move', [1.3, 1, 0.3], 1)
+    expect(lines()).toBeLessThan(ring)
+    await release([1.3, 1, 0.3])
+    expect(lines()).toBe(ring)
   })
 
   it('is not there on a locked shape, or on one that hangs on a wall', async () => {

@@ -8,11 +8,13 @@ import { Matrix4, Plane, Ray, Vector3, type Camera, type Intersection, type Mesh
 import { useLevelPlace } from '../../core/levels'
 import { fineHeld } from '../../core/noSnap'
 import { useHouse } from '../../core/store'
+import { addHeld } from '../../core/stickyKeys'
 import { useToolKey } from '../../core/toolKeys'
 import type { FreeShape, HouseDoc } from '../../core/types'
-import { turnDegrees } from '../../scene/group/math'
+import { isAway, turnDegrees } from '../../scene/group/math'
 import { TurnRing } from '../../scene/group/TurnRing'
 import { keepClick } from '../../scene/handleSession'
+import { SHAPE_RING } from '../../scene/isHandle'
 import { shapeLocalBounds, shapePose } from './geometry'
 import { angleOnRing, ringBasis, ringPoint, shapeRings, turnedShape, wrapAngle, type ShapeRing } from './rings'
 import { endShapeDrag, previewShape, useShapeDrag } from './shapeDrag'
@@ -102,8 +104,8 @@ function TurningRing({ ring, shape, quiet }: { ring: ShapeRing; shape: FreeShape
   const session = useRef<Session | null>(null)
   const [hovered, setHovered] = useState(false)
   const [held, setHeld] = useState<number | null>(null)
-  // An arrow or the shape's own drag has it, which is then shown elsewhere.
-  const carried = useShapeDrag((s) => s.drag !== null) && held === null
+  // An arrow or the shape's own drag has it, which is then shown elsewhere; only pressed, it is not.
+  const carried = useShapeDrag(({ drag }) => drag !== null && (!drag.grip || isAway(drag.shape, drag.doc.shapes[drag.id]))) && held === null
   const basis = useMemo(() => ringBasis(ring.normal), [ring.normal])
   const plane = useMemo(
     () => new Plane().setFromNormalAndCoplanarPoint(new Vector3(ring.normal.x, ring.normal.y, ring.normal.z), new Vector3(ring.centre.x, ring.centre.y, ring.centre.z)),
@@ -141,8 +143,8 @@ function TurningRing({ ring, shape, quiet }: { ring: ShapeRing; shape: FreeShape
   )
 
   const onPointerDown = (event: ThreeEvent<PointerEvent>) => {
-    // The other buttons belong to the camera.
-    if (event.button !== 0) return
+    // The other buttons belong to the camera; v57: with Shift a press is never the ring's: a click adds, a drag draws the box (gestures).
+    if (event.button !== 0 || addHeld(event)) return
     event.stopPropagation()
     session.current?.end(false)
     let start: number | null = null
@@ -220,7 +222,7 @@ function TurningRing({ ring, shape, quiet }: { ring: ShapeRing; shape: FreeShape
         />
       )}
       <mesh
-        name={`ring:${ring.axis}`}
+        name={`${SHAPE_RING}${ring.axis}`}
         raycast={raycast}
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
@@ -229,9 +231,8 @@ function TurningRing({ ring, shape, quiet }: { ring: ShapeRing; shape: FreeShape
           setHovered(true)
         }}
         onPointerOut={() => setHovered(false)}
-        // The release and the click are the ring's too: the ground behind must not hear them.
         onPointerUp={(event) => event.stopPropagation()}
-        onClick={(event) => event.stopPropagation()}
+        // v57: no onClick. A press that turned nothing is a click on what lies under the ring; one that did keeps its click (keepClick).
       >
         <meshBasicMaterial transparent opacity={0} depthTest={false} depthWrite={false} />
       </mesh>

@@ -9,6 +9,7 @@ import type { RoofShape } from '../../core/types'
 import type { Point3 } from '../../scene/arrowMath'
 import { handleColor, pixelsPerMetre } from '../../scene/handleLook'
 import { HandleRim } from '../../scene/HandleRim'
+import { usePressedTwice } from '../../scene/pressedTwice'
 import { SmoothRing } from '../../scene/SmoothRing'
 import { commitRoof } from './edit'
 import { useRoofDraft } from './roofDraft'
@@ -57,11 +58,9 @@ interface RoofHandleProps {
   lit?: boolean
   /** v46: a Smooth point's handle wears a ring (SPEC v46 rule 11) */
   ring?: boolean
-  /** v46: told of each press, before the drag takes it (a double-click's first press, rule 10) */
-  onPress?: () => void
 }
 
-export function RoofHandle({ roof, name, position, radius, label, drag, onDoubleClick, onHover, onTap, lit = false, ring = false, onPress }: RoofHandleProps) {
+export function RoofHandle({ roof, name, position, radius, label, drag, onDoubleClick, onHover, onTap, lit = false, ring = false }: RoofHandleProps) {
   const mesh = useRef<Mesh>(null)
   const session = useRef<Session | null>(null)
   const [hovered, setHovered] = useState(false)
@@ -90,12 +89,18 @@ export function RoofHandle({ roof, name, position, radius, label, drag, onDouble
     return true
   })
 
+  // v57: a double-click counts only when both its presses were here: the first may have been the click that selected the roof.
+  const pressed = usePressedTwice()
+  const twice = () => {
+    if (pressed.twice()) onDoubleClick?.()
+  }
+
   const onPointerDown = (event: ThreeEvent<PointerEvent>) => {
     // The other buttons belong to the camera.
     if (event.button !== 0) return
     // The handle takes the press; the ground and the roof behind it must not.
     event.stopPropagation()
-    onPress?.()
+    pressed.press()
     session.current?.end(false)
     const target = event.target as Element
     target.setPointerCapture(event.pointerId)
@@ -161,12 +166,12 @@ export function RoofHandle({ roof, name, position, radius, label, drag, onDouble
       onClick={(event) => {
         event.stopPropagation()
         if (tappedNode(event)) onTap?.()
-        if (doubleTap(event)) onDoubleClick?.()
+        if (doubleTap(event)) twice()
       }}
       onDoubleClick={(event) => {
         event.stopPropagation()
         // A finger's double-tap was taken by its second tap, above.
-        if (!fromFinger(event)) onDoubleClick?.()
+        if (!fromFinger(event)) twice()
       }}
     >
       <sphereGeometry args={[radius, 20, 14]} />

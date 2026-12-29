@@ -15,10 +15,10 @@ export type World = [x: number, y: number, z: number]
 
 type EventName = 'Down' | 'Move' | 'Up' | 'Click' | 'DoubleClick'
 
-export async function mountScene(content: ReactNode) {
+/** `screen`: its size in pixels, for what goes by how large things are on one. */
+export async function mountScene(content: ReactNode, screen = { width: SIZE, height: SIZE }) {
   const canvas = {
-    width: SIZE,
-    height: SIZE,
+    ...screen,
     style: {},
     addEventListener: () => {},
     removeEventListener: () => {},
@@ -38,7 +38,7 @@ export async function mountScene(content: ReactNode) {
     gl: renderer as never,
     events,
     frameloop: 'never',
-    size: { width: SIZE, height: SIZE, top: 0, left: 0 },
+    size: { ...screen, top: 0, left: 0 },
     camera: { position: [0, 20, 0], up: [0, 0, -1] },
   })
   let store!: ReturnType<typeof root.render>
@@ -56,8 +56,8 @@ export async function mountScene(content: ReactNode) {
     scene.updateMatrixWorld(true)
     const ndc = new THREE.Vector3(x, y, z).project(camera)
     const name = type === 'Click' || type === 'DoubleClick' ? (`on${type}` as const) : (`onPointer${type}` as const)
-    const offsetX = ((ndc.x + 1) / 2) * SIZE
-    const offsetY = ((1 - ndc.y) / 2) * SIZE
+    const offsetX = ((ndc.x + 1) / 2) * screen.width
+    const offsetY = ((1 - ndc.y) / 2) * screen.height
     // As on a page: the canvas hears it before R3F on its wrapper does, and may keep it.
     const heard = new Event(type === 'Click' ? 'click' : `pointer${type.toLowerCase()}`)
     if (type !== 'DoubleClick') target.dispatchEvent(heard)

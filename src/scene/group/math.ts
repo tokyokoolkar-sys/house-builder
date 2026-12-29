@@ -30,6 +30,9 @@ export function turnDegrees(angle: number, fine: boolean, quarterOnly: boolean):
 /** how far outside the footprint the ring lies */
 const RING_MARGIN = 0.4
 
+/** v57: whether something carried by its own drag is drawn elsewhere than where it stands. Only pressed, it is not yet. */
+export const isAway = (drawn: { at: Vec2 }, stored: { at: Vec2 } | undefined): boolean => !stored || drawn.at.x !== stored.at.x || drawn.at.z !== stored.at.z
+
 export interface Ring {
   centre: Vec2
   radius: number

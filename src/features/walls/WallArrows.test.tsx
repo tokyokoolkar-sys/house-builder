@@ -1,4 +1,5 @@
 // The wall's height arrow: there on the selected wall, drags through setWallHeight, refuses like the card.
+import { Vector3, type Object3D, type PerspectiveCamera } from 'three'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { GROUND_LEVEL_ID } from '../../core/constants'
 import { wallBaseMax, wallTop } from '../../core/levels'
@@ -134,10 +135,55 @@ describe('the arrow for where the wall stands', () => {
   })
 })
 
-describe('a wall 0.3 m long (v57)', () => {
-  it('keeps its height arrow, over its ends', async () => {
-    await open(docWith({ w: [0, 0, 0.3, 0] }))
-    expect(arrowCentre(rig, 'height')?.[1]).toBeCloseTo(3.5 + 0.65, 6)
+// The height arrow was always there: none of the new handles takes its room, and it takes none of the ends' where it can help it.
+describe('the height arrow among the wall’s ends (v57)', () => {
+  const SCREEN = { width: 2560, height: 1440 }
+  const onScreen = (o: Object3D) => {
+    const at = o.getWorldPosition(new Vector3()).project(rig.camera())
+    return { x: (at.x * SCREEN.width) / 2, y: (at.y * SCREEN.height) / 2 }
+  }
+  const drawn = (o: Object3D | null): boolean => o === null || (o.visible && drawn(o.parent))
+
+  /** The wall seen from `away` metres, that many degrees over the ground, a third of a turn round from its front, with the game's own lens. */
+  async function look(ends: [number, number, number, number], away: number, over: number) {
+    useHouse.getState().load(docWith({ w: ends }))
+    useUI.setState({ tool: 'select', activeLevelId: GROUND_LEVEL_ID, selection: { kind: 'wall', id: 'w' }, toasts: [] })
+    rig = await mountScene(<WallArrows />, SCREEN)
+    const camera = rig.camera() as PerspectiveCamera
+    const [low, round] = [(over * Math.PI) / 180, Math.PI / 6]
+    camera.fov = 35
+    camera.up.set(0, 1, 0)
+    camera.position.set(away * Math.cos(low) * Math.sin(round), 1.5 + away * Math.sin(low), away * Math.cos(low) * Math.cos(round))
+    camera.lookAt(0, 1.5, 0)
+    camera.updateProjectionMatrix()
+    camera.updateMatrixWorld()
+    // One to find its place, one to stand there.
+    for (let frame = 0; frame < 3; frame++) await rig.frame()
+  }
+
+  const walls = [0.8, 2, 4].flatMap((long) => [
+    { long, along: 'x', ends: [-long / 2, 0, long / 2, 0] as [number, number, number, number] },
+    { long, along: 'z', ends: [0, -long / 2, 0, long / 2] as [number, number, number, number] },
+  ])
+  const views = [20, 30, 54].flatMap((away) => [10, 30, 50].map((over) => ({ away, over })))
+
+  it.each(walls.flatMap((wall) => views.map((view) => ({ ...wall, ...view }))))('$long m along $along from $away m, $over° up: it is there, and both ends where they are 40 px apart', async ({ ends, away, over }) => {
+    await look(ends, away, over)
+    const [height] = rig.find((o): o is Object3D => o.name === 'arrow:height')
+    expect(drawn(height)).toBe(true)
+    const dots = rig.find((o): o is Object3D => o.name === 'junction-handle')
+    const [a, b] = dots.map(onScreen)
+    const apart = Math.hypot(a.x - b.x, a.y - b.y) >= 40
+    expect(dots.filter(drawn)).toHaveLength(apart ? 2 : 1)
+  })
+
+  it('stays where it was taken while it is held', async () => {
+    await look([-1, 0, 1, 0], 54, 30)
+    const from = arrowCentre(rig, 'height')!
+    await rig.send('Down', from, 1)
+    await rig.send('Move', [from[0], from[1] + 1, from[2]], 1)
+    for (let frame = 0; frame < 3; frame++) await rig.frame()
+    expect(arrowCentre(rig, 'height')![0]).toBeCloseTo(from[0], 6)
   })
 })
 

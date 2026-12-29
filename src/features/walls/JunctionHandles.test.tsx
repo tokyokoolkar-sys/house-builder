@@ -3,6 +3,7 @@ import { act } from 'react'
 import * as THREE from 'three'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { COLOR_INVALID, COLOR_POP, HANDLE_COLOR, WALL_CUT_HEIGHT, WALL_HEIGHT } from '../../core/constants'
+import { DEFAULT_FINISH } from '../../core/finishes'
 import { extractGroup } from '../../core/group'
 import { cancelPlacing, startPlacing } from '../../core/groupActions'
 import { useHouse } from '../../core/store'
@@ -13,6 +14,8 @@ import { GroundCatcher } from '../../scene/GroundCatcher'
 import { groundSubscribers } from '../../scene/groundPointer'
 import { createView } from '../../scene/group/view'
 import { enterView, leaveView } from '../view/view'
+import { newFollower } from '../follow/pairs'
+import { newRoof } from '../roofs/room'
 import { newShape } from '../shapes/shapeRules'
 import { useCutStore } from './cutStore'
 import { addOpening, docWith } from './testDocs'
@@ -334,25 +337,25 @@ describe('without edit mode', () => {
     expect(selectedIds()).toEqual(['e', 'n'])
   })
 
-  it('keeps what is used most where the handles come too close: the ends before the bend', async () => {
-    // Seen from 20 m a metre is about 5 px here, so all of a 2 m wall is within the crowd's 40 px.
+  it('keeps what was always there where the handles come too close: the ends and the bend wait', async () => {
+    // Seen from 20 m a metre is about 4 px here, so all of a 2 m wall is within the crowd's 40 px.
     await open(docWith({ n: [-1, 0, 1, 0] }), ['n'])
     await frame()
-    expect(dots().filter((dot) => dot.visible)).toHaveLength(1)
-    expect(bends()).toBe(0)
+    expect([dots().filter((dot) => dot.visible).length, bends()]).toEqual([0, 0])
     // What waits is not caught either.
-    const waiting = dots().find((dot) => !dot.visible)!
+    const waiting = dots()[0]
     const ray = new THREE.Raycaster(new THREE.Vector3(waiting.position.x, 10, 0), new THREE.Vector3(0, -1, 0))
     expect(ray.intersectObject(waiting)).toEqual([])
   })
 
   it('stands alone while it is held, and Escape gives the drag up and keeps the wall selected', async () => {
-    // Long enough that both its ends are there from 20 m up.
-    await open(docWith({ n: [-8, 0, 8, 0] }), ['n'])
+    // Long enough that both its ends are there from 20 m up, with the height arrow gone to the middle for them.
+    await open(docWith({ n: [-11, 0, 11, 0] }), ['n'])
+    await frame()
     await frame()
     expect(dots().filter((dot) => dot.visible)).toHaveLength(2)
-    await pressDot([-8, 0])
-    await pull([-8, 0], [1, 1])
+    await pressDot([-11, 0])
+    await pull([-11, 0], [1, 1])
     await frame()
     expect([dots().filter((dot) => dot.visible).length, bends()]).toEqual([1, 0])
     let consumed = false
@@ -691,5 +694,39 @@ describe('a dragged dot snaps to the objects (SPEC v11 rule 2)', () => {
     await pull(CORNER, [0.25, 2.15])
     await release()
     expect(doc().walls.n.b).toEqual({ x: 0.25, z: -1.75 })
+  })
+
+  it('nor those that are not selected (v57): a shared corner goes as short a way as it is pulled', async () => {
+    useUI.setState({ gridSizes: { wall: 0.25, shape: 0.5 }, editing: false })
+    await open(corner(), ['n'])
+    await pressDot(CORNER)
+    await pull(CORNER, [0.25, 2.15])
+    await release()
+    expect(doc().walls.n.b).toEqual({ x: 0.25, z: -1.75 })
+    expect(doc().walls.e.a).toEqual({ x: 0.25, z: -1.75 })
+  })
+})
+
+// v57: an end pulled in a house whose other parts are made from that wall, or drawn along it.
+describe('an end of a wall that others go by', () => {
+  it('takes what follows the wall along, leaves the roof and the floor drawn there, and is one undo step', async () => {
+    useUI.setState({ editing: false })
+    const before = docWith({ s: [0, 0, 4, 0], e: [4, 0, 4, 4], n: [4, 4, 0, 4], w: [0, 4, 0, 0] })
+    const nodes = [{ x: 0, z: 0 }, { x: 4, z: 0 }, { x: 4, z: 4 }, { x: 0, z: 4 }]
+    before.floors.drawn = { id: 'drawn', levelId: 'ground', nodes, height: 0, finish: DEFAULT_FINISH.floor('oak'), sideFinish: DEFAULT_FINISH.wall() }
+    before.roofs.r = newRoof('r', { nodes, bulges: [0, 0, 0, 0] }, { levelId: 'ground', style: 'flat', pitchDeg: 30, pitchDegB: 30, ridgeAlongFirstEdge: true, overhang: 0.5, baseOffset: 0, slabThickness: 0.2 })
+    await open(before, ['s'])
+    await act(async () => useHouse.getState().commit('Follow', (draft) => void (draft.followers = { F: newFollower('F', 'wall-floor', 's', 'left') })))
+    const strip = () => Object.values(doc().floors).find((floor) => floor.follower === 'F')!
+    const [stored, long] = [doc(), Math.max(...strip().nodes.map(({ x }) => x))]
+    await pressDot([4, 0])
+    await pull([4, 0], [2, 0])
+    await release()
+    expect([doc().walls.s.b, doc().walls.e.a]).toEqual([{ x: 6, z: 0 }, { x: 6, z: 0 }])
+    expect(Math.max(...strip().nodes.map(({ x }) => x))).toBeGreaterThan(long + 1.5)
+    expect([doc().floors.drawn, doc().roofs.r]).toEqual([stored.floors.drawn, stored.roofs.r])
+    expect(labels()).toEqual(['Follow', 'Move wall point'])
+    await act(async () => useHouse.getState().undo())
+    expect(doc()).toEqual(stored)
   })
 })

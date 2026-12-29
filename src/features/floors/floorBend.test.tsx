@@ -76,10 +76,17 @@ describe('bending a floor edge', () => {
   it('straightens the edge on a double-click', async () => {
     await open({ bulges: [1, 0, 0.5, 0] })
     const [edge0] = spheres()
-    // R3F sends a double-click only to what the press under it hit.
-    await rig.send('Down', at(edge0), 1)
-    await rig.send('Up', at(edge0))
-    await act(async () => void window.dispatchEvent(new Event('pointerup')))
+    const press = async () => {
+      await rig.send('Down', at(edge0), 1)
+      await rig.send('Up', at(edge0))
+      await act(async () => void window.dispatchEvent(new Event('pointerup')))
+    }
+    // v57: with only its second press here (the first selected the floor) it is no double-click of the handle's.
+    await press()
+    await rig.send('DoubleClick', at(edge0))
+    expect(stored().bulges).toEqual([1, 0, 0.5, 0])
+    await press()
+    await press()
     await rig.send('DoubleClick', at(edge0))
     expect(stored().bulges).toEqual([0, 0, 0.5, 0])
     expect(history()).toEqual([BEND_LABEL])

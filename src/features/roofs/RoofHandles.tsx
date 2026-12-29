@@ -50,7 +50,7 @@ import { edgeOf } from './outline'
 import { coneRadius, grownCone, pulledRoof, radiusPullRule, shiftedPitches } from './pull'
 import { useRoofDraft } from './roofDraft'
 import { RoofHandle } from './RoofHandle'
-import { useSmoothSwitch } from '../floors/useSmoothSwitch'
+import { switchSmoothPoint } from '../floors/smoothEdit'
 import { hoverBend } from '../../scene/placing/bendHover'
 import { EdgePlus } from '../../scene/placing/EdgePlus'
 import { pointRefusal } from '../../scene/placing/addPoint'
@@ -134,7 +134,6 @@ function NodeHandle({ roof, shown, base, index }: { roof: RoofShape; shown: Roof
   const picked = useUI((s) => isRoofNode(s.pickedNode, id, index))
   // v46 (SPEC v46 rules 10, 11): a double-click switches a flat roof's point Smooth or Sharp (a pitched roof's is
   // refused); a Smooth one wears a ring while the roof is flat.
-  const switcher = useSmoothSwitch('roof', id, index)
   const p = shown.nodes[index]
   return (
     <RoofHandle
@@ -148,8 +147,7 @@ function NodeHandle({ roof, shown, base, index }: { roof: RoofShape; shown: Roof
       onTap={() => useUI.getState().setPickedNode({ kind: 'roof', id, index })}
       lit={picked}
       ring={shown.style === 'flat' && !!shown.smooth?.[index]}
-      onPress={switcher.press}
-      onDoubleClick={switcher.twice}
+      onDoubleClick={() => switchSmoothPoint('roof', id, index)}
     />
   )
 }

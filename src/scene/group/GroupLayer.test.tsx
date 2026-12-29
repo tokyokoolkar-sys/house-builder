@@ -5,12 +5,14 @@ import { Raycaster, Scene, Vector3, type Object3D } from 'three'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { selectedClip } from '../../core/groupActions'
 import { useHouse } from '../../core/store'
-import type { Selection } from '../../core/types'
+import { giveUpDrags } from '../../core/pointer'
+import type { Selection, Vec2 } from '../../core/types'
 import { useUI } from '../../core/ui'
 import { stubCanvas } from '../../features/finishes/canvasStub'
-import { useColumnDrag } from '../../features/columns/columnDrag'
+import { beginColumnDrag, useColumnDrag } from '../../features/columns/columnDrag'
 import { ColumnsLayer } from '../../features/columns/ColumnsLayer'
 import { FloorsLayer } from '../../features/floors/FloorsLayer'
+import { useStairDrag } from '../../features/stairs/stairDrag'
 import { StairsLayer } from '../../features/stairs/StairsLayer'
 import { docWith } from '../../features/walls/testDocs'
 import { mountScene, type Rig } from '../../features/walls/testRig'
@@ -126,14 +128,29 @@ describe('GroupLayer', () => {
     expect(lines().length).toBeGreaterThan(0)
   })
 
-  it('leaves the ring out while the column is shown elsewhere by its own drag (v57)', async () => {
-    await open({ kind: 'column', id: 'c' })
+  it('leaves the ring out while the stair is carried off by its own drag, not while it is only pressed (v57)', async () => {
+    await open({ kind: 'stair', id: 's' })
+    const ring = lines().length
+    expect(ring).toBeGreaterThan(0)
     const { doc } = useHouse.getState()
-    const column = { ...doc.columns.c, at: { x: 3, z: 3 } }
-    await act(async () => useColumnDrag.setState({ drag: { id: 'c', kind: 'move', column, start: { x: 0, y: 0 }, grip: null, doc } }))
+    const held = (at: Vec2) => act(async () => useStairDrag.setState({ drag: { stair: { ...doc.stairs.s, at }, start: { x: 0, y: 0 }, grip: { y: 0, offset: { x: 0, z: 0 } }, doc } }))
+    await held(doc.stairs.s.at)
+    expect(lines()).toHaveLength(ring)
+    await held({ x: 3, z: 3 })
     expect(lines()).toHaveLength(0)
-    await act(async () => useColumnDrag.setState({ drag: null }))
-    expect(lines().length).toBeGreaterThan(0)
+    await act(async () => useStairDrag.setState({ drag: null }))
+    expect(lines()).toHaveLength(ring)
+  })
+
+  it('has a press that turns out to be the ring’s taken from what it was given to (v57)', async () => {
+    await open({ kind: 'column', id: 'c' }, { kind: 'wall', id: 'w' })
+    const { columns } = useHouse.getState().doc
+    const target = { setPointerCapture: () => {}, releasePointerCapture: () => {} }
+    beginColumnDrag(columns.c, 'move', { pointerId: 1, clientX: 0, clientY: 0, target, point: new Vector3() } as never)
+    expect(useColumnDrag.getState().drag).not.toBeNull()
+    giveUpDrags(1)
+    expect(useColumnDrag.getState().drag).toBeNull()
+    expect(useHouse.getState().past).toHaveLength(0)
   })
 
   it('draws the ring with Edit mode and without (v57 rule 17)', async () => {

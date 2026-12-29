@@ -12,7 +12,7 @@ import type { Column } from '../../core/types'
 import { useUI } from '../../core/ui'
 import { ArrowHandle } from '../../scene/ArrowHandle'
 import { METRE_STEPS } from '../../scene/arrowMath'
-import { useHandleCrowd } from '../../scene/handleCrowd'
+import { ALWAYS, useHandleCrowd } from '../../scene/handleCrowd'
 import { formatMetres } from '../walls/label'
 import { endColumnDrag, useColumnDrag, type ColumnDragKind } from './columnDrag'
 import { visibleHeight, widthAlong } from './columnRules'
@@ -21,8 +21,8 @@ import { visibleHeight, widthAlong } from './columnRules'
 const STANDS_ASIDE = 0.3
 /** v57: how far over the foot the middle of that arrow is, on screen */
 const STANDS_GAP_PX = 26
-/** v57: which stay where two come too close (SPEC v55 rule 32) */
-const RANK = { height: 2, width: 1, stands: 0 }
+/** v57: which stay where two come too close (SPEC v55 rule 32): the new one waits for the two that were always there */
+const RANK = { height: ALWAYS, width: ALWAYS, stands: 0 }
 
 /** Draws the column as dragged; the release commits it (endColumnDrag), anything else drops it. */
 function preview(column: Column, kind: ColumnDragKind, next: Column): void {
