@@ -5,10 +5,9 @@ import { useFrame, useThree } from '@react-three/fiber'
 import { useEffect, useRef } from 'react'
 import { Vector3, type Camera, type Object3D } from 'three'
 import { useHouse } from '../../core/store'
-import { isEditing, useUI } from '../../core/ui'
+import { useUI } from '../../core/ui'
 import { selectionHidden } from '../../core/visibility'
 import { createDragWatch } from '../../scene/dragWatch'
-import { turningRing } from '../../scene/group/gestures'
 import { ARROW_REACH } from '../../scene/handleNumbers'
 import { meshesOf } from '../../scene/highlight/pickMeshes'
 import { numbersStraightOut } from '../../scene/numberFrame'
@@ -19,12 +18,12 @@ import { closeStrip, useBar } from './barStore'
 import { barThing } from './barThing'
 import { thingRecord } from './kinds'
 import { outermost } from './outermost'
+import { ringPoints } from './ringPoints'
 import { seeSides } from './sides'
 import type { ScreenPoint } from './panelPlace'
 
 /** The frames after a change at which the points are found again: meshes and arrows follow the house by a frame or more. */
 const LOOKS: readonly number[] = [1, 2, 4, 8]
-const RING_POINTS = 16
 const RING_REACH = 6
 
 const isHandle = ({ name }: Object3D) => (name.startsWith('arrow:') && name !== 'arrow:level') || name.startsWith('railing-handle:')
@@ -36,16 +35,6 @@ interface Extent {
   /** what catches the pointer of each of its arrows */
   handles: Object3D[]
   ring: Vector3[]
-}
-
-/** The turning ring, in edit mode. v57: without it, it is there all the time and thin, and the bar may cross it. */
-function ringPoints(): Vector3[] {
-  const ring = isEditing(useUI.getState()) ? turningRing() : null
-  if (!ring) return []
-  return Array.from({ length: RING_POINTS }, (_, i) => {
-    const angle = (i / RING_POINTS) * Math.PI * 2
-    return new Vector3(ring.centre.x + ring.radius * Math.cos(angle), ring.y, ring.centre.z + ring.radius * Math.sin(angle))
-  })
 }
 
 function extentOf(scene: Object3D): Extent {
