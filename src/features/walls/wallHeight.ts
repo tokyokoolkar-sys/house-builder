@@ -11,7 +11,7 @@ import { useHouse } from '../../core/store'
 import type { HouseDoc, Id, Opening, Vec2, Wall } from '../../core/types'
 import { useUI } from '../../core/ui'
 import { arcOf } from './arc'
-import { raiseWall } from './graph'
+import { edited, raisedWall, raiseWall } from './graph'
 import { holesOf } from '../openings/runs'
 
 const SAME = 1e-6
@@ -126,8 +126,11 @@ const LOCKED_PIECE = 'Another part of this wall is locked'
 /** What the wall is to be, in metres from its level's floor, asked of the house as it is by then; or why it cannot. */
 type HeightOf = (wall: Wall, doc: HouseDoc) => number | string
 
-/** The house after the wall and the rest of its run have that height, a reason they cannot, or null when nothing changes. */
-function withWallHeight(doc: HouseDoc, wall: Wall, run: readonly Wall[], heightOf: HeightOf): HouseDoc | string | null {
+/**
+ * The house after the wall and the rest of its run have that height, a reason they cannot, or null when nothing changes. `was` is the
+ * house before any wall changed: a wall still as it was there has its openings there, and that house is read already.
+ */
+function withWallHeight(doc: HouseDoc, was: HouseDoc, wall: Wall, run: readonly Wall[], heightOf: HeightOf, raise: typeof raiseWall): HouseDoc | string | null {
   const height = heightOf(wall, doc)
   if (typeof height === 'string') return height
   const fields = fieldsFor(doc, wall, height)
@@ -136,33 +139,52 @@ function withWallHeight(doc: HouseDoc, wall: Wall, run: readonly Wall[], heightO
   if (run.some((piece) => piece.id !== wall.id && isLocked(doc, 'wall', piece))) return LOCKED_PIECE
   let next = doc
   for (const piece of run) {
-    const problem = heightProblem(doc, piece, wallTop(doc, { ...piece, height: fields.height, heightTo: fields.heightTo, low: fields.low }))
+    const problem = heightProblem(was.walls[piece.id] === piece ? was : doc, piece, wallTop(doc, { ...piece, height: fields.height, heightTo: fields.heightTo, low: fields.low }))
     if (problem) return problem
-    const result = raiseWall(next, piece.id, fields)
+    const result = raise(next, piece.id, fields)
     if ('error' in result) return result.error
     if ('doc' in result) next = result.doc
   }
   return next === doc ? null : next
 }
 
-/** Those walls given their heights in turn, each run once: the house after it, and a reason for each that stays as it was. */
-function planWallHeights(doc: HouseDoc, ids: readonly Id[], heightOf: HeightOf): { doc: HouseDoc; refused: Map<Id, string> } {
-  const plan = { doc, refused: new Map<Id, string>() }
+interface Plan {
+  doc: HouseDoc
+  /** a reason for each wall that stays as it was */
+  refused: Map<Id, string>
+}
+
+/** Those walls given their heights in turn, each run once, by `raise`. */
+function inTurn(doc: HouseDoc, ids: readonly Id[], heightOf: HeightOf, raise: typeof raiseWall): Plan {
+  const plan: Plan = { doc, refused: new Map() }
   const done = new Set<Id>()
   for (const id of ids) {
     if (done.has(id) || !Object.hasOwn(plan.doc.walls, id)) continue
     const run = wallRun(plan.doc, id)
     for (const piece of run) done.add(piece.id)
-    const next = withWallHeight(plan.doc, plan.doc.walls[id], run, heightOf)
+    const next = withWallHeight(plan.doc, doc, plan.doc.walls[id], run, heightOf, raise)
     if (typeof next === 'string') run.forEach(({ id: piece }) => ids.includes(piece) && plan.refused.set(piece, next))
     else if (next) plan.doc = next
   }
   return plan
 }
 
+/**
+ * The same with the house looked over once, after them all: that takes longest, and a storey of walls held by one arrow is asked at
+ * every step. `problem`: what is wrong then.
+ */
+function atOnce(doc: HouseDoc, ids: readonly Id[], heightOf: HeightOf): Plan & { problem: string | null } {
+  const plan = inTurn(doc, ids, heightOf, raisedWall)
+  if (plan.doc === doc) return { ...plan, problem: null }
+  const all = edited(doc, plan.doc)
+  return { ...plan, problem: 'error' in all ? all.error : null }
+}
+
 /** Why the walls (each with its run) cannot all be this tall, as a toast says it, or null when they can. For a drag's preview. */
-export const wallHeightProblem = (doc: HouseDoc, ids: Ids, height: HeightOf | number): string | null =>
-  reasonOf(planWallHeights(doc, listOf(ids), typeof height === 'function' ? height : () => height).refused, listOf(ids)) ?? null
+export function wallHeightProblem(doc: HouseDoc, ids: Ids, height: HeightOf | number): string | null {
+  const { refused, problem } = atOnce(doc, listOf(ids), typeof height === 'function' ? height : () => height)
+  return reasonOf(refused, listOf(ids)) ?? problem
+}
 
 /**
  * Gives the walls (each with the rest of its run) this height, or v57 what it is worked out to be for each: one commit, or none when
@@ -172,7 +194,10 @@ export const wallHeightProblem = (doc: HouseDoc, ids: Ids, height: HeightOf | nu
 export function setWallHeight(ids: Ids, height: HeightOf | number): void {
   const { doc, commit } = useHouse.getState()
   const all = listOf(ids)
-  const plan = planWallHeights(doc, all, typeof height === 'function' ? height : () => height)
+  const heightOf = typeof height === 'function' ? height : () => height
+  const together = atOnce(doc, all, heightOf)
+  // Only where they cannot all be is each looked over by itself, to know which.
+  const plan = together.problem === null ? together : inTurn(doc, all, heightOf, raiseWall)
   if (plan.doc !== doc)
     commit('Wall height', (draft) => {
       draft.walls = plan.doc.walls

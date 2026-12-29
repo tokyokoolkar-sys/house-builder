@@ -317,7 +317,15 @@ export function bendWall(doc: HouseDoc, wallId: Id, bulge: number): InsertResult
  * meet, as drawing it there would, so every junction stays a wall end; a junction too sharp, or a
  * split inside an opening, is refused. The given doc is not touched.
  */
-export function raiseWall(doc: HouseDoc, wallId: Id, fields: Pick<Wall, 'height' | 'heightTo' | 'low'>): InsertResult {
+export function raiseWall(doc: HouseDoc, wallId: Id, fields: TallFields): InsertResult {
+  const raised = raisedWall(doc, wallId, fields)
+  return 'doc' in raised ? edited(doc, raised.doc) : raised
+}
+
+type TallFields = Pick<Wall, 'height' | 'heightTo' | 'low'>
+
+/** v57: the same before the house is looked over (edited), which takes longest: raising many walls does that once, after them all. */
+export function raisedWall(doc: HouseDoc, wallId: Id, fields: TallFields): InsertResult {
   const wall = doc.walls[wallId]
   if (!wall) return { unchanged: true }
   const changed: Wall = { ...wall }
@@ -336,5 +344,5 @@ export function raiseWall(doc: HouseDoc, wallId: Id, fields: Pick<Wall, 'height'
   const splits = splitWallsAlong(next, changed, met)
   next.walls[wallId] = changed
   splitWall(next, changed, splits)
-  return edited(doc, next)
+  return { doc: next }
 }

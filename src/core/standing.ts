@@ -4,7 +4,8 @@ import { arcLength, pointAt } from '../features/walls/arc'
 import { floorOutline } from '../features/floors/floorOutline'
 import { pointInPolygon } from './geometry'
 import { bottomOf, levelHeight, stairClimb, wallBaseMax, wallTop } from './levels'
-import { editEach, given, type Given, type Ids } from './editEach'
+import { editEach, given, listOf, type Given, type Ids } from './editEach'
+import { useHouse } from './store'
 import type { Column, FloorShape, HouseDoc, Id, Selection, Stair, Vec2, Wall } from './types'
 import { standingOf } from '../features/openings/runs'
 import { brokenText, newlyBroken } from '../features/openings/stand'
@@ -139,25 +140,39 @@ function carryStair(draft: HouseDoc, stair: Stair, to: number): void {
   stair.climb = climb
 }
 
+/** What of the wall's own cannot be with its bottom at `base`, as a toast says it, or null. */
+function wallBaseProblem(doc: HouseDoc, wall: Wall, base: number): string | null {
+  if (base >= wallTop(doc, wall) - 1e-9) return WALL_NEEDS_HEIGHT
+  // Its doors and windows go up with it, so they must still fit under its top; v44: one running up through the floor
+  // above, and every one running on along it, must still stand (SPEC v44 F7).
+  const room = wallTop(doc, wall) - base
+  for (const o of Object.values(doc.openings)) {
+    const up = o.wallId === wall.id && standingOf(doc, o).carriers.some((c) => c.storey > 0)
+    if (o.wallId === wall.id && !up && o.sill + o.height > room + 1e-6) return 'A door or window would stick out of the top'
+  }
+  return null
+}
+
+/**
+ * Why the walls cannot all stand where `baseOf` has them, as a toast says it, or null: of the last where it is that one, for the number
+ * is on it (SPEC v57 rule 26). The house is looked over once, after them all, for that takes longest and a drag asks at every step.
+ */
+export function wallBasesProblem(doc: HouseDoc, walls: readonly Wall[], baseOf: (wall: Wall) => number): string | null {
+  const after = { ...doc, walls: { ...doc.walls } }
+  for (const wall of walls.toReversed()) {
+    const problem = wallBaseProblem(doc, wall, baseOf(wall))
+    if (problem) return problem
+    const moved: Wall = { ...wall }
+    putBase(moved, baseOf(wall))
+    after.walls[wall.id] = moved
+  }
+  const broken = newlyBroken(doc, after)
+  return broken ? brokenText(after, broken) : null
+}
+
 /** Why an object cannot stand at `base`, as a toast says it, or null. */
 export function baseProblem(doc: HouseDoc, kind: 'wall' | 'column', id: Id, base: number): string | null {
-  if (kind === 'wall') {
-    const wall = doc.walls[id]
-    if (wall && base >= wallTop(doc, wall) - 1e-9) return WALL_NEEDS_HEIGHT
-    // Its doors and windows go up with it, so they must still fit under its top; v44: one running up through the floor
-    // above, and every one running on along it, must still stand (SPEC v44 F7).
-    const room = wall ? wallTop(doc, wall) - base : 0
-    for (const o of Object.values(doc.openings)) {
-      const up = o.wallId === id && standingOf(doc, o).carriers.some((c) => c.storey > 0)
-      if (o.wallId === id && !up && o.sill + o.height > room + 1e-6) return 'A door or window would stick out of the top'
-    }
-    if (!wall) return null
-    const moved: Wall = { ...wall }
-    putBase(moved, base)
-    const after = { ...doc, walls: { ...doc.walls, [id]: moved } }
-    const broken = newlyBroken(doc, after)
-    return broken ? brokenText(after, broken) : null
-  }
+  if (kind === 'wall') return Object.hasOwn(doc.walls, id) ? wallBasesProblem(doc, [doc.walls[id]], () => base) : null
   const column = doc.columns[id]
   if (column && base > 0 && columnRoom(doc, column, base) < COLUMN_HEIGHT_MIN - 1e-9) return NO_COLUMN_ROOM
   return null
@@ -176,18 +191,34 @@ export const clampBase = (base: number, max: number = PLATFORM_HEIGHT_MAX): numb
  * under its level's top. False when nothing changed.
  */
 export function setBase(kind: 'wall' | 'column', ids: Ids, base: Given<number>): boolean {
-  const set = <T extends Wall | Column>(own: T, doc: HouseDoc, max: number, put: (moved: T, to: number) => void): T | string => {
-    const next = clampBase(given(base, bottomOf(own)), max)
-    if (next === bottomOf(own)) return own
-    const problem = baseProblem(doc, kind, own.id, next)
-    if (problem) return problem
-    const moved = { ...own }
-    put(moved, next)
-    return moved
-  }
-  return kind === 'wall'
-    ? editEach('Stands at', 'wall', ids, (own, doc) => set(own, doc, wallBaseMax(doc, own), putBase)).length > 0
-    : editEach('Stands at', 'column', ids, (own, doc) => set(own, doc, PLATFORM_HEIGHT_MAX, (moved, to) => void liftColumn(doc, moved, to, 0))).length > 0
+  const next = (own: Wall | Column, max: number) => clampBase(given(base, bottomOf(own)), max)
+  if (kind === 'column')
+    return (
+      editEach('Stands at', 'column', ids, (own, doc) => {
+        const to = next(own, PLATFORM_HEIGHT_MAX)
+        if (to === bottomOf(own)) return own
+        const problem = baseProblem(doc, 'column', own.id, to)
+        if (problem) return problem
+        const moved = { ...own }
+        liftColumn(doc, moved, to, 0)
+        return moved
+      }).length > 0
+    )
+  const { doc: was } = useHouse.getState()
+  const all = listOf(ids).flatMap((id) => (Object.hasOwn(was.walls, id) ? [was.walls[id]] : []))
+  // Only where they cannot all be is each asked by itself, to know which.
+  const together = wallBasesProblem(was, all, (own) => next(own, wallBaseMax(was, own))) === null
+  return (
+    editEach('Stands at', 'wall', ids, (own, doc) => {
+      const to = next(own, wallBaseMax(doc, own))
+      if (to === bottomOf(own)) return own
+      const problem = together ? null : baseProblem(doc, 'wall', own.id, to)
+      if (problem) return problem
+      const moved = { ...own }
+      putBase(moved, to)
+      return moved
+    }).length > 0
+  )
 }
 
 /**

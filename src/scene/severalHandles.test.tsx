@@ -166,6 +166,23 @@ describe('walls', () => {
     expect(toasts()[0]).toMatch(/reaches 2\.\d m/)
   })
 
+  it('stand higher by as much, as far as the first door lets them', async () => {
+    const made = addOpening(house(), 'd', 'a', 1.5)
+    await show(made)
+    await type('stands', 0.3)
+    expect(['a', 'b'].map((id) => doc().walls[id].base)).toEqual([0.3, 0.3])
+    // From near its foot: only there is it far enough from the other two on this small screen.
+    sideView(rig!, [3.25, 0.5, -11])
+    await rig!.frame()
+    await drag('stands', [0, 3, 0])
+    const [first, last] = ['a', 'b'].map((id) => doc().walls[id].base!)
+    expect(first).toBe(last)
+    // The door is as high as it can be under the wall's top, 3 m up, by steps of 5 cm.
+    expect(first + made.openings.d.height).toBeLessThanOrEqual(3)
+    expect(first + made.openings.d.height).toBeGreaterThan(2.95)
+    expect(commits()).toBe(2)
+  })
+
   it('get thicker by as much, each into its own room', async () => {
     const made = house()
     made.walls.a.thickness = 0.3

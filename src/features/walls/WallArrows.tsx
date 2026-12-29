@@ -7,7 +7,7 @@ import { BoxGeometry, Quaternion, Vector3 } from 'three'
 import { COLOR_POP } from '../../core/constants'
 import { usePlacing } from '../../core/groupActions'
 import { bottomOf, levelBase, useLevelPlace, wallBaseMax, wallTop } from '../../core/levels'
-import { BASE_STEP, baseProblem, setBase } from '../../core/standing'
+import { BASE_STEP, setBase, wallBasesProblem } from '../../core/standing'
 import { useHouse } from '../../core/store'
 import type { HouseDoc, Id, Wall } from '../../core/types'
 import { WALL_THICKNESS_MAX, WALL_THICKNESS_MIN, wallSides, wallThickness } from '../../core/wallFaces'
@@ -260,10 +260,8 @@ function StandsArrow({ walls, crowd }: ArrowProps) {
         format={sizeText}
         number={{ word: 'Stands at', named: true, aside: { x: normal.x, y: 0, z: normal.z }, rule: { min: 0, max, step: BASE_STEP }, ...typed(walls, (ids, size) => setBase('wall', ids, size)) }}
         onDrag={(value) => {
-          for (const one of walls.toReversed()) {
-            const problem = baseProblem(doc, 'wall', one.id, bottomOf(one) + value - bottom)
-            if (problem) return problem
-          }
+          const problem = wallBasesProblem(doc, walls, (one) => bottomOf(one) + value - bottom)
+          if (problem) return problem
           setDraft(value)
         }}
         onEnd={(value) => {
