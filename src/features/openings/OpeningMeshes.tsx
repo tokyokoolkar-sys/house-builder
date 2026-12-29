@@ -55,7 +55,8 @@ type FixedPart = 'brass' | 'steel' | 'glass' | 'spacer'
 
 /** the handles' brass, a sliding door's steel, and the glass: the parts that take no finish; v34: a glass unit's spacer, a flat dark grey */
 const FIXED: Record<FixedPart, { color: string; roughness: number; metalness: number }> = {
-  brass: { color: METALS.brass, roughness: 0.4, metalness: 0.6 },
+  // Less of a mirror than the steel: a door stands over grass, which turns a shiny brass olive.
+  brass: { color: METALS.brass, roughness: 0.38, metalness: 0.45 },
   steel: { color: METALS.steel, roughness: 0.35, metalness: 0.65 },
   glass: { color: '#cfe6ef', roughness: 0.85, metalness: 0 },
   spacer: { color: '#3a3d41', roughness: 0.85, metalness: 0 },

@@ -6,6 +6,13 @@ import type { OpeningPart } from './openingModel'
 type Vec3 = [number, number, number]
 type Point2 = [number, number]
 
+/**
+ * v57: how the texture is laid on a face `wide` and `tall`, from its place across and up: its grain (drawn along u) along the longer
+ * side, as on a box (metricUVs), so that it runs up a leaf under an arch or in a curved wall too. Glass keeps its pattern upright.
+ */
+export const alongLonger = (material: OpeningPart['material'], wide: number, tall: number) =>
+  ([across, up]: Point2): Point2 => (material !== 'glass' && tall > wide ? [up, across] : [across, up])
+
 /** The part of the outline between two x's. */
 function between(outline: readonly Point2[], from: number, to: number): Point2[] {
   const clip = (points: readonly Point2[], keep: (x: number) => number) => {
@@ -50,6 +57,7 @@ export function profileMesh(part: OpeningPart, place: (x: number, y: number, z: 
   }
 
   // The two faces, cut into strips at the stations: the outline is counter-clockwise seen from +z.
+  const lay = alongLonger(part.material, part.size[0], part.size[1])
   const xs = outline.map(([x]) => x)
   const inside = [...cuts].filter((x) => x > Math.min(...xs) + 1e-9 && x < Math.max(...xs) - 1e-9).sort((p, q) => p - q)
   const edges = [Math.min(...xs), ...inside, Math.max(...xs)]
@@ -57,11 +65,13 @@ export function profileMesh(part: OpeningPart, place: (x: number, y: number, z: 
     const strip = inside.length ? between(outline, edges[i], edges[i + 1]) : [...outline]
     for (let j = 1; j + 1 < strip.length; j++) {
       const [p, q, r] = [strip[0], strip[j], strip[j + 1]]
-      triangle([[...p, z1], [...q, z1], [...r, z1]], [p, q, r])
-      triangle([[...p, z0], [...r, z0], [...q, z0]], [p, r, q])
+      const [up, uq, ur] = [lay(p), lay(q), lay(r)]
+      triangle([[...p, z1], [...q, z1], [...r, z1]], [up, uq, ur])
+      triangle([[...p, z0], [...r, z0], [...q, z0]], [up, ur, uq])
     }
   }
   // The sides, each edge cut where it crosses a station.
+  const laySide = alongLonger(part.material, part.size[2], part.size[1])
   outline.forEach((p, i) => {
     const q = outline[(i + 1) % outline.length]
     const ts = [0, 1, ...inside.filter((x) => (x - p[0]) * (x - q[0]) < 0).map((x) => (x - p[0]) / (q[0] - p[0]))].sort((a, b) => a - b)
@@ -69,7 +79,7 @@ export function profileMesh(part: OpeningPart, place: (x: number, y: number, z: 
     for (let k = 0; k + 1 < ts.length; k++) {
       const at = (t: number): Point2 => [p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t]
       const [a, b] = [at(ts[k]), at(ts[k + 1])]
-      const uv = ([x, y]: Point2, z: number): Point2 => (across ? [x, z] : [z, y])
+      const uv = ([x, y]: Point2, z: number): Point2 => (across ? [x, z] : laySide([z, y]))
       triangle([[...a, z0], [...b, z0], [...b, z1]], [uv(a, z0), uv(b, z0), uv(b, z1)])
       triangle([[...a, z0], [...b, z1], [...a, z1]], [uv(a, z0), uv(b, z1), uv(a, z1)])
     }

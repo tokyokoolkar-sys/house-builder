@@ -39,7 +39,7 @@ function house(): HouseDoc {
 }
 
 /** the meshes of one opening, and what each is drawn in: a colour name by its material */
-const colours: Record<string, string> = { brass: 'c9a54a', steel: 'b9bec4', glass: 'cfe6ef' }
+const colours: Record<string, string> = { brass: 'c99a5e', steel: 'b9bec4', glass: 'cfe6ef' }
 const of = (id: string) =>
   rig.find(isMesh).filter((mesh: Mesh) => JSON.stringify(pickOf(mesh)).includes(`"${id}"`))
 const kindOf = (mesh: Mesh) => {

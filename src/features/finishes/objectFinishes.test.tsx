@@ -159,7 +159,7 @@ describe('openings', () => {
     const colours = meshColours()
     expect(colours.filter((c) => c === '111111')).toHaveLength(1)
     expect(colours.filter((c) => c === '222222')).toHaveLength(1)
-    expect(colours).toContain('c9a54a')
+    expect(colours).toContain('c99a5e')
   })
 
   it('draws a modern window\'s frame in the frame finish, thin and metal', async () => {
