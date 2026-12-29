@@ -1,8 +1,9 @@
 // The column's height and width arrows: where they stand, and what a drag asks for.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { COLUMN_WIDTH_MAX, GROUND_LEVEL_ID, PLATFORM_HEIGHT_MAX } from '../../core/constants'
+import { COLUMN_HEIGHT_MIN, COLUMN_WIDTH_MAX, GROUND_LEVEL_ID, PLATFORM_HEIGHT_MAX } from '../../core/constants'
 import { emptyDoc } from '../../core/doc'
 import { useHouse } from '../../core/store'
+import type { HouseDoc } from '../../core/types'
 import { useUI } from '../../core/ui'
 import { arrowCentre, dragArrow, sideView } from '../../scene/arrowTestKit'
 import { groundSubscribers } from '../../scene/groundPointer'
@@ -15,7 +16,7 @@ vi.mock('@react-three/drei', () => ({ Html: () => null }))
 let rig: Rig
 const column = () => useHouse.getState().doc.columns.c
 
-async function open() {
+async function open(change: (doc: HouseDoc) => void = () => {}) {
   const doc = emptyDoc()
   doc.columns.c = {
     id: 'c',
@@ -26,6 +27,7 @@ async function open() {
     height: 3,
     finish: { kind: 'painted', color: '#f6f1e7' },
   } as never
+  change(doc)
   useHouse.getState().load(doc)
   useUI.setState({ tool: 'select', activeLevelId: GROUND_LEVEL_ID, selection: { kind: 'column', id: 'c' }, toasts: [] })
   rig = await mountScene(<ColumnArrows column={column()} />)
@@ -70,6 +72,37 @@ describe('the arrow for where the column stands', () => {
     await dragArrow(rig, 'stands', [[0, -1, 0]])
     expect(column().base).toBeUndefined()
     expect(useHouse.getState().past).toHaveLength(0)
+  })
+
+  it('stops where there is no room for the column under the ceiling, and says so once', async () => {
+    await open((doc) => void (doc.levels[0].height = COLUMN_HEIGHT_MIN + 0.5))
+    await dragArrow(rig, 'stands', Array.from({ length: 12 }, (_, i): [number, number, number] => [0, (i + 1) / 10, 0]))
+    expect(column()).toMatchObject({ base: 0.5, height: COLUMN_HEIGHT_MIN })
+    expect(useUI.getState().toasts.map((t) => t.message)).toEqual(['No room for the column under the ceiling'])
+  })
+
+  it('is not there on a hidden or locked column, or on one another part makes', async () => {
+    for (const change of [{ hidden: true }, { locked: true }]) {
+      await open((doc) => void Object.assign(doc.columns.c, change))
+      expect([arrowCentre(rig, 'stands'), arrowCentre(rig, 'height')]).toEqual([undefined, undefined])
+      await rig.unmount()
+    }
+    // The card leaves "Stands at" out of a follower's column as well.
+    rig = await mountScene(<ColumnArrows column={{ ...column(), locked: undefined, follower: 'f' }} />)
+    expect([arrowCentre(rig, 'stands'), arrowCentre(rig, 'height')]).toEqual([undefined, undefined])
+  })
+
+  it('waits where the column is too small on screen for all three, and the height stays', async () => {
+    await open()
+    rig.camera().position.set(0, 1.5, 120)
+    rig.camera().updateMatrixWorld()
+    await rig.frame()
+    const shown = (name: string) => {
+      let drawn = true
+      for (let o = rig.find((one): one is typeof one => one.name === `arrow:${name}`)[0]; o; o = o.parent!) drawn &&= o.visible
+      return drawn
+    }
+    expect([shown('height'), shown('width'), shown('stands')]).toEqual([true, false, false])
   })
 
   it('commits nothing when it is let go where it began', async () => {
