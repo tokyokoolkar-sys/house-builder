@@ -1,30 +1,30 @@
-import { useUI } from '../core/ui'
+// v57 (SPEC v57 rules 1 to 4): the parts of a house in words. A press takes one as it was used last.
 import { measured } from '../features/bar/barLayout'
-import { takeTool } from '../features/bar/barStore'
-import { toolIcons } from './icons'
-import { tools } from './tools'
+import { pressName, useBar } from '../features/bar/barStore'
+import { ROW } from '../features/bar/kinds/row'
+import { Sideways } from '../features/bar/Sideways'
 
 const row = measured('tools')
 
 export function Toolbar() {
-  const active = useUI((s) => s.tool)
+  const inHand = useBar((s) => s.part)
   return (
-    <div ref={row} className="toolbar glass" role="toolbar" aria-label="Build tools">
-      {tools.map((tool) => (
-        <button
-          key={tool.id}
-          type="button"
-          className="tool-button"
-          aria-label={tool.label}
-          aria-pressed={tool.id === active}
-          aria-keyshortcuts={tool.hotkey}
-          title={`${tool.label} (${tool.hotkey})`}
-          onClick={() => takeTool(tool.id)}
-        >
-          {toolIcons[tool.id]}
-          <span className="tool-label">{tool.label}</span>
-        </button>
-      ))}
+    <div ref={row} className="toolbar">
+      <Sideways role="toolbar" label="Parts of the house" lit={inHand}>
+        {ROW.map(({ id, name, key }) => (
+          <button
+            key={id}
+            type="button"
+            className="part-name"
+            aria-pressed={id === inHand}
+            aria-keyshortcuts={key.toUpperCase()}
+            title={`${name} (${key.toUpperCase()})`}
+            onClick={(event) => pressName(id, event.detail)}
+          >
+            {name}
+          </button>
+        ))}
+      </Sideways>
     </div>
   )
 }

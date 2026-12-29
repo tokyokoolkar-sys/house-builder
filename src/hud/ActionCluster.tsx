@@ -31,13 +31,15 @@ import {
   exportIcon,
   gridIcon,
   importIcon,
+  measureIcon,
   projectsIcon,
   redoIcon,
-  toolIcons,
+  roofIcon,
   undoIcon,
   viewIcon,
 } from './icons'
 import { measured } from '../features/bar/barLayout'
+import { pressName, useBar } from '../features/bar/barStore'
 import { ClearancesSwitch } from '../features/furniture/ClearancesSwitch'
 import { DimensionsSwitch } from '../features/rooms/DimensionsSwitch'
 import { SiteDiagramSwitch } from '../features/sitediagram/SiteDiagramSwitch'
@@ -469,6 +471,16 @@ function GridButton() {
   )
 }
 
+/** v57 (SPEC v57 rule 1): Measure is no part of a house and so not in the row. */
+function MeasureButton() {
+  const measuring = useBar((s) => s.part === 'measure')
+  return (
+    <button type="button" className="icon-button" aria-label="Measure" aria-pressed={measuring} aria-keyshortcuts="M" title="Measure between two points (M)" onClick={(event) => pressName('measure', event.detail)}>
+      {measureIcon}
+    </button>
+  )
+}
+
 /** Edit mode's switch (SPEC v9 Q2), under the select tool only; Tab does the same. */
 function EditButton() {
   const select = useUI((s) => s.tool === 'select')
@@ -546,7 +558,7 @@ function ViewingButtons() {
       <div className="cluster-group">
         <ViewModeButton />
         <button type="button" className="icon-button" aria-label="Roofs" aria-pressed={roofs} title="Show the roofs" onClick={toggleViewRoofs}>
-          {toolIcons.roof}
+          {roofIcon}
         </button>
         <BlurButton />
       </div>
@@ -582,6 +594,7 @@ function ViewButtons() {
         <LookButton />
         <SunButton />
         <GridButton />
+        <MeasureButton />
         <ViewModeButton />
       </div>
     </>

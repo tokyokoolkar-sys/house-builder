@@ -106,6 +106,8 @@ export interface PartRecord {
   tools?: readonly ToolId[]
   /** makes the tool ready as the part was used last, before it is taken */
   ready?: () => void
+  /** where two parts share a tool: whether what that has now is this one's */
+  holds?: () => boolean
   /** its pictures under "New ..." */
   strip?: {
     /** "New ..." */
@@ -122,7 +124,7 @@ export interface PartRecord {
   }
   /** a hook, for a part without pictures: the line in the strip's place; null while there is nothing to say (SPEC v57 rule 6) */
   useLine?: () => string | null
-  /** a hook: the buttons for a finger, in the strip or beside the line */
+  /** a hook: the buttons for a finger, in the strip or beside the line; with no line to say they stand there alone */
   useKeys?: () => readonly KeyFor[]
   /** whether something is begun, which Esc then gives up before it empties the hand */
   begun?: () => boolean

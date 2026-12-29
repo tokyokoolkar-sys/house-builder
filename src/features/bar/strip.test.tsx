@@ -54,13 +54,13 @@ describe('what opens and closes the strip', () => {
     expect(strip()).toBeNull()
   })
 
-  it("the Select tool's help is left out while it is open with the hand empty, and is back once it is closed", () => {
+  it('with the hand empty there is no card, neither while it is open nor once it is closed (SPEC v57 rule 5)', () => {
     ui().setTool('stair')
     ui().setTool('select')
     expect(strip()).not.toBeNull()
     expect(markup(<OptionsCard />)).toBe('')
     closeStrip()
-    expect(markup(<OptionsCard />)).toContain('to select it')
+    expect(markup(<OptionsCard />)).toBe('')
   })
 
   it('stays for what was just placed, and goes for anything else selected', () => {

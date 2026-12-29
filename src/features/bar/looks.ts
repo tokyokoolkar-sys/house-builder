@@ -4,12 +4,11 @@ import { useMemo } from 'react'
 import { shared, type Shared } from '../../core/editEach'
 import { useHouse } from '../../core/store'
 import type { HouseDoc } from '../../core/types'
-import { useUI } from '../../core/ui'
-import { say } from './barState'
+import { say, takePart } from './barStore'
 import type { BarThing } from './barThing'
 import { partRecord, thingRecord } from './kinds'
 import { everyOf } from './kinds/record'
-import { nameOf, type PartId } from './kinds/row'
+import type { PartId } from './kinds/row'
 import type { Picture } from './pictures'
 
 export { STAYS_SCREEN } from '../railings/railingEdit'
@@ -32,7 +31,7 @@ export function pickNew(id: PartId, look: AnyLook): void {
   const strip = partRecord(id)?.strip
   if (!strip) return
   strip.pick(look)
-  useUI.getState().setTool(nameOf(id).tool)
+  takePart(id)
   say(`${nameOfLook(strip.pictures, look)} in the hand`)
 }
 

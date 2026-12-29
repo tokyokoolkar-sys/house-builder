@@ -1,51 +1,25 @@
 // v55 (SPEC v55 rules 38 to 42, 50 and 52): one line of pictures over the row of tools, for the next of a part of the row or for what
 // is selected.
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode, type WheelEvent } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from 'react'
 import { useHouse } from '../../core/store'
-import { emitToolKey } from '../../core/toolKeys'
-import { useUI } from '../../core/ui'
 import { measured } from './barLayout'
-import { closeStrip, useBar, type Strip as Shown } from './barStore'
+import { choose, closeStrip, useBar, type Strip as Shown } from './barStore'
 import { thisThing, useBarThing, type BarThing } from './barThing'
+import { HandLine } from './HandLine'
+import { groupInView, leftForGroup, type Scrolled, type Spot } from './jump'
+import { KeyButtons } from './KeyButtons'
 import { partRecord } from './kinds'
-import type { KeyFor } from './kinds/record'
-import { nameOf, type PartId } from './kinds/row'
+import type { Choice } from './kinds/record'
+import type { PartId } from './kinds/row'
 import { useLeaving } from './leaving'
 import { Look } from './Look'
 import { pickChange, pickNew, thingLook, thingPictures, useRefused, type AnyLook } from './looks'
 import type { Picture } from './pictures'
+import { Sideways } from './Sideways'
+import { smoothly } from './smoothly'
 import './bar.css'
 
 const ANOTHER = 'Pick one to place another.'
-
-/** What a finger has no key for (rule 50), while the part is in the hand. */
-function Keys({ useKeys }: { useKeys: () => readonly KeyFor[] }) {
-  return useKeys().map(({ key, label, title }) => (
-    <button key={label} type="button" className="bar-button" title={title} onClick={() => void emitToolKey(key)}>
-      {label}
-    </button>
-  ))
-}
-
-/** what the buttons at its ends cover */
-const PAGE_BUTTON = 48
-
-/** Marks on the line which ends of it have more to show; nothing is drawn anew by scrolling. */
-function markEnds(line: HTMLElement): void {
-  const { scrollLeft, clientWidth, scrollWidth, parentElement } = line
-  parentElement?.toggleAttribute('data-before', scrollLeft > 1)
-  parentElement?.toggleAttribute('data-after', scrollLeft + clientWidth < scrollWidth - 1)
-}
-
-/** Brings the framed picture into view, in the middle, where it is not whole in it. */
-function reveal(line: HTMLElement): void {
-  const framed = line.querySelector<HTMLElement>('[aria-current="true"]')
-  if (framed) {
-    const { offsetLeft: left, offsetWidth: width } = framed
-    if (left < line.scrollLeft + PAGE_BUTTON || left + width > line.scrollLeft + line.clientWidth - PAGE_BUTTON) line.scrollLeft = left - (line.clientWidth - width) / 2
-  }
-  markEnds(line)
-}
 
 const WALK: Record<string, (at: number, count: number) => number> = {
   ArrowRight: (at, count) => (at + 1) % count,
@@ -59,26 +33,14 @@ interface PicturesProps {
   pictures: readonly Picture<AnyLook>[]
   framed: AnyLook | null
   refused: readonly AnyLook[]
+  onMoved: (line: HTMLElement) => void
   onPick: (look: AnyLook) => void
 }
 
-/** The line itself: one stop for Tab, the arrow keys walk it, and it scrolls sideways where it does not fit. */
-function Pictures({ label, pictures, framed, refused, onPick }: PicturesProps) {
-  const line = useRef<HTMLDivElement>(null)
+/** The line itself: one stop for Tab, the arrow keys walk it. */
+function Pictures({ label, pictures, framed, refused, onMoved, onPick }: PicturesProps) {
   const [walked, setWalked] = useState<AnyLook | null>(null)
   const stop = walked ?? framed ?? pictures[0].look
-
-  const measure = useCallback((element: HTMLDivElement | null) => {
-    line.current = element
-    if (!element) return
-    const observer = new ResizeObserver(() => reveal(element))
-    observer.observe(element)
-    return () => observer.disconnect()
-  }, [])
-  // The framed picture is in view as it opens, and when another is framed by a pick or an undo.
-  useLayoutEffect(() => {
-    if (line.current) reveal(line.current)
-  }, [framed])
 
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     const all = [...event.currentTarget.querySelectorAll<HTMLElement>('.picture')]
@@ -87,48 +49,69 @@ function Pictures({ label, pictures, framed, refused, onPick }: PicturesProps) {
     event.preventDefault()
     all[next].focus()
   }
-  // A wheel that only turns up and down moves it sideways, there being nothing else to scroll.
-  const onWheel = (event: WheelEvent<HTMLDivElement>) => {
-    if (event.deltaX === 0) event.currentTarget.scrollLeft += event.deltaY
-  }
-  const page = (way: 1 | -1) =>
-    line.current?.scrollBy({ left: way * line.current.clientWidth * 0.7, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' })
   return (
-    <div className="strip-view">
-      <div ref={measure} className="strip-line" role="group" aria-label={label} onKeyDown={onKeyDown} onWheel={onWheel} onScroll={(event) => markEnds(event.currentTarget)}>
-        {pictures.map(({ look, name, file }) => (
-          <button
-            key={look}
-            type="button"
-            className="picture"
-            data-look={look}
-            tabIndex={look === stop ? 0 : -1}
-            aria-current={look === framed}
-            aria-disabled={refused.includes(look)}
-            aria-describedby={refused.includes(look) ? 'strip-says' : undefined}
-            onFocus={() => setWalked(look)}
-            onClick={() => {
-              if (!refused.includes(look)) onPick(look)
-            }}
-          >
-            <Look file={file} />
-            <span className="picture-name">{name}</span>
-          </button>
-        ))}
-      </div>
-      {/* For a mouse without a sideways wheel; the keys walk the pictures themselves. */}
-      <button type="button" className="strip-page" data-way="before" tabIndex={-1} aria-hidden="true" onClick={() => page(-1)}>
-        <span className="bar-chevron" />
-      </button>
-      <button type="button" className="strip-page" data-way="after" tabIndex={-1} aria-hidden="true" onClick={() => page(1)}>
-        <span className="bar-chevron" />
-      </button>
+    <Sideways role="group" label={label} lit={framed} onMoved={onMoved} onKeyDown={onKeyDown}>
+      {pictures.map(({ look, name, file, group }) => (
+        <button
+          key={look}
+          type="button"
+          className="picture"
+          data-look={look}
+          data-group={group}
+          tabIndex={look === stop ? 0 : -1}
+          aria-current={look === framed}
+          aria-disabled={refused.includes(look)}
+          aria-describedby={refused.includes(look) ? 'strip-says' : undefined}
+          onFocus={() => setWalked(look)}
+          onClick={() => {
+            if (!refused.includes(look)) onPick(look)
+          }}
+        >
+          <Look file={file} />
+          <span className="picture-name">{name}</span>
+        </button>
+      ))}
+    </Sideways>
+  )
+}
+
+const spotsOf = (line: HTMLElement): Spot[] =>
+  [...line.querySelectorAll<HTMLElement>('.picture[data-group]')].map((picture) => ({ group: picture.dataset.group!, middle: picture.offsetLeft + picture.offsetWidth / 2 }))
+const scrolled = ({ scrollLeft, clientWidth, scrollWidth }: HTMLElement): Scrolled => ({ left: scrollLeft, width: clientWidth, whole: scrollWidth })
+
+/** SPEC v57 rule 10: the names of its groups, which move the one line along. */
+function Jumps({ groups, inView, line }: { groups: readonly string[]; inView: string | null; line: RefObject<HTMLElement | null> }) {
+  const go = (group: string) => {
+    const element = line.current
+    if (element) element.scrollTo({ left: leftForGroup(spotsOf(element), group, scrolled(element)), behavior: smoothly() })
+  }
+  return (
+    <div className="strip-buttons" role="group" aria-label="Go to">
+      {groups.map((group) => (
+        <button key={group} type="button" className="strip-button" aria-pressed={group === inView} onClick={() => go(group)}>
+          {group}
+        </button>
+      ))}
+    </div>
+  )
+}
+
+/** SPEC v57 rule 11: how much one click takes; one of them is always lit. */
+function ChoiceButtons({ choices }: { choices: readonly Choice[] }) {
+  const lit = useBar((s) => s.choice)
+  return (
+    <div className="strip-buttons" role="group" aria-label="One click takes">
+      {choices.map(({ value, name }) => (
+        <button key={value} type="button" className="strip-button" aria-pressed={value === lit} onClick={() => choose(value)}>
+          {name}
+        </button>
+      ))}
     </div>
   )
 }
 
 /** The panel round the pictures: what they are for, what there is to say, and Close. */
-function Frame({ mode, title, says, keys, children }: { mode: Shown['mode']; title: string; says: string | null; keys: ReactNode; children: ReactNode }) {
+function Frame({ mode, title, says, buttons, children }: { mode: Shown['mode']; title: string; says: string | null; buttons: ReactNode; children: ReactNode }) {
   const panel = useRef<HTMLElement>(null)
   // The button that opened it: the bar's small picture, or the tool in the hand.
   useLeaving(panel, () => document.querySelector<HTMLElement>('.bar .bar-look, .toolbar [aria-pressed="true"]'))
@@ -142,7 +125,7 @@ function Frame({ mode, title, says, keys, children }: { mode: Shown['mode']; tit
       <div className="strip-head">
         <h2>{title}</h2>
         <p id="strip-says">{says}</p>
-        {keys}
+        {buttons}
         <button type="button" className="bar-icon strip-close" aria-label="Close" title="Close (Esc)" onClick={closeStrip}>
           <span aria-hidden="true">×</span>
         </button>
@@ -161,21 +144,40 @@ function Panel({ strip, thing }: { strip: Shown; thing: BarThing | null }) {
   const own = part?.strip
   const useLook: () => AnyLook | null = own?.useLook ?? useNone
   const inHand = useLook()
-  const holding = useUI((s) => part !== undefined && s.tool === nameOf(part.id).tool)
+  const holding = useBar((s) => s.part !== null && s.part === part?.id)
+  const line = useRef<HTMLElement>(null)
+  const [inView, setInView] = useState<string | null>(null)
+  const onMoved = useCallback((element: HTMLElement) => {
+    line.current = element
+    setInView(groupInView(spotsOf(element), scrolled(element)))
+  }, [])
   const doc = useHouse((s) => s.doc)
   const look = useMemo(() => (thing ? thingLook(doc, thing) : null), [doc, thing])
   const refused = useRefused(thing)
   const pictures = thing ? thingPictures(doc, thing) : (own?.pictures ?? [])
   if (pictures.length === 0) return null
+  const groups = [...new Set(pictures.flatMap(({ group }) => group ?? []))]
   const title = thing ? `Change ${thisThing(doc, thing)}` : `New ${own?.noun}`
   const says = thing ? (refused?.says ?? null) : holding ? (own?.how ?? null) : ANOTHER
   return (
-    <Frame mode={mode} title={title} says={says} keys={!thing && holding && part?.useKeys ? <Keys useKeys={part.useKeys} /> : null}>
+    <Frame
+      mode={mode}
+      title={title}
+      says={says}
+      buttons={
+        <>
+          {groups.length > 1 ? <Jumps groups={groups} inView={inView} line={line} /> : null}
+          {!thing && holding && own?.choices ? <ChoiceButtons choices={own.choices} /> : null}
+          {!thing && holding && part?.useKeys ? <KeyButtons useKeys={part.useKeys} /> : null}
+        </>
+      }
+    >
       <Pictures
         label={title}
         pictures={pictures}
         framed={look ? (look.mixed ? null : look.value) : inHand}
         refused={refused?.looks ?? []}
+        onMoved={onMoved}
         onPick={(next) => {
           if (thing) pickChange(thing, next)
           else if (part) pickNew(part.id, next)
@@ -188,8 +190,8 @@ function Panel({ strip, thing }: { strip: Shown; thing: BarThing | null }) {
 export function Strip() {
   const strip = useBar((s) => s.strip)
   const thing = useBarThing()
-  if (!strip) return null
-  const change = strip.mode === 'change'
-  if (change && thing?.kind !== strip.kind) return null
+  const change = strip?.mode === 'change'
+  // Where no pictures are, what goes on is said in a line (SPEC v57 rules 5 and 6).
+  if (!strip || (change && thing?.kind !== strip.kind)) return <HandLine />
   return <Panel key={strip.kind} strip={strip} thing={change ? thing : null} />
 }

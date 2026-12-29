@@ -4,25 +4,22 @@ import { useEditing, useUI } from '../core/ui'
 import { CardRow } from './CardRow'
 import { DraftButtons, PlacingCancel, TurnButton } from './DraftButtons'
 import { DRAFT_TOOLS, TURN_TOOLS } from './draftKeys'
-import { isStripTool, useBar } from '../features/bar/barStore'
+import { useBar } from '../features/bar/barStore'
 import { useBarThing } from '../features/bar/barThing'
+import { partRecord } from '../features/bar/kinds'
 import { useFollowerGroup } from '../features/follow/useFollower'
 import { GroupCard } from './GroupCard'
-import { AddToggle } from './StickyToggles'
 import { selectionPanel, tools } from './tools'
 
-/** Shown for tools that have nothing to choose. v55: the stair's and the railing's words are in their strip (SPEC v55 rule 38). */
+/** Shown for tools that have nothing to choose. A part with a strip or a line has its words there (SPEC v55 rule 38, v57 rule 6). */
 const HINTS: Partial<Record<ToolId, string>> = {
-  select: 'Click a wall, opening, floor, room, roof, column or stair to select it. Del removes it. Tab shows its points; right-click one to remove it.',
   wall: 'Drag to draw a straight wall. Ends snap to the grid; hold Alt and nothing snaps.',
-  room: 'Drag a rectangle to raise four walls.',
   opening: 'Hover a wall and click to place. R flips it.',
   floor: 'Tap or click to set points. Done (or Enter) closes the shape.',
   roof: 'Tap or click to set points. Done (or Enter) closes the shape.',
   paint: 'Click one side of a wall to paint it.',
   column: 'Click to place a steel column.',
   shape: 'Click to place a shape.',
-  measure: 'Click two points to measure between them',
   furniture: 'Pick a piece, then click the floor to place it',
   site: 'Set the size of the lot',
 }
@@ -41,10 +38,10 @@ export function OptionsCard() {
   const placing = usePlacing((s) => s.placing !== null)
   // v48 (SPEC v48 rule 5): a follower's parts selected together have their kind's card.
   const followerKind = useFollowerGroup()
-  const strip = useBar((s) => s.strip !== null)
+  const part = partRecord(useBar((s) => s.part))
   // v55 (SPEC v55 rule 36): what has a bar beside it has no card.
   const barred = useBarThing() !== null
-  if (!tool || isStripTool(tool.id) || barred) return null
+  if (!tool || part?.strip || part?.useLine || barred) return null
   // A group being placed can be cancelled from the card, as Esc cancels it (SPEC v20 20c rule 3).
   const cancel = placing ? <PlacingCancel /> : null
   if (groupSize > 1 && !followerKind) {
@@ -73,8 +70,8 @@ export function OptionsCard() {
       </section>
     )
   }
-  // v55 (SPEC v55 rule 38): the open strip lies over this card's corner. A Cancel stays.
-  if (tool.id === 'select' && strip && !placing) return null
+  // v57 (SPEC v57 rule 5): an empty hand has no card.
+  if (tool.id === 'select') return null
   const { Options } = tool
   const drafts = DRAFT_TOOLS.includes(tool.id)
   // R turns the tool's draft (v20 20c): with the draft buttons where there are some, else on its own.
@@ -87,7 +84,6 @@ export function OptionsCard() {
       {Options ? <Options /> : <p>{HINTS[tool.id]}</p>}
       {drafts ? <DraftButtons turn={turns} /> : null}
       {turns && !drafts ? <TurnButton /> : null}
-      {tool.id === 'select' ? <AddToggle /> : null}
     </section>
   )
 }

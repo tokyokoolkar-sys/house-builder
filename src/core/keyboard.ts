@@ -1,36 +1,39 @@
 import { useEffect } from 'react'
 import { isLotEmpty } from './bulldoze'
 import { copyText, duplicate, pasteText, rememberCopy, selectAll } from './clipboard'
-import { TOOL_IDS } from './constants'
 import { canTurnSelection, cancelPlacing, turnSelection, usePlacing } from './groupActions'
 import { stepActiveLevel } from './levels'
 import { watchAlt } from './noSnap'
 import { useHouse } from './store'
 import { resetRoom } from '../features/rooms/roomEdit'
 import { emitToolKey, emitTypedKey } from './toolKeys'
-import { takeTool } from '../features/bar/barStore'
+import { emptyHand, takePart, useBar } from '../features/bar/barStore'
 import { enterBar } from '../features/bar/enterBar'
+import { partForKey } from '../features/bar/kinds/row'
+import { scenePressed } from '../features/bar/scenePress'
 import { isTypingTarget } from './typing'
 import { isEditing, useUI } from './ui'
 import { toggleHidden, toggleLocked } from './visibility'
 import { stepElevationSide, togglePlan } from '../features/view/cameraMode'
 import { enterView, leaveView, stepViewSlice } from '../features/view/view'
 import { escapeFreesPointer } from '../scene/walk/pointerLock'
-import { tools } from '../hud/tools'
 
 type KeyPress = Pick<
   KeyboardEvent,
   'key' | 'ctrlKey' | 'metaKey' | 'shiftKey' | 'altKey' | 'repeat' | 'target' | 'preventDefault'
 >
 
-/** The tool a number key picks: 1 to 9 the first nine, 0 the tenth (SPEC v10 Q5). */
-const toolForKey = (key: string) => (/^[0-9]$/.test(key) ? TOOL_IDS[(Number(key) + 9) % 10] : undefined)
+/** SPEC v57 rule 3: 1 empties the hand, the others each take a part of the row; false for any other key. */
+function handKey(key: string): boolean {
+  const part = partForKey(key, useBar.getState().part)
+  if (part) takePart(part)
+  else if (key === '1') emptyHand()
+  else return false
+  return true
+}
 
 /** v14: the keys a size is typed with (SPEC v14 rule 11), offered to the drawing tools before anything else. */
 const TYPED_KEY = /^[0-9.xcm]$/
-
-/** M picks the measure tool once a feature has registered it (SPEC v14 rule 12). */
-const hasMeasure = () => tools.some((tool) => tool.id === 'measure')
 
 const asElement = (target: EventTarget | null) => target as Partial<HTMLElement> | null
 
@@ -179,10 +182,9 @@ function turnKey(shift: boolean): void {
 function viewKey(key: string, event: KeyPress): void {
   if (event.ctrlKey || event.metaKey || event.repeat) return
   const ui = useUI.getState()
-  const tool = toolForKey(key)
-  if (tool) {
+  if (/^[0-9]$/.test(key)) {
     leaveView()
-    takeTool(tool)
+    handKey(key)
     return
   }
   switch (key) {
@@ -257,18 +259,15 @@ export function handleKeyDown(event: KeyPress): void {
   if (TYPED_KEY.test(key) && emitTypedKey(key)) return
 
   const ui = useUI.getState()
-  const tool = toolForKey(key)
-  if (tool) {
-    takeTool(tool)
-    return
-  }
+  if (handKey(key)) return
 
   switch (key) {
     case 'Escape':
       // Escape drops a group being placed, and nothing else.
       if (usePlacing.getState().placing) cancelPlacing()
       else if (isEditing(ui)) editEscape()
-      else emitToolKey('Escape')
+      // SPEC v57 rule 3: with nothing begun that a tool gives up, Esc empties the hand.
+      else if (!emitToolKey('Escape') && !scenePressed()) emptyHand()
       break
     case 'Enter':
       // A focused button handles Enter itself. v55: one that nothing had a use for takes the focus to the bar or the strip
@@ -279,18 +278,6 @@ export function handleKeyDown(event: KeyPress): void {
       // The select tool's R is its own; the other tools hear theirs (the opening tool's flip, the roof tool's ridge).
       if (ui.tool === 'select' && ui.selected.length > 0) turnKey(event.shiftKey)
       else emitToolKey('R')
-      break
-    // v15: N picks the railing tool (every number is taken); R is the select tool's turn and the roof's ridge.
-    case 'n':
-      if (tools.some((tool) => tool.id === 'railing')) takeTool('railing')
-      break
-    // v18: F picks the furniture tool (SPEC v18 rule 4).
-    case 'f':
-      if (tools.some((tool) => tool.id === 'furniture')) ui.setTool('furniture')
-      break
-    // v19: O picks the site tool (SPEC v19 rule 9).
-    case 'o':
-      if (tools.some((tool) => tool.id === 'site')) ui.setTool('site')
       break
     case 'Backspace':
       event.preventDefault()
@@ -316,9 +303,6 @@ export function handleKeyDown(event: KeyPress): void {
       break
     case 'l':
       if (ui.selected.length > 0) toggleLocked()
-      break
-    case 'm':
-      if (hasMeasure()) ui.setTool('measure')
       break
     case 'c':
       ui.cycleCutaway()

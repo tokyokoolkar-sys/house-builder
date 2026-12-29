@@ -1,84 +1,18 @@
 import type { ReactNode } from 'react'
-import type { CameraMode, CutawayMode, ToolId } from '../core/types'
+import type { CameraMode, CutawayMode } from '../core/types'
 import { Icon } from './Icon'
 
-export const toolIcons: Record<ToolId, ReactNode> = {
-  select: (
-    <Icon>
-      <path d="M6 3.5 18.5 13l-6 .8-3 5.7z" />
-    </Icon>
-  ),
-  wall: (
-    <Icon>
-      <path d="M3 6h18v12H3zM3 12h18M9 6v6M15 12v6" />
-    </Icon>
-  ),
-  room: (
-    <Icon>
-      <path d="M4 4h16v16H4z" />
-      <path d="M4 4h.01M20 4h.01M4 20h.01M20 20h.01" strokeWidth="4.5" />
-    </Icon>
-  ),
-  opening: (
-    <Icon>
-      <path d="M6 21V4h12v17M3 21h18M14.5 12.5h.01" />
-    </Icon>
-  ),
-  floor: (
-    <Icon>
-      <path d="m12 5 9 7-9 7-9-7zM7.5 8.5l9 7M16.5 8.5l-9 7" />
-    </Icon>
-  ),
-  railing: (
-    <Icon>
-      <path d="M4 9h16M4 15h16M7 9v10M12 9v10M17 9v10" />
-    </Icon>
-  ),
-  roof: (
-    <Icon>
-      <path d="m3 13 9-8 9 8M6 11v8h12v-8" />
-    </Icon>
-  ),
-  paint: (
-    <Icon>
-      <path d="M5 4h12v5H5zM17 6.5h2.5V12H11v3M9.5 15h3v6h-3z" />
-    </Icon>
-  ),
-  column: (
-    <Icon>
-      <path d="M9 5h6v14H9zM6.5 3h11M6.5 21h11" />
-    </Icon>
-  ),
-  stair: (
-    <Icon>
-      <path d="M3 20h5v-4h4v-4h4V8h5" />
-    </Icon>
-  ),
-  shape: (
-    <Icon>
-      <path d="M4 8.5 12 4l8 4.5v7L12 20l-8-4.5zM4 8.5l8 4.5 8-4.5M12 13v7" />
-    </Icon>
-  ),
-  // v18: a sofa seen from the front: back, seat and arms, on short legs
-  furniture: (
-    <Icon>
-      <path d="M6 12V8h12v4M4 11h2v5h12v-5h2v6H4zM6 14h12M6 17v2M18 17v2" />
-    </Icon>
-  ),
-  // v19: a plot seen from above, its corner pegs, and a tree on it
-  site: (
-    <Icon>
-      <path d="M4 4h16v16H4zM4 4h.01M20 4h.01M4 20h.01M20 20h.01" />
-      <path d="M12 17v-3M9 11.5a3 3 0 1 1 6 0 3 3 0 0 1-6 0z" />
-    </Icon>
-  ),
-  // v14: a ruler laid on the slant, with its marks
-  measure: (
-    <Icon>
-      <path d="M3 15.5 15.5 3 21 8.5 8.5 21zM7 11.5l2 2M10 8.5l1.5 1.5M13 5.5l2 2M5.5 14.5 7 16" />
-    </Icon>
-  ),
-}
+export const roofIcon = (
+  <Icon>
+    <path d="m3 13 9-8 9 8M6 11v8h12v-8" />
+  </Icon>
+)
+/** v14: a ruler laid on the slant, with its marks */
+export const measureIcon = (
+  <Icon>
+    <path d="M3 15.5 15.5 3 21 8.5 8.5 21zM7 11.5l2 2M10 8.5l1.5 1.5M13 5.5l2 2M5.5 14.5 7 16" />
+  </Icon>
+)
 
 /** v14: the camera modes' switch (SPEC v14 rule 3) */
 export const cameraIcons: Record<CameraMode, ReactNode> = {

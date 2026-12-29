@@ -7,11 +7,12 @@
   --glass: rgb(251 244 230 / 0.66);
   --rim: rgb(255 255 255 / 0.7);
   --shadow: 0 12px 32px rgb(82 54 30 / 0.22), 0 2px 6px rgb(82 54 30 / 0.12);
-  /* --pop is set from COLOR_POP in main.tsx */
+  /* --pop is set from COLOR_POP in main.tsx; this one is dark enough for cream words on it (4.8 to 1) */
+  --pop-deep: #b84822;
   --grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='120' height='120' filter='url(%23n)'/%3E%3C/svg%3E");
   --edge: 16px;
-  /* the toolbar's height plus a gap */
-  --above-toolbar: 100px;
+  /* the row of names with its edge, plus a gap */
+  --above-toolbar: 84px;
 
   font-family: Inter, system-ui, sans-serif;
   color: var(--ink);
@@ -102,43 +103,6 @@ body {
   pointer-events: none;
 }
 
-.toolbar {
-  position: absolute;
-  bottom: var(--edge);
-  left: 50%;
-  translate: -50% 0;
-  display: flex;
-  gap: 4px;
-  padding: 8px;
-  border-radius: 999px;
-}
-
-.tool-button {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 2px;
-  min-width: 60px;
-  height: 60px;
-  padding: 0 8px;
-  border-radius: 999px;
-}
-
-.tool-label {
-  font-size: 11px;
-  font-weight: 600;
-  white-space: nowrap;
-}
-
-.hud .tool-button[aria-pressed='true'] {
-  background: var(--pop);
-  box-shadow:
-    inset 0 1px 0 rgb(255 255 255 / 0.4),
-    0 3px 0 rgb(122 55 25 / 0.5);
-}
-
 .cluster {
   position: absolute;
   top: var(--edge);
@@ -180,7 +144,6 @@ body {
 }
 
 @media (hover: hover) {
-  .hud .tool-button:hover:not([aria-pressed='true']),
   .hud .icon-button:hover:not(:disabled, [aria-pressed='true']),
   .hud .option-button:hover:not(:disabled, [aria-pressed='true']) {
     background: rgb(255 255 255 / 0.65);
@@ -685,24 +648,17 @@ body {
   }
 }
 
-/* The card would run into the centred toolbar: lift it above. */
-@media (max-width: 1100px) {
+/* The card would run into the row of names: it stands over it, and ends under the storeys. */
+@media (max-width: 1599.98px) {
   .options-card {
     bottom: var(--above-toolbar);
-    max-height: 40%;
+    max-height: calc(100% - var(--above-toolbar) - 190px);
   }
 }
 
-/* v15: eleven tools no longer fit a toolbar of labels under 900 px: icons only, as the camera switch does under 1200 px.
-   v18: thirteen tools at 60 px each (and the gaps) need 844 px, so icons only from 1000 px down, and narrower buttons
-   (13 × 52 + 12 × 4 + 16 = 740 px at 800 px wide). */
-@media (max-width: 999.98px) {
-  .tool-label {
-    display: none;
-  }
-
-  .tool-button {
-    min-width: 52px;
+@media (max-width: 1100px) {
+  .options-card {
+    max-height: 40%;
   }
 }
 
@@ -712,18 +668,6 @@ body {
     --above-toolbar: 76px;
   }
 
-  .toolbar {
-    gap: 0;
-    padding: 6px;
-  }
-
-  .tool-button {
-    min-width: 44px;
-    height: 48px;
-    padding: 0;
-  }
-
-  .tool-label,
   .cutaway-button span {
     display: none;
   }

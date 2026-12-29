@@ -13,6 +13,8 @@ export interface Picture<Look extends string> {
   name: string
   /** its file's name without the ending; null: no picture, a sign for "none" */
   file: string | null
+  /** v57 (SPEC v57 rule 10): the pictures of one group stand together, and its name in the strip's head goes to them */
+  group?: string
 }
 
 const STYLES: readonly { look: StairStyle; name: string }[] = [

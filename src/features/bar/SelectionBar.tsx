@@ -119,7 +119,7 @@ function SmallPicture({ thing }: { thing: BarThing }) {
       disabled={bound !== null}
       onClick={() => toggleChange(kind)}
     >
-      <Look file={picture.file} />
+      {mixed ? null : <Look file={picture.file} />}
       <span className="picture-name">{name}</span>
     </button>
   )

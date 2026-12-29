@@ -9,7 +9,7 @@ import { barThing, barThingOf } from './barThing'
 import { coloursOf } from './colours'
 import { partRecord, thingRecord } from './kinds'
 import type { ThingKind } from './kinds/record'
-import { namesOfTool, type PartId } from './kinds/row'
+import { nameOf, namesOfTool, type PartId } from './kinds/row'
 
 export * from './barState'
 
@@ -19,41 +19,79 @@ export function toggleChange(kind: ThingKind): void {
   useBar.setState({ menu: null, strip: strip?.mode === 'change' && strip.kind === kind ? null : { mode: 'change', kind } })
 }
 
-/** The part whose pictures the strip has for a tool; undefined for one that has a card. */
-export const stripPart = (tool: ToolId) => namesOfTool(tool).map(({ id }) => partRecord(id)).find((part) => part?.strip)
-export const isStripTool = (tool: ToolId): boolean => stripPart(tool) !== undefined
+/** Whether this part is what a tool lays now: its own, or one that draws its things too. */
+const lays = (id: PartId, tool: ToolId): boolean => {
+  const { tools, holds } = partRecord(id) ?? {}
+  return (nameOf(id).tool === tool || tools?.includes(tool) === true) && holds?.() !== false
+}
+
+/** The part in the hand while a tool is (SPEC v57 rule 4): the one that was taken, as long as the tool is one of its; else the tool's own. */
+function partOf(tool: ToolId): PartId | null {
+  const { part } = useBar.getState()
+  if (part && lays(part, tool)) return part
+  const own = namesOfTool(tool).map(({ id }) => id)
+  return own.find((id) => lays(id, tool)) ?? own[0] ?? null
+}
 
 /** What there was of its kinds when a part was taken: anything else of them was placed since. */
 let before: ReadonlyMap<string, ReadonlySet<Id>> = new Map()
 const idsOf = (doc: HouseDoc, kind: Selection['kind']) => new Set(Object.keys(recordsOf(doc, kind) ?? {}))
 const justPlaced = ({ kind, id }: Selection) => before.get(kind)?.has(id) === false
 
-/** "New stair" or "New railing", as taking the tool opens it, and pressing its button once more after the strip was closed. */
-export function openNew(kind: PartId): void {
+/** Its strip under "New ...", for a part that has one. */
+function openNew(id: PartId): void {
   const { doc } = useHouse.getState()
-  before = new Map(partRecord(kind)?.places.map((placed) => [placed, idsOf(doc, placed)]))
-  useBar.setState({ menu: null, more: false, strip: { mode: 'new', kind } })
+  const record = partRecord(id)
+  before = new Map(record?.places.map((placed) => [placed, idsOf(doc, placed)]))
+  useBar.setState({ menu: null, more: false, strip: record?.strip ? { mode: 'new', kind: id } : null })
 }
 
-/** A tool as its button and its key take it: one that is in the hand already brings back the strip that was closed (rule 38). */
-export function takeTool(tool: ToolId): void {
-  useUI.getState().setTool(tool)
-  const part = stripPart(tool)
-  if (part && !useBar.getState().strip) openNew(part.id)
+/** Taken anew: the first of its small buttons is lit (SPEC v57 rule 11). */
+function hold(id: PartId): void {
+  useBar.setState({ part: id, choice: partRecord(id)?.strip?.choices?.[0].value ?? null })
+  openNew(id)
+}
+
+/** A part as its name and its key take it: one that is in the hand already brings back the strip that was closed (SPEC v55 rule 38). */
+export function takePart(id: PartId): void {
+  partRecord(id)?.ready?.()
+  if (useBar.getState().part !== id) hold(id)
+  else if (!useBar.getState().strip) openNew(id)
+  useUI.getState().setTool(nameOf(id).tool)
+}
+
+/** The keys 1 and Esc, and a press on the lit name: from then on the mouse selects (SPEC v57 rules 3 and 5). */
+export const emptyHand = (): void => useUI.getState().setTool('select')
+
+/**
+ * A press on a name of the row. On the one in the hand it brings back a strip that was closed; with nothing to bring back it empties
+ * the hand, for a finger has no Esc and the row no Select. `clicks` is the event's own count: 0 for a key, which has Esc; the
+ * second of a quick double press is not another one.
+ */
+export function pressName(id: PartId, clicks: number): void {
+  const { part, strip } = useBar.getState()
+  if (part !== id || clicks === 0 || (partRecord(id)?.strip && !strip)) takePart(id)
+  else if (clicks === 1) {
+    emptyHand()
+    closeStrip()
+  }
 }
 
 const closeAll = () => useBar.setState({ menu: null, more: false, strip: null })
 
 const sameThings = (a: readonly Selection[], b: readonly Selection[]) => a === b || JSON.stringify(a) === JSON.stringify(b)
 
-// Rules 38 to 40: the tools bring the strip; it stays when the hand is emptied, for what was just placed; another tool, View mode
+// Rules 38 to 40: a part brings its strip; that stays when the hand is emptied, for what was just placed; another part, View mode
 // or another thing selected closes it.
 useUI.subscribe((state, last) => {
-  if (state.viewing && !last.viewing) return closeAll()
-  if (state.tool !== last.tool) {
-    const part = stripPart(state.tool)
-    if (part) return openNew(part.id)
-    if (state.tool !== 'select') return closeAll()
+  const part = partOf(state.tool)
+  if (state.viewing && !last.viewing) {
+    useBar.setState({ part })
+    return closeAll()
+  }
+  if (part !== useBar.getState().part) {
+    if (part) return hold(part)
+    useBar.setState({ part, choice: null })
   }
   if (sameThings(state.selected, last.selected)) return
   const { strip } = useBar.getState()
@@ -89,19 +127,18 @@ useHouse.subscribe((state, last) => {
 
 /**
  * Esc closes one thing at a time (rules 40 and 51): a list or picker, More, then with a tool in the hand what is begun, which is the
- * tool's own, or the hand is emptied; then the strip. False when it is for others to use: the selection's, or, while the scene is
- * pressed, whatever that press began.
+ * tool's own, or the hand is emptied; then the strip. False when it is for others to use: the selection's, a part's that has no
+ * strip (keyboard.ts empties the hand then), or, while the scene is pressed, whatever that press began.
  */
 export function pressEscape(scenePressed: boolean): boolean {
   if (scenePressed) return false
-  const { menu, more, strip } = useBar.getState()
-  const { tool, setTool } = useUI.getState()
-  const part = stripPart(tool)
+  const { menu, more, strip, part } = useBar.getState()
+  const record = partRecord(part)
   if (menu) setMenu(null)
   else if (more) setMore(false)
-  else if (part) {
-    if (part.begun?.()) return false
-    setTool('select')
+  else if (record?.strip) {
+    if (record.begun?.()) return false
+    emptyHand()
   } else if (strip) closeStrip()
   else return false
   return true
