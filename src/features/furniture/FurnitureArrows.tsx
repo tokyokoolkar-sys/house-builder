@@ -70,6 +70,7 @@ function Arrows({ pieces }: { pieces: readonly Furniture[] }) {
           word: WORDS[size],
           rule: { min, max, step: TYPED_STEP },
           onType: (typed) => typeSize(pieces.map(({ id }) => id), side, typed),
+          several: pieces.length > 1,
         }}
         onDrag={(next) => sizePieces(sizable, side, next - value)}
         onEnd={(next) => endSizing(next !== null)}

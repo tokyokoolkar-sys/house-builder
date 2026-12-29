@@ -301,6 +301,12 @@ describe('of several pieces', () => {
     await open(three())
     await type('right', 1.6)
     expect([own('a').width, own('b').width, own('fixed').width]).toEqual([1.6, 1.6, 0.4])
-    expect([history(), toasts()]).toEqual([['Resize furniture'], ['1 of 3 stay as they were: that size is not for them']])
+    expect([history(), toasts()]).toEqual([['Resize furniture'], ['1 of 3 stays as it was: that size is not for them']])
+  })
+
+  it('and so is the one the last of them has already', async () => {
+    await open(three().filter(({ id }) => id !== 'fixed'))
+    await type('right', 2)
+    expect([own('a').width, own('b').width, history(), toasts()]).toEqual([2, 2, ['Resize furniture'], []])
   })
 })
