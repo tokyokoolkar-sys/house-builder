@@ -2701,7 +2701,7 @@ Words: a **part** is a name in the row; what is **in the hand** is what the next
 2. A press on a name puts that part in the hand as it was used last and opens its strip. The name is lit while its part is in the hand. Pressed again after the strip was closed it brings the strip back.
 3. The keys: 1 and Esc empty the hand; 2 Wall, 3 Room, 4 Door and pressed again Window and Door in turn, 5 Floor, 6 Roof, 7 Paint, 8 Column, 9 Stair, 0 Shape, N Railing, F Furniture, O Garden, M Measure. A name's key stands in its tooltip.
 4. A name is not a tool: Door and Window share one, and Garden's things are laid by those of floors, railings and furniture. The name that was pressed stays lit and its own strip stays, whichever tool draws.
-5. With an empty hand the mouse selects. No card says so.
+5. With an empty hand the mouse selects. No card says so. What goes on without anything to see it by has a line in the strip's place: "Edit mode · Tab to leave" while Edit mode is on and no bar says it, and "Click to place" with Cancel while copies or a saved part wait to be placed.
 
 ### The strip
 
