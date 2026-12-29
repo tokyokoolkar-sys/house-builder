@@ -13,8 +13,8 @@ import { hasSmooth } from '../roofs/smoothPoints'
 import { floorOutline, isCurvedFloor, resolvedFloor } from './floorOutline'
 import { freeEnds } from '../walls/freeEnds'
 import { blendedOutline, type BlendAsked } from './blend'
-import { throughPieces } from '../openings/runs'
-import { clearOfBeside, grownAlong, restingWalls, risingInto, SLAB_PROUD } from './slab'
+import { heldAt, type Held } from './besideWindows'
+import { clearOfBeside, grownAlong, restingWalls, SLAB_PROUD } from './slab'
 
 /** closer than this, in metres, counts as on a line or at a point (SPEC v11 Q6); kept in constants, read here as before */
 export { ON_WALL }
@@ -148,15 +148,26 @@ export function flushOutline(doc: HouseDoc, levelId: Id, nodes: readonly Vec2[])
  * floors beside) reads the rounding.
  */
 export function drawnOutline(doc: HouseDoc, floor: BlendAsked): Vec2[] {
-  return blendedOutline(doc, floor, grownOutline(doc, floor), grownOutline)
+  const grow = growing(floor.levelId)
+  return blendedOutline(doc, floor, grow(doc, floor), grow)
 }
 
-/** A floor's drawn outline before any rounding (drawnOutline): flushed or curved, and over the walls below. */
-export function grownOutline(doc: HouseDoc, floor: BlendAsked): Vec2[] {
+/** grownOutline for one reading of this level's floors: what they stop at (heldAt) is looked up once a house, also in a working copy, for which nobody keeps it. */
+export function growing(levelId: Id): (doc: HouseDoc, floor: BlendAsked) => Vec2[] {
+  const known = new Map<HouseDoc, Held>()
+  return (doc, floor) => {
+    let held = known.get(doc)
+    if (!held) known.set(doc, (held = heldAt(doc, levelId)))
+    return grownOutline(doc, floor, held)
+  }
+}
+
+/** A floor's drawn outline before any rounding (drawnOutline): flushed or curved, and over the walls below; `held`: as overWallsBelow. */
+export function grownOutline(doc: HouseDoc, floor: BlendAsked, held?: Pick<Held, 'rising' | 'through'>): Vec2[] {
   const curved = isCurvedFloor(floor)
   const own = ownOutline(doc, floor)
   // Beside is read around its outline with its curves (the meshes' `nodes`), so both find the same floors.
-  return overWallsBelow(doc, floor.levelId, floor.height ?? 0, own, curved ? straightEdges(floor) : undefined, () => floorsBeside(doc, floor, curved ? own : floor.nodes))
+  return overWallsBelow(doc, floor.levelId, floor.height ?? 0, own, curved ? straightEdges(floor) : undefined, () => floorsBeside(doc, floor, curved ? own : floor.nodes), held)
 }
 
 /** A floor's outline before it reaches over the walls below: its curves sampled, or its edges flush to its level's walls. */
@@ -230,6 +241,7 @@ export function straightEdges(floor: Pick<FloorShape, 'nodes' | 'bulges' | 'smoo
  * F2b: its edges also reach the faces of those walls' free ends (freeEnds). A curved floor's outline is its sampled
  * curve: only the pieces on its straight edges (`straight`) do, never the chords of a curve (as a flat roof's curved
  * edge does not). Left out, every piece is straight. v43 (W4): less what that growth covers of the floors `beside` it.
+ * `held`: what it stops at inside the walls and openings that go on up through the level (heldAt).
  */
 export function overWallsBelow(
   doc: HouseDoc,
@@ -238,11 +250,12 @@ export function overWallsBelow(
   outline: readonly Vec2[],
   straight?: readonly [Vec2, Vec2][],
   beside: () => readonly (readonly Vec2[])[] = () => [],
+  held: Pick<Held, 'rising' | 'through'> = heldAt(doc, levelId),
 ): Vec2[] {
   if (height > 0 || outline.length < 3) return [...outline]
   const walls = restingWalls(doc, levelId)
   if (!walls.length) return [...outline]
-  const grown = grownAlong(outline, walls, freeEnds(doc, walls), straight, risingInto(doc, levelId), throughPieces(doc, levelId))
+  const grown = grownAlong(outline, walls, freeEnds(doc, walls), straight, held.rising, held.through)
   // v43 (SPEC v43 rule W4): what a whole edge moved out would cover of another floor flat on the level stays that floor's.
   return grown.length === outline.length && grown.every((p, i) => p.x === outline[i].x && p.z === outline[i].z) ? grown : clearOfBeside(outline, grown, beside())
 }

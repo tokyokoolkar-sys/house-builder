@@ -22,6 +22,18 @@ export interface ThroughWindow {
 
 const found = new WeakMap<object, readonly ThroughWindow[]>()
 
+/** The body of a wall from one place along it to another, from `past` beyond one face to as far beyond the other, as ThroughWindow's. */
+export function bodyAlong(wall: Wall, from: number, to: number, past = 0): [Vec2, Vec2, Vec2, Vec2][] {
+  const sides = wallSides(wall)
+  const [left, right] = [sides.left + past, sides.right + past]
+  // Each point by the normal there, as the wall's own pieces are, so that a curved one's meet with nothing left between them.
+  const across = alongStations(wall, from, to).map((s) => {
+    const [p, n] = [pointAt(wall, s), leftNormalAt(wall, s)]
+    return { left: { x: p.x + n.x * left, z: p.z + n.z * left }, right: { x: p.x - n.x * right, z: p.z - n.z * right } }
+  })
+  return across.slice(1).map((b, i) => [across[i].left, b.left, b.right, across[i].right])
+}
+
 /** Every opening that goes on through more than one storey, up its walls through a floor or on a wall rising past one. */
 export function throughWindows(doc: HouseDoc): readonly ThroughWindow[] {
   // The carriers are the same object while every wall, opening, level and roof is.
@@ -43,15 +55,7 @@ export function throughWindows(doc: HouseDoc): readonly ThroughWindow[] {
     if (!floors.some(({ id }) => past(low, high, id))) return []
     const body = carriers
       .filter((c) => c.storey === 0)
-      .flatMap(({ wall, from, to }) => {
-        const sides = wallSides(wall)
-        const length = arcLength(wall)
-        const across = alongStations(wall, Math.max(0, from), Math.min(length, to)).map((s) => {
-          const [p, n] = [pointAt(wall, s), leftNormalAt(wall, s)]
-          return { left: { x: p.x + n.x * sides.left, z: p.z + n.z * sides.left }, right: { x: p.x - n.x * sides.right, z: p.z - n.z * sides.right } }
-        })
-        return across.slice(1).map((b, i): [Vec2, Vec2, Vec2, Vec2] => [across[i].left, b.left, b.right, across[i].right])
-      })
+      .flatMap(({ wall, from, to }) => bodyAlong(wall, Math.max(0, from), Math.min(arcLength(wall), to)))
     return [{ opening: opening.id, walls: new Set(carriers.map((c) => c.wall.id)), low, high, body }]
   })
   found.set(reading, all)

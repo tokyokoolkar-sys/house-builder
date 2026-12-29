@@ -13,9 +13,8 @@ import { houseView } from '../../core/view'
 import { roomLook } from '../finishes/roomFinishes'
 import { openCornerEnds } from '../openings/corner'
 import { holesOf, throughPieces } from '../openings/runs'
-import { tallWindowPieces } from '../openings/throughWindows'
-import { wallSides } from '../../core/wallFaces'
-import { arcLength, leftNormalAt, pointAt } from '../walls/arc'
+import { bodyAlong, tallWindowPieces } from '../openings/throughWindows'
+import { arcLength } from '../walls/arc'
 import { clearOf, clearPrisms } from '../walls/clearance'
 import { solidOutlines } from '../railings/railingBody'
 import { drawnStyle, FLAT_THICKNESS } from '../roofs/roofGeometry'
@@ -23,7 +22,6 @@ import { flatRoofOutline } from '../roofs/surface'
 import { wallPrisms, type OpenEnd, type Prism } from '../walls/footprint'
 import { wallBands, type Band } from '../walls/joins'
 import { roomsFor } from '../walls/useRooms'
-import { alongStations } from '../walls/wallMath'
 import { drawnOf, levelSlabOutlines } from './fit'
 import { stairHoles, voidHoles } from './slab'
 
@@ -400,7 +398,7 @@ function minus(rings: readonly (readonly Vec2[])[], holes: readonly (readonly Ve
 }
 
 /** The outlines of the flat roofs of the level below this one that fill its slabs' thickness from bottom to top. */
-function terraces(view: HouseDoc, levelId: Id): Vec2[][] {
+export function terraces(view: HouseDoc, levelId: Id): Vec2[][] {
   const below = view.levels[levelIndex(view, levelId) - 1]
   if (!below) return []
   const floor = levelBase(view, levelId)
@@ -419,19 +417,8 @@ function terraces(view: HouseDoc, levelId: Id): Vec2[][] {
  * where the glass runs through the floor.
  */
 function windowBodies(pieces: readonly Wall[]): Vec2[][] {
-  return pieces.flatMap((wall) => {
-    const sides = wallSides(wall)
-    const [left, right] = [sides.left + BESIDE_TOUCH, sides.right + BESIDE_TOUCH]
-    const length = arcLength(wall)
-    if (length < 1e-9) return []
-    // v56 (SPEC v56 rule 6): each point by the normal there, as the wall's own pieces are, so that a curved one's meet with
-    // nothing left between them: the walls over them would leave a sliver of their rest at every joint.
-    const across = alongStations(wall, 0, length).map((s) => {
-      const [p, n] = [pointAt(wall, s), leftNormalAt(wall, s)]
-      return { left: { x: p.x + n.x * left, z: p.z + n.z * left }, right: { x: p.x - n.x * right, z: p.z - n.z * right } }
-    })
-    return across.slice(1).map((b, k) => [across[k].left, b.left, b.right, across[k].right])
-  })
+  // v56 (SPEC v56 rule 6): with nothing left between a curved one's pieces: the walls over them would leave a sliver of their rest at every joint.
+  return pieces.flatMap((wall) => (arcLength(wall) < 1e-9 ? [] : bodyAlong(wall, 0, arcLength(wall), BESIDE_TOUCH)))
 }
 
 const throughOf = new WeakMap<object, Map<Id, Vec2[][]>>()

@@ -7,8 +7,9 @@ import { useHouse } from '../../core/store'
 import { houseView, useView } from '../../core/view'
 import type { FloorShape, HouseDoc, Id, Stair, Vec2 } from '../../core/types'
 import { holedFloorGeometry } from './ceilingGeometry'
+import { heldAt } from './besideWindows'
 import { floorCuts, patchSlabs } from './fit'
-import { besideKey, floorsBeside, flushOutline, grownOutline, overWallsBelow } from './flush'
+import { besideKey, floorsBeside, flushOutline, growing, overWallsBelow } from './flush'
 import { useStairDrag } from '../stairs/stairDrag'
 import { segmentToPolygon } from '../stairs/stairRules'
 import { freeAtTop } from '../walls/joins'
@@ -54,7 +55,8 @@ export { drawnFloorTop } from './flush'
 const flushKey = (doc: HouseDoc, levelId: Id): string => {
   // v42 (F2b): which ends of the walls below are free depends on every wall at their height, so it is in the key.
   const free = freeAtTop(doc)
-  return JSON.stringify(
+  // v56 (SPEC v56 rule 6): and the openings up through it, which a floor on their other side changes too.
+  return heldAt(doc, levelId).key + JSON.stringify(
     [wallsOnLevel(doc, levelId), restingWalls(doc, levelId)].map((walls) =>
       walls.map(({ id, a, b, bulge, thickness, offset }) => [id, a.x, a.z, b.x, b.z, bulge, thickness, offset, free.get(id)]),
     ),
@@ -102,7 +104,7 @@ export function useFlushedOutline(levelId: Id, nodes: readonly Vec2[], curved = 
     const grown = overWallsBelow(doc, levelId, height, own, curved ? (straight ?? []) : undefined, () => floorsBeside(houseView(doc), { id, levelId, height }, nodes))
     if (!live || !blends) return grown
     const view = houseView(doc)
-    return blendedOutline(view, live, grown, grownOutline, dragged)
+    return blendedOutline(view, live, grown, growing(levelId), dragged)
   })
 }
 

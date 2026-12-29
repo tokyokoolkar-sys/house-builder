@@ -15,9 +15,9 @@ import { polyline } from '../walls/arc'
 import type { Room } from '../walls/rooms'
 import { freeEndReach, type FreeEnd } from '../walls/freeEnds'
 import { roomsFor } from '../walls/useRooms'
-import { throughPieces } from '../openings/runs'
 import { floorOutline } from './floorOutline'
 import { besideStretches } from './besideWalls'
+import { heldAt } from './besideWindows'
 import type { OwnedHole } from './slabFaces'
 
 /**
@@ -114,9 +114,28 @@ const chordsOf = (walls: readonly Wall[], ends: readonly FreeEnd[] = []): [Vec2,
  * (the farthest such face when several walls lie along it); `fallback` when none does.
  */
 export function faceAlong(walls: readonly Wall[], p: Vec2, q: Vec2, direction: Vec2, fallback = WALL_THICKNESS / 2, ends: readonly FreeEnd[] = []): number {
-  let face: number | null = null
-  for (const wall of walls) {
+  return faceBy(linesOf(walls, ends), p, q, direction, fallback)
+}
+
+/** A wall with its line (wallLine) and the box round it: worked out once where many edges ask about the same walls. */
+interface Line {
+  wall: Wall
+  points: Vec2[]
+  box: Box
+}
+const linesOf = (walls: readonly Wall[], ends: readonly FreeEnd[]): Line[] =>
+  walls.map((wall) => {
     const points = wallLine(wall, ends)
+    return { wall, points, box: boxOf(points) }
+  })
+
+/** faceAlong for walls whose lines are known. */
+function faceBy(lines: readonly Line[], p: Vec2, q: Vec2, direction: Vec2, fallback: number): number {
+  let face: number | null = null
+  // An edge runs along a wall only within ALONG_REACH of it: a wall whose box lies farther off is passed over.
+  const near: Box = [Math.min(p.x, q.x) - 2 * ALONG_REACH, Math.min(p.z, q.z) - 2 * ALONG_REACH, Math.max(p.x, q.x) + 2 * ALONG_REACH, Math.max(p.z, q.z) + 2 * ALONG_REACH]
+  for (const { wall, points, box } of lines) {
+    if (!boxesMeet(near, box)) continue
     const along = points.slice(1).some((b, i) => alongStretches(p, q, [[points[i], b]]).length > 0)
     if (!along) continue
     const [a, b] = [wall.a, wall.b]
@@ -303,14 +322,14 @@ function faceFrom(walls: readonly Wall[], p: Vec2, q: Vec2, direction: Vec2): nu
 /** grownAlong's reach for each edge of the ring (W1-W3), or null when no edge runs along a wall. */
 function grownBy(ring: Vec2[], walls: readonly Wall[], ends: readonly FreeEnd[], straight?: readonly [Vec2, Vec2][]): { ring: Vec2[]; reach: number[] } | null {
   const normals = outwardNormals(ring)
-  const chords = chordsOf(walls, ends)
+  const lines = linesOf(walls, ends)
   const edge = (i: number) => [ring[i], ring[(i + 1) % ring.length]] as const
   // A piece of one of the `straight` edges (all, when left out): a curve's chords take no end faces.
   const onStraight = (p: Vec2, q: Vec2) => !straight || straight.some(([a, b]) => onSegment(p, a, b) && onSegment(q, a, b))
   // An edge along a wall reaches its side face (carried on to a free end's face); one through a free end, that end's
   // face (F2b); the farther of the two when both.
   const own = ring.map((_, i) => {
-    const side = alongStretches(...edge(i), chords).length ? faceAlong(walls, ...edge(i), normals[i], WALL_THICKNESS / 2, ends) : 0
+    const side = faceBy(lines, ...edge(i), normals[i], 0)
     const end = onStraight(...edge(i)) ? freeEndReach(ends, ...edge(i), normals[i]) : 0
     return Math.max(side, end)
   })
@@ -422,9 +441,13 @@ export const risingInto = (doc: HouseDoc, levelId: Id): Wall[] => wallsOnLevel(d
 /**
  * The walls rising into this level from below, which its slabs stop short of. v44 (SPEC v44 D4): and the pieces of
  * wall a window runs up out of into it (throughPieces), where a room's slab stops inside the wall's inner face as along
- * a tall wall, so the floor's edge stands behind the glass.
+ * a tall wall, so the floor's edge stands behind the glass. v56 (SPEC v56 rule 6): but where a floor lies on both sides of such
+ * a window, on either kind of wall (heldAt).
  */
-export const tallInto = (doc: HouseDoc, levelId: Id): Wall[] => [...risingInto(doc, levelId), ...throughPieces(doc, levelId)]
+export function tallInto(doc: HouseDoc, levelId: Id): Wall[] {
+  const { rising, through } = heldAt(doc, levelId)
+  return [...rising, ...through]
+}
 
 /** v43 (SPEC v43 J3 f): a room whose floor is glass, whose slab slabOutline stands a hair past its walls' faces */
 export function glassRoom(doc: HouseDoc, levelId: Id, room: Room): boolean {

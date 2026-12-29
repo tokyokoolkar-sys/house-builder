@@ -5,7 +5,7 @@
 import { useMemo } from 'react'
 import { isHidden } from '../../core/lockFlags'
 import type { HouseDoc, Id, Vec2, Wall } from '../../core/types'
-import { restOf } from '../../core/untouched'
+import { floorsRest } from '../floors/besideWindows'
 import { useView } from '../../core/view'
 import { drawnOf, levelSlabOutlines } from '../floors/fit'
 import { wallPrisms } from '../walls/footprint'
@@ -131,7 +131,7 @@ function workOut(view: HouseDoc, levelId: Id): LevelRuns {
 
 /** A level's runs under this doc (or view), worked out once. */
 export function levelRuns(view: HouseDoc, levelId: Id): LevelRuns {
-  const rest = restOf(view)
+  const rest = floorsRest(view)
   let levels = byRest.get(rest)
   if (!levels) byRest.set(rest, (levels = new Map()))
   let runs = levels.get(levelId)

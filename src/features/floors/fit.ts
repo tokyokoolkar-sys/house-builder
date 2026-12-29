@@ -6,9 +6,9 @@ import { levelIndex } from '../../core/levels'
 import { isHidden } from '../../core/lockFlags'
 import type { FloorShape, HouseDoc, Id, Vec2 } from '../../core/types'
 import { byText } from '../../core/byText'
-import { restOf } from '../../core/untouched'
-import { windowsThroughFloor, type ThroughWindow } from '../openings/throughWindows'
+import type { ThroughWindow } from '../openings/throughWindows'
 import { roomsFor } from '../walls/useRooms'
+import { floorsRest, heldAt } from './besideWindows'
 import { floorOutline } from './floorOutline'
 import { drawnOutline, overlapsRoom } from './flush'
 import { glassRoom, roomWalls, SLAB_PROUD, slabOutline, tallInto } from './slab'
@@ -22,7 +22,7 @@ const slabsOf = new WeakMap<object, Map<Id, Vec2[][]>>()
  */
 export function levelSlabOutlines(doc: HouseDoc, levelId: Id): Vec2[][] {
   if (levelIndex(doc, levelId) < 1) return []
-  const rest = restOf(doc)
+  const rest = floorsRest(doc)
   let levels = slabsOf.get(rest)
   if (!levels) slabsOf.set(rest, (levels = new Map()))
   let outlines = levels.get(levelId)
@@ -59,7 +59,7 @@ export function floorCuts(doc: HouseDoc, floor: FloorShape): Vec2[][] {
     const cuts: Vec2[][] = []
     if (floor.height === 0 && !patch) cuts.push(...levelSlabOutlines(doc, floor.levelId))
     // v56 (SPEC v56 rule 6): and what lies inside an opening that goes on through this floor.
-    if (floor.height === 0) cuts.push(...windowCuts(windowsThroughFloor(doc, floor.levelId), drawnOf(doc, floor)))
+    if (floor.height === 0) cuts.push(...windowCuts(heldAt(doc, floor.levelId).windows, drawnOf(doc, floor)))
     let later = false
     for (const other of Object.values(doc.floors)) {
       if (other.id === floor.id) {
@@ -99,7 +99,7 @@ export function remembered(doc: HouseDoc, key: string, part: object, work: () =>
   const [kind, id] = key.split(':') as ['floor' | 'roof' | 'patch' | 'drawn', string]
   const stored = kind === 'roof' ? doc.roofs[id] : doc.floors[id]
   if (stored !== part) return work()
-  const rest = restOf(doc)
+  const rest = floorsRest(doc)
   let answers = memo.get(rest)
   if (!answers) memo.set(rest, (answers = new Map()))
   let answer = answers.get(key)

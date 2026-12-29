@@ -15,9 +15,10 @@ import { selectRoomAt } from '../rooms/roomFinish'
 import { useCutSheet } from '../shapes/cut/targets'
 import { useCutGeometry } from '../shapes/cut/useCut'
 import { FLOOR_SKIN } from '../shapes/cut/cutters'
-import { windowsThroughFloor, type ThroughWindow } from '../openings/throughWindows'
+import type { ThroughWindow } from '../openings/throughWindows'
 import { useRooms, type Room } from '../walls'
 import { CEILING_REST, CEILING_SOLID_THICKNESS, ceilingGeometry, ceilingSolid, holedFloorGeometry } from './ceilingGeometry'
+import { heldAt } from './besideWindows'
 import { pitsInRoom } from './groundPits'
 import { useFloorGeometry, useSlabHoles } from './floorGeometry'
 import { floorMaterial, slabEdgeFor } from './materials'
@@ -80,10 +81,10 @@ function RoomFloor({ room, y }: { room: Room; y: number }) {
   return <mesh geometry={shown} material={floorMaterial(floor)} receiveShadow userData={tag} {...pick} />
 }
 
-/** v56 (SPEC v56 rule 6): the openings that go on through a level's floor, the same array while they are the same. */
+/** v56 (SPEC v56 rule 6): the openings a level's floors stop at (heldAt), the same array while they are the same. */
 function useWindowsThrough(levelId: Id): ThroughWindow[] {
   const key = useHouse((s) => {
-    const through = windowsThroughFloor(s.doc, levelId)
+    const through = heldAt(s.doc, levelId).windows
     return through.length ? JSON.stringify(through.map(({ body }) => ({ body }))) : ''
   })
   return useMemo(() => (key ? (JSON.parse(key) as ThroughWindow[]) : []), [key])
