@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from 'react-dom/server'
 import { createElement } from 'react'
 import { beforeEach, describe, expect, it } from 'vitest'
-import { ActionCluster } from '../hud/ActionCluster'
+import { ProjectsPanel } from '../hud/ProjectsPanel'
 import { isLotEmpty } from './bulldoze'
 import { OPENING_PRESETS, WALL_HEIGHT } from './constants'
 import { emptyDoc } from './doc'
@@ -43,7 +43,7 @@ function built(): HouseDoc {
 
 const house = () => useHouse.getState()
 const clearLot = () => house().clearLot()
-const button = () => renderToStaticMarkup(createElement(ActionCluster)).match(/<button[^>]*aria-label="Clear the lot"[^>]*>/)?.[0]
+const button = () => renderToStaticMarkup(createElement(ProjectsPanel, { onClose: () => {} })).match(/<button[^>]*>Clear the lot</)?.[0]
 
 beforeEach(() => {
   house().load(emptyDoc())
@@ -101,8 +101,8 @@ describe('clearLot', () => {
 describe('the Clear the lot button', () => {
   // Server rendering reads the store's initial (empty) doc, so only the disabled state is visible here;
   // the enabled state follows isLotEmpty (above) and is checked in the browser.
-  it('is in the top bar, named, and disabled on an empty lot', () => {
+  it('is in Projects, named, and disabled on an empty lot, which it says', () => {
     expect(button()).toMatch(/disabled/)
-    expect(button()).toMatch(/title="Clear the lot"/)
+    expect(button()).toMatch(/title="The lot is empty"/)
   })
 })

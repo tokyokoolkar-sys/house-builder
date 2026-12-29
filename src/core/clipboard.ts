@@ -9,7 +9,7 @@ import { cancelPlacing, goWithWalls, startPlacing, usePlacing, WITH_THEIR_WALL }
 import { levelIndex } from './levels'
 import { parseDoc } from './save'
 import { useHouse } from './store'
-import { holdGlass } from '../features/openings/heldGlass'
+import { holdFinishes, holdGlass } from '../features/openings/heldGlass'
 import { THIN } from '../features/glass/glassUnit'
 import type { HouseDoc, Id, Opening, OpeningSpec, Selection, ShapeHost, ShapeThrough, Wall } from './types'
 import { useUI } from './ui'
@@ -261,8 +261,8 @@ function reaching(clip: Clip, levels: Record<Id, Id>): Clip {
 function beginPlacing(clip: Clip, verb: string, leftOut: number, part?: Id): void {
   const mapped = levelMap(useHouse.getState().doc, useUI.getState().activeLevelId, clip)
   if ('missing' in mapped) {
-    const more = mapped.missing === 1 ? '1 more level' : `${mapped.missing} more levels`
-    useUI.getState().toast(`This house needs ${more} above the active one to paste this`)
+    const more = mapped.missing === 1 ? '1 more storey' : `${mapped.missing} more storeys`
+    useUI.getState().toast(`This house needs ${more} above this one to paste this`)
     return
   }
   // It takes the place of the tool in the hand: both would show at the pointer (SPEC v55 rule 21).
@@ -271,7 +271,7 @@ function beginPlacing(clip: Clip, verb: string, leftOut: number, part?: Id): voi
 }
 
 /** A lone door or window goes to the opening tool, to be put on a wall (SPEC v8 Q24). */
-function holdOpening({ width, height, sill, fill, style, panes, flip, depth, shape, rise, glass, glazing, unit }: LoneOpening, part: Id | null = null): void {
+function holdOpening({ width, height, sill, fill, style, panes, flip, depth, shape, rise, glass, glazing, unit, frame, leaf }: LoneOpening, part: Id | null = null): void {
   const ui = useUI.getState()
   // First, so that whoever hears of the tool finds whose it is.
   usePlacing.setState({ placing: null, opening: part })
@@ -285,6 +285,8 @@ function holdOpening({ width, height, sill, fill, style, panes, flip, depth, sha
   // v25: the glazing is held only for glass, as the glass is (SPEC V9). v34: the pasted opening keeps its own unit,
   // Thin when it has none, whatever its fill; it is held for that fill only (SPEC v34 rule 9).
   holdGlass(fill === 'glass' && glass ? glass : null, fill === 'glass' && glazing ? glazing : null, unit ?? THIN, fill)
+  // v57: and its own colours; what the next new one gets stays as it was.
+  holdFinishes({ frame, leaf })
 }
 
 // Openings left out of a copy are not in the text, so the count is kept for pasting it back.

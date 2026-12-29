@@ -4,7 +4,8 @@ import { inTheWay, layout, measured } from './barLayout'
 
 class Box {
   offsetParent: Box | null = null
-  style = { setProperty: () => {} }
+  set: Record<string, string> = {}
+  style = { setProperty: (name: string, value: string) => void (this.set[name] = value) }
   constructor(
     readonly offsetLeft: number,
     readonly offsetTop: number,
@@ -35,6 +36,16 @@ it('the strip and the row of tools count where they are, in the middle, not wher
     { left: 149.5, top: 728, right: 1130.5, bottom: 784 },
     { left: 16, top: 500, right: 1264, bottom: 716 },
   ])
+})
+
+it('the messages stand over the strip, and over the row of tools where there is none (piece 9)', () => {
+  const hud = new Box(0, 0, 1280, 800)
+  add('hud', hud)
+  add('tools', new Box(640, 728, 981, 56, -490.5))
+  // 12 px over what is there: the strip's top is at 500 of 800.
+  expect(hud.set['--above-bar']).toBe('84px')
+  add('strip', new Box(640, 500, 1248, 216, -624))
+  expect(hud.set['--above-bar']).toBe('312px')
 })
 
 it('a challenge’s brief is in the way of the numbers, and the bar is told where its corner ends', () => {

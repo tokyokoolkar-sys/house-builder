@@ -74,6 +74,12 @@ export function deletePart(id: string): void {
   if (parts.some((part) => part.id === id)) store(parts.filter((part) => part.id !== id))
 }
 
+/** One that was deleted, back in its old place in the list. */
+export function restorePart(part: Part, at: number): void {
+  const { parts } = useParts.getState()
+  if (!parts.some(({ id }) => id === part.id)) store([...parts.slice(0, at), part, ...parts.slice(at)])
+}
+
 /** Saves the selection as a part; false, with a toast, when there is nothing in it to save. */
 export function saveSelectionAsPart(name: string): boolean {
   const copy = copyText(useHouse.getState().doc, useUI.getState().selected)

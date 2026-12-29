@@ -16,6 +16,7 @@ import { HoverTracker } from '../../scene/highlight/HoverTracker'
 import { useHover } from '../../scene/highlight/hoverStore'
 import { setRefParams } from '../../scene/refMode'
 import { useOpeningGhost } from '../openings/ghostStore'
+import { names } from '../bar/testBar'
 import { RoofsLayer } from '../roofs/RoofsLayer'
 import { docWith } from '../walls/testDocs'
 import { isMesh, mountScene, worldBox, type Rig } from '../walls/testRig'
@@ -315,11 +316,12 @@ describe('the HUD while viewing', () => {
     restore.forEach((undo) => undo())
     return markup
   }
-  const labels = (markup: string) => [...markup.matchAll(/<button[^>]*aria-label="([^"]*)"/g)].map((match) => match[1])
+  /** The names in the storeys and in the top bar are words; the buttons that page a line sideways have none. */
+  const labels = (markup: string) => names(markup).filter(Boolean)
 
-  it('offers View beside the editing buttons', () => {
+  it('offers Display, where View mode is, beside the editing words', () => {
     const markup = html()
-    expect(labels(markup)).toEqual(expect.arrayContaining(['View', 'Undo', 'Add level']))
+    expect(labels(markup)).toEqual(expect.arrayContaining(['Display', 'Undo', '+ Storey']))
     // v57 (SPEC v57 rule 1): the row is words, and has no Select.
     expect(markup).toContain('role="toolbar"')
     expect(markup).toContain('>Room</button>')
@@ -328,16 +330,16 @@ describe('the HUD while viewing', () => {
   it('keeps only the camera switch, view, roofs, blur, grid and the slices', () => {
     enterView()
     const markup = html()
-    expect(labels(markup)).toEqual(['Orbit', 'Plan', 'Elevation', 'Walk', 'View', 'Roofs', 'Focus blur', 'Level 1', 'Ground'])
+    expect(labels(markup)).toEqual(['Orbit', 'Plan', 'Elevation', 'Walk', 'View mode', 'Roofs', 'Blur', 'Upstairs', 'Ground'])
     expect(markup).not.toContain('options-card')
     expect(markup).not.toContain('role="toolbar"')
-    expect(markup).toMatch(/aria-label="Level 1" aria-pressed="true"/)
+    expect(markup).toMatch(/aria-pressed="true"[^>]*>Upstairs</)
   })
 
-  it('shows only G for a house of one level', () => {
+  it('shows only Ground for a house of one storey', () => {
     useHouse.getState().load(docWith({}))
     enterView()
     expect(html().match(/level-button/g)).toHaveLength(1)
-    expect(html()).toContain('>G</button>')
+    expect(html()).toContain('>Ground</button>')
   })
 })

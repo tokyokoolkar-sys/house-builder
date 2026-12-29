@@ -1,5 +1,5 @@
 // A finger's tap outside a popover closes it (SPEC v21 rule 6). The popovers close on a document pointerdown
-// (HiddenList, LevelPicker, which keep their press test in listDismiss); fingerGuards stops only clicks, and only on
+// (TopBar, LevelPicker, which keep their press test in listDismiss); fingerGuards stops only clicks, and only on
 // the canvas's wrapper. The popover's effect does not mount in this node test environment (no DOM), so the document
 // is a stand-in and the press goes through the same outside test the popover uses.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -44,7 +44,7 @@ beforeEach(() => {
   outside = new EventTarget()
   const inside = { contains: (node: unknown) => node === 'inside' }
   closed = false
-  // The popover's own press test, as HiddenList and LevelPicker write it.
+  // The popover's own press test, as TopBar and LevelPicker write it.
   doc.addEventListener('pointerdown', (event) => {
     if (outsidePress(inside, event.target)) closed = true
   })

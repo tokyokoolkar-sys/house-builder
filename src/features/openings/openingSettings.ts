@@ -8,7 +8,7 @@ import { currentLevel } from '../../core/levels'
 import type { Opening, OpeningPreset, OpeningSpec } from '../../core/types'
 import { useUI } from '../../core/ui'
 import { DOOR_PICTURES, WINDOW_PICTURES } from '../bar/partPictures'
-import { holdGlass, useHeldGlass } from './heldGlass'
+import { heldFinishes, holdGlass, useHeldGlass } from './heldGlass'
 import { FIRST_UNIT, rememberUnit } from './lastUnit'
 import { lookOf, lookOfOpening, partOfLook, sliding, specOfLook, type OpeningLook, type OpeningPart } from './openingLook'
 
@@ -146,10 +146,10 @@ useUI.subscribe((state, last) => {
   delete aside.window
 })
 
-/** The frame and the leaf the next one gets: as used last, but a pasted one's are the first ones, as they always were. */
+/** The frame and the leaf the next one gets: as used last, and a pasted one's are its own. */
 export function finishesToPlace({ style }: Pick<OpeningSpec, 'style'>): Pick<Opening, 'frame' | 'leaf'> {
   const hand = ownHand()
-  const used = hand ? useOpeningSettings.getState()[hand.part].used : {}
+  const used: UsedLast = hand ? useOpeningSettings.getState()[hand.part].used : (heldFinishes() ?? {})
   return structuredClone({ frame: used.frame ?? DEFAULT_FINISH.frame(style), leaf: used.leaf ?? DEFAULT_FINISH.leaf() })
 }
 

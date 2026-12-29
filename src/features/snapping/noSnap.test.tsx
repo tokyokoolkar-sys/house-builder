@@ -113,8 +113,8 @@ describe('the list of tools and drags', () => {
 
   it('none of them reads the grid, a catch or the fine step but where Alt is asked', () => {
     const holders: [RegExp, string[]][] = [
-      // The grid's sizes as set: the steps, the drawn grid and its popover.
-      [/gridSizes\b/, ['src/core/snap.ts', 'src/core/ui.ts', 'src/scene/Grid.tsx', 'src/hud/ActionCluster.tsx']],
+      // The grid's sizes as set: the steps, the drawn grid and its rows in Display.
+      [/gridSizes\b/, ['src/core/snap.ts', 'src/core/ui.ts', 'src/scene/Grid.tsx', 'src/hud/DisplayPanel.tsx']],
       [/OPENING_SNAP_STEP\b/, ['src/core/constants.ts', 'src/features/openings/placement.ts']],
       [/CORNER_SNAP\b/, ['src/core/constants.ts', 'src/features/openings/cornerSnap.ts']],
       [/FURNITURE_SNAP\b/, ['src/core/constants.ts', 'src/features/furniture/furniturePlace.ts']],

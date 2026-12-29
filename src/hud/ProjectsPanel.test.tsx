@@ -1,12 +1,10 @@
-// The Projects button and menu (SPEC v22 P4).
+// The Projects panel (SPEC v22 P4).
 import { renderToStaticMarkup } from 'react-dom/server'
 import type { ReactElement } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { changedLabel, deleteQuestion, useProjects } from '../core/projects'
 import { useHouse } from '../core/store'
 import { useUI } from '../core/ui'
-import { enterView, leaveView } from '../features/view/view'
-import { ActionCluster } from './ActionCluster'
 import { ProjectsPanel } from './ProjectsPanel'
 import { renameHandlers } from './renameField'
 
@@ -25,20 +23,16 @@ function html(element: ReactElement): string {
 }
 
 afterEach(() => {
-  leaveView()
   useProjects.setState({ projects: [], openId: null })
 })
 
-describe('the Projects button', () => {
-  it('sits with Export and Import, and is not in View mode (as Export is not)', () => {
-    useUI.setState({ cameraMode: 'orbit', tool: 'select', viewing: null })
-    const labels: string[] = html(<ActionCluster />).match(/aria-label="([^"]*)"/g) ?? []
-    const at = labels.indexOf('aria-label="Projects"')
-    expect(at).toBeGreaterThan(-1)
-    expect(labels[at + 1]).toBe('aria-label="Export house"')
-    enterView()
-    expect(html(<ActionCluster />)).not.toContain('aria-label="Projects"')
-    expect(html(<ActionCluster />)).not.toContain('aria-label="Export house"')
+describe('the house as a file, and Clear the lot (SPEC v57 rule 30)', () => {
+  it('stand under the projects', () => {
+    useProjects.setState({ projects: [{ id: 'b', name: 'Barn', key: 'house-builder:doc:b', changed: 1 }], openId: 'b' })
+    const markup = html(<ProjectsPanel onClose={() => {}} />)
+    const places = ['Barn', '>Export<', '>Import<', '>Clear the lot<'].map((text) => markup.indexOf(text))
+    expect(places).toEqual([...places].sort((a, b) => a - b))
+    expect(places[0]).toBeGreaterThan(-1)
   })
 })
 
@@ -52,7 +46,7 @@ describe('the Projects menu', () => {
       openId: 'house',
     })
     const markup = html(<ProjectsPanel onClose={() => {}} />)
-    expect(markup.indexOf('>New<')).toBeLessThan(markup.indexOf('My house'))
+    expect(markup.indexOf('>New project<')).toBeLessThan(markup.indexOf('My house'))
     expect(markup).toMatch(/aria-current="true"[^]*My house/)
     expect(markup.match(/aria-current/g)).toHaveLength(1)
     expect(markup).toMatch(/aria-label="Open My house" aria-pressed="true" disabled/)

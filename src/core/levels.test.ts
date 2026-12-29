@@ -82,7 +82,7 @@ describe('where levels stand', () => {
   })
 
   it('names the ground and numbers the rest', () => {
-    expect(['ground', 'l1', 'l2'].map((id) => levelName(stack(), id))).toEqual(['Ground', 'Level 1', 'Level 2'])
+    expect(['ground', 'l1', 'l2'].map((id) => levelName(stack(), id))).toEqual(['Ground', 'Upstairs', 'Storey 3'])
   })
 })
 
@@ -106,7 +106,7 @@ describe('addLevel', () => {
     expect(addLevel()).toBe(false)
     expect(house().doc.levels).toHaveLength(4)
     expect(house().canUndo).toBe(false)
-    expect(ui().toasts[0].message).toMatch(/4 levels/)
+    expect(ui().toasts[0].message).toMatch(/4 storeys/)
   })
 
   it('is not refused by a tall opening on the top level (v5: it shows red instead)', () => {
@@ -302,7 +302,7 @@ describe('deleteLevel', () => {
     house().load(filled())
     deleteLevel('l1')
     const [toast] = ui().toasts
-    expect(toast.message).toBe('Level 1 deleted')
+    expect(toast.message).toBe('Upstairs deleted')
     toast.action?.run()
     expect(house().doc).toEqual(filled())
   })
@@ -378,7 +378,7 @@ describe('setLevelHeight', () => {
     house().load(doc)
     expect(setLevelHeight('l1', 2.4)).toBe(false)
     expect(house().doc.levels[1].height).toBe(2.7)
-    expect(ui().toasts[0].message).toMatch(/Level 1.*2\.5 m/)
+    expect(ui().toasts[0].message).toMatch(/Upstairs.*2\.5 m/)
     // v5: flush with the wall top is allowed; a slab above that now covers it only shows red
     expect(setLevelHeight('l1', 2.5)).toBe(true)
   })
@@ -410,7 +410,7 @@ describe('setLevelHeight', () => {
     doc.walls.u = wall('u', 'l1')
     house().load(doc)
     expect(setLevelHeight('ground', 3)).toBe(false)
-    expect(ui().toasts[0].message).toMatch(/Level 1; delete one first/)
+    expect(ui().toasts[0].message).toMatch(/Upstairs; delete one first/)
     expect(setLevelHeight('ground', 3.2)).toBe(true)
   })
 

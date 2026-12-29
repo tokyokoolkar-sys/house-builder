@@ -82,6 +82,11 @@
   max-height: none;
 }
 
+/* SPEC v57 rule 33: nothing under 14 px, where the old card's own words are 12. */
+.hud .cell-editor-card :is(.option-button, legend) {
+  font-size: 14px;
+}
+
 .cell-editor-card .option-group {
   margin-top: 0;
 }
@@ -97,7 +102,7 @@
 
 .options-card .cell-hint {
   margin: 0;
-  font-size: 12px;
+  font-size: 14px;
   line-height: 1.45;
   color: var(--ink-soft);
 }
@@ -116,7 +121,7 @@
 .cell-number {
   display: grid;
   gap: 2px;
-  font-size: 11px;
+  font-size: 14px;
   font-weight: 600;
   color: var(--ink-soft);
 }
@@ -138,7 +143,7 @@
   background: rgb(255 255 255 / 0.5);
   color: var(--ink);
   font: inherit;
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
   user-select: text;
@@ -173,7 +178,7 @@
   border-radius: 10px;
   background: rgb(36 27 19 / 0.05);
   text-align: left;
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 600;
 }
 
@@ -212,9 +217,10 @@
 }
 
 .cell-popover .popover-row {
+  display: grid;
   grid-template-columns: 1fr auto;
-}
-
-.cell-popover .popover-row .option-row {
-  grid-column: auto;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  font-weight: 600;
 }

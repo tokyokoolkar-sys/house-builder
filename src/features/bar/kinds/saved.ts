@@ -7,7 +7,7 @@ import type { SelectionKind } from '../../../core/types'
 import { useUI } from '../../../core/ui'
 import { TURN_BUTTON } from '../../../hud/draftKeys'
 import { PartPicture } from '../../repeat/PartPicture'
-import { deletePart, heldPart, partProblem, placeLastPart, placePart, useHeldPart, useParts, type Part } from '../../repeat/parts'
+import { deletePart, heldPart, partProblem, placeLastPart, placePart, restorePart, useHeldPart, useParts, type Part } from '../../repeat/parts'
 import { closeStrip, useBar } from '../barState'
 import type { Picture } from '../pictures'
 import type { KeyFor, KindFile } from './record'
@@ -49,7 +49,12 @@ function remove(id: string): void {
     usePlacing.setState({ placing: null, opening: null })
     useUI.getState().setTool('select')
   }
+  const { parts } = useParts.getState()
+  const at = parts.findIndex((part) => part.id === id)
+  if (at < 0) return
   deletePart(id)
+  // One press deletes it, so one brings it back.
+  useUI.getState().toast(`Deleted ${parts[at].name}`, { label: 'Bring it back', run: () => restorePart(parts[at], at) })
   // Its name goes from the row with the last of them.
   if (useParts.getState().parts.length === 0) closeStrip()
 }

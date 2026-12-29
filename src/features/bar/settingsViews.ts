@@ -42,6 +42,18 @@ export const VIEWS = {
   railings: ['railing', 'screen', 'wall, made by Follow: Facade', 'wall, curved, made by Follow: Facade', 'drawn floor, made by Follow: Facade', 'in the hand: railing'],
   paint: ['in the hand: paint'],
   saved: ['a copy or a saved part to place', 'being saved as a part', 'saved parts'],
+  top: [
+    'in the hand: select',
+    'in the hand: measure',
+    'top bar, plan',
+    'top bar, orbit',
+    'top bar, elevation',
+    'storeys, ground',
+    'storeys, upstairs',
+    'hidden and locked things',
+    'projects',
+    'reference image',
+  ],
   garden: ['in the hand: site', 'in the hand: site, with a street', "a challenge's brief"],
 } as const satisfies Record<string, readonly string[]>
 
@@ -90,15 +102,4 @@ export const STILL_TO_COME: readonly string[] = [
   'shape on a wall, a floor or a roof',
   'shape on a slope',
   'outline shape, a circle or a rectangle',
-  // the top, the storeys, an empty hand
-  'in the hand: select',
-  'in the hand: measure',
-  'top bar, plan',
-  'storeys, ground',
-  'storeys, upstairs',
-  'top bar, orbit',
-  'top bar, elevation',
-  'hidden and locked things',
-  'projects',
-  'reference image',
 ]

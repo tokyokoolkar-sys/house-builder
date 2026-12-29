@@ -1,4 +1,4 @@
-// The level list (v13 rule 7): each level's base under its name, in base order; the card's "Starts at" (rule 6).
+// The storeys (v13 rule 7, v57 rule 31): each one's name, and in its tooltip where it starts, in base order; the card's "Starts at" (rule 6).
 import { renderToStaticMarkup } from 'react-dom/server'
 import type { ReactElement } from 'react'
 import { beforeEach, describe, expect, it } from 'vitest'
@@ -23,8 +23,8 @@ function html(element: ReactElement): string {
   restore.forEach((undo) => undo())
   return markup
 }
-const bases = (markup: string) => [...markup.matchAll(/class="level-base">([^<]*)</g)].map(([, text]) => text)
-const names = (markup: string) => [...markup.matchAll(/class="icon-button level-button" aria-label="([^"]*)"/g)].map(([, name]) => name)
+const bases = (markup: string) => [...markup.matchAll(/title="[^"]*starts at (\+[^ ]* m)/g)].map(([, text]) => text)
+const names = (markup: string) => [...markup.matchAll(/class="level-button"[^>]*>([^<]*)</g)].map(([, name]) => name)
 const startsAt = (markup: string) => /aria-label="Starts at" value="([^"]*)"/.exec(markup)?.[1]
 
 beforeEach(() => {
@@ -34,12 +34,12 @@ beforeEach(() => {
 })
 
 describe('the level list', () => {
-  it("shows each level's base under its name, top first, and nothing new for the ground", () => {
+  it("has each storey's name, top first, and where it starts in its tooltip, and nothing of that for the ground", () => {
     const built = referenceHouses()['split-house']
     built.levels.push({ id: 'top', height: 3 })
     useHouse.getState().load(built)
     const markup = html(<LevelPicker />)
-    expect(names(markup)).toEqual(['Add level', 'Level 2', 'Level 1', 'Ground'])
+    expect(names(markup)).toEqual(['+ Storey', 'Storey 3', 'Upstairs', 'Ground'])
     expect(bases(markup)).toEqual(['+4.3 m', '+1.5 m'])
   })
 
@@ -69,7 +69,7 @@ describe('the level card', () => {
   })
 })
 
-describe('the card: "Add level above" and the locked count', () => {
+describe('the card: "Add storey above" and the locked count', () => {
   it('is enabled between two levels that have room', () => {
     const built = emptyDoc()
     built.levels.push({ id: 'l1', height: 2.7 })
@@ -86,9 +86,9 @@ describe('the card: "Add level above" and the locked count', () => {
     useHouse.getState().load(built)
     useLevelCard.setState({ open: { panel: 'card', levelId: 'ground' } })
     const markup = html(<LevelPicker />)
-    const tag = /<button[^>]*level-add-above[^>]*>Add level above<\/button>/.exec(markup)?.[0] ?? ''
+    const tag = /<button[^>]*level-add-above[^>]*>Add storey above<\/button>/.exec(markup)?.[0] ?? ''
     expect(tag).toContain('disabled')
-    expect(tag).toContain('title="Ground and the level above need 0.5 m on each side of a new level"')
+    expect(tag).toContain('title="Ground and the storey above need 0.5 m on each side of a new storey"')
   })
 })
 
@@ -106,8 +106,8 @@ describe('the delete button with locked objects on the level', () => {
     return html(<LevelPicker />)
   }
 
-  it('reads "Delete level · 2 locked" when two locked walls stand on it', () => {
-    expect(levelWithWalls(true)).toContain('Delete level · 2 locked')
+  it('reads "Delete storey · 2 locked" when two locked walls stand on it', () => {
+    expect(levelWithWalls(true)).toContain('Delete storey · 2 locked')
   })
 
   it('v18: counts a locked railing and a locked piece of furniture too', () => {
@@ -118,12 +118,12 @@ describe('the delete button with locked objects on the level', () => {
     useHouse.getState().load(built)
     useUI.setState({ activeLevelId: 'l1' })
     useLevelCard.setState({ open: { panel: 'card', levelId: 'l1' } })
-    expect(html(<LevelPicker />)).toContain('Delete level · 2 locked')
+    expect(html(<LevelPicker />)).toContain('Delete storey · 2 locked')
   })
 
-  it('reads "Delete level" when nothing on it is locked', () => {
+  it('reads "Delete storey" when nothing on it is locked', () => {
     const markup = levelWithWalls(false)
-    expect(markup).toContain('>Delete level</button>')
+    expect(markup).toContain('>Delete storey</button>')
     expect(markup).not.toContain('locked')
   })
 })
