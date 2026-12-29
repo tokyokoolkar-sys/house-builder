@@ -275,7 +275,7 @@ const HOUSES: Record<string, HouseDoc> = {
 const TWO = 'two windows'
 const IN_THE_HAND = 'in the hand: opening'
 /** Those whose own piece of v57 has yet to come. */
-const NOT_YET = /^(wall|column|roof|drawn floor|opening in a floor|stair|spiral|railing|screen|furniture|plant|ceiling light|box|sphere|cut box|outline shape|room|repeat|a wall and a column|two shapes|in the hand(?!: opening)|top bar|storeys)/
+const NOT_YET = /^(wall|column|roof|drawn floor|opening in a floor|stair|spiral|railing|screen|furniture|plant|ceiling light|box|sphere|cut box|outline shape|room|repeat|a wall and a column|two shapes|in the hand(?!: opening)|top bar|storeys|joined shapes|shape on|window in a roof|a copy or a saved part|being saved|saved parts|hidden and locked|projects|reference image|a challenge)/
 
 const LISTS = SETTINGS as unknown as Record<string, Record<string, string[]>>
 const groupOf = (key: string) => key.replace(/^card: /, '')
