@@ -2002,3 +2002,12 @@ What was agreed on 2026-12-27 (v55 round 1, Q5 to Q8 and Q11 to Q13) and on 2026
 - **"It feels right"**: the other parts are built the same way.
 - **The user's wish:** the glass door lacks detail, such as a handle; perhaps sliding doors as well. Photos of real doors come first, then what to build is asked. Q13 left new door models out of part 1; whether they come in after all is the user's to say. Not decided yet.
 - **Found while looking:** glass that stands on the floor, is not fixed and does not reach the top of its wall already counts as a sliding door (`lookOf`, `glassFixed`, the walker), but it is drawn as a window with one bar. Drawing it as what it is needs no new setting and no new save format; a glass door on hinges needs a new picture.
+
+## v57 walls, columns, rooms and several: decided after a review and playing them (2026-12-30; the user can turn any of it round when trying them)
+- **A storey below the one in view:** its walls and columns keep their handles and numbers, as its stairs and shapes do. The old card gave their sizes there, so nothing may be lost.
+- **Edit mode** takes nothing from what has no Points of its own: a wall, a column, a door or window, a stair and a railing keep their handles and numbers. SPEC v9 Q4 hid them; SPEC v57 rule 14 goes before it.
+- **Metres or centimetres:** a size that always stays under a metre is said in cm (a wall's thickness, a column's width), the others in m. A number typed without a unit is taken in the unit that stands there.
+- **How thick the next wall is** after several were changed together: as the one the number stands on. Redo, like undo, changes nothing about what the next one is like.
+- **A kept texture that would be one too many** for the house is left out of the next column, which has the same finish and colour without it, and says so once.
+- **A wall without a pattern:** its panel opens with the list of patterns open. The word is Pattern everywhere, no longer Facade.
+- **Fences and the street:** a fence picked in Railing's own strip stays Railing's; one that comes into the hand any other way is Garden's. The street is put on a side of the lot by pointing at that side; the four buttons for it go with the old card, so this one thing cannot be done by keyboard alone, as drawing a wall cannot.
