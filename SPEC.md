@@ -2724,6 +2724,8 @@ Words: a **part** is a name in the row; what is **in the hand** is what the next
 | Shape | Box, Cylinder, Wedge, Cone, Sphere, Niche, Shelf; Knife, rectangle; Knife, circle; Knife, by corners |
 | Saved | every saved part, seen from above, drawn from its own data; the framed one can be deleted |
 
+   A door or window in the hand is shown as the thing itself where it would go: its outline, frame, panes and leaf, standing a little out of the wall, red where it may not go. At the one just placed nothing shows until the pointer has left it, for a red one there reads as a refusal of what was done.
+
 9. **A picture under "New ..."** is always the next piece, never the one just placed. It gives all that the table of rule 8 says of it, a window its panes too. Everything else is as used last for that part: how thick a wall, how wide a column, how steep a roof, which glass and frame. What is changed by hand on a thing counts as used for the next of its kind, but for what the picture gives. The last picture and these are kept in the browser. The very first are Wall, Door, Wide, oak, Gable, Square, Box; first sizes are today's.
    **A picture under "Change this ..."** changes, in one step to undo:
 
@@ -2738,7 +2740,7 @@ Words: a **part** is a name in the row; what is **in the hand** is what the next
 | a plant's shape | the shape, of the same plant | place, size |
 | a street | the style of every side | the sides, the neighbours' colours, the wind |
 
-   Where the thing cannot be that there, the picture is grey and says why. Which picture a thing has is worked out from what it is, so that every thing in every saved house has one. Furniture and free shapes have no small picture: another piece is another thing.
+   Where the thing cannot be that there, the picture is grey and says why: also on one half of a corner window whose other half is locked, for a picture is given to all of it. An arch that gets the picture it has already keeps its rise. Which picture a thing has is worked out from what it is, so that every thing in every saved house has one. Furniture and free shapes have no small picture: another piece is another thing.
 10. **Names to jump to** stand in the head where a strip has groups: the rooms for Furniture; Ground, Fences, Plants, Street for Garden; Walls, Floors, Roofs, Trim, Stairs for Paint. They move the one line of pictures along, nothing opens. The one whose pictures are in view is lit. "Change this" of an opening in a wall shows the doors and the windows, its own first.
 11. **What a click takes is read off the pointer**, and it lights up before the click. All on the storey in view:
     - Roof, over a closed room no roof covers yet: one roof over all the rooms that belong together there (one of the groups `wholeLevelRoofs` makes), following them, falling back to hip or flat with its message as now. Over a drawn floor no room holds: a roof over that floor.
@@ -2751,7 +2753,7 @@ Words: a **part** is a name in the row; what is **in the hand** is what the next
 
 ### On the thing
 
-14. **Every size with a handle shows its number beside it** while the thing is selected: 16 px on a small light label, "1.30 m", "15 cm", "35°". A click on it makes it a field: a number with or without its unit, comma or point, held to the limits the old card had; Enter keeps it, Esc puts it back, Tab goes to the next. A wall's thickness offers 10, 15, 20 and 30 cm under the field. A wall whose height is tied to a storey's top says so, "Upstairs top, 5.7 m", as the card did.
+14. **Every size with a handle shows its number beside it** while the thing is selected: 16 px on a small light label, "1.30 m", "15 cm", "35°". A click on it makes it a field: a number with or without its unit, comma or point, held to the limits the old card had; Enter keeps it, Esc puts it back, Tab goes to the next, also to one that was left out (rule 15). A press on a handle keeps what was typed too, and pulls on from there. A wall's thickness offers 10, 15, 20 and 30 cm under the field. A wall whose height is tied to a storey's top says so, "Upstairs top, 5.7 m", as the card did.
 15. Labels stand on the outer side of their handle, clear of every handle, the bar, the strip and the page's other panels. Of two that would overlap the farther from the eye is left out until its handle is pointed at. An outline of more than four sides shows a side's number only then. While a handle is held only its own number shows. From straight above, where an upright arrow is a dot, its number stands beside the thing with its word before it, "Height 2.70 m". They move with the camera, and a held one counts, without the page being drawn anew: moved and written by the frame, as the bar is moved. None for what is locked or what another part decides.
 16. **The handles:**
 
@@ -2803,7 +2805,7 @@ Words: a **part** is a name in the row; what is **in the hand** is what the next
 
 24. Two or more selected have one bar: "3 windows" when all are of one kind, else "5 things". The six icons, Mirror both ways, and Join or Break apart for shapes.
 25. Of one kind they also have the pictures, the colours and More, for all of them in one step to undo. What differs between them shows as "Mixed" and stays so until it is changed.
-26. The handles and numbers stand on the one selected last. Dragging one changes all by as much, each from its own size, and stops for all where the first can go no further. A typed number, a picture or a colour is given to each; those that cannot take it stay as they are, and one message says how many.
+26. The handles and numbers stand on the one selected last. Dragging one changes all by as much, each from its own size, and stops for all where the first can go no further. A typed number, a picture or a colour is given to each; those that cannot take it stay as they are, and one message says how many and why: by the one the number stands on where that is refused, else by the first. One that has no room only until the others have changed is asked again after them. Enter in a field gives all of them what stands there, also when nothing was typed; leaving it untyped gives nothing.
 
 ### The top, the storeys, the lot
 

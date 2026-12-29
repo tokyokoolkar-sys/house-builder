@@ -4,7 +4,8 @@ import { useHouse } from '../../core/store'
 import type { GlassUnit, HouseDoc, Id, Opening, OpeningSpec, ToolId } from '../../core/types'
 import { useUI } from '../../core/ui'
 import { isHidden, isLocked } from '../../core/lockFlags'
-import { wallLength } from '../walls'
+import { distance } from '../../core/geometry'
+import { wallLength, wallPointAt } from '../walls'
 import { useOpeningGhost } from './ghostStore'
 import { askedOpening, FILL_LABELS, snapOffset, specProblem } from './placement'
 import { fitToWall } from './spec'
@@ -14,6 +15,9 @@ import { useLastUnit } from './lastUnit'
 import { isThin } from '../glass/glassUnit'
 import { cornerSnapped } from './cornerSnap'
 import { anchored } from './runs'
+
+/** a hand is never quite still, metres */
+const NEAR = 0.05
 
 /**
  * v34 (SPEC v34 rule 9): the glass unit the tool gives the next opening of this fill: a held unit while it is held for
@@ -45,11 +49,27 @@ export function openingToPlace(doc: HouseDoc, wallId: Id, offset: number, choice
   return anchored(doc, cornerSnapped(doc, asked))
 }
 
+/** How far a spot on a wall is from an opening's middle, along the walls of one storey. */
+function awayFrom(doc: HouseDoc, { wallId: standsOn, offset }: Pick<Opening, 'wallId' | 'offset'>, wallId: Id, along: number): number {
+  const [own, under] = [doc.walls[standsOn], doc.walls[wallId]]
+  return own && under && own.levelId === under.levelId ? distance(wallPointAt(own, offset), wallPointAt(under, along)) : Infinity
+}
+
+/**
+ * v57: whether the pointer is still at the one just placed, where the next never fits: a red one there at once reads as a refusal of what
+ * was done. At any height on the wall, for the height of a click says nothing of where an opening goes.
+ */
+function stillAtPlaced(doc: HouseDoc, wallId: Id, along: number): boolean {
+  const { placed } = useOpeningGhost.getState()
+  return placed !== null && Object.hasOwn(doc.openings, placed.id) && awayFrom(doc, doc.openings[placed.id], wallId, along) <= placed.reach
+}
+
 /** Shows the ghost at the snapped spot under along (metres from the wall's a end). */
 export function hoverOpeningAt(wallId: Id, along: number): void {
   const { doc } = useHouse.getState()
   const wall = doc.walls[wallId]
   if (!wall || !takesOpenings(doc, wallId)) return useOpeningGhost.getState().hide()
+  if (stillAtPlaced(doc, wallId, along)) return useOpeningGhost.getState().stay()
   useOpeningGhost.getState().show({
     wallId,
     offset: snapOffset(along, wallLength(wall)),
@@ -93,6 +113,8 @@ export function placeOpeningAt(wallId: Id, along: number): void {
       ...finishesToPlace(openingSpec),
     }
   })
+  // A corner may have drawn it away from under the pointer: then as far as that.
+  useOpeningGhost.getState().rest({ id, reach: Math.max(width / 2, awayFrom(doc, placed, wallId, along) + NEAR) })
 }
 
 /**

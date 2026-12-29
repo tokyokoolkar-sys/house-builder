@@ -25,7 +25,7 @@ export const isResized = (preview: ResizePreview | null, id: Id): boolean => pre
  */
 export function showSizes(ids: readonly Id[], held: Id, placed: Placed, ask: Ask): string | null {
   const { openings, refused } = openingsAs(useHouse.getState().doc, ids, ask)
-  if (refused.length > 0) return refused[0]
+  if (refused.size > 0) return refused.get(held) ?? [...refused.values()][0]
   useResizePreview.setState({ preview: { id: held, placed, also: openings.filter(({ id }) => id !== held) } })
   return null
 }

@@ -1,0 +1,78 @@
+// v57 (SPEC v57 rule 8): what the ghost of an opening is made of: the whole hole in its own outline, and over it all that gives the thing
+// its look. Pure.
+import type { GlassUnit, HouseDoc, Id, Opening, OpeningSpec, Wall } from '../../core/types'
+import { wallSides } from '../../core/wallFaces'
+import { runOf } from './alongRun'
+import { cornerCuts, type CornerCut } from './corner'
+import { endsAtCorners, SAME } from './cornerEnd'
+import { holePart, openingParts, openingSite, type OpeningPart } from './openingModel'
+
+/** What a ghost's look goes by, and not where it stands. */
+export interface GhostOf {
+  spec: OpeningSpec
+  flip: boolean
+  depth?: Opening['depth']
+  wall: Pick<Wall, 'thickness' | 'offset'>
+  unit?: GlassUnit
+  corners?: readonly CornerCut[]
+  /** the wall has its hole already: a held handle's. Else it is whole, and hides all that does not stand out of its faces */
+  cut: boolean
+}
+
+export interface GhostLook {
+  /** all of the hole, shaded */
+  hole: OpeningPart
+  parts: OpeningPart[]
+}
+
+/** How far a part stands out of a wall that is whole: a leaf less than the frame round it. */
+const PROUD = { frame: 0.02, leaf: 0.01, glass: 0.02 }
+
+/** The part reaching out of both faces of the wall, wherever in it it stands. */
+function throughWall(part: OpeningPart, wall: GhostOf['wall']): OpeningPart {
+  // The handles say on which face the leaf hangs and stand out as they are; a spacer is seen in a hole only.
+  if (part.material === 'brass' || part.material === 'spacer') return part
+  const { left, right } = wallSides(wall)
+  const [x, y, z] = part.position
+  const [width, height, depth] = part.size
+  const proud = PROUD[part.material]
+  const from = Math.min(z - depth / 2, -left - proud)
+  const to = Math.max(z + depth / 2, right + proud)
+  const middle = (from + to) / 2
+  // A mitre goes on in its own plane: its ends move with the middle they are laid out from.
+  const [start, end] = (part.slant ?? [0, 0]).map((slope) => slope * (middle - z))
+  return { ...part, size: [width + end - start, height, to - from], position: [x + (start + end) / 2, y, middle] }
+}
+
+/** A bare hole has no parts: a thin rim shows where it will be, none along the floor. */
+function rimOf(spec: OpeningSpec, flip: boolean, site: ReturnType<typeof openingSite>): OpeningPart[] {
+  const rim = openingParts({ ...spec, fill: 'glass', style: 'modern', panes: { across: 1, down: 1 } }, flip, site).filter(({ material }) => material === 'frame')
+  const isThreshold = ({ size, position }: OpeningPart) => size[0] > size[1] && position[1] - size[1] / 2 <= -spec.height / 2 + 1e-6
+  return spec.sill > 0 ? rim : rim.filter((part) => !isThreshold(part))
+}
+
+export function ghostLook({ spec, flip, depth, wall, unit, corners, cut }: GhostOf): GhostLook {
+  const site = openingSite(wall, { depth })
+  // v34: with the unit the opening has or will get, so its bars and spacers are as placed (SPEC v34 rules 5, 6, 9).
+  const own = spec.fill === 'none' ? rimOf(spec, flip, site) : openingParts(spec, flip, site, corners, unit).filter(({ material }) => material !== 'glass')
+  const plain = holePart(spec, site)
+  // At a corner it goes on to the mitre, as the rail over it does.
+  const rail = corners?.length ? own.reduce((a, b) => (b.position[1] > a.position[1] ? b : a)) : null
+  const hole: OpeningPart = rail ? { ...plain, size: [rail.size[0], plain.size[1], plain.size[2]], position: [rail.position[0], plain.position[1], plain.position[2]], slant: rail.slant } : plain
+  return cut ? { hole, parts: own } : { hole: throughWall(hole, wall), parts: own.map((part) => throughWall(part, wall)) }
+}
+
+const NO_CUTS: ReadonlyMap<Id, CornerCut[]> = new Map()
+
+/** The mitres of these openings, in the house as it is with them in it. */
+export function ghostCorners(doc: HouseDoc, openings: readonly Opening[]): ReadonlyMap<Id, CornerCut[]> {
+  const atEnd = (opening: Opening) => {
+    if (opening.fill !== 'glass' || !endsAtCorners(opening)) return false
+    const run = runOf(doc, opening)
+    const near = (end: number | undefined, side: 1 | -1) => end !== undefined && Math.abs(opening.offset + (side * opening.width) / 2 - end) <= 2 * SAME
+    return near(run[0]?.from, -1) || near(run.at(-1)?.to, 1)
+  }
+  // Every corner window of the house is read for it: only where there can be one.
+  if (!openings.some(atEnd)) return NO_CUTS
+  return cornerCuts({ ...doc, openings: { ...doc.openings, ...Object.fromEntries(openings.map((opening) => [opening.id, opening])) } })
+}

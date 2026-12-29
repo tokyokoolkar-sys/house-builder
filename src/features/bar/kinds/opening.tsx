@@ -24,7 +24,7 @@ function refusedLooks(doc: HouseDoc, id: Id): { looks: readonly string[]; says: 
   if (!now) return null
   const reasons = new Map<string, { look: OpeningLook; name: string }[]>()
   for (const { look, name } of picturesFor(partOfLook(now))) {
-    const [reason] = look === now ? [] : openingsAs(doc, [id], (own) => pictured(doc, own, look)).refused
+    const reason = look === now ? undefined : openingsAs(doc, [id], (own) => pictured(doc, own, look)).refused.get(id)
     if (reason) reasons.set(reason, [...(reasons.get(reason) ?? []), { look, name }])
   }
   if (reasons.size === 0) return null

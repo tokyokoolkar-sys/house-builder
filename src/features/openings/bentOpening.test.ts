@@ -1,6 +1,6 @@
 // The bent parts of a glass opening on a curved wall, and the rules and presets around them.
 import { describe, expect, it } from 'vitest'
-import { OPENING_END_MARGIN, OPENING_PRESETS, OPENING_PRESETS_LIST, WALL_THICKNESS } from '../../core/constants'
+import { OPENING_END_MARGIN, OPENING_PRESETS, WALL_THICKNESS } from '../../core/constants'
 import { emptyDoc } from '../../core/doc'
 import type { HouseDoc, OpeningSpec, Wall } from '../../core/types'
 import { arcOf } from '../walls/arc'
@@ -37,7 +37,6 @@ const radiiOf = (wall: Wall, positions: number[]) => {
 
 describe('the glassWall preset', () => {
   it('is a modern glass wall, 3 m wide, 3 panes across, sill 0', () => {
-    expect(OPENING_PRESETS_LIST).toContain('glassWall')
     expect(OPENING_PRESETS.glassWall).toMatchObject({ fill: 'glass', style: 'modern', sill: 0, width: 3, panes: { across: 3, down: 1 } })
     expect(OPENING_PRESETS.glassWall.height).toBe(2.6)
   })

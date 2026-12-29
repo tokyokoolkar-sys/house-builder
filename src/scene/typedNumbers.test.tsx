@@ -21,8 +21,9 @@ import { VoidSideArrows } from '../features/voids/VoidSideArrows'
 import { docWith } from '../features/walls/testDocs'
 import { mountScene, type Rig } from '../features/walls/testRig'
 import { WallArrows } from '../features/walls/WallArrows'
-import { numberOf } from './arrowTestKit'
-import { useNumbers } from './handleNumbers'
+import { dragArrow, numberOf, sideView } from './arrowTestKit'
+import { endTypingBy, useNumbers } from './handleNumbers'
+import { NumberTracker } from './NumberTracker'
 
 vi.mock('@react-three/drei', () => ({ Html: () => null, Line: () => null, Edges: () => null }))
 
@@ -85,6 +86,25 @@ it('a wall tied to the top of a storey says so', async () => {
   house.walls.w.heightTo = 'up'
   await open(house, { kind: 'wall', id: 'w' }, <WallArrows />)
   expect(says('height')).toMatch(/ top, 5\.7 m$/)
+})
+
+it('a press on a handle keeps what is being typed, however far that moves it, and pulls on from there', async () => {
+  await open(
+    docWith({ w: [-3, 0, 3, 0] }),
+    { kind: 'wall', id: 'w' },
+    <>
+      <WallArrows />
+      <NumberTracker />
+    </>,
+  )
+  sideView(rig!)
+  await rig!.frame()
+  // As the open field does at a press on the house.
+  endTypingBy(() => numberOf('height').ask(1.5))
+  await dragArrow(rig!, 'height', [[0, 1, 0]])
+  await rig!.frame()
+  expect(numberOf('height').props.value()).toBeCloseTo(2.5, 1)
+  expect(commits()).toBe(2)
 })
 
 describe('a floor', () => {
@@ -236,10 +256,25 @@ describe('a door or window', () => {
       expect(toasts()).toEqual([expect.stringMatching(/^1 of 3 stays as it was: Doors are/)])
     })
 
-    it('a door has no height above the floor, and stays on it', async () => {
+    it('a door has no height above the floor: it stays on it, and that is said', async () => {
       await type('sill', 0.6)
       expect(all('sill')).toEqual([0.6, 0.6, 0])
-      expect(toasts()).toEqual([])
+      expect(toasts()).toEqual(['1 of 3 stays as it was: Doors stand on the floor'])
+    })
+
+    it('one that the last has already is given to the others', async () => {
+      await type('resize-end', 1.2)
+      expect(all('width')).toEqual([1.2, 1.2, 1.2])
+      await type('head', 1)
+      expect(all('height')).toEqual([1, 1, 2.1])
+      expect(commits()).toBe(2)
+    })
+
+    it('where they are refused for different reasons, that of the one it stands on is given', async () => {
+      await type('head', 12)
+      expect(all('height')).toEqual([1, 1.5, 2.1])
+      // The door, selected first, has a reason of its own.
+      expect(toasts()).toEqual([expect.stringMatching(/^3 of 3 stay as they were: (?!Doors)/)])
     })
   })
 

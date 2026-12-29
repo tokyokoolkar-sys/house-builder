@@ -146,12 +146,5 @@ export function bentOpeningParts(
   })
 }
 
-/** The whole opening as one bent box, frame depth through the wall: what the ghost shades. */
-export function bentVolume(
-  along: Wall | Line,
-  { width, height }: Pick<OpeningSpec, 'width' | 'height'>,
-  offset: number,
-  site: OpeningSite = DEFAULT_SITE,
-): BentPart {
-  return sweep(lineOf(along), { material: 'glass', size: [width, height, site.frameDepth], position: [0, 0, site.frameZ], castShadow: false }, offset)
-}
+/** v57: parts as they are laid out on a straight wall, bent along the line: a ghost's. */
+export const bentParts = (line: Line, parts: readonly OpeningPart[], offset: number): BentPart[] => parts.map((part) => sweep(line, part, offset))
