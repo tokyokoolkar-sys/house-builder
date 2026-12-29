@@ -175,6 +175,8 @@ export interface PartRecord {
     remove?: (look: string) => void
     /** a hook: the one in the hand; null for none */
     useLook: () => string | null
+    /** a hook: those that cannot be placed as the house is now, and the line that says why */
+    useRefused?: () => { looks: readonly string[]; says: string } | null
     /** puts it in the hand, where the part is by then; its tool too, for a part with several */
     pick: (look: string) => void
     /** the small buttons; the first is lit whenever the part is taken anew */

@@ -28,11 +28,8 @@ type KeyPress = Pick<
 function handKey(key: string, inHand = useBar.getState().part): boolean {
   const part = partForKey(key, inHand)
   if (part) takePart(part)
-  else if (key === '1') {
-    // A copy that waits to be placed is in the hand too.
-    cancelPlacing()
-    emptyHand()
-  } else return false
+  else if (key === '1') emptyHand()
+  else return false
   return true
 }
 
@@ -178,9 +175,9 @@ function editEscape(): void {
   if (!emitToolKey('Escape')) useUI.getState().setEditing(false)
 }
 
-/** R turns the selection right a quarter, Shift+R left (SPEC v9 Q8); nothing when it cannot turn. */
+/** R turns the selection right a quarter, Shift+R left (SPEC v9 Q8); nothing when it cannot turn. v57: what waits to be placed goes before it. */
 function turnKey(shift: boolean): void {
-  if (usePlacing.getState().placing || !canTurnSelection()) return
+  if (!usePlacing.getState().placing && !canTurnSelection()) return
   turnSelection(shift ? 'left' : 'right')
 }
 
@@ -283,7 +280,7 @@ export function handleKeyDown(event: KeyPress): void {
       break
     case 'r':
       // The select tool's R is its own; the other tools hear theirs (the opening tool's flip, the roof tool's ridge).
-      if (ui.tool === 'select' && ui.selected.length > 0) turnKey(event.shiftKey)
+      if (ui.tool === 'select' && (ui.selected.length > 0 || usePlacing.getState().placing)) turnKey(event.shiftKey)
       else emitToolKey('R')
       break
     case 'Backspace':

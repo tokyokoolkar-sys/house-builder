@@ -2,17 +2,19 @@
 // ghost and lands on a click. Also adding a point by double-click (Q19).
 // Both listen to the DOM, not to meshes: walls and openings stop their own events, and a click that
 // places a group must never reach them.
+import { Html } from '@react-three/drei'
 import { useThree } from '@react-three/fiber'
 import { useEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import { insertClip, type Placement } from '../core/group'
 import { cancelPlacing, clipCentre, commitClip, usePlacing, type Placing } from '../core/groupActions'
-import { levelBase } from '../core/levels'
+import { levelBase, useActiveLevel } from '../core/levels'
 import { fineHeld } from '../core/noSnap'
 import { useHouse } from '../core/store'
 import { useUI } from '../core/ui'
+import { LABEL_LIFT, labelStyle } from '../features/walls/label'
 import { GroupGhost } from './GroupGhost'
 import { doubleClick, type FirstPress } from './placing/doubleClick'
-import { groupOffset } from './placing/offset'
+import { groupOffset, placedBy } from './placing/offset'
 import { planPoint, rayAt } from './placing/ray'
 import { clickSlop, doubleTap, fromFinger, isTouch, tapAllowed } from '../core/pointer'
 
@@ -23,9 +25,10 @@ interface Pointer {
 }
 
 function PlacingGhost({ placing, last }: { placing: Placing; last: RefObject<Pointer | null> }) {
-  const { clip, verb, levels } = placing
+  const { clip, verb, levels, turns = 0 } = placing
   const get = useThree((s) => s.get)
   const doc = useHouse((s) => s.doc)
+  const active = useActiveLevel()
   const centre = useMemo(() => clipCentre(clip), [clip])
   const [offset, setOffset] = useState<{ x: number; z: number } | null>(null)
 
@@ -48,7 +51,7 @@ function PlacingGhost({ placing, last }: { placing: Placing; last: RefObject<Poi
     let down: Pointer | null = null
     const place = (pointer: Pointer) => {
       const at = offsetAt(pointer)
-      if (at && commitClip(verb, clip, { centre: { x: 0, z: 0 }, offset: at }, { freshIds: true, levels })) cancelPlacing()
+      if (at && commitClip(verb, clip, placedBy(centre, turns, at), { freshIds: true, levels })) cancelPlacing()
     }
     const onEvent = (event: MouseEvent) => {
       if (event.type === 'pointermove') {
@@ -79,13 +82,23 @@ function PlacingGhost({ placing, last }: { placing: Placing; last: RefObject<Poi
     return () => {
       for (const type of types) window.removeEventListener(type, onEvent, true)
     }
-  }, [get, clip, verb, levels, centre, last])
+  }, [get, clip, verb, levels, turns, centre, last])
 
-  const placement = useMemo<Placement | null>(() => offset && { centre: { x: 0, z: 0 }, offset }, [offset])
+  const placement = useMemo<Placement | null>(() => offset && placedBy(centre, turns, offset), [centre, turns, offset])
   const landing = useMemo(() => placement && insertClip(doc, clip, placement, { freshIds: true, levels }), [doc, clip, placement, levels])
   if (!placement || !landing) return null
   const landed = 'doc' in landing ? landing : undefined
-  return <GroupGhost clip={clip} placement={placement} levels={levels} invalid={!landed} landed={landed} />
+  return (
+    <>
+      <GroupGhost clip={clip} placement={placement} levels={levels} invalid={!landed} landed={landed} itself />
+      {/* Red says that it cannot go there, and this why. zIndexRange keeps it under the HUD. */}
+      {'error' in landing ? (
+        <Html position={[centre.x + offset!.x, levelBase(doc, active.id) + active.height + LABEL_LIFT, centre.z + offset!.z]} center zIndexRange={[0, 0]} style={labelStyle}>
+          {landing.error}
+        </Html>
+      ) : null}
+    </>
+  )
 }
 
 export function PlacingLayer() {

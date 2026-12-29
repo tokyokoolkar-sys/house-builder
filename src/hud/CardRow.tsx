@@ -1,7 +1,7 @@
 // The row every selected object's card and the group card start with (SPEC v9 Q8), and v12's Repeat and Save as
 // part (SPEC v12 rules 1, 5), which a room's card shows alone.
 import { useMemo, useState, type KeyboardEvent } from 'react'
-import { canTurn, goWithWalls } from '../core/groupActions'
+import { canTurn, goWithWalls, WITH_THEIR_WALL } from '../core/groupActions'
 import { useHouse } from '../core/store'
 import { useUI } from '../core/ui'
 import { setMore, useBar } from '../features/bar/barState'
@@ -60,7 +60,7 @@ function KeepRow() {
         <button type="button" className="option-button" title={problem ?? 'Repeat it in a row or a grid'} disabled={problem !== null} onClick={repeat}>
           Repeat
         </button>
-        <button type="button" className="option-button" title={kept ? 'Keep it in this browser, to place again in any house' : 'Doors and windows go with their wall'} disabled={!kept} aria-expanded={naming} onClick={() => setNaming(!naming)}>
+        <button type="button" className="option-button" title={kept ? 'Keep it in this browser, to place again in any house' : WITH_THEIR_WALL} disabled={!kept} aria-expanded={naming} onClick={() => setNaming(!naming)}>
           Save as part
         </button>
       </div>

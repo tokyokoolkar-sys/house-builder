@@ -41,6 +41,9 @@ afterEach(() => {
   useMeasureStore.getState().clear()
 })
 
+/** Saved is there only with a saved part (settingsOfSaved.test). */
+const NAMES = ROW.filter(({ id }) => id !== 'saved')
+
 describe('the row', () => {
   it('has the parts of a house in words, in their order, each with its key in its title', () => {
     const html = markup(<Toolbar />)
@@ -51,7 +54,7 @@ describe('the row', () => {
   })
 
   it('a press takes the part and lights its name alone', () => {
-    for (const { id, name, tool } of ROW) {
+    for (const { id, name, tool } of NAMES) {
       pressName(id, 1)
       // Garden's is that of its last picture.
       expect([lit(), ui().tool]).toEqual([[name], partRecord(id)?.tool?.() ?? tool])
@@ -116,7 +119,7 @@ describe('the keys', () => {
   })
 
   it('Esc empties the hand of any part, once its tool has nothing begun to give up', () => {
-    for (const { id } of ROW) {
+    for (const { id } of NAMES) {
       takePart(id)
       let begun = true
       const off = subscribeToolKey('Escape', () => begun && !(begun = false))
@@ -285,11 +288,12 @@ describe('where there is no strip', () => {
   it('what waits to be placed is said there, with the only way out a finger has', () => {
     usePlacing.setState({ placing: {} as never })
     expect(below()).toContain('Click to place')
-    expect(names(below())).toEqual(['Cancel placing'])
+    // A finger has neither R nor Esc.
+    expect(names(below())).toEqual(['Turn', 'Cancel placing'])
     // The bar of what is selected has its Cancel.
     ui().setSelection({ kind: 'stair', id: 's' })
     expect(below()).toContain('Click to place')
-    expect(names(below())).toEqual([])
+    expect(names(below())).toEqual(['Turn'])
     expect(names(markup(<SelectionBar />))).toContain('Cancel placing')
     usePlacing.setState({ placing: null })
   })

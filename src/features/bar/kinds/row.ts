@@ -16,7 +16,9 @@ const NAMES = [
   { id: 'paint', name: 'Paint', key: '7', tool: 'paint' },
   { id: 'garden', name: 'Garden', key: 'o', tool: 'site' },
   { id: 'shape', name: 'Shape', key: '0', tool: 'shape' },
-] as const satisfies readonly { id: string; name: string; key: string; tool: ToolId }[]
+  // It has no key, and is there while this browser has a saved part. What it holds waits under an empty hand's tool.
+  { id: 'saved', name: 'Saved', tool: 'select' },
+] as const satisfies readonly { id: string; name: string; key?: string; tool: ToolId }[]
 
 /** What the hand can hold: a name of the row, or Measure, which stands in the top bar. */
 export type PartId = (typeof NAMES)[number]['id'] | 'measure'
@@ -25,7 +27,7 @@ export interface PartName {
   id: PartId
   name: string
   /** the key that takes it, as `event.key` in lower case */
-  key: string
+  key?: string
   tool: ToolId
 }
 

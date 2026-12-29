@@ -2,6 +2,7 @@
 import { useEffect, useRef, type ReactNode } from 'react'
 import { cancelPlacing, usePlacing } from '../../core/groupActions'
 import { useEditing, useUI } from '../../core/ui'
+import { TURN_BUTTON } from '../../hud/draftKeys'
 import { measured } from './barLayout'
 import { useBar } from './barStore'
 import { KeyButtons } from './KeyButtons'
@@ -23,6 +24,9 @@ function Line({ says, children }: { says: string | null; children?: ReactNode })
 const useNothing = () => null
 const NO_KEYS: readonly KeyFor[] = []
 const useNoKeys = () => NO_KEYS
+/** A finger has no R (SPEC v57 rule 12). */
+const TURN: readonly KeyFor[] = [TURN_BUTTON]
+const useTurn = () => TURN
 
 /** Of the part in the hand: how to use it, only when there is something to say, and what a finger needs. */
 function PartLine({ part: { useLine = useNothing, useKeys = useNoKeys } }: { part: PartRecord }) {
@@ -42,6 +46,7 @@ export function HandLine() {
   if (placing)
     return (
       <Line says="Click to place">
+        <KeyButtons useKeys={useTurn} />
         {selected ? null : (
           <button type="button" className="bar-button" aria-label="Cancel placing" title="Cancel placing (Esc)" onClick={() => cancelPlacing()}>
             Cancel

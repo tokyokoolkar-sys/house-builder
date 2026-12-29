@@ -1,7 +1,7 @@
 // v55 (SPEC v55 rule 36): the bar beside what is selected, one thing or (SPEC v57 rule 24) several of one kind: what it is, what can
 // be done with it, and what it says. What a kind has of its own is in its record (kinds). BarTracker keeps it beside its thing.
 import { useEffect, useMemo, useRef, type ReactNode } from 'react'
-import { usePlacing, cancelPlacing, canTurn, goWithWalls, mirrorGroup, turnSelection } from '../../core/groupActions'
+import { usePlacing, cancelPlacing, canTurn, goWithWalls, mirrorGroup, turnSelection, WITH_THEIR_WALL } from '../../core/groupActions'
 import { duplicate } from '../../core/clipboard'
 import { useHouse } from '../../core/store'
 import { useEditing, useUI } from '../../core/ui'
@@ -58,14 +58,13 @@ function DeleteButton({ says = 'Delete', disabled, onClick }: { says?: string; d
   )
 }
 
-const WITH_THEIR_WALL = 'doors and windows go with their wall'
-
 /** The first card rows of every other thing (hud/CardRow), as icons. */
 function Actions({ turns, several }: { turns: boolean; several: boolean }) {
   const doc = useHouse((s) => s.doc)
   const selected = useUI((s) => s.selected)
   // What follows another turns with it.
-  const turnable = useMemo(() => canTurn(doc, selected), [doc, selected])
+  const waits = usePlacing((s) => s.placing !== null)
+  const turnable = useMemo(() => waits || canTurn(doc, selected), [waits, doc, selected])
   // One alone goes into the hand of its own tool.
   const never = goWithWalls(selected) ? WITH_THEIR_WALL : undefined
   const hidden = selected.length > 0 && selected.every((one) => selectionHidden(one))

@@ -1,6 +1,7 @@
 // v55 (SPEC v55 rules 36 to 40 and 51): what opens and closes the bar's lists, the strip and More (barState). Where the bar stands is
 // not here: that never draws anything anew (barLayout, BarTracker).
 import { recordsOf } from '../../core/collections'
+import { cancelPlacing, usePlacing } from '../../core/groupActions'
 import { useHouse } from '../../core/store'
 import type { HouseDoc, Id, Selection, ToolId } from '../../core/types'
 import { useUI } from '../../core/ui'
@@ -34,7 +35,8 @@ function partOf(tool: ToolId): PartId | null {
   const guest = KINDS.flatMap(({ parts }) => parts ?? []).find(({ tools, holds }) => tools?.includes(tool) && holds?.())
   if (guest) return guest.id
   const own = namesOfTool(tool).map(({ id }) => id)
-  return own.find((id) => lays(id, tool)) ?? own[0] ?? null
+  // The empty hand's tool is nobody's but while something waits under it.
+  return own.find((id) => lays(id, tool)) ?? (tool === 'select' ? null : (own[0] ?? null))
 }
 
 /** What there was of its kinds when a part was taken: anything else of them was placed since. */
@@ -67,10 +69,16 @@ export function takePart(id: PartId): void {
   }
   hold(id)
   useUI.getState().setTool(record?.tool?.() ?? nameOf(id).tool)
+  // Nothing of it could be taken: its strip is there to say so, and the hand is empty.
+  if (partOf(useUI.getState().tool) !== id) useBar.setState({ part: null, choice: null })
 }
 
 /** The keys 1 and Esc, and a press on the lit name: from then on the mouse selects (SPEC v57 rules 3 and 5). */
-export const emptyHand = (): void => useUI.getState().setTool('select')
+export const emptyHand = (): void => {
+  // What waits to be placed is in the hand too.
+  cancelPlacing()
+  useUI.getState().setTool('select')
+}
 
 /**
  * A press on a name of the row. On the one in the hand it brings back a strip that was closed; with nothing to bring back it empties
@@ -129,6 +137,15 @@ function partedSince(doc: HouseDoc): boolean {
   const { selection, selected } = useUI.getState()
   return (barThingOf(doc, selection, selected)?.ids === undefined) !== (barThing()?.ids === undefined)
 }
+
+// A saved part is in the hand while it waits, under the tool the hand had before.
+usePlacing.subscribe(() => {
+  const { tool, viewing } = useUI.getState()
+  const part = partOf(tool)
+  if (viewing !== null || part === useBar.getState().part) return
+  if (part) hold(part)
+  else useBar.setState({ part, choice: null })
+})
 
 // What the bar opened is closed with it, whatever took it away (Unlink, an undo), and a list with its button: both would come
 // back open with the next one, and until then Esc would seem to do nothing.
