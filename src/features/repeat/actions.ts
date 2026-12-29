@@ -2,6 +2,7 @@
 import { carrierOf } from '../../core/carrier'
 import { copiedJoins, extractGroup, insertClip, IDENTITY, withJoin, type Clip } from '../../core/group'
 import { clipPoints } from '../../core/groupActions'
+import { listOf, reasonOf, refusedText, type Ids } from '../../core/editEach'
 import { useHouse } from '../../core/store'
 import type { Column, FreeShape, HouseDoc, Id, Opening, Repeat, RepeatMember, Selection, Step3 } from '../../core/types'
 import { useUI } from '../../core/ui'
@@ -89,14 +90,11 @@ export const ACROSS_COUNT_DEFAULT = 2
 
 export type RepeatPatch = Partial<Pick<Repeat, 'along' | 'count' | 'across' | 'acrossCount'>>
 
-/**
- * The repeat's change as one commit; none when nothing changes. A count is held to its caps, with a toast saying
- * which (SPEC v12 rules 2, 3). `across: null` switches the grid off; an `across` on a row switches it on.
- */
-export function editRepeat(id: Id, patch: Omit<RepeatPatch, 'across'> & { across?: Step3 | null }): void {
-  const house = useHouse.getState()
-  const current = house.doc.repeats[id]
-  if (!current) return
+/** What to change of a repeat; `across: null` switches the grid off, an `across` on a row switches it on. */
+type Asked = Omit<RepeatPatch, 'across'> & { across?: Step3 | null }
+
+/** The repeat as asked, held to its caps, and which of them held it (SPEC v12 rules 2, 3). */
+function edited(doc: HouseDoc, current: Repeat, patch: Asked): { next: Repeat; why?: string } {
   const next: Repeat = structuredClone(current)
   if (patch.along) next.along = patch.along
   if (patch.count !== undefined) next.count = Math.max(1, Math.round(patch.count))
@@ -108,29 +106,50 @@ export function editRepeat(id: Id, patch: Omit<RepeatPatch, 'across'> & { across
     next.across = patch.across
   }
   if (patch.acrossCount !== undefined && next.across) next.acrossCount = Math.max(1, Math.round(patch.acrossCount))
+  let held: string | undefined
   // The count just changed gives way first; then the other, should the pair still be too many.
   const order: ('count' | 'acrossCount')[] = patch.count !== undefined ? ['count', 'acrossCount'] : ['acrossCount', 'count']
   for (const which of order) {
     if (which === 'acrossCount' && !next.across) continue
-    const { max, why } = countLimit(house.doc, next, which)
+    const { max, why } = countLimit(doc, next, which)
     if (next[which]! > max) {
       next[which] = max
-      useUI.getState().toast(why)
+      held = why
     }
   }
-  if (JSON.stringify(next) === JSON.stringify(current)) return
-  const label = Object.keys(patch).length === 1 && patch.count !== undefined ? 'Repeat count' : 'Edit repeat'
-  house.commit(label, (draft) => void (draft.repeats[id] = next))
+  return { next, why: held }
+}
+
+/**
+ * The repeat's change as one commit; none when nothing changes. A count is held to its caps, with a toast saying which. v57 (SPEC v57
+ * rule 25): and of several, each by its own where `patch` asks, the caps being those of the house as the ones before it left it.
+ */
+export function editRepeat(ids: Ids, patch: Asked | ((own: Repeat) => Asked)): void {
+  const house = useHouse.getState()
+  let doc = house.doc
+  let label = 'Edit repeat'
+  let held: string | undefined
+  for (const id of listOf(ids)) {
+    if (!Object.hasOwn(doc.repeats, id)) continue
+    const current = doc.repeats[id]
+    const asked = typeof patch === 'function' ? patch(current) : patch
+    const { next, why } = edited(doc, current, asked)
+    held ??= why
+    if (Object.keys(asked).length === 1 && asked.count !== undefined) label = 'Repeat count'
+    if (JSON.stringify(next) !== JSON.stringify(current)) doc = { ...doc, repeats: { ...doc.repeats, [id]: next } }
+  }
+  if (held) useUI.getState().toast(held)
+  if (doc !== house.doc) house.commit(label, (draft) => void (draft.repeats = doc.repeats))
 }
 
 /** "Edit original": selects the members, so they can be edited as usual (SPEC v12 rule 3). */
-export function editOriginal(id: Id): void {
-  const repeat = useHouse.getState().doc.repeats[id]
-  if (!repeat) return
+export function editOriginal(ids: Ids): void {
+  const { doc } = useHouse.getState()
+  const members = listOf(ids).flatMap((id) => (Object.hasOwn(doc.repeats, id) ? memberSelections(doc.repeats[id]) : []))
+  if (members.length === 0) return
   // Set directly: the selection's lift would pick the repeat again for its members. A locked member is left out, as the
   // selection filter would leave it out (SPEC v14 rule 2, rule 4).
-  const doc = useHouse.getState().doc
-  const selected = memberSelections(repeat).filter((one) => {
+  const selected = members.filter((one) => {
     const thing = (recordsOf(doc, one.kind) as Record<Id, { id: Id }>)[one.id]
     return !thing || !isLocked(doc, one.kind as VisKind, thing)
   })
@@ -142,17 +161,36 @@ const moved = (p: { x: number; z: number }, s: Step3) => ({ x: Math.round((p.x +
 /**
  * Break apart (SPEC v12 rule 3): every copy becomes a stored object with a new id (walls with their openings and
  * attached shapes), put in as a paste is, and the repeat goes. One commit "Break apart"; refused with a toast above
- * 2,000 objects or when the copies cannot stand where they are.
+ * 2,000 objects or when the copies cannot stand where they are. v57 (SPEC v57 rule 26): of several, those that can.
  */
-export function breakApart(id: Id): boolean {
+export function breakApart(ids: Ids): boolean {
   const house = useHouse.getState()
-  const { doc } = house
-  const repeat = doc.repeats[id]
-  if (!repeat) return false
-  const toast = useUI.getState().toast
+  const all = listOf(ids).filter((id) => Object.hasOwn(house.doc.repeats, id))
+  const refused = new Map<Id, string>()
+  const selected: Selection[] = []
+  let doc = house.doc
+  for (const id of all) {
+    const broken = brokenApart(doc, doc.repeats[id])
+    if (typeof broken === 'string') {
+      refused.set(id, broken)
+      selected.push({ kind: 'repeat', id })
+    } else {
+      doc = broken.doc
+      selected.push(...broken.selected)
+    }
+  }
+  if (refused.size > 0) useUI.getState().toast(refusedText([...refused.values()], all.length, reasonOf(refused, all)))
+  if (doc === house.doc) return false
+  house.commit('Break apart', (draft) => void Object.assign(draft, doc))
+  useUI.getState().setSelected(selected)
+  return true
+}
+
+/** The house with the repeat's copies as objects of their own, and all it was; or why they cannot be. */
+function brokenApart(doc: HouseDoc, repeat: Repeat): { doc: HouseDoc; selected: Selection[] } | string {
+  const { id } = repeat
   if (copyCells(repeat).length * objectsPerCell(doc, repeat) > BREAK_APART_MAX) {
-    toast(`Break apart would make more than ${BREAK_APART_MAX.toLocaleString('en-GB')} objects`)
-    return false
+    return `Break apart would make more than ${BREAK_APART_MAX.toLocaleString('en-GB')} objects`
   }
   const view = expandRepeats({ ...doc, repeats: { [id]: repeat } })
   const ours = (key: Id) => virtualOf(key)?.repeatId === id
@@ -224,11 +262,8 @@ export function breakApart(id: Id): boolean {
   const result = insertClip({ ...doc, repeats: Object.fromEntries(Object.entries(doc.repeats).filter(([key]) => key !== id)) }, clip, IDENTITY)
   if ('error' in result) {
     // A copy straight above its member lands on the member's wall line, which the wall tool calls "already here" (rule 20).
-    toast(result.error === ALREADY && straightUp(repeat) ? STACKED_COPIES : result.error)
-    return false
+    return result.error === ALREADY && straightUp(repeat) ? STACKED_COPIES : result.error
   }
   for (const o of onStored) result.doc.openings[o.id] = o
-  house.commit('Break apart', (draft) => void Object.assign(draft, result.doc))
-  useUI.getState().setSelected([...memberSelections(repeat), ...result.selected, ...onStored.map((o): Selection => ({ kind: 'opening', id: o.id }))])
-  return true
+  return { doc: result.doc, selected: [...memberSelections(repeat), ...result.selected, ...onStored.map((o): Selection => ({ kind: 'opening', id: o.id }))] }
 }

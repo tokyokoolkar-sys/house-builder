@@ -4,9 +4,8 @@ import { arcLength, pointAt } from '../features/walls/arc'
 import { floorOutline } from '../features/floors/floorOutline'
 import { pointInPolygon } from './geometry'
 import { bottomOf, levelHeight, stairClimb, wallBaseMax, wallTop } from './levels'
-import { useHouse } from './store'
+import { editEach, given, type Given, type Ids } from './editEach'
 import type { Column, FloorShape, HouseDoc, Id, Selection, Stair, Vec2, Wall } from './types'
-import { useUI } from './ui'
 import { standingOf } from '../features/openings/runs'
 import { brokenText, newlyBroken } from '../features/openings/stand'
 
@@ -15,6 +14,7 @@ const tidy = (metres: number) => Math.round(metres * 1e6) / 1e6 + 0
 /** the steps of "Stands at" */
 export const BASE_STEP = 0.05
 export const WALL_NEEDS_HEIGHT = 'A wall needs height'
+export const NO_COLUMN_ROOM = 'No room for the column under the ceiling'
 
 /** The plan point that decides what an object stands on: a wall's middle, a column's centre, a stair's foot. */
 export function footOf(kind: 'wall' | 'column' | 'stair', thing: Wall | Column | Stair): Vec2 {
@@ -159,7 +159,7 @@ export function baseProblem(doc: HouseDoc, kind: 'wall' | 'column', id: Id, base
     return broken ? brokenText(after, broken) : null
   }
   const column = doc.columns[id]
-  if (column && base > 0 && columnRoom(doc, column, base) < COLUMN_HEIGHT_MIN - 1e-9) return 'No room for the column under the ceiling'
+  if (column && base > 0 && columnRoom(doc, column, base) < COLUMN_HEIGHT_MIN - 1e-9) return NO_COLUMN_ROOM
   return null
 }
 
@@ -175,22 +175,19 @@ export const clampBase = (base: number, max: number = PLATFORM_HEIGHT_MAX): numb
  * Refused, with a toast, for a wall whose bottom would reach its top. A column on a platform is shortened to fit
  * under its level's top. False when nothing changed.
  */
-export function setBase(kind: 'wall' | 'column', id: Id, base: number): boolean {
-  const { doc, commit } = useHouse.getState()
-  const thing = kind === 'wall' ? doc.walls[id] : doc.columns[id]
-  if (!thing) return false
-  const next = clampBase(base, kind === 'wall' ? wallBaseMax(doc, thing as Wall) : PLATFORM_HEIGHT_MAX)
-  if (next === bottomOf(thing)) return false
-  const problem = baseProblem(doc, kind, id, next)
-  if (problem) {
-    useUI.getState().toast(problem)
-    return false
+export function setBase(kind: 'wall' | 'column', ids: Ids, base: Given<number>): boolean {
+  const set = <T extends Wall | Column>(own: T, doc: HouseDoc, max: number, put: (moved: T, to: number) => void): T | string => {
+    const next = clampBase(given(base, bottomOf(own)), max)
+    if (next === bottomOf(own)) return own
+    const problem = baseProblem(doc, kind, own.id, next)
+    if (problem) return problem
+    const moved = { ...own }
+    put(moved, next)
+    return moved
   }
-  commit('Stands at', (draft) => {
-    if (kind === 'wall') putBase(draft.walls[id], next)
-    else liftColumn(draft, draft.columns[id], next, 0)
-  })
-  return true
+  return kind === 'wall'
+    ? editEach('Stands at', 'wall', ids, (own, doc) => set(own, doc, wallBaseMax(doc, own), putBase)).length > 0
+    : editEach('Stands at', 'column', ids, (own, doc) => set(own, doc, PLATFORM_HEIGHT_MAX, (moved, to) => void liftColumn(doc, moved, to, 0))).length > 0
 }
 
 /**

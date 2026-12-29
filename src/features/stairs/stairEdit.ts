@@ -10,7 +10,7 @@ import { stairLookOf, type StairLook } from '../bar/pictures'
 import { withStanding } from './landing'
 import { STAIR_REFUSED, stairProblem } from './stairRules'
 import { rememberStair } from './stairSettings'
-import { highestClimb, STAIR_NO_FOOTING, withClimb, withHeadKept } from './stairShape'
+import { AT_ONCE, highestClimb, STAIR_NO_FOOTING, withClimb, withHeadKept, widening, type StairEnd } from './stairShape'
 
 /** Commits a stair as it now is. v55 (SPEC v55 rule 35): the tool's next stair takes after it. */
 function save(label: string, stair: Stair): void {
@@ -30,11 +30,6 @@ export function placeStair(choices: Omit<Stair, 'id'>): Id | null {
   return stair.id
 }
 
-/** v55: the release of a stair's arrow: the stair as it was shown, which fits (stairShape). */
-export function saveShaped(stair: Stair): void {
-  if (JSON.stringify(stair) !== JSON.stringify(useHouse.getState().doc.stairs[stair.id])) save('Edit stair', stair)
-}
-
 const same = (a: Stair, b: Stair) => JSON.stringify(a) === JSON.stringify(b)
 
 /** v57: one commit that changes each of these stairs, or says why not; the tool's next stair takes after the last of them. */
@@ -42,6 +37,19 @@ function edit(label: string, ids: Ids, to: (stair: Stair, doc: HouseDoc) => Stai
   const last = editEach(label, 'stair', ids, to).at(-1)
   if (last) rememberStair(last)
 }
+
+/** v55: the release of a stair's arrow: the stair as it was shown, which fits (stairShape); v57: and those selected with it, the held one last. */
+export function saveShaped(...shown: readonly Stair[]): void {
+  const now = new Map(shown.map((stair) => [stair.id, stair]))
+  edit('Edit stair', [...now.keys()], ({ id }) => now.get(id)!)
+}
+
+/** v57 (SPEC v57 rule 26): a width typed for several: each has it where a pull at that side would, or stays as it was. */
+export const editStairSide = (ids: Ids, end: StairEnd, side: Side, width: number): void =>
+  edit('Edit stair', ids, (stair, doc) => {
+    const { stair: next, stopped } = widening(doc, stair, end, side)(width, AT_ONCE)
+    return stopped ?? next
+  })
 
 /** The stair as it would be, or why it was not changed. v55: one with `bends` can be refused for its own shape, so it is told which rule. */
 function allowed(doc: HouseDoc, current: Stair, next: Stair): Stair | string {

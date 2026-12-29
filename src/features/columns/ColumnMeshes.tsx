@@ -11,7 +11,7 @@ import { useUI } from '../../core/ui'
 import { surfaceMaterial } from '../finishes/materials'
 import { axialRoundUVs, metricUVs } from '../finishes/uv'
 import { clearSnapMark, eventSnapRadius } from '../snapping'
-import { beginColumnDrag, endColumnDrag, pastClickSlop, updateColumnDrag, useColumnDrag } from './columnDrag'
+import { beginColumnDrag, endColumnDrag, pastClickSlop, updateColumnDrag, useColumnDrag, drawnColumn } from './columnDrag'
 import { snapColumnPoint, visibleHeight } from './columnRules'
 import { pickData } from '../../core/pick'
 import { useIsHidden } from '../../core/visibility'
@@ -40,7 +40,7 @@ export function ColumnGeometry({ section, width, height }: { section: ColumnSect
 
 function ColumnMesh({ column }: { column: Column }) {
   // While the column is dragged, it is drawn where the drag has it.
-  const drawn = useColumnDrag((s) => (s.drag?.id === column.id ? s.drag.column : column))
+  const drawn = useColumnDrag((s) => drawnColumn(s.drag, column))
   const cutaway = useUI((s) => s.cutaway)
   const selected = useUI((s) => s.selection?.kind === 'column' && s.selection.id === column.id)
   // A column stands on its level's floor. Any shown column answers the select tool; only the active level's are cut.

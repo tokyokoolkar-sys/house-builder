@@ -5,7 +5,7 @@ import { LOW_WALL_MIN } from '../../core/constants'
 import { distance } from '../../core/geometry'
 import { bottomOf, levelBase, levelHeight, levelIndex, levelName, levelTop, stackTop, wallTop } from '../../core/levels'
 import { WALL_NEEDS_HEIGHT } from '../../core/standing'
-import { listOf, refusedText, type Ids } from '../../core/editEach'
+import { listOf, reasonOf, refusedText, type Ids } from '../../core/editEach'
 import { isLocked } from '../../core/lockFlags'
 import { useHouse } from '../../core/store'
 import type { HouseDoc, Id, Opening, Vec2, Wall } from '../../core/types'
@@ -146,23 +146,23 @@ function withWallHeight(doc: HouseDoc, wall: Wall, run: readonly Wall[], heightO
 }
 
 /** Those walls given their heights in turn, each run once: the house after it, and a reason for each that stays as it was. */
-function planWallHeights(doc: HouseDoc, ids: readonly Id[], heightOf: HeightOf): { doc: HouseDoc; refused: string[] } {
-  const plan = { doc, refused: [] as string[] }
+function planWallHeights(doc: HouseDoc, ids: readonly Id[], heightOf: HeightOf): { doc: HouseDoc; refused: Map<Id, string> } {
+  const plan = { doc, refused: new Map<Id, string>() }
   const done = new Set<Id>()
   for (const id of ids) {
     if (done.has(id) || !Object.hasOwn(plan.doc.walls, id)) continue
     const run = wallRun(plan.doc, id)
     for (const piece of run) done.add(piece.id)
     const next = withWallHeight(plan.doc, plan.doc.walls[id], run, heightOf)
-    if (typeof next === 'string') plan.refused.push(...run.filter((piece) => ids.includes(piece.id)).map(() => next))
+    if (typeof next === 'string') run.forEach(({ id: piece }) => ids.includes(piece) && plan.refused.set(piece, next))
     else if (next) plan.doc = next
   }
   return plan
 }
 
-/** Why the wall (with its run) cannot be this tall, as a toast says it, or null when it can. For a drag's preview. */
-export const wallHeightProblem = (doc: HouseDoc, id: Id, height: HeightOf | number): string | null =>
-  planWallHeights(doc, [id], typeof height === 'function' ? height : () => height).refused[0] ?? null
+/** Why the walls (each with its run) cannot all be this tall, as a toast says it, or null when they can. For a drag's preview. */
+export const wallHeightProblem = (doc: HouseDoc, ids: Ids, height: HeightOf | number): string | null =>
+  reasonOf(planWallHeights(doc, listOf(ids), typeof height === 'function' ? height : () => height).refused, listOf(ids)) ?? null
 
 /**
  * Gives the walls (each with the rest of its run) this height, or v57 what it is worked out to be for each: one commit, or none when
@@ -181,5 +181,5 @@ export function setWallHeight(ids: Ids, height: HeightOf | number): void {
       // v13: a split member wall stays in its repeat.
       draft.repeats = plan.doc.repeats
     })
-  if (plan.refused.length > 0) useUI.getState().toast(refusedText(plan.refused, all.length))
+  if (plan.refused.size > 0) useUI.getState().toast(refusedText([...plan.refused.values()], all.length, reasonOf(plan.refused, all)))
 }

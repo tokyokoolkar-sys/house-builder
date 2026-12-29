@@ -15,6 +15,7 @@ import { nameOfThing, thisThing, useBarThing, type BarThing } from './barThing'
 import { thingRecord } from './kinds'
 import { everyOf, type ThingRecord } from './kinds/record'
 import { useLeaving } from './leaving'
+import { Joins } from './Joins'
 import { Look } from './Look'
 import { boundThing, thingLook, thingPictures } from './looks'
 import { MIXED } from './mixed'
@@ -39,10 +40,10 @@ function IconButton({ label, keys, pressed, disabled, onClick, children }: IconB
   )
 }
 
-/** Of one that other things make: what was set on it goes. */
-function PutBack({ thing: { id }, deletes: { says, any, run } }: { thing: BarThing; deletes: NonNullable<ThingRecord['deletes']> }) {
-  const some = useHouse((s) => any(s.doc, id))
-  return <DeleteButton says={says} disabled={!some} onClick={() => run(id)} />
+/** Of one that other things make, or several: what was set on them goes. */
+function PutBack({ thing, deletes: { says, any, run } }: { thing: BarThing; deletes: NonNullable<ThingRecord['deletes']> }) {
+  const some = useHouse((s) => everyOf(thing).some((id) => any(s.doc, id)))
+  return <DeleteButton says={says} disabled={!some} onClick={() => run(everyOf(thing))} />
 }
 
 function DeleteButton({ says = 'Delete', disabled, onClick }: { says?: string; disabled?: boolean; onClick: () => void }) {
@@ -204,6 +205,7 @@ function Bar({ thing }: { thing: BarThing }) {
             <div className="bar-icons">{deletes ? <PutBack thing={thing} deletes={deletes} /> : <DeleteButton onClick={() => void removeHeld()} />}</div>
           ) : null}
           {Also ? <Also id={thing.id} ids={thing.ids} /> : null}
+          {thing.ids ? <Joins /> : null}
           <Swatches thing={thing} />
           {/* What is only held has in More what its own kind puts there, and no more. */}
           {held && !More ? null : <MoreButton />}

@@ -6,7 +6,7 @@ import type { Glass, HouseDoc, Id, Railing, RailingKind, Vec2 } from '../../core
 import { useUI } from '../../core/ui'
 import { currentLevel } from '../../core/levels'
 import { clearPoints } from './railingDraft'
-import { heldRailingHeight } from './railingKinds'
+import { heldRailingHeight, isFence, railingMax } from './railingKinds'
 import { kindOfLook, withLook, type RailingLook } from './railingLook'
 import { FIRST_RAILING, rememberRailing, useRailingSettings, type RailingSettings } from './railingSettings'
 import { railingBaseAt, railingOf, freeEdgeRailings } from './railingPlace'
@@ -94,9 +94,13 @@ export function editRailing(ids: Ids, patch: { kind?: RailingKind; height?: Give
   })
 }
 
-/** v55 (SPEC v55 rule 47): its height as an arrow left it, one commit. */
-export const setRailingHeight = (id: Id, height: number): void =>
-  edit('Change railing height', id, (railing) => ({ ...railing, height: heldRailingHeight(height, railing.kind) }))
+/** v55 (SPEC v55 rule 47): its height as an arrow left it, v57 or as typed for several, of which one that is never so high keeps its own: one commit. */
+export const setRailingHeight = (ids: Ids, height: Given<number>): void =>
+  edit('Change railing height', ids, (railing) => {
+    const next = given(height, railing.height)
+    const max = railingMax(railing.kind)
+    return next > max + 1e-6 ? `A ${railing.kind === 'screen' ? 'screen' : isFence(railing.kind) ? 'fence' : 'railing'} is no higher than ${max.toFixed(2)} m` : { ...railing, height: heldRailingHeight(next, railing.kind) }
+  })
 
 /** The glass of a selected glass railing (SPEC v21 rule U2): one commit, "Glass", or none when it is the same. */
 export function editRailingGlass(ids: Ids, glass: Glass | ((own: Glass) => Glass)): void {

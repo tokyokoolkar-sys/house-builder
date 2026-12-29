@@ -110,7 +110,7 @@ function withOne(kind: SelectionKind): { doc: HouseDoc; selection: Selection } {
 const KINDS: SelectionKind[] = ['wall', 'opening', 'floor', 'roof', 'column', 'stair', 'void', 'room', 'shape', 'repeat', 'railing', 'furniture']
 
 /** The kinds that have the bar and no card (SPEC v55 rule 36, v57 rule 19). */
-const IN_BAR: readonly SelectionKind[] = ['wall', 'column', 'stair', 'railing', 'void', 'opening', 'room']
+const IN_BAR: readonly SelectionKind[] = ['wall', 'column', 'stair', 'railing', 'void', 'opening', 'room', 'repeat']
 
 const textOf = (markup: string) => markup.replace(/<[^>]+>/g, '').trim()
 

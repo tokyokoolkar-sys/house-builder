@@ -10,8 +10,11 @@ import type { Point3 } from '../../../scene/arrowMath'
 import type { Picture, Pictures } from '../pictures'
 import type { PartId } from './row'
 
-/** A dormer and a side of the street have a bar without ever being a Selection: each is held in a place of its own (HeldRecord). */
-export type ThingKind = SelectionKind | 'dormer' | 'street'
+/**
+ * A dormer and a side of the street have a bar without ever being a Selection: each is held in a place of its own (HeldRecord).
+ * 'several': things of more than one kind, or of one that has no bar of its own yet.
+ */
+export type ThingKind = SelectionKind | 'dormer' | 'street' | 'several'
 
 /** Which of the kind: `id` alone, or all of `ids`, several selected at once, whose last `id` is. */
 export interface Which {
@@ -120,7 +123,7 @@ export interface ThingRecord {
   /** false: it can never be turned by itself, and has no buttons for it */
   turns?: false
   /** For one that other things make (a room, by its walls): of the six icons its bar has Delete alone, which takes away what was set on it, as the key does. */
-  deletes?: { says: string; any: (doc: HouseDoc, id: Id) => boolean; run: (id: Id) => void }
+  deletes?: { says: string; any: (doc: HouseDoc, id: Id) => boolean; run: (ids: readonly Id[]) => void }
   /** points of it that no mesh shows, which the bar keeps clear of too */
   outline?: (doc: HouseDoc, id: Id) => { x: number; y: number; z: number }[]
 }

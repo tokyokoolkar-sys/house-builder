@@ -30,10 +30,8 @@ describe('what has a bar', () => {
     expect(bar()).toContain('Railing · 3')
   })
 
-  it('is nothing else: other things, several of them, another tool and View mode', () => {
+  it('is nothing else: what has a card yet, another tool and View mode', () => {
     open(followedHouse(), { kind: 'floor', id: 'f' })
-    expect(barThing()).toBeNull()
-    open(barHouse(), { kind: 'stair', id: 's' }, { kind: 'railing', id: 'r' })
     expect(barThing()).toBeNull()
     open(barHouse(), { kind: 'stair', id: 's' })
     useUI.setState({ tool: 'paint' })

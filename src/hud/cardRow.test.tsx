@@ -9,7 +9,8 @@ import type { Selection, Stair } from '../core/types'
 import { useUI } from '../core/ui'
 import { setMore } from '../features/bar/barStore'
 import { More } from '../features/bar/More'
-import { markup as barMarkup } from '../features/bar/testBar'
+import { SelectionBar } from '../features/bar/SelectionBar'
+import { markup as barMarkup, names as barNames } from '../features/bar/testBar'
 import { newRoof } from '../features/roofs/room'
 import { addOpening, docWith } from '../features/walls/testDocs'
 import { CARD_ACTIONS } from './cardActions'
@@ -34,7 +35,6 @@ function html(element: ReactElement): string {
   return markup
 }
 const buttons = (markup: string) => [...markup.matchAll(/<button([^>]*)>([^<]*)<\/button>/g)].map(([, attributes, text]) => ({ attributes, text }))
-const texts = (markup: string) => buttons(markup).map((b) => b.text)
 
 const wallA: Selection = { kind: 'wall', id: 'a' }
 const wallB: Selection = { kind: 'wall', id: 'b' }
@@ -159,11 +159,12 @@ describe('the options card', () => {
     expect(row[0].attributes).toContain("title=\"A room can&#x27;t be repeated: repeat its walls\"")
   })
 
-  it('gives a group the row and, below it, only the two mirrors', () => {
+  it('leaves several to the bar, which has the row’s actions and the two mirrors', () => {
     useUI.getState().setSelected([wallA, roof])
-    const markup = html(<OptionsCard />)
-    expect(markup).toContain('<h2>2 selected</h2>')
-    expect(texts(markup)).toEqual(['↺', '↻', 'Duplicate', 'Delete', 'Repeat', 'Save as part', 'Add', 'Mirror ←→', 'Mirror ↑↓'])
+    expect(html(<OptionsCard />)).toBe('')
+    const bar = barMarkup(<SelectionBar />)
+    expect(bar).toContain('<strong class="bar-name">2 things</strong>')
+    expect(barNames(bar)).toEqual(['Turn left', 'Turn right', 'Mirror left to right', 'Mirror front to back', 'Duplicate', 'Delete', 'Hide', 'Lock', 'More'])
   })
 
   it('says edit mode is on above whatever it shows', () => {
@@ -171,7 +172,7 @@ describe('the options card', () => {
     useUI.getState().setEditing(true)
     expect(html(<OptionsCard />)).toMatch(/^<section[^>]*><p class="edit-hint">Edit mode · Tab to leave<\/p><h2>Roof<\/h2>/)
     useUI.getState().setSelected([wallA, roof])
-    expect(html(<OptionsCard />)).toMatch(/<p class="edit-hint">Edit mode · Tab to leave<\/p><h2>2 selected<\/h2>/)
+    expect(barMarkup(<SelectionBar />)).toContain('Edit mode · Tab to leave')
     useUI.getState().setSelected([])
     // v57 (SPEC v57 rule 5): with nothing selected there is no card, and the line in the strip's place says it (hand.test).
     expect(html(<OptionsCard />)).toBe('')

@@ -40,7 +40,7 @@ describe('a room in the bar', () => {
     setPartColor(coloursOf(doc(), barThing()!, {})[0].part, 'forest')
     expect(Object.keys(doc().rooms)).toEqual(['x'])
     expect(putBack()).not.toContain('disabled')
-    room.thing!.deletes!.run('x')
+    room.thing!.deletes!.run(['x'])
     expect(doc().rooms).toEqual({})
     expect(useHouse.getState().past.map(({ label }) => label).at(-1)).toBe('Reset room')
   })

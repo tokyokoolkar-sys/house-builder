@@ -36,6 +36,8 @@ export const VIEWS = {
     'wall, floor, roof or room that is followed',
     'in the hand: wall',
   ],
+  several: ['a wall and a column', 'two shapes', 'joined shapes'],
+  repeats: ['repeat'],
   rooms: ['room', 'room upstairs', 'in the hand: room'],
   railings: ['railing', 'screen', 'wall, made by Follow: Facade', 'wall, curved, made by Follow: Facade', 'drawn floor, made by Follow: Facade', 'in the hand: railing'],
 } as const satisfies Record<string, readonly string[]>
@@ -82,14 +84,9 @@ export const STILL_TO_COME: readonly string[] = [
   'cut box',
   'outline shape',
   'in the hand: shape',
-  'joined shapes',
   'shape on a wall, a floor or a roof',
   'shape on a slope',
   'outline shape, a circle or a rectangle',
-  // several at once, repeats
-  'repeat',
-  'a wall and a column',
-  'two shapes',
   // the garden and the street
   'in the hand: site',
   'in the hand: site, with a street',

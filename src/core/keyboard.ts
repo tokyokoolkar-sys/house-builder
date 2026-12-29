@@ -5,7 +5,7 @@ import { canTurnSelection, cancelPlacing, turnSelection, usePlacing } from './gr
 import { stepActiveLevel } from './levels'
 import { watchAlt } from './noSnap'
 import { useHouse } from './store'
-import { resetRoom } from '../features/rooms/roomEdit'
+import { resetRooms } from '../features/rooms/roomEdit'
 import { emitToolKey, emitTypedKey } from './toolKeys'
 import { emptyHand, takePart, useBar } from '../features/bar/barStore'
 import { enterBar } from '../features/bar/enterBar'
@@ -49,14 +49,14 @@ const escapesInput = (event: KeyPress) => event.key === 'Escape' && UNTYPED.incl
 function deleteTarget(): void {
   const { hoveredNode, pickedNode } = useUI.getState()
   const house = useHouse.getState()
-  const { selection } = useUI.getState()
+  const { selected } = useUI.getState()
   // v20 rule 5: a finger has no hover, so the node it tapped stands in for it.
   const node = hoveredNode ?? (isEditing(useUI.getState()) ? pickedNode : null)
   if (node) house.deleteShapeNode(node.kind, node.id, node.index)
   // A dormer goes and its roof stays (SPEC v57 rule 18).
   else if (removeHeld()) return
-  // A room is derived and cannot be removed: Delete puts it back to oak and chalk, or does nothing.
-  else if (selection?.kind === 'room') resetRoom(selection)
+  // A room is derived and cannot be removed: Delete puts it back to oak and chalk, or does nothing; v57: and several alike.
+  else if (selected.length > 0 && selected.every((one) => one.kind === 'room')) resetRooms(selected.map(({ id }) => id))
   else house.deleteSelection()
 }
 

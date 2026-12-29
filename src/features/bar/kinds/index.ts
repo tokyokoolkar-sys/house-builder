@@ -6,12 +6,14 @@ import { hole } from './hole'
 import { measure } from './measure'
 import { opening } from './opening'
 import { railing } from './railing'
+import { repeat } from './repeat'
 import { room } from './room'
 import type { PartId } from './row'
+import { several } from './several'
 import { stair } from './stair'
 import { wall } from './wall'
 
-export const KINDS: KindFile[] = [wall, room, opening, column, stair, railing, hole, dormer, measure]
+export const KINDS: KindFile[] = [wall, room, opening, column, stair, railing, hole, dormer, repeat, several, measure]
 
 /** What the bar knows of a kind of thing; undefined for one that still has its card. */
 export const thingRecord = (kind: string | undefined): ThingRecord | undefined => KINDS.find(({ thing }) => thing !== undefined && thing.kind === kind)?.thing

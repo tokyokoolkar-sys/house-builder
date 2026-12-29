@@ -324,7 +324,7 @@ describe('a roof', () => {
 
 describe('a stair', () => {
   const stair = () => doc().stairs.s
-  const Selected = () => <StairArrows stair={useHouse((s) => s.doc.stairs.s)} />
+  const Selected = () => <StairArrows stairs={[useHouse((s) => s.doc.stairs.s)]} />
   const show = (patch: Partial<Stair> = {}, wallAt?: number) => {
     const house = wallAt === undefined ? emptyDoc() : docWith({ w: [-5, wallAt, 9, wallAt] })
     house.stairs.s = { id: 's', levelId: 'ground', at: { x: 0, z: 0 }, dir: 0, width: 1, finish: { kind: 'wood', color: '#be9060' }, ...patch } as Stair
@@ -366,7 +366,7 @@ describe('a stair', () => {
 it('a column takes a typed height and width', async () => {
   const house = emptyDoc()
   house.columns.c = { id: 'c', levelId: 'ground', at: { x: 0, z: 0 }, section: 'square', width: 0.2, height: 2.5, finish: { kind: 'metal', color: 'charcoal' } } as HouseDoc['columns'][string]
-  const Selected = () => <ColumnArrows column={useHouse((s) => s.doc.columns.c)} />
+  const Selected = () => <ColumnArrows columns={[useHouse((s) => s.doc.columns.c)]} />
   await open(house, { kind: 'column', id: 'c' }, <Selected />)
   expect([says('height'), says('width')]).toEqual(['2.50 m', '0.20 m'])
   await type('height', 2)

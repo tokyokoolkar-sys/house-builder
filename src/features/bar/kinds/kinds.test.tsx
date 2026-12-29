@@ -136,10 +136,13 @@ describe('several of one kind', () => {
     expect(names(markup(<SelectionBar />)).join()).not.toContain('Mirror')
   })
 
-  it('of different kinds keep the group’s card', () => {
+  it('of different kinds have it too, with all that goes for any of them', () => {
     open(many(), STAIRS[0], RAILINGS[0])
-    expect(barThing()).toBeNull()
-    expect(markup(<OptionsCard />)).toContain('<h2>2 selected</h2>')
+    expect(barThing()).toMatchObject({ kind: 'several', count: 2 })
+    const html = markup(<SelectionBar />)
+    expect(html).toContain('<strong class="bar-name">2 things</strong>')
+    expect(names(html)).toEqual(['Turn left', 'Turn right', 'Mirror left to right', 'Mirror front to back', 'Duplicate', 'Delete', 'Hide', 'Lock', 'More'])
+    expect(markup(<OptionsCard />)).toBe('')
   })
 
   it('take a picture together: one step, "Mixed" and nothing framed until then', () => {

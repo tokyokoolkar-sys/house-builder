@@ -318,6 +318,17 @@
   margin-top: 8px;
 }
 
+/* v57: a row of buttons that follows a kind's own row of them stands off as the lines do. */
+.bar-more > .option-row + .option-row {
+  margin-top: 8px;
+}
+
+/* What a kind says of itself between the lines, and the buttons that stand in none. */
+.hud .bar-more > .bar-said {
+  margin: 12px 0;
+  font-size: 14px;
+}
+
 .bar-more > .bar-problem + .option-group {
   margin-top: 12px;
 }

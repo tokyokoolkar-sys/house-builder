@@ -68,8 +68,12 @@ export const toggleHidden = (): void => toggleFlag('hidden')
 export const toggleLocked = (): void => toggleFlag('locked')
 
 /** For a handle or arrow layer: whether the object it would handle is hidden or locked. Such an object draws no handles and offers no drag. */
-export const useIsUnhandled = (kind: VisKind, thing: Flagged | undefined): boolean =>
-  useView((view) => thing !== undefined && (isHidden(view, kind, thing) || isLocked(view, kind, thing) || isFollowing(thing)))
+export const useIsUnhandled = (kind: VisKind, thing: Flagged | undefined): boolean => useView((view) => thing !== undefined && isUnhandled(view, kind, thing))
+
+const isUnhandled = (doc: HouseDoc, kind: VisKind, thing: Flagged): boolean => isHidden(doc, kind, thing) || isLocked(doc, kind, thing) || isFollowing(thing)
+
+/** v57 (SPEC v57 rule 26): the same for several that a handle changes together: one that cannot go leaves none of them any. */
+export const useAnyUnhandled = (kind: VisKind, things: readonly Flagged[]): boolean => useView((view) => things.some((thing) => isUnhandled(view, kind, thing)))
 
 /** Hidden or locked, whatever it follows: v49's linked roofs keep the handles that leave their outline alone. */
 export const useIsShut = (kind: VisKind, thing: Flagged | undefined): boolean =>

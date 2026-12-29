@@ -30,7 +30,7 @@ async function open(change: (doc: HouseDoc) => void = () => {}) {
   change(doc)
   useHouse.getState().load(doc)
   useUI.setState({ tool: 'select', activeLevelId: GROUND_LEVEL_ID, selection: { kind: 'column', id: 'c' }, toasts: [] })
-  rig = await mountScene(<ColumnArrows column={column()} />)
+  rig = await mountScene(<ColumnArrows columns={[column()]} />)
   sideView(rig)
 }
 
@@ -88,7 +88,7 @@ describe('the arrow for where the column stands', () => {
       await rig.unmount()
     }
     // The card leaves "Stands at" out of a follower's column as well.
-    rig = await mountScene(<ColumnArrows column={{ ...column(), locked: undefined, follower: 'f' }} />)
+    rig = await mountScene(<ColumnArrows columns={[{ ...column(), locked: undefined, follower: 'f' }]} />)
     expect([arrowCentre(rig, 'stands'), arrowCentre(rig, 'height')]).toEqual([undefined, undefined])
   })
 

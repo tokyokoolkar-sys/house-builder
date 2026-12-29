@@ -22,7 +22,7 @@ let rig: Rig
 const stair = (): Stair => useHouse.getState().doc.stairs.s
 const commits = () => useHouse.getState().past.length
 
-const Selected = () => <StairArrows stair={useHouse((s) => s.doc.stairs.s)} />
+const Selected = () => <StairArrows stairs={[useHouse((s) => s.doc.stairs.s)]} />
 
 /** A 1 m stair climbing +x from the origin, changed by `patch`; with a wall along z = `wallAt` when asked. */
 async function open(patch: Partial<Stair> = {}, wallAt?: number, edit: (doc: HouseDoc) => void = () => {}) {

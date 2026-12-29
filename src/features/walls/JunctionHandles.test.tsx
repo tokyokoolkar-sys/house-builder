@@ -702,7 +702,8 @@ describe('giving a drag up', () => {
   const gone = async () => {
     await release()
     expect(labels()).toEqual([])
-    expect(ghostColours()).toEqual([])
+    // The two walls' own arrows are there again out of edit mode (SPEC v57 rule 26), and they are white.
+    expect(ghostColours()).not.toContain(COLOR_POP)
     expect(doc().walls.n.b).toEqual({ x: 0, z: -4 })
   }
 

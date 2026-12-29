@@ -6,7 +6,7 @@ import type { RoomSelection } from '../../core/types'
 import { useUI } from '../../core/ui'
 import { thingRecord } from '../bar/kinds'
 import { docWith } from '../walls/testDocs'
-import { resetRoom, roomPart } from './roomEdit'
+import { resetRooms, roomPart } from './roomEdit'
 import { roomSelectionAt } from './roomFinish'
 
 /** An 8 × 4 house split into a west and an east room. */
@@ -88,7 +88,7 @@ describe('Delete on a room', () => {
     press()
     expect(labels()).toEqual([])
     expect(useUI.getState().selection?.kind).toBe('room')
-    expect(resetRoom(useUI.getState().selection as RoomSelection)).toBe(false)
+    expect(resetRooms(useUI.getState().selection!.id)).toBe(false)
   })
 })
 

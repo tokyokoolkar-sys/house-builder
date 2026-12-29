@@ -32,7 +32,7 @@ const column = () => mine(doc())
 
 let rig: Rig | null = null
 async function typeAt(handle: string, value: number) {
-  rig = await mountScene(<ColumnArrows column={column()} />)
+  rig = await mountScene(<ColumnArrows columns={[column()]} />)
   await act(async () => numberOf(handle).ask(value))
 }
 const picker = () => {

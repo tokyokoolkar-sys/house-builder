@@ -12,6 +12,8 @@ export interface RailingEdit {
   from: Railing
   /** the railing as the drag has it now */
   railing: Railing
+  /** v57 (SPEC v57 rule 26): the others selected with it, as the height's arrow has them */
+  also?: readonly Railing[]
   /** which handle is held, so a release only ends its own drag */
   handle: string
 }
@@ -20,6 +22,9 @@ export const useRailingEditDraft = create<{ edit: RailingEdit | null; setEdit: (
   edit: null,
   setEdit: (edit) => set({ edit }),
 }))
+
+/** The railing as the drag has it, or as it is. */
+export const drawnRailing = (edit: RailingEdit | null, railing: Railing): Railing => (edit?.railing.id === railing.id ? edit.railing : (edit?.also?.find(({ id }) => id === railing.id) ?? railing))
 
 /** The railing with one point moved to `point`; the others stay where they are. */
 export function movePoint(railing: Railing, index: number, point: Vec2): Railing {

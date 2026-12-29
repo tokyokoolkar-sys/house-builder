@@ -7,7 +7,7 @@ import { TURN_BUTTON } from '../../../hud/draftKeys'
 import { hasLevelAbove, levelBase } from '../../../core/levels'
 import type { HouseDoc, Id, RoomSelection } from '../../../core/types'
 import { useUI } from '../../../core/ui'
-import { canResetRoom, resetRoom, roomPart } from '../../rooms/roomEdit'
+import { canResetRoom, resetRooms, roomPart } from '../../rooms/roomEdit'
 import { roomAt } from '../../rooms/roomFinish'
 import { roomsFor } from '../../walls/useRooms'
 import { RoomName } from '../RoomName'
@@ -17,10 +17,7 @@ const NO_BUTTONS = [] as const
 const TURN = [TURN_BUTTON] as const
 
 /** The house has no record of a room until something is set on it: where it is the selection says. */
-function placeOf(id: Id): RoomSelection | null {
-  const { selection } = useUI.getState()
-  return selection?.kind === 'room' && selection.id === id ? selection : null
-}
+const placeOf = (id: Id): RoomSelection | undefined => useUI.getState().selected.find((one): one is RoomSelection => one.kind === 'room' && one.id === id)
 
 function colours(doc: HouseDoc, id: Id): Colour[] {
   const at = placeOf(id)
@@ -38,10 +35,7 @@ export const room: KindFile = {
     deletes: {
       says: 'Put its colours back',
       any: canResetRoom,
-      run(id) {
-        const at = placeOf(id)
-        if (at) resetRoom(at)
-      },
+      run: resetRooms,
     },
     // It is no mesh of its own.
     outline(doc, id) {
