@@ -2011,3 +2011,15 @@ What was agreed on 2026-12-27 (v55 round 1, Q5 to Q8 and Q11 to Q13) and on 2026
 - **A kept texture that would be one too many** for the house is left out of the next column, which has the same finish and colour without it, and says so once.
 - **A wall without a pattern:** its panel opens with the list of patterns open. The word is Pattern everywhere, no longer Facade.
 - **Fences and the street:** a fence picked in Railing's own strip stays Railing's; one that comes into the hand any other way is Garden's. The street is put on a side of the lot by pointing at that side; the four buttons for it go with the old card, so this one thing cannot be done by keyboard alone, as drawing a wall cannot.
+
+## v57: a sliding door and real handles, built now (the user: "Yes to all", 2026-12-30)
+- **Asked and agreed:** (1) the Glass door becomes Sliding and every other door gets a proper handle on both sides, now, beside the new screen; the glass door that swings comes next with a picture of its own, the eight others in the doors and windows version, and doors stay drawn closed. (2) The doors of saved houses change too. (3) One helper at a time builds it.
+- **What was looked at:** photos of real doors and a maker's parts drawing. Read off them: a panel's frame is about 8 cm wide, a lever stands 1 m up on a plate 23 cm long, two panels run on two tracks and overlap where they meet.
+- **Decided while planning (the user can turn any of it round when trying them):**
+    - The number of panels is the number of panes across: a setting there already, and saved glass doors have two or three of them.
+    - At most two panels move, and always such that their handle is free on both faces.
+    - Glass blocks stay a wall of blocks, also when set to sliding: blocks never slide (v25), and a wall of them would change its whole look.
+    - Low or narrow glass on the floor stays a window: under 1.6 m nobody goes through it.
+    - An arch of glass and a window round a corner stay as they are: neither can slide.
+    - Levers stay brass as the small cube was; the bar and the rails of a sliding door are steel.
+    - Frame, leaf and handles are each drawn as one mesh from now on instead of one for every box, so that the new parts cost less than the old ones did.
