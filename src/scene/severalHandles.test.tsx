@@ -9,7 +9,7 @@ import { wallTop } from '../core/levels'
 import { useHouse } from '../core/store'
 import type { Column, HouseDoc, Id, Railing, SelectionKind, Stair } from '../core/types'
 import { useUI } from '../core/ui'
-import { wallSides, wallThickness } from '../core/wallFaces'
+import { WALL_THICKNESS_MAX, wallSides, wallThickness } from '../core/wallFaces'
 import { ColumnsLayer } from '../features/columns/ColumnsLayer'
 import { useColumnDrag } from '../features/columns/columnDrag'
 import { useRailingEditDraft } from '../features/railings/railingDrag'
@@ -180,14 +180,41 @@ describe('walls', () => {
     // The door is as high as it can be under the wall's top, 3 m up, by steps of 5 cm.
     expect(first + made.openings.d.height).toBeLessThanOrEqual(3)
     expect(first + made.openings.d.height).toBeGreaterThan(2.95)
+    expect(toasts()).toEqual(['A door or window would stick out of the top'])
     expect(commits()).toBe(2)
   })
 
-  it('get thicker by as much, each into its own room', async () => {
+  it('get thicker by as much, each from its own, as far as the first can', async () => {
     const made = house()
     made.walls.a.thickness = 0.3
     await show(made)
-    await act(async () => numberOf('thickness').ask(0.2))
+    const thick = () => ['a', 'b'].map((id) => wallThickness(doc().walls[id]))
+    const [, before] = thick()
+    const from = () => {
+      const camera = rig!.camera()
+      camera.position.set(2.5, 12, 3)
+      camera.lookAt(2.5, 1.5, 0)
+      camera.updateMatrixWorld()
+      return rig!.frame()
+    }
+    await from()
+    const out = Math.sign(arrowCentre(rig!, 'thickness')![2])
+    await drag('thickness', [0, 0, 0.1 * out])
+    const [first, last] = thick()
+    expect(last).toBeGreaterThan(before)
+    expect(first - 0.3).toBeCloseTo(last - before, 6)
+    expect(commits()).toBe(1)
+    await drag('thickness', [0, 0, 5 * out])
+    const [most, other] = thick()
+    expect(most).toBe(WALL_THICKNESS_MAX)
+    expect(most - other).toBeCloseTo(0.3 - before, 6)
+  })
+
+  it('are given a typed thickness each', async () => {
+    const made = house()
+    made.walls.a.thickness = 0.3
+    await show(made)
+    await type('thickness', 0.2)
     expect(['a', 'b'].map((id) => wallThickness(doc().walls[id]))).toEqual([0.2, 0.2])
     expect(commits()).toBe(1)
   })

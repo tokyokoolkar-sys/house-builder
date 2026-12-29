@@ -5,10 +5,10 @@ import { parseDoc } from '../../core/save'
 import { useHouse } from '../../core/store'
 import type { Wall } from '../../core/types'
 import { useUI } from '../../core/ui'
-import { docWith, type Ends } from './testDocs'
+import { addOpening, docWith, type Ends } from './testDocs'
 import { wallTop } from '../../core/levels'
 import { arcLength, pointAt } from './arc'
-import { heightRange, setWallHeight, stopText, wallRun } from './wallHeight'
+import { heightRange, setWallHeight, stopText, wallHeightProblem, wallRun } from './wallHeight'
 
 const doc = () => useHouse.getState().doc
 const wall = (id = 'w') => doc().walls[id]
@@ -258,5 +258,54 @@ describe('stops with a level at a base of its own (v13 rule 9)', () => {
 
   it("reaches no higher than the stack's top", () => {
     expect(heightRange(doc(), wall())).toEqual([0.3, 7.2])
+  })
+})
+
+// v57 (SPEC v57 rule 26): many walls are raised with the house looked over once; it comes out as when each is raised by itself.
+describe('several walls at once', () => {
+  /** Three side by side, with a door each, under a storey whose walls cross two of them, one close to a door. */
+  function crossed() {
+    const built = docWith({ a: [0, 0, 6, 0], b: [0, 4, 6, 4], c: [0, 8, 6, 8], p: [3, -2, 3, 6], q: [5, 2, 5, 10] })
+    for (const id of ['p', 'q']) built.walls[id].levelId = 'l1'
+    built.levels.push({ id: 'l1', height: 2.7 })
+    for (const [id, on, along] of [['da', 'a', 1.5], ['db', 'b', 4], ['dc', 'c', 2]] as const) addOpening(built, id, on, along)
+    return built
+  }
+  /** Where the walls and doors are, whatever the pieces are called. */
+  const picture = () => {
+    const walls = Object.values(doc().walls).map((one) => JSON.stringify([one.levelId, one.a, one.b, one.height, one.heightTo, one.low]))
+    const doors = Object.values(doc().openings).map((one) => {
+      const { x, z } = pointAt(doc().walls[one.wallId], one.offset)
+      return JSON.stringify([one.id, x.toFixed(6), z.toFixed(6), one.sill, one.height])
+    })
+    return { walls: walls.sort(), doors: doors.sort() }
+  }
+  const madeBy = (change: () => void) => {
+    useHouse.getState().load(crossed())
+    useUI.setState({ toasts: [] })
+    change()
+    return picture()
+  }
+
+  it.each([5.7, 4.2, 2.5, 1])('at %s m come out as one by one, split where a wall upstairs crosses them', (height) => {
+    const ids = ['a', 'b', 'c']
+    const byOne = madeBy(() => ids.forEach((id) => setWallHeight(id, height)))
+    expect(madeBy(() => setWallHeight(ids, height))).toEqual(byOne)
+    expect(labels()).toHaveLength(height === 1 ? 0 : 1)
+    // Upstairs the one wall crosses a and b, the other b and c.
+    expect(byOne.walls).toHaveLength(height > 3 ? 13 : 5)
+    if (height === 1) expect(toasts()).toEqual(['3 of 3 stay as they were: A door reaches 2.1 m; lower it first'])
+  })
+
+  it('a drag is told the last one’s reason where it is refused, else the first’s', () => {
+    const built = crossed()
+    built.openings.db.height = 2.4
+    useHouse.getState().load(built)
+    const [a, b, c] = ['a', 'b', 'c'].map((id) => wallHeightProblem(doc(), id, 1))
+    expect(a).not.toBe(b)
+    expect([a, b, c].every(Boolean)).toBe(true)
+    expect(wallHeightProblem(doc(), ['a', 'c', 'b'], 1)).toBe(b)
+    expect(wallHeightProblem(doc(), ['a', 'b'], (own) => (own.id === 'b' ? 3 : 1))).toBe(a)
+    expect(wallHeightProblem(doc(), ['a', 'b', 'c'], 2.8)).toBeNull()
   })
 })

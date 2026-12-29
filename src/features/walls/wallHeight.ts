@@ -154,8 +154,8 @@ interface Plan {
   refused: Map<Id, string>
 }
 
-/** Those walls given their heights in turn, each run once, by `raise`. */
-function inTurn(doc: HouseDoc, ids: readonly Id[], heightOf: HeightOf, raise: typeof raiseWall): Plan {
+/** Those walls given their heights in turn, each run once, by `raise`; as far as the first refused where that is all one asks. */
+function inTurn(doc: HouseDoc, ids: readonly Id[], heightOf: HeightOf, raise: typeof raiseWall, toFirst = false): Plan {
   const plan: Plan = { doc, refused: new Map() }
   const done = new Set<Id>()
   for (const id of ids) {
@@ -165,6 +165,7 @@ function inTurn(doc: HouseDoc, ids: readonly Id[], heightOf: HeightOf, raise: ty
     const next = withWallHeight(plan.doc, doc, plan.doc.walls[id], run, heightOf, raise)
     if (typeof next === 'string') run.forEach(({ id: piece }) => ids.includes(piece) && plan.refused.set(piece, next))
     else if (next) plan.doc = next
+    if (toFirst && plan.refused.size > 0) break
   }
   return plan
 }
@@ -173,17 +174,22 @@ function inTurn(doc: HouseDoc, ids: readonly Id[], heightOf: HeightOf, raise: ty
  * The same with the house looked over once, after them all: that takes longest, and a storey of walls held by one arrow is asked at
  * every step. `problem`: what is wrong then.
  */
-function atOnce(doc: HouseDoc, ids: readonly Id[], heightOf: HeightOf): Plan & { problem: string | null } {
-  const plan = inTurn(doc, ids, heightOf, raisedWall)
-  if (plan.doc === doc) return { ...plan, problem: null }
+function atOnce(doc: HouseDoc, ids: readonly Id[], heightOf: HeightOf, toFirst = false): Plan & { problem: string | null } {
+  const plan = inTurn(doc, ids, heightOf, raisedWall, toFirst)
+  if (plan.doc === doc || (toFirst && plan.refused.size > 0)) return { ...plan, problem: null }
   const all = edited(doc, plan.doc)
   return { ...plan, problem: 'error' in all ? all.error : null }
 }
 
-/** Why the walls (each with its run) cannot all be this tall, as a toast says it, or null when they can. For a drag's preview. */
+/**
+ * Why the walls (each with its run) cannot all be this tall, as a toast says it, or null when they can. For a drag's preview: the last is
+ * asked first and then the others in turn as far as one that cannot, which is whose reason is given (SPEC v57 rule 26, reasonOf).
+ */
 export function wallHeightProblem(doc: HouseDoc, ids: Ids, height: HeightOf | number): string | null {
-  const { refused, problem } = atOnce(doc, listOf(ids), typeof height === 'function' ? height : () => height)
-  return reasonOf(refused, listOf(ids)) ?? problem
+  const all = listOf(ids)
+  const { refused, problem } = atOnce(doc, [...all.slice(-1), ...all.slice(0, -1)], typeof height === 'function' ? height : () => height, true)
+  const [reason = problem] = refused.values()
+  return reason
 }
 
 /**
