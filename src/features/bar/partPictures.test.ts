@@ -1,6 +1,6 @@
 // v57 (SPEC v57 rules 8 to 10): everything the game can place or paint with has one picture in its part's strip.
 import { describe, expect, it } from 'vitest'
-import { COLUMN_SECTIONS, FREE_SHAPE_KINDS, OPENING_FILLS, OPENING_PRESETS, OPENING_PRESETS_LIST, OPENING_SHAPES, ROOF_STYLES } from '../../core/constants'
+import { COLUMN_SECTIONS, FREE_SHAPE_KINDS, OPENING_FILLS, OPENING_PRESETS, OPENING_SHAPES, ROOF_STYLES } from '../../core/constants'
 import { glassFixed, openingShape } from '../../core/openingShape'
 import { NATURAL } from '../../core/finishes'
 import { STREET_STYLES } from '../../core/streetStyle'
@@ -73,7 +73,7 @@ describe('what a picture of a door or a window lays', () => {
 
   it('takes in every size of today, every filling and every shape', () => {
     const specs = Object.values(all)
-    for (const preset of OPENING_PRESETS_LIST) expect(specs).toContainEqual(OPENING_PRESETS[preset])
+    for (const preset of Object.values(OPENING_PRESETS)) expect(specs).toContainEqual(preset)
     expect(new Set(specs.map(({ fill }) => fill))).toEqual(new Set(OPENING_FILLS))
     expect(new Set(specs.map(openingShape))).toEqual(new Set(OPENING_SHAPES))
   })

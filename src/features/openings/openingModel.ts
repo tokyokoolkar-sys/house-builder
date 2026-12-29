@@ -318,6 +318,12 @@ export function insetOutline(spec: OpeningSpec, inset: number, bottom: number): 
   return shapeOutline(inner).map((p): Point2 => [p.x, p.z + bottom - h / 2])
 }
 
+/** v57: all of an opening's hole as one part, its frame's depth across the wall: what its ghost shades. */
+export function holePart(spec: OpeningSpec, site: OpeningSite): OpeningPart {
+  if (openingShape(spec) !== 'rect') return outlinePart('glass', insetOutline(spec, 0, 0), site.frameZ, site.frameDepth, false)
+  return { material: 'glass', size: [spec.width, spec.height, site.frameDepth], position: [0, 0, site.frameZ], castShadow: false }
+}
+
 /** A part standing on an outline; its size and position are the box round it. */
 function outlinePart(material: PartMaterial, outline: Point2[], z: number, depth: number, castShadow = true): OpeningPart {
   const xs = outline.map(([x]) => x)

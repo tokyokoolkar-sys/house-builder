@@ -86,6 +86,39 @@ describe('placing from a pointer on an opening', () => {
     expect(past.map((entry) => entry.label)).toEqual(['Place door'])
   })
 
+  it('nothing is shown over the one just placed until the pointer has left it, then as over any other', async () => {
+    const ghost = () => useOpeningGhost.getState().ghost
+    hoverOpeningAt('w', 2.1)
+    placeOpeningAt('w', 2.1)
+    expect(ghost()).toBeNull()
+    hoverOpeningAt('w', 2.2)
+    expect(ghost()).toBeNull()
+    // From the wall onto the door in it, which one event says as leaving the wall and being over the door.
+    useOpeningGhost.getState().hide()
+    hoverOpeningAt('w', 2.3)
+    await Promise.resolve()
+    hoverOpeningAt('w', 2.4)
+    expect(ghost()).toBeNull()
+    hoverOpeningAt('w', 2.6)
+    expect(ghost()).toMatchObject({ offset: 2.5 })
+    hoverOpeningAt('w', 2.1)
+    expect(ghost()).toMatchObject({ offset: 2 })
+  })
+
+  it('leaving the walls is leaving it, and so is undoing it', async () => {
+    placeOpeningAt('w', 2)
+    useOpeningGhost.getState().hide()
+    await Promise.resolve()
+    hoverOpeningAt('w', 2)
+    expect(useOpeningGhost.getState().ghost).toMatchObject({ offset: 2 })
+    useHouse.getState().undo()
+    placeOpeningAt('w', 2)
+    expect(useOpeningGhost.getState().ghost).toBeNull()
+    useHouse.getState().undo()
+    hoverOpeningAt('w', 2)
+    expect(useOpeningGhost.getState().ghost).toMatchObject({ offset: 2 })
+  })
+
   it('an invalid click commits nothing', () => {
     placeOpeningAt('w', 0.2)
     expect(useHouse.getState().past).toHaveLength(0)

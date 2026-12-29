@@ -2,7 +2,7 @@
 import { act } from 'react'
 import { Material, MeshBasicMaterial, type Group, type Mesh, type Object3D } from 'three'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { OPENING_PRESETS, OPENING_PRESETS_LIST } from '../../core/constants'
+import { OPENING_PRESETS } from '../../core/constants'
 import { emptyDoc } from '../../core/doc'
 import { cancelPlacing } from '../../core/groupActions'
 import { useHouse } from '../../core/store'
@@ -25,7 +25,7 @@ function house(): HouseDoc {
   const finish = { frame: { kind: 'metal', color: '#112233' }, leaf: { kind: 'painted', color: '#445566' } } as const
   const more: Partial<OpeningSpec>[] = [{}, { style: 'modern' }, { panes: { across: 2, down: 3 } }]
   for (const wallId of ['straight', 'bent']) {
-    const specs = [...OPENING_PRESETS_LIST.flatMap((preset) => more.map((other) => ({ ...OPENING_PRESETS[preset], ...other }))), { ...OPENING_PRESETS.windowTall, shape: 'round' }]
+    const specs = [...Object.values(OPENING_PRESETS).flatMap((preset) => more.map((other) => ({ ...preset, ...other }))), { ...OPENING_PRESETS.windowTall, shape: 'round' }]
     specs.forEach((spec, i) => (doc.openings[`${wallId}-${i}`] = { id: `${wallId}-${i}`, wallId, offset: 2 + i * 3.4, flip: false, ...finish, ...structuredClone(spec) } as Opening))
   }
   return doc
@@ -115,4 +115,22 @@ it('comes back with the materials it went with, and lets go of none', async () =
   }
   expect(gone).not.toHaveBeenCalled()
   gone.mockRestore()
+})
+
+it('passing from a straight wall to a bent one and back, it is in one piece, as one that shows there first', async () => {
+  rig = await mountScene(<OpeningGhost />)
+  const places = () => drawn().map((mesh) => mesh.position.toArray())
+  for (const kind of ['0', '6']) {
+    await show(`bent-${kind}`)
+    const bent = places()
+    await show(null)
+    await show(`straight-${kind}`)
+    const straight = places()
+    expect(straight).not.toEqual(bent)
+    await show(`bent-${kind}`)
+    expect(places()).toEqual(bent)
+    await show(`straight-${kind}`)
+    expect(places()).toEqual(straight)
+    await show(null)
+  }
 })
