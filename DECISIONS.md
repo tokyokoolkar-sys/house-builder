@@ -1988,3 +1988,12 @@ What was agreed on 2026-12-27 (v55 round 1, Q5 to Q8 and Q11 to Q13) and on 2026
 
 ## v57 round 3 (the user: "Yes, buttons", 2026-12-29)
 - **Q15 What one click takes:** the strips of Roof, Floor and Railing have three small buttons, the first already chosen every time the part is taken: Roof Whole house, One room, By corners; Floor One room, Whole storey, By corners; Railing One edge, All round, By corners. Ctrl held, or a click beside the house, draws by corners without them.
+
+## v57 doors and windows: decided after playing them and a review (2026-12-29; the user can turn any of it round when trying them)
+- **What the next click places is the thing itself**, a little out of the wall, red where it may not go, and nothing at all over the one just placed until the pointer has left it. This holds for every part that comes after.
+- **Several at once:** Enter gives all of them what stands in the box, also when nothing was typed. Leaving the box without typing changes nothing. The number is that of the one it stands on, so it never says "Mixed".
+- **A corner window with a locked half** refuses a picture and says why. Height and height above the floor go on following, as in v56.
+- **Pressing the picture that is lit already gives its sizes again:** a small window made larger by hand is 0.8 x 0.8 once more. When the strip is opened the lit picture has the keyboard, so Enter right after does that too. One step to undo.
+- **"Fixed" makes a glass door a window**, and a sliding glass wall no higher than a door counts as a glass door: a thing is named by what it is.
+- **Undo does not undo what the next one will be like:** a window tinted green and undone leaves green for the next.
+- **Left for the doors and windows version:** near a corner the preview turns red for the last 20 cm where it could slide back to the nearest place that fits; pulling a door and a window together says nothing about the door's height above the floor.
