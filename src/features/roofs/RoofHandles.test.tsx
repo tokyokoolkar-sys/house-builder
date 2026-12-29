@@ -4,7 +4,7 @@
 import { act, type ReactNode } from 'react'
 import { Object3D, Vector3 } from 'three'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { MANSARD_OVERHANG_MAX, ROOF_OVERHANG_MAX, ROOF_PITCH_MIN } from '../../core/constants'
+import { MANSARD_BREAK_MAX, MANSARD_BREAK_MIN, MANSARD_OVERHANG_MAX, ROOF_BASE_OFFSET_MAX, ROOF_OVERHANG_MAX, ROOF_PITCH_MIN } from '../../core/constants'
 import { DEFAULT_FINISH } from '../../core/finishes'
 import { emptyDoc } from '../../core/doc'
 import { OFF_LOT, PULL_STOPPED } from '../../core/pullEdge'
@@ -105,30 +105,30 @@ afterEach(async () => {
 describe('the handles of a selected roof in build mode', () => {
   it('gives a flat roof a side arrow and a wedge per edge and one top arrow, and nothing else', async () => {
     await open(roof())
-    expect(arrows()).toEqual([...SIDES, 'top', ...WEDGES])
+    expect(arrows()).toEqual(['above', ...SIDES, 'top', ...WEDGES])
     expect(pointHandles()).toEqual([])
   })
 
   it('gives a gable the same and, since v49 (round 2 Q6), a pitch handle on each slope; no single ridge or eave handle', async () => {
     await open(roof({ style: 'gable' }))
-    expect(arrows()).toEqual(['pitch:a', 'pitch:b', ...SIDES, 'top', ...WEDGES])
+    expect(arrows()).toEqual(['above', 'pitch:a', 'pitch:b', ...SIDES, 'top', ...WEDGES])
     expect(pointHandles()).toEqual([])
   })
 
   it('gives a cone a radius arrow, the top arrow and one wedge, and no side arrows', async () => {
     await open(cone())
-    expect(arrows()).toEqual(['radius', 'top', 'wedge:0'])
+    expect(arrows()).toEqual(['above', 'radius', 'top', 'wedge:0'])
   })
 
   it('leaves the wedge out of an edge shorter than 1.5 m, and keeps its side arrow', async () => {
     // 6 m long and 1.2 m deep: the two ends are short.
     await open(roof({ nodes: rect(-3, -0.6, 3, 0.6) }))
-    expect(arrows()).toEqual([...SIDES, 'top', 'wedge:0', 'wedge:2'])
+    expect(arrows()).toEqual(['above', ...SIDES, 'top', 'wedge:0', 'wedge:2'])
   })
 
   it('gives a roof of two curved edges no side arrows, but the rest', async () => {
     await open(roof({ nodes: [{ x: -2, z: 0 }, { x: 2, z: 0 }], bulges: [2, 2], overhangs: [0.3, 0.3] }))
-    expect(arrows()).toEqual(['top', 'wedge:0', 'wedge:1'])
+    expect(arrows()).toEqual(['above', 'top', 'wedge:0', 'wedge:1'])
   })
 
   it('shows nothing with two roofs selected, and nothing with none', async () => {
@@ -141,7 +141,7 @@ describe('the handles of a selected roof in build mode', () => {
   it('follows the selection from one roof to another', async () => {
     await open(roof())
     await act(async () => useUI.getState().setSelection({ kind: 'roof', id: 'other' }))
-    expect(arrows()).toEqual([...SIDES, 'top', ...WEDGES])
+    expect(arrows()).toEqual(['above', ...SIDES, 'top', ...WEDGES])
   })
 })
 
@@ -171,7 +171,7 @@ describe('a selected roof in edit mode', () => {
     await act(async () => useUI.getState().setEditing(true))
     expect([arrows().length, pointHandles().length]).toEqual([0, 8])
     await act(async () => useUI.getState().setEditing(false))
-    expect([arrows().length, pointHandles().length]).toEqual([9, 0])
+    expect([arrows().length, pointHandles().length]).toEqual([10, 0])
   })
 })
 
@@ -683,7 +683,7 @@ describe('v49: the pitch handles (round 2 Q6, round 3 Q5)', () => {
     const shape = gable()
     const follower = { id: 'f', source: 'ground', pair: 'room-roof', side: 'left', room: [0, 1, 2, 3].map((i) => ({ id: `w${i}`, side: 'left' })), style: 'gable' } as unknown as Follower
     await openHouse(roomHouse(follower, shape))
-    expect(arrows()).toEqual(['pitch:a', 'pitch:b', 'top', ...WEDGES])
+    expect(arrows()).toEqual(['above', 'pitch:a', 'pitch:b', 'top', ...WEDGES])
     aside(4.5)
     await pull('pitch:b', [[0, 1, 0], [0, 0.5, 0]])
     expect(stored().pitchDegB).toBeGreaterThan(40)
@@ -702,7 +702,7 @@ describe('v49: the pitch handles (round 2 Q6, round 3 Q5)', () => {
     deck.floors.fl = { id: 'fl', levelId: 'ground', nodes: rect(-3, -2, 3, 2), finish: DEFAULT_FINISH.floor('deck'), height: 0.3, sideFinish: DEFAULT_FINISH.wall() }
     await openHouse(deck)
     expect(stored().follower).toBe('g')
-    expect(arrows()).toEqual(['pitch:a', 'pitch:b', 'top'])
+    expect(arrows()).toEqual(['above', 'pitch:a', 'pitch:b', 'top'])
     await rig.unmount()
     const canopy = { id: 'c', source: 'w0', pair: 'wall-roof', side: 'right', depth: 1 } as unknown as Follower
     await openHouse(roomHouse(canopy, roof()))
@@ -721,6 +721,129 @@ describe('v49: an edge stopped at a taller wall (round 2 Q5)', () => {
     useUI.setState({ tool: 'select', editing: false, activeLevelId: 'ground', toasts: [] })
     useUI.getState().setSelected(justRoof)
     rig = await mountScene(<RoofHandles />)
-    expect(arrows()).toEqual(['pitch:a', 'pitch:b', 'side:0', 'side:2', 'side:3', 'top', 'wedge:0', 'wedge:2', 'wedge:3'])
+    expect(arrows()).toEqual(['above', 'pitch:a', 'pitch:b', 'side:0', 'side:2', 'side:3', 'top', 'wedge:0', 'wedge:2', 'wedge:3'])
+  })
+})
+
+describe('v57: how high a roof stands above its walls, and a mansard’s break (SPEC v57 rule 16)', () => {
+  const mansard = (patch: Partial<RoofShape> = {}) => roof({ style: 'mansard', pitchDeg: 70, pitchDegB: 70, pitchDegUpper: 30, breakHeight: 1.2, overhangs: [0.1, 0.1, 0.1, 0.1], ...patch })
+  const aside = (y = 3) => sideView(rig, [0, y, 0])
+  const drawn = (name: string) => {
+    const [hit] = rig.find((o): o is Object3D => o.name === `arrow:${name}`)
+    for (let o: Object3D | null = hit; o; o = o.parent) if (!o.visible) return false
+    return hit !== undefined
+  }
+
+  it.each<[string, () => RoofShape]>([
+    ['flat', () => roof()],
+    ['gable', () => roof({ style: 'gable' })],
+    ['shed', () => roof({ style: 'shed' })],
+    ['hip', () => roof({ style: 'hip' })],
+    ['butterfly', () => roof({ style: 'butterfly' })],
+    ['mansard', () => mansard()],
+    ['cone', () => cone()],
+  ])('lifts a %s roof with the pointer, in one undo step named as the field’s', async (_, make) => {
+    await open(make())
+    aside()
+    const before = arrowCentre(rig, 'above')!
+    await pull('above', [[0, 1, 0], [0, 0.42, 0]])
+    expect(stored().baseOffset).toBe(0.4)
+    expect(arrowCentre(rig, 'above')![1] - before[1]).toBeCloseTo(0.4, 6)
+    expect(history()).toEqual(['Change roof above walls'])
+    await act(async () => useHouse.getState().undo())
+    expect(stored()).toEqual(make())
+  })
+
+  it('stops a metre above and under the walls, as the field does, and nothing changes let go where it began', async () => {
+    await open(roof())
+    aside()
+    await pull('above', [[0, 1, 0], [0, 4, 0]])
+    expect(stored().baseOffset).toBe(ROOF_BASE_OFFSET_MAX)
+    await pull('above', [[0, -1, 0], [0, -4, 0]])
+    expect(stored().baseOffset).toBe(-ROOF_BASE_OFFSET_MAX)
+    const steps = history().length
+    await pull('above', [[0, 1, 0], [0, 0, 0]])
+    expect(history()).toHaveLength(steps)
+  })
+
+  it('stays on a roof that follows its room', async () => {
+    const doc = emptyDoc()
+    rect(-3, -2, 3, 2).forEach((a, i, corners) => {
+      doc.walls[`w${i}`] = { ...wall(`w${i}`, [a.x, a.z, corners[(i + 1) % 4].x, corners[(i + 1) % 4].z]), levelId: 'ground' }
+    })
+    doc.followers = { f: { id: 'f', source: 'ground', pair: 'room-roof', side: 'left', room: [0, 1, 2, 3].map((i) => ({ id: `w${i}`, side: 'left' })), style: 'gable' } as unknown as Follower }
+    doc.roofs.r = roof({ style: 'gable', follower: 'f' })
+    useHouse.getState().load(doc)
+    useUI.setState({ tool: 'select', editing: false, activeLevelId: 'ground', toasts: [] })
+    useUI.getState().setSelected(justRoof)
+    rig = await mountScene(<RoofHandles />)
+    aside()
+    await pull('above', [[0, 1, 0], [0, 0.5, 0]])
+    // The next commit settles the follower again.
+    await act(async () => useHouse.getState().commit('Something else', (draft) => void (draft.walls.w0.height = 3)))
+    expect(stored()).toMatchObject({ follower: 'f', baseOffset: 0.5 })
+  })
+
+  it('a break follows the pointer and stops at its field’s limits, one undo step each', async () => {
+    await open(mansard())
+    expect(arrows()).toContain('break')
+    aside(4)
+    const before = arrowCentre(rig, 'break')!
+    await pull('break', [[0, 1, 0], [0, 0.4, 0]])
+    expect(stored().breakHeight).toBe(1.6)
+    expect(arrowCentre(rig, 'break')![1] - before[1]).toBeCloseTo(0.4, 6)
+    expect(history()).toEqual(['Change roof break'])
+    await act(async () => useHouse.getState().undo())
+    await pull('break', [[0, 1, 0], [0, 9, 0]])
+    expect(stored().breakHeight).toBe(MANSARD_BREAK_MAX)
+    await act(async () => useHouse.getState().undo())
+    await pull('break', [[0, -1, 0], [0, -9, 0]])
+    expect(stored().breakHeight).toBe(MANSARD_BREAK_MIN)
+  })
+
+  it('a break set higher than the roof goes has its arrow at the roof’s end, and comes down from there', async () => {
+    await open(mansard({ nodes: rect(-1, -1, 1, 1), breakHeight: 6 }))
+    aside(4)
+    const at = arrowCentre(rig, 'break')!
+    await pull('break', [[0, 1, 0], [0, 0, 0]])
+    expect(history()).toEqual([])
+    await pull('break', [[0, -1, 0], [0, -0.5, 0]])
+    // 2 m wide at 70 degrees ends about 3 m up: half a metre under that, not under 6 m.
+    expect(stored().breakHeight).toBeGreaterThan(2)
+    expect(stored().breakHeight).toBeLessThan(3)
+    expect(at[1] - arrowCentre(rig, 'break')![1]).toBeCloseTo(0.5, 1)
+  })
+
+  it('a narrow shed or butterfly still has a ball for each slope', async () => {
+    await open(roof({ style: 'shed', nodes: rect(-3, -0.2, 3, 0.2), overhangs: [0, 0, 0, 0], pitchDeg: 10 }))
+    expect(arrows()).toContain('pitch:a')
+    await rig.unmount()
+    await open(roof({ style: 'butterfly', nodes: rect(-3, -0.3, 3, 0.3), overhangs: [0, 0, 0, 0], pitchDeg: 10, pitchDegB: 10 }))
+    expect(arrows()).toEqual(expect.arrayContaining(['pitch:a', 'pitch:b']))
+  })
+
+  it('in the crowd what was there before stays, and the two new ones wait when they come too close', async () => {
+    await open(mansard({ nodes: rect(-6, -5, 6, 5) }))
+    const [x, y, z] = arrowCentre(rig, 'break')!
+    // From right over it, and near, for the rig's screen is 100 px wide.
+    rig.camera().position.set(x, y + 0.7, z)
+    rig.camera().up.set(0, 0, -1)
+    rig.camera().lookAt(x, y, z)
+    rig.camera().updateMatrixWorld()
+    await rig.frame()
+    expect(['pitch:lower', 'break', 'above'].map(drawn)).toEqual([true, true, true])
+    // From far off everything of it is within a few pixels.
+    rig.camera().position.set(0, 400, 0)
+    rig.camera().updateMatrixWorld()
+    await rig.frame()
+    expect(arrows().filter((name) => !drawn(name))).toEqual(['above', 'break'])
+  })
+
+  it('no arrow on a locked or a hidden roof', async () => {
+    await open(mansard({ locked: true }))
+    expect(arrows()).toEqual([])
+    await rig.unmount()
+    await open(mansard({ hidden: true }))
+    expect(arrows()).toEqual([])
   })
 })

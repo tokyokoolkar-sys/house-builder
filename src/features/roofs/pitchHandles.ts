@@ -3,12 +3,12 @@
 // B), a shed one, a hip one (every slope at once), a mansard two (its lower slope and its upper). Each keeps its own
 // field's range, in whole degrees. Placed on the slopes as they are drawn (roofPlaneFaces), so a gable drawn flat has
 // none. Pure.
-import { MANSARD_UPPER_DEFAULT } from '../../core/constants'
+import { MANSARD_BREAK_DEFAULT, MANSARD_UPPER_DEFAULT } from '../../core/constants'
 import type { RoofShape, Vec2 } from '../../core/types'
 import type { Point3, ValueRule } from '../../scene/arrowMath'
 import type { EdgeFace } from './edgeSupports'
 import { PITCH_RULE, withField } from './fields'
-import { LOWER_PITCH_RULE, UPPER_PITCH_RULE, withMansardValue } from './mansard'
+import { BREAK_RULE, LOWER_PITCH_RULE, UPPER_PITCH_RULE, withMansardValue } from './mansard'
 import { faceTop, planeOf, type SlopeFace } from './pitched'
 import { drawnStyle, roofPlaneFaces } from './roofGeometry'
 
@@ -28,7 +28,8 @@ const dot = (a: Vec2, b: Vec2) => a.x * b.x + a.z * b.z
 /**
  * A slope reaching less than this up its slope from its low edge to the handle (m) gets none: a strip narrower than the
  * ball (0.28 m), barely seen (a mansard's upper strip on a narrow wing, a break near its apex). Measured along the slope,
- * so a steep slope tall enough to see keeps its ball however little of the plan it covers.
+ * so a steep slope tall enough to see keeps its ball however little of the plan it covers. v57: a mansard's slopes only. Any other
+ * roof's pitch is set by its ball and nothing else (SPEC v57 rule 16), so it has one however narrow it is.
  */
 export const MIN_REACH = 0.3
 
@@ -82,7 +83,8 @@ const handleOn = (kind: PitchKind, pieces: readonly SlopeFace[]): Placed[] => {
   const middle = pieces.length > 0 ? middleOf(pieces) : null
   if (!middle) return []
   const { at, run, face } = middle
-  if (!(run * Math.hypot(1, face.g.x, face.g.z) >= MIN_REACH)) return []
+  const least = kind === 'lower' || kind === 'upper' ? MIN_REACH : 0
+  if (!(run * Math.hypot(1, face.g.x, face.g.z) >= least)) return []
   return [{ kind, at: { x: at.x, y: faceTop(face, at), z: at.z }, run, face }]
 }
 
@@ -131,6 +133,49 @@ function placed(roof: RoofShape, top: number, faces?: readonly EdgeFace[]): Plac
   // Its edge i is cut at its break into plane 2i below and 2i + 1 above: each on its own largest.
   return [...onLargest('lower', byPlane.filter(([plane]) => plane % 2 === 0)), ...onLargest('upper', byPlane.filter(([plane]) => plane % 2 === 1))]
 }
+
+/** where along the break's line its arrow stands, as a share of it: clear of the balls, which stand over the middle */
+const BREAK_ALONG = 0.25
+
+export interface BreakSpec {
+  at: Point3
+  /** how high the break is there, in metres above the wall line: the break's own height, or less where the slopes end under it */
+  reach: number
+}
+
+/**
+ * v57 (SPEC v57 rule 16): where a mansard's break is taken: on the top edge of its largest lower slope, of those that have an upper one
+ * first. A break set higher than the roof goes parts no slope, and its arrow stands where the slopes end.
+ */
+export function breakHandle(roof: RoofShape, top: number, faces?: readonly EdgeFace[]): BreakSpec | null {
+  if (drawnStyle(roof) !== 'mansard') return null
+  const byPlane = planes(roofPlaneFaces(roof, top, faces) ?? [])
+  // Edge i's slope is plane 2i below the break and 2i + 1 above it; whole, as a hip's, it has no plane of its own.
+  const split = [...byPlane.values()].every(({ pieces }) => pieces[0].plane !== undefined)
+  const lower = [...byPlane].filter(([plane]) => !split || plane % 2 === 0)
+  const broken = split ? lower.filter(([plane]) => byPlane.has(plane + 1)) : []
+  const slope = (broken.length ? broken : lower).map(([, own]) => own).sort((p, q) => q.area - p.area)[0]
+  if (!slope) return null
+  const face = slope.pieces[0]
+  const tan = Math.hypot(face.g.x, face.g.z)
+  const up = { x: face.g.x / tan, z: face.g.z / tan }
+  const across = { x: -up.z, z: up.x }
+  const corners = slope.pieces.flatMap(({ polygon }) => polygon)
+  const high = Math.max(...corners.map((p) => dot(p, up)))
+  const line = corners.filter((p) => dot(p, up) > high - 1e-6).map((p) => dot(p, across))
+  const from = Math.min(...line)
+  const t = from + (Math.max(...line) - from) * BREAK_ALONG
+  const at = { x: up.x * high + across.x * t, z: up.z * high + across.z * t }
+  const y = faceTop(face, at)
+  return { at: { x: at.x, y, z: at.z }, reach: y - face.drop - top - roof.baseOffset }
+}
+
+export const breakValue = (roof: RoofShape): number => roof.breakHeight ?? MANSARD_BREAK_DEFAULT
+export const withBreak = (roof: RoofShape, value: number): RoofShape => withMansardValue(roof, 'breakHeight', value)
+export { BREAK_RULE }
+
+/** The break a pull of `along` metres asks for: one set higher than the roof goes is pulled down from where the roof ends. */
+export const breakAfterDrag = (start: number, along: number, reach: number): number => (along < 0 ? Math.min(start, reach + along) : start + along)
 
 /** The value a handle shows and starts a drag from. */
 export function pitchValue(roof: RoofShape, kind: PitchKind): number {

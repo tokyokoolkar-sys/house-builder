@@ -6,6 +6,8 @@ import { Vector3, type Camera, type Object3D } from 'three'
 
 /** two handles nearer each other than this on screen are too close to tell apart */
 export const CROWD_PX = 40
+/** v57: the rank of a handle that never waits: what stood there before the others came (SPEC v57 rule 16) goes for none of them */
+export const ALWAYS = Infinity
 
 interface Member {
   /** the higher stays */
@@ -45,7 +47,7 @@ export class HandleCrowd {
       one.x = behind ? Infinity : (middle.x * width) / 2
       one.y = behind ? Infinity : (middle.y * height) / 2
       let room = !anyHeld
-      for (let k = 0; room && k < i; k++) {
+      for (let k = 0; room && one.rank < ALWAYS && k < i; k++) {
         const other = members[k]
         room = !(other.group.visible && Math.hypot(one.x - other.x, one.y - other.y) < CROWD_PX)
       }

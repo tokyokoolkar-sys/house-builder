@@ -239,6 +239,29 @@ export function baseArrow(roof: RoofShape, base: number): ArrowSpec {
   return { at: { x: middle.x, y: base, z: middle.z }, direction: { x: 0, y: -1, z: 0 } }
 }
 
+/** how far along its edge, from the edge's first node, the arrow for the height above the walls stands: at the other end from the wedge */
+const ABOVE_AT = 0.85
+/** and how far out from the eave, metres: beside the roof, where it is seen from above too */
+const ABOVE_OUT = 0.3
+
+/**
+ * v57 (SPEC v57 rule 16): how high the roof stands above its walls: an arrow beside its lowest eave (a gable's ends climb), on the
+ * longest edge of those. Under the roof's middle when every edge is stopped at a taller wall. `supports` and `faces` as sideArrow's.
+ */
+export function aboveArrow(roof: RoofShape, base: number, supports?: readonly number[], faces?: readonly EdgeFace[]): ArrowSpec {
+  const cone = drawnStyle(roof) === 'cone'
+  let best: { at: Point3; chord: number } | null = null
+  roof.nodes.forEach((_, i) => {
+    const chord = chordOf(roof, i)
+    if (chord === 0 || (!cone && faces?.[i]?.stop !== undefined)) return
+    const { x, z, out } = eavePoint(roof, i, curveLength(edgeOf(roof.nodes, roof.bulges, i)) * ABOVE_AT, supports?.[i], faces)
+    const y = eaveHeight(roof, base, x, z, out, faces)
+    if (best && (y > best.at.y + 1e-6 || (y > best.at.y - 1e-6 && chord <= best.chord + 1e-6))) return
+    best = { at: clean({ x: x + out.x * ABOVE_OUT, y, z: z + out.z * ABOVE_OUT }), chord }
+  })
+  return { at: (best as { at: Point3 } | null)?.at ?? baseArrow(roof, base).at, direction: { x: 0, y: 1, z: 0 } }
+}
+
 /** On top of a flat slab at its middle, pointing up. Flat roofs only. */
 export function thicknessArrow(roof: RoofShape, base: number): ArrowSpec | null {
   if (roof.style !== 'flat') return null
