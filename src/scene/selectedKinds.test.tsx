@@ -178,4 +178,4 @@ describe('every kind of selection mounts and draws its card or its bar', () => {
     expectOne(kind)
     useUI.getState().setEditing(false)
   })
-})
+})
