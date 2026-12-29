@@ -1,7 +1,5 @@
-// SPEC v57 rule 36: every setting of v56 can still be reached. settingsOfV56.json is what was read off the running game of v56, card by
-// card; here each line has the place where it is now, and is pressed or typed there: the house that comes of it is the one the old
-// card made. A kind that gets its bar moves its lines from NOT_YET to its own places.
-import { act, type ComponentProps } from 'react'
+// SPEC v57 rule 36 for doors and windows: every setting their cards of v56 had can still be reached (settingsKit).
+import { act } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { GLASS_UNIT_KINDS, OPENING_PRESETS, PALETTE_COLORS } from '../../core/constants'
 import { patched } from '../../core/editEach'
@@ -10,7 +8,6 @@ import { DEFAULT_FINISH } from '../../core/finishes'
 import { useHouse } from '../../core/store'
 import type { Glass, HouseDoc, Opening, OpeningPreset, OpeningSpec } from '../../core/types'
 import { useUI } from '../../core/ui'
-import type { OptionButton, OptionGroup } from '../../hud/controls'
 import { FinishPicker } from '../../hud/FinishPicker'
 import { rectangularOf } from '../glass/blockChoice'
 import { glassOfItem } from '../glass/glassModel'
@@ -28,35 +25,14 @@ import { takePart } from './barStore'
 import { barThingOf } from './barThing'
 import { coloursOf } from './colours'
 import { pickChange, pickNew, thingPictures } from './looks'
-import { More } from './More'
 import { OpeningMore } from './OpeningMore'
-import { SelectionBar } from './SelectionBar'
-import { useBar } from './barStore'
-import SETTINGS from './settingsOfV56.json'
+import { drawn } from './settingsControls'
+import { allViewsOf, expectLoose, FIRST_ROWS, groupOf, LISTS, pressIn, testCards, typeIn, type Loose, type Setting as Kit } from './settingsKit'
 import { Strip } from './Strip'
-import { markup, names, open } from './testBar'
+import { markup, open } from './testBar'
 
-/** What a card has, by its group: read off the controls as they are drawn, so that a test presses what a hand would press. */
-const drawn = vi.hoisted(() => ({ group: '', buttons: new Map<string, { press: () => void; never?: string }>(), fields: new Map<string, (value: number) => void>() }))
 vi.mock('@react-three/drei', () => ({ Html: () => null, Line: () => null, Edges: () => null }))
-vi.mock('../../hud/controls', async (real) => {
-  const controls = await real<typeof import('../../hud/controls')>()
-  return {
-    ...controls,
-    OptionGroup: (props: ComponentProps<typeof OptionGroup>) => {
-      drawn.group = props.label
-      return <controls.OptionGroup {...props} />
-    },
-    OptionButton: (props: ComponentProps<typeof OptionButton>) => {
-      drawn.buttons.set(`${drawn.group}: ${String(props.children)}`, { press: props.onClick, ...(props.disabled && { never: props.title ?? '' }) })
-      return <controls.OptionButton {...props} />
-    },
-    NumberField: (props: ComponentProps<typeof controls.NumberField>) => {
-      drawn.fields.set(props.label, props.onCommit)
-      return <controls.NumberField {...props} />
-    },
-  }
-})
+vi.mock('../../hud/controls', async (real) => (await import('./settingsControls')).watched(await real<typeof import('../../hud/controls')>()))
 
 const doc = () => useHouse.getState().doc
 const opening = () => doc().openings.o
@@ -69,40 +45,12 @@ function oldCard(own: Opening, patch: Partial<OpeningSpec>): Opening {
   return { ...rest, ...spec, ...(spec.style !== own.style && isDefault && { frame: DEFAULT_FINISH.frame(spec.style) }) }
 }
 
-interface Setting {
-  /** where it is now, for a person who looks for it */
-  place: string
-  /** what makes the old card show the line, where the thing as it is had it not */
-  ready?: Partial<Opening>
-  /** a bare hole had these once it was filled */
-  colours?: true
-  /** sets it at the new place; `false`: it is there, and says it cannot be */
-  set: (option: string) => void | false | Promise<void | false>
-  /** what the old card made of it */
-  old: (own: Opening, option: string) => Opening
-}
+type Setting = Kit<Opening>
 
 const GLASS: Partial<Opening> = { fill: 'glass' }
 const RIBS: Glass = { pattern: 'ribs', size: 0.02, tint: 'clear', roughness: 0 }
 
-function press(group: string, name: string): void | false {
-  drawn.buttons.clear()
-  markup(<OpeningMore id="o" />)
-  const button = drawn.buttons.get(`${group}: ${name}`)
-  if (!button) throw new Error(`no ${name} under ${group} in More`)
-  if (button.never !== undefined) {
-    expect(button.never).toMatch(/\S/)
-    return false
-  }
-  button.press()
-}
-function typeInMore(label: string, value: number) {
-  drawn.fields.clear()
-  markup(<OpeningMore id="o" />)
-  const commit = drawn.fields.get(label)
-  if (!commit) throw new Error(`no ${label} in More`)
-  commit(value)
-}
+const more = <OpeningMore id="o" />
 
 let rig: Rig | null = null
 /** A number typed at a handle. */
@@ -114,7 +62,7 @@ async function typeAt(handle: string, value: number) {
 const inMore = (group: string, ready: Partial<Opening>, names: Record<string, string>, old: Setting['old'], as = group): Setting => ({
   place: `More, ${as}`,
   ready,
-  set: (option) => press(as, names[option] ?? option),
+  set: (option) => pressIn(more, as, names[option] ?? option),
   old,
 })
 const isDoor = ({ fill }: Opening) => fill === 'door' || fill === 'doubleDoor'
@@ -130,7 +78,8 @@ const glassOf = (patch: Partial<Glass>): Setting['old'] => (own) => {
 /** The colour picker is the one the card had, for the same part of the opening. */
 const colour = (what: string, set: (part: FinishPart, option: string) => void): Setting => ({
   place: `the bar's colours, ${what}`,
-  colours: true,
+  // A bare hole had them once it was filled.
+  ready: ({ fill }) => (fill === 'none' ? GLASS : {}),
   set: (option) => {
     const [{ part }] = coloursOf(doc(), { kind: 'opening', id: 'o' }, {})
     set(part, option)
@@ -144,7 +93,7 @@ const colour = (what: string, set: (part: FinishPart, option: string) => void): 
   },
 })
 const picker = () => {
-  drawn.buttons.clear()
+  drawn.fields.clear()
   const [{ part }] = coloursOf(doc(), { kind: 'opening', id: 'o' }, {})
   return markup(<FinishPicker parts={[{ key: 'x', label: 'x', part }]} />)
 }
@@ -156,7 +105,7 @@ const PICTURES: Record<string, [name: string, preset: OpeningPreset]> = {
   'Tall window': ['Tall window', 'windowTall'],
   'Glass wall': ['Glass wall', 'glassWall'],
 }
-const TEXTURE = { id: 'aerial_asphalt_01', scale: 1, turn: 0 as const }
+const withTexture: Partial<Opening> = { fill: 'glass', frame: { ...DEFAULT_FINISH.frame('classic'), texture: { id: 'aerial_asphalt_01', scale: 1, turn: 0 } } }
 
 const OPENING: Record<string, Setting> = {
   Preset: {
@@ -196,13 +145,13 @@ const OPENING: Record<string, Setting> = {
   'Panes down': inMore('Panes down', { ...GLASS, height: 2, sill: 0.4, shape: undefined }, {}, (own, option) => oldCard(own, { panes: { ...own.panes, down: Number(option) } })),
   Pattern: inMore('Pattern', GLASS, {}, (own, option) => glassOf({ pattern: lower(option) })(own, option)),
   Tint: inMore('Tint', GLASS, {}, (own, option) => glassOf({ tint: lower(option) })(own, option)),
-  Frosted: { place: 'More, Frosted', ready: GLASS, set: () => typeInMore('Frosted', 0.4), old: glassOf({ roughness: 0.4 }) },
-  Size: { place: 'More, Size', ready: { ...GLASS, glass: RIBS }, set: () => typeInMore('Size', 5), old: glassOf({ size: 0.05 }) },
+  Frosted: { place: 'More, Frosted', ready: GLASS, set: () => typeIn(more, 'Frosted', 0.4), old: glassOf({ roughness: 0.4 }) },
+  Size: { place: 'More, Size', ready: { ...GLASS, glass: RIBS }, set: () => typeIn(more, 'Size', 5), old: glassOf({ size: 0.05 }) },
   Block: inMore('Block', { ...GLASS, glass: { ...RIBS, pattern: 'blocks', size: 0.2 } }, {}, (own, option) => (option === 'Square' ? own : { ...own, glass: rectangularOf(own.glass!) })),
   Joint: {
     place: 'More, Joint',
     ready: { ...GLASS, glass: rectangularOf({ ...RIBS, pattern: 'blocks', size: 0.2 }) },
-    set: () => typeInMore('Joint', 8),
+    set: () => typeIn(more, 'Joint', 8),
     old: (own) => ({ ...own, glass: { ...own.glass!, block: { ...own.glass!.block!, joint: 0.008 } } }),
   },
   Thickness: inMore('Thickness', GLASS, {}, (own, option) => {
@@ -235,23 +184,15 @@ const OPENING: Record<string, Setting> = {
     setPartColor(part, '#123456')
   }),
   Texture: colour('Texture', () => expect(picker()).toContain('Choose…')),
-  Scale: { ...colour('Texture, Scale', () => expect((picker(), drawn.fields.has('Scale'))).toBe(true)), ready: { fill: 'glass', frame: { ...DEFAULT_FINISH.frame('classic'), texture: TEXTURE } } },
+  // Shown once the list of textures is there (TextureRow): the same row of the same picker, whose other lines are looked at above.
+  'Hex tiling': { ...colour('Texture', () => expect(picker()).toContain('Choose another texture')), ready: withTexture },
+  Scale: { ...colour('Texture, Scale', () => expect((picker(), drawn.fields.has('Scale'))).toBe(true)), ready: withTexture },
 }
-/** What stood in no group of the card: its first rows, and the two buttons of a texture. */
-const LOOSE: Record<string, { place: string; name?: string; ready?: Partial<Opening> }> = {
-  'Rotate left': { place: 'bar', name: 'Turn left' },
-  'Rotate right': { place: 'bar', name: 'Turn right' },
-  Duplicate: { place: 'bar' },
-  Delete: { place: 'bar' },
-  Hide: { place: 'bar' },
-  Lock: { place: 'bar' },
-  Repeat: { place: 'more' },
-  'Save as part': { place: 'more' },
-  Add: { place: 'more' },
-  'Mirror ←→': { place: 'bar', name: 'Mirror left to right' },
-  'Mirror ↑↓': { place: 'bar', name: 'Mirror front to back' },
-  'Turn 90°': { place: 'colours', ready: { frame: { ...DEFAULT_FINISH.frame('classic'), texture: TEXTURE }, fill: 'glass' } },
-  Remove: { place: 'colours', ready: { frame: { ...DEFAULT_FINISH.frame('classic'), texture: TEXTURE }, fill: 'glass' } },
+/** Its first rows, and the two buttons of a texture. */
+const LOOSE: Record<string, Loose<Opening>> = {
+  ...FIRST_ROWS,
+  'Turn 90°': { place: picker, ready: withTexture },
+  Remove: { place: picker, ready: withTexture },
 }
 
 /** A room, so that its walls have an outside, or a wall by itself. */
@@ -274,21 +215,6 @@ const HOUSES: Record<string, HouseDoc> = {
 }
 const TWO = 'two windows'
 const IN_THE_HAND = 'in the hand: opening'
-/** Those whose own piece of v57 has yet to come. */
-const NOT_YET = /^(wall|column|roof|drawn floor|opening in a floor|stair|spiral|railing|screen|furniture|plant|ceiling light|box|sphere|cut box|outline shape|room|repeat|a wall and a column|two shapes|in the hand(?!: opening)|top bar|storeys|joined shapes|shape on|window in a roof|a copy or a saved part|being saved|saved parts|hidden and locked|projects|reference image|a challenge)/
-
-const LISTS = SETTINGS as unknown as Record<string, Record<string, string[]>>
-const groupOf = (key: string) => key.replace(/^card: /, '')
-
-/** Laid out as text: a field that is absent and one that is undefined are the same house. */
-const plain = (one: Opening): unknown => JSON.parse(JSON.stringify(one))
-
-function openWith(house: HouseDoc, ready: Partial<Opening> = {}) {
-  const made = structuredClone(house)
-  Object.assign(made.openings.o, structuredClone(ready))
-  for (const [key, value] of Object.entries(ready)) if (value === undefined) delete (made.openings.o as unknown as Record<string, unknown>)[key]
-  open(made, { kind: 'opening', id: 'o' })
-}
 
 beforeEach(() => vi.stubGlobal('window', new EventTarget()))
 afterEach(async () => {
@@ -297,49 +223,15 @@ afterEach(async () => {
   vi.unstubAllGlobals()
 })
 
-it('every kind of the list has its places here, or is one whose piece has yet to come', () => {
-  const here = [...Object.keys(HOUSES), TWO, IN_THE_HAND]
-  expect(Object.keys(LISTS).filter((kind) => !NOT_YET.test(kind)).sort()).toEqual(here.sort())
-})
+allViewsOf('openings', [...Object.keys(HOUSES), TWO, IN_THE_HAND])
 
-describe.each(Object.keys(HOUSES))('%s', (kind) => {
-  const groups = Object.entries(LISTS[kind])
-  const card = groups.filter(([key]) => key !== 'card')
-
-  it.each(card.flatMap(([key, options]) => options.map((option): [string, string] => [groupOf(key), option])))('%s: %s', async (group, option) => {
-    if (group === 'Hex tiling') {
-      // Shown once the list of textures is there (TextureRow): the same row of the same picker, whose other lines are looked at below.
-      openWith(HOUSES[kind], { fill: 'glass', frame: { ...DEFAULT_FINISH.frame('classic'), texture: TEXTURE } })
-      expect(picker()).toContain('Choose another texture')
-      return
-    }
-    const setting = OPENING[group]
-    expect(setting, `no place for ${group}`).toBeDefined()
-    openWith(HOUSES[kind], setting.ready ?? (setting.colours && kind === 'bare hole' ? GLASS : {}))
-    const before = plain(opening())
-    const old = plain(setting.old(opening(), option))
-    const set = await setting.set(option)
-    expect(plain(opening())).toEqual(set === false ? before : old)
-    // What the new place says cannot be, the old card did not do either.
-    if (set === false) expect(old).toEqual(before)
-  })
-
-  it.each(LISTS[kind].card)('%s', (option) => {
-    const { place, name = option, ready } = LOOSE[option]
-    openWith(HOUSES[kind], ready)
-    if (place === 'colours') return expect(names(picker())).toContain(name)
-    if (place === 'more') useBar.setState({ more: true })
-    expect(names(markup(place === 'more' ? <More /> : <SelectionBar />))).toContain(name)
-  })
-})
+testCards({ houses: HOUSES, of: (house) => house.openings.o, now: opening, open: (house) => open(house, { kind: 'opening', id: 'o' }), settings: OPENING, loose: LOOSE })
 
 it.each(LISTS[TWO].card)('two windows: %s', (option) => {
   const two = structuredClone(HOUSES.window)
   two.openings.p = { ...structuredClone(two.openings.o), id: 'p', offset: 6 }
   open(two, { kind: 'opening', id: 'p' }, { kind: 'opening', id: 'o' })
-  const { place, name = option } = LOOSE[option]
-  if (place === 'more') useBar.setState({ more: true })
-  expect(names(markup(place === 'more' ? <More /> : <SelectionBar />))).toContain(name)
+  expectLoose(option, LOOSE as Record<string, Loose<never>>)
 })
 
 describe('a door or window in the hand', () => {
