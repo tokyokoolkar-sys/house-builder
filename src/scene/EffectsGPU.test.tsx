@@ -200,6 +200,9 @@ describe('the WebGPU effects', () => {
         const within = all((scaled as OperatorNode).aNode)
         expect(outlines.map((one) => within.includes(one as unknown as Node))).toEqual([mine === 0, mine === 1])
       }
+      // v57: both only as far as the picture's mark lets them, which a handle's rim sets to nothing (glow.ts, NO_OUTLINE).
+      const both = all(drawn.at(-1)!).filter((node) => (node as OperatorNode).op === '*' && [OUTLINE_SHOWN.soft, OUTLINE_SHOWN.strong].every((strength) => all((node as OperatorNode).aNode).includes(strength as unknown as Node)))
+      expect(both.map((node) => ((node as OperatorNode).bNode as unknown as { method?: string }).method)).toContain('min')
     })
 
     it('and again each time the page comes to rest, not as it wakes, for what has changed since', async () => {

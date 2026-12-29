@@ -1,6 +1,24 @@
-import { OrthographicCamera, PerspectiveCamera } from 'three'
-import { describe, expect, it } from 'vitest'
+import { CustomBlending, OrthographicCamera, PerspectiveCamera, ZeroFactor } from 'three'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { pixelsPerMetre } from './handleLook'
+
+describe('the rim (v57)', () => {
+  const drawnIn = async (renderer: 'webgl' | 'webgpu') => {
+    vi.resetModules()
+    vi.doMock('./renderer', () => ({ rendererChoice: () => renderer }))
+    return (await import('./handleLook')).HANDLE_RIM as Record<string, unknown>
+  }
+  afterEach(() => void vi.doUnmock('./renderer'))
+
+  it('keeps the outlines off itself in WebGPU, and lets the page through nowhere in WebGL', async () => {
+    expect(await drawnIn('webgpu')).toMatchObject({ blending: CustomBlending, blendSrcAlpha: ZeroFactor, blendDstAlpha: ZeroFactor })
+    expect(await drawnIn('webgl')).not.toHaveProperty('blending')
+  })
+
+  it('lets nothing of what is behind it through', async () => {
+    for (const renderer of ['webgl', 'webgpu'] as const) expect((await drawnIn(renderer)).opacity ?? 1).toBe(1)
+  })
+})
 
 describe('pixelsPerMetre', () => {
   it('is the zoom on an orthographic camera whose frustum is the canvas in pixels, at any depth', () => {

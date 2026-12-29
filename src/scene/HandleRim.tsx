@@ -1,6 +1,6 @@
-// The soft dark rim behind a round handle (SPEC v9 Q3). A child of the handle's own mesh, so it
+// The dark rim behind a round handle (SPEC v9 Q3). A child of the handle's own mesh, so it
 // scales and moves with it; drawn just before it and never picked.
-import { HANDLE_RIM_COLOR, HANDLE_RIM_OPACITY, HANDLE_RIM_SCALE } from './handleLook'
+import { HANDLE_RIM, HANDLE_RIM_SCALE } from './handleLook'
 
 const noRaycast = () => null
 
@@ -16,7 +16,7 @@ export function HandleRim({ shape, radius, renderOrder }: { shape: 'sphere' | 'c
       ) : (
         <ringGeometry args={[radius * 0.95, radius * HANDLE_RIM_SCALE, 24]} />
       )}
-      <meshBasicMaterial color={HANDLE_RIM_COLOR} transparent opacity={HANDLE_RIM_OPACITY} depthTest={false} depthWrite={false} />
+      <meshBasicMaterial {...HANDLE_RIM} />
     </mesh>
   )
 }
