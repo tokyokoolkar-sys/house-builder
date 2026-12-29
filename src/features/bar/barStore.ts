@@ -8,7 +8,7 @@ import { closeStrip, setMenu, setMore, setWide, useBar } from './barState'
 import { barThing, barThingOf } from './barThing'
 import { coloursOf } from './colours'
 import { heldNow, letGoHeld, subscribeHeld } from './held'
-import { partRecord, thingRecord } from './kinds'
+import { KINDS, partRecord, thingRecord } from './kinds'
 import type { ThingKind } from './kinds/record'
 import { nameOf, namesOfTool, type PartId } from './kinds/row'
 
@@ -30,6 +30,9 @@ const lays = (id: PartId, tool: ToolId): boolean => {
 function partOf(tool: ToolId): PartId | null {
   const { part } = useBar.getState()
   if (part && lays(part, tool)) return part
+  // One that says of another's tool that what it lays now is its own goes before that tool's own.
+  const guest = KINDS.flatMap(({ parts }) => parts ?? []).find(({ tools, holds }) => tools?.includes(tool) && holds?.())
+  if (guest) return guest.id
   const own = namesOfTool(tool).map(({ id }) => id)
   return own.find((id) => lays(id, tool)) ?? own[0] ?? null
 }

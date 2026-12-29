@@ -274,8 +274,9 @@
   margin-top: 12px;
 }
 
-/* The strip stays in the middle while there is room for More beside it, and ends at it where there is not. */
-.hud:has(.bar-more) .strip {
+/* The strip stays in the middle while there is room for More beside it, and ends at it where there is not; not at one that only
+   fades out any more, for what stands where is measured as More goes (barLayout). */
+.hud:has(.bar-more:not(.bar-leaving)) .strip {
   max-width: calc(100% - 300px - 3 * var(--edge));
   translate: max(-50%, calc(300px + 2 * var(--edge) - 50vw)) 0;
 }
@@ -286,7 +287,7 @@
     max-height: 40%;
   }
 
-  .hud:has(.bar-more) .strip {
+  .hud:has(.bar-more:not(.bar-leaving)) .strip {
     max-width: calc(100% - 2 * var(--edge));
     translate: -50% 0;
   }

@@ -40,6 +40,7 @@ export const VIEWS = {
   repeats: ['repeat'],
   rooms: ['room', 'room upstairs', 'in the hand: room'],
   railings: ['railing', 'screen', 'wall, made by Follow: Facade', 'wall, curved, made by Follow: Facade', 'drawn floor, made by Follow: Facade', 'in the hand: railing'],
+  garden: ['in the hand: site', 'in the hand: site, with a street', "a challenge's brief"],
 } as const satisfies Record<string, readonly string[]>
 
 /** Those whose own piece of v57 has yet to come; none at its end. */
@@ -87,10 +88,6 @@ export const STILL_TO_COME: readonly string[] = [
   'shape on a wall, a floor or a roof',
   'shape on a slope',
   'outline shape, a circle or a rectangle',
-  // the garden and the street
-  'in the hand: site',
-  'in the hand: site, with a street',
-  "a challenge's brief",
   // paint
   'in the hand: paint',
   // saved parts

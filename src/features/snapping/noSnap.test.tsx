@@ -86,6 +86,8 @@ const TOOLS: Record<string, string> = {
   'src/features/openings/OpeningMeshes.tsx': 'snapAlongRun, and no corner takes hold',
   'src/features/openings/ResizeHandles.tsx': 'a side: sizedAlong, and no corner takes hold',
   'src/features/openings/OpeningArrows.tsx': 'sizes: the fine step',
+  'src/features/site/LotArrows.tsx': 'the lot goes by half metres, typed in too: it has no finer step',
+  'src/features/site/StreetTool.tsx': 'a click names a side of the lot; nothing is put at the pointer',
   'src/features/measure/MeasureTool.tsx': 'the points measured: landOn',
   'src/features/repeat/RepeatLayer.tsx': 'how many: a number of copies has no finer step',
   'src/features/refimage/RefImageLayer.tsx': 'two points of a picture: they never snapped',

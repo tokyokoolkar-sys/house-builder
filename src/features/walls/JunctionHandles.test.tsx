@@ -147,11 +147,11 @@ const dots = () => {
 }
 const dotPoints = () => dots().map(({ position }) => `${position.x},${position.z}`).sort()
 const dotColour = () => `#${dots()[0].material.color.getHexString()}`
-/** the see-through ghost's colours: the group ghost is the only basic-material box here */
+/** the see-through ghost's colours: the group ghost is the only basic-material box here but for the unseen ones that catch the pointer for the walls' arrows */
 const ghostColours = () => {
   const colours = new Set<string>()
   store.getState().scene.traverse((o) => {
-    if (o instanceof THREE.Mesh && o.geometry instanceof THREE.BoxGeometry && o.material instanceof THREE.MeshBasicMaterial) {
+    if (o instanceof THREE.Mesh && o.geometry instanceof THREE.BoxGeometry && o.material instanceof THREE.MeshBasicMaterial && !o.name.startsWith('arrow:')) {
       colours.add(`#${o.material.color.getHexString()}`)
     }
   })
@@ -702,8 +702,7 @@ describe('giving a drag up', () => {
   const gone = async () => {
     await release()
     expect(labels()).toEqual([])
-    // The two walls' own arrows are there again out of edit mode (SPEC v57 rule 26), and they are white.
-    expect(ghostColours()).not.toContain(COLOR_POP)
+    expect(ghostColours()).toEqual([])
     expect(doc().walls.n.b).toEqual({ x: 0, z: -4 })
   }
 

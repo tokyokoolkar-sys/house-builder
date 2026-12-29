@@ -39,6 +39,16 @@ describe('where the bar stands', () => {
     expect(barPlace({ ...base, target: box(600, 880, 900, 1200) }).y).toBeLessThanOrEqual(DOCKED.y)
   })
 
+  it('goes left of a brief that stands in the corner, and slides back to its place under it', () => {
+    const corner = { left: 1200, bottom: 300 }
+    const at = (y: number) => barPlace({ ...base, corner, target: box(1300, y + 52 + CLEAR, 1500, y + 80 + CLEAR) }).x
+    expect(at(200)).toBe(1200 - 700 - SIDE_GAP)
+    expect(at(300 + EDGE_GAP)).toBe(1200 - 700 - SIDE_GAP)
+    expect(at(500)).toBe(1600 - 700 - SIDE_GAP)
+    for (let y = 100; y < 600; y++) expect(Math.abs(at(y + 1) - at(y))).toBeLessThanOrEqual(5)
+    expect(barPlace({ ...base, corner, target: null })).toEqual(DOCKED)
+  })
+
   it('a bar wider than its room starts at the left of it', () => {
     expect(barPlace({ ...base, bar: { width: 1500, height: 52 }, left: 340, target: null }).x).toBe(340 + SIDE_GAP)
   })

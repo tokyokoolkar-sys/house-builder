@@ -1,19 +1,15 @@
-// v23 (SPEC v23 X3): the Site card's Street and Wind rows, through the functions its buttons call (no DOM in the tests).
-import { renderToStaticMarkup } from 'react-dom/server'
+// v23 (SPEC v23 X3): the street and its wind, through the functions that a click on a side, the bar and More call (no DOM in the tests).
 import { beforeEach, describe, expect, it } from 'vitest'
 import { emptyDoc } from '../../core/doc'
 import { useHouse } from '../../core/store'
-import type { StreetStyle } from '../../core/types'
-import { SiteOptions, StreetRows } from './SiteOptions'
 import {
   DEFAULT_WIND,
-  pressStreet,
+  putStreet,
+  removeStreet,
   setStreetStyle,
   setWind,
   shuffleStreet,
   siteWithStreet,
-  STREET_SIDE_LABELS,
-  STREET_STYLE_LABELS,
   toggleStreet,
   WIND_BEARINGS,
 } from './streetEdit'
@@ -54,15 +50,15 @@ describe('siteWithStreet', () => {
   })
 })
 
-describe('the Street and Wind buttons, one undo step each', () => {
-  it('a side press is one "Street" step; undo takes it back', () => {
-    pressStreet('top')
+describe('the street and the wind, one undo step each', () => {
+  it('a click on a side is one "Street" step; undo takes it back', () => {
+    putStreet('top', 'suburb')
     expect(site().context?.streets).toEqual(['top'])
     expect(site().context?.wind).toBe(225)
     const seed = site().context!.seed
     expect(Number.isInteger(seed) && seed >= 0 && seed <= 2 ** 31 - 1).toBe(true)
     expect(house().past.at(-1)?.label).toBe('Street')
-    pressStreet('top')
+    putStreet('top', 'suburb')
     expect(site().context).toBeUndefined()
     house().undo()
     expect(site().context?.streets).toEqual(['top'])
@@ -74,7 +70,7 @@ describe('the Street and Wind buttons, one undo step each', () => {
     house().commit('Site', (draft) => {
       draft.site = { latitude: 50, north: 40 }
     })
-    pressStreet('left')
+    putStreet('left', 'suburb')
     expect(site()).toMatchObject({ latitude: 50, north: 40 })
   })
 
@@ -82,7 +78,7 @@ describe('the Street and Wind buttons, one undo step each', () => {
     const steps = house().past.length
     shuffleStreet(() => 9)
     expect(house().past.length).toBe(steps)
-    pressStreet('bottom')
+    putStreet('bottom', 'suburb')
     shuffleStreet(() => 9)
     expect(site().context?.seed).toBe(9)
     expect(site().context?.streets).toEqual(['bottom'])
@@ -93,7 +89,7 @@ describe('the Street and Wind buttons, one undo step each', () => {
     const steps = house().past.length
     setWind(90)
     expect(house().past.length).toBe(steps)
-    pressStreet('top')
+    putStreet('top', 'suburb')
     setWind(90)
     expect(site().context?.wind).toBe(90)
     expect(house().past.at(-1)?.label).toBe('Wind')
@@ -108,28 +104,12 @@ describe('the Street and Wind buttons, one undo step each', () => {
   })
 })
 
-describe('the Site card shows the Street row', () => {
-  it('four sides as seen in Plan; Shuffle and the winds only with a context', () => {
-    let markup = renderToStaticMarkup(<SiteOptions />)
-    expect(markup).toContain('Street')
-    for (const { label } of STREET_SIDE_LABELS) expect(markup).toContain(`>${label}</button>`)
-    expect(markup).not.toContain('>Shuffle</button>')
-    expect(markup).not.toContain('Wind from')
-    markup = renderToStaticMarkup(<StreetRows context={{ streets: ['right'], seed: 1, wind: 225 }} />)
-    expect(markup).toContain('aria-pressed="true">Right</button>')
-    expect(markup).toContain('aria-pressed="true">SW</button>')
-    expect(markup).toContain('>Shuffle</button>')
-    expect(markup).toContain('Wind from')
-    for (const { label } of WIND_BEARINGS) expect(markup).toContain(`>${label}</button>`)
-  })
-})
-
-describe('the Street style and Neighbours rows (SPEC v53 rule 20)', () => {
-  it('a style press is one "Street style" step; the suburb is stored as no style; nothing without a context or when unchanged', () => {
+describe('the style of the street (SPEC v53 rule 20)', () => {
+  it('another style is one "Street style" step; the suburb is stored as no style; nothing without a context or when unchanged', () => {
     const steps = house().past.length
     setStreetStyle('village')
     expect(house().past.length).toBe(steps)
-    pressStreet('top')
+    putStreet('top', 'suburb')
     setStreetStyle('village')
     expect(site().context?.style).toBe('village')
     expect(house().past.at(-1)?.label).toBe('Street style')
@@ -141,32 +121,38 @@ describe('the Street style and Neighbours rows (SPEC v53 rule 20)', () => {
     house().undo()
     expect(site().context?.style).toBe('village')
   })
+})
 
-  it('a new street is a suburb, whatever the one before it was', () => {
-    pressStreet('top')
-    expect(site().context).not.toHaveProperty('style')
-    setStreetStyle('dutch')
-    pressStreet('right')
-    expect(site().context?.style).toBe('dutch')
-    pressStreet('top')
-    pressStreet('right')
-    expect(site().context).toBeUndefined()
-    pressStreet('left')
-    expect(site().context).not.toHaveProperty('style')
+describe('a click on a side with a street in the hand (SPEC v57 rule 13)', () => {
+  const now = () => [site().context?.streets, site().context?.style]
+  it('puts that street there, takes away this very one, and gives every side its style, one step each', () => {
+    const seed = () => 7
+    putStreet('top', 'dutch', seed)
+    expect([now(), site().context?.seed]).toEqual([[['top'], 'dutch'], 7])
+    putStreet('right', 'dutch', () => 8)
+    expect([now(), site().context?.seed]).toEqual([[['top', 'right'], 'dutch'], 7])
+    // One that has another street stays where it is and becomes this one, and the other side with it.
+    putStreet('top', 'village')
+    expect(now()).toEqual([['top', 'right'], 'village'])
+    putStreet('left', 'suburb')
+    expect(now()).toEqual([['right', 'left'], undefined])
+    putStreet('left', 'suburb')
+    putStreet('right', 'suburb')
+    expect(site()).not.toHaveProperty('context')
+    expect(house().past.map(({ label }) => label)).toEqual(Array(6).fill('Street'))
+    house().undo()
+    expect(now()).toEqual([['right'], undefined])
   })
 
-  it('offers the four streets, the suburb pressed for one with no style; and Colour or Clay, Clay pressed at first', () => {
-    expect(STREET_STYLE_LABELS.map((s) => s.label)).toEqual(['Suburb', 'Dutch row', 'Japanese street', 'Village lane'])
-    const card = (style?: StreetStyle) => renderToStaticMarkup(<StreetRows context={{ streets: ['right'], seed: 1, wind: 225, ...(style ? { style } : {}) }} />)
-    const markup = card()
-    expect(markup).toContain('Street style')
-    expect(markup).toContain('aria-pressed="true">Suburb</button>')
-    expect(markup).toContain('aria-pressed="false">Colour</button>')
-    expect(markup).toContain('aria-pressed="true">Clay</button>')
-    for (const { style, label } of STREET_STYLE_LABELS) {
-      const pressed = STREET_STYLE_LABELS.filter((one) => card(style).includes(`aria-pressed="true">${one.label}</button>`))
-      expect(pressed.map((one) => one.label)).toEqual([label])
-    }
-    expect(renderToStaticMarkup(<SiteOptions />)).not.toContain('Street style')
+  it('is not what Delete does: that takes the one side away and leaves the others as they are', () => {
+    putStreet('top', 'japanese')
+    putStreet('left', 'japanese')
+    removeStreet('top')
+    expect([now(), house().past.at(-1)?.label]).toEqual([[['left'], 'japanese'], 'Remove street'])
+    const steps = house().past.length
+    removeStreet('top')
+    expect(house().past.length).toBe(steps)
+    removeStreet('left')
+    expect(site()).not.toHaveProperty('context')
   })
 })

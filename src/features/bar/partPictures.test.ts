@@ -1,6 +1,6 @@
 // v57 (SPEC v57 rules 8 to 10): everything the game can place or paint with has one picture in its part's strip.
 import { describe, expect, it } from 'vitest'
-import { COLUMN_SECTIONS, FREE_SHAPE_KINDS, OPENING_FILLS, OPENING_PRESETS, OPENING_SHAPES, ROOF_STYLES } from '../../core/constants'
+import { COLUMN_SECTIONS, FREE_SHAPE_KINDS, GROUND_FINISH_KINDS, OPENING_FILLS, OPENING_PRESETS, OPENING_SHAPES, ROOF_STYLES } from '../../core/constants'
 import { glassFixed, openingShape } from '../../core/openingShape'
 import { NATURAL } from '../../core/finishes'
 import { STREET_STYLES } from '../../core/streetStyle'
@@ -9,10 +9,9 @@ import { plantShapes } from '../furniture/plantShapes'
 import { panesShown } from '../openings/panesShown'
 import { patchSpec } from '../openings/spec'
 import { PRESET_MODES } from '../shapes/wallSnap'
-import { FENCE_PICKS, GROUND_PICKS } from '../site/quickPicks'
-import { STREET_STYLE_LABELS } from '../site/streetEdit'
 import { DOOR_SPECS, GARDEN_PICTURES, FURNITURE_PICTURES, PART_PICTURES, WINDOW_SPECS } from './partPictures'
 import { RAILING_PICTURES, STAIR_PICTURES, VOID_PICTURES } from './pictures'
+import SETTINGS from './settingsOfV56.json'
 
 const looks = (part: keyof typeof PART_PICTURES): string[] => PART_PICTURES[part].map(({ look }) => look)
 const gardenNames = (group: string) => GARDEN_PICTURES.filter((picture) => picture.group === group).map(({ look, name }) => [look, name])
@@ -29,7 +28,7 @@ describe('the pictures of every part', () => {
       roof: [...ROOF_STYLES],
       column: [...COLUMN_SECTIONS],
       furniture: FURNITURE_KIND_IDS.filter((kind) => !isPlantKind(kind)),
-      garden: [...GROUND_PICKS.map(({ kind }) => `ground:${kind}`), ...FENCE_PICKS.map(({ kind }) => `fence:${kind}`), ...plants, ...STREET_STYLES.map((style) => `street:${style}`)],
+      garden: [...GROUND_FINISH_KINDS.map((kind) => `ground:${kind}`), ...['picket', 'slatted', 'panel', 'wire'].map((kind) => `fence:${kind}`), ...plants, ...STREET_STYLES.map((style) => `street:${style}`)],
       shape: [...shapes, ...Object.keys(PRESET_MODES), 'knife:rectangle', 'knife:circle', 'knife:corners'],
       // The brush paints no ground and no glass: those are the garden's and the floor's.
       paint: finishes.filter((look) => !['lawn', 'gravel', 'paving', 'deck', 'water', 'glass'].includes(look.slice(look.indexOf(':') + 1))),
@@ -46,10 +45,11 @@ describe('the pictures of every part', () => {
     expect(new Set(files.map((file) => file.toLowerCase())).size).toBe(files.length)
   })
 
-  it('go by the names the garden has today', () => {
-    expect(gardenNames('Ground')).toEqual(GROUND_PICKS.map(({ kind, label }) => [`ground:${kind}`, label]))
-    expect(gardenNames('Fences')).toEqual(FENCE_PICKS.map(({ kind, label }) => [`fence:${kind}`, label]))
-    expect(gardenNames('Street')).toEqual(STREET_STYLE_LABELS.map(({ style, label }) => [`street:${style}`, label]))
+  it('go by the names the garden had in v56', () => {
+    const card = SETTINGS['in the hand: site, with a street']
+    for (const [group, of] of [['Ground', 'card: Ground'], ['Fences', 'card: Fences'], ['Street', 'card: Street style']] as const) {
+      expect(GARDEN_PICTURES.filter((picture) => picture.group === group).map(({ name }) => name)).toEqual(card[of])
+    }
   })
 
   it('stand together by the name one jumps to', () => {

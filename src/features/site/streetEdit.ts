@@ -1,16 +1,8 @@
-// v23 (SPEC v23 X3): the Site card's Street and Wind rows. The rules are pure functions the tests call (the repo's tests
-// have no DOM to click); each press is one undo step.
+// v23 (SPEC v23 X3): the street and its wind. The rules are pure functions the tests call (the repo's tests have no DOM to click); each
+// change is one undo step.
 import { useHouse } from '../../core/store'
-import { STREET_STYLES, styleOf, withStyle } from '../../core/streetStyle'
+import { styleOf, withStyle } from '../../core/streetStyle'
 import type { Site, StreetContext, StreetSide, StreetStyle } from '../../core/types'
-
-/** The four sides in the order the card shows them, named as seen in Plan. */
-export const STREET_SIDE_LABELS: readonly { side: StreetSide; label: string }[] = [
-  { side: 'top', label: 'Top' },
-  { side: 'right', label: 'Right' },
-  { side: 'bottom', label: 'Bottom' },
-  { side: 'left', label: 'Left' },
-]
 
 /** The eight winds, true compass bearings the wind comes from. */
 export const WIND_BEARINGS: readonly { bearing: number; label: string }[] = [
@@ -52,10 +44,26 @@ export function siteWithStreet(site: Site, side: StreetSide, seed: () => number 
   return { ...site, context }
 }
 
-/** Toggles a street side, as one "Street" step. */
-export function pressStreet(side: StreetSide): void {
-  const next = siteWithStreet(useHouse.getState().doc.site, side)
-  useHouse.getState().commit('Street', (draft) => {
+/**
+ * v57 (SPEC v57 rule 13): a click on a side with a street in the hand. It takes away what is this very street, and else puts it there; the
+ * style is that of every side, so one that has another becomes this one.
+ */
+export function putStreet(side: StreetSide, style: StreetStyle, seed: () => number = randomSeed): void {
+  const { doc, commit } = useHouse.getState()
+  const { context } = doc.site
+  const other = context?.streets.includes(side) && styleOf(context) !== style
+  const next = other ? doc.site : siteWithStreet(doc.site, side, seed)
+  commit('Street', (draft) => {
+    draft.site = next.context ? { ...next, context: withStyle(next.context, style) } : next
+  })
+}
+
+/** v57: the street of this side goes, with those of the others left as they are. */
+export function removeStreet(side: StreetSide): void {
+  const { doc, commit } = useHouse.getState()
+  if (!doc.site.context?.streets.includes(side)) return
+  const next = siteWithStreet(doc.site, side)
+  commit('Remove street', (draft) => {
     draft.site = next
   })
 }
@@ -80,10 +88,6 @@ export function setWind(bearing: number): void {
     draft.site = { ...draft.site, context: { ...context, wind: bearing } }
   })
 }
-
-const STYLE_NAMES: Record<StreetStyle, string> = { suburb: 'Suburb', dutch: 'Dutch row', japanese: 'Japanese street', village: 'Village lane' }
-/** v53 (SPEC v53 rule 20): the kinds of street in the order the card shows them. */
-export const STREET_STYLE_LABELS: readonly { style: StreetStyle; label: string }[] = STREET_STYLES.map((style) => ({ style, label: STYLE_NAMES[style] }))
 
 /** The street's style, as one "Street style" step; nothing without a context, or when it is already that style. */
 export function setStreetStyle(style: StreetStyle): void {
