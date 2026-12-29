@@ -27,6 +27,9 @@ const GHOST_OPACITY = 0.35
 const ARROW_ALONG = 0.25
 /** v57: and the arrow for how high it stands, clear of that one, the bend and the ends seen from above */
 const STANDS_ALONG = 0.75
+/** v57: on a wall shorter than this, metres, the height arrow stands clear over the ends, which would have its room */
+const SHORT_WALL = 1
+const OVER_ENDS_PX = 26
 /** v57: how far over the wall's foot the middle of that arrow is, on screen */
 const STANDS_GAP_PX = 26
 /** v57: which stay where two come too close, the highest first: what is used most (SPEC v55 rule 32) */
@@ -138,6 +141,7 @@ function Arrow({ wall, crowd }: { wall: Wall; crowd: HandleCrowd }) {
         name="height"
         crowd={crowd}
         rank={RANK.height}
+        gapPx={wallLength(wall) < SHORT_WALL ? OVER_ENDS_PX : 0}
         at={{ x: mid.x, y: base + shown, z: mid.z }}
         direction={{ x: 0, y: 1, z: 0 }}
         value={top}

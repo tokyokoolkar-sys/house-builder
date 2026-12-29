@@ -1,7 +1,7 @@
 // The wall's height arrow: there on the selected wall, drags through setWallHeight, refuses like the card.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { GROUND_LEVEL_ID } from '../../core/constants'
-import { wallTop } from '../../core/levels'
+import { wallBaseMax, wallTop } from '../../core/levels'
 import { useHouse } from '../../core/store'
 import { useUI } from '../../core/ui'
 import { groundSubscribers } from '../../scene/groundPointer'
@@ -99,6 +99,24 @@ describe('the arrow for where the wall stands', () => {
     expect(labels()).toEqual(['Stands at'])
   })
 
+  it('goes no higher than the card lets it', async () => {
+    await open()
+    await pullUp(5)
+    expect(wall().base).toBe(wallBaseMax(useHouse.getState().doc, wall()))
+    expect(messages()).toEqual([])
+  })
+
+  it('is not there on a hidden or a locked wall', async () => {
+    for (const flag of ['hidden', 'locked'] as const) {
+      const doc = house()
+      doc.walls.w[flag] = true
+      await open(doc)
+      expect(arrowCentre(rig, 'stands')).toBeUndefined()
+      await rig.unmount()
+    }
+    await open()
+  })
+
   it('goes no lower than the floor, and commits nothing when it is let go where it began', async () => {
     await open()
     await pullUp(-1)
@@ -113,6 +131,13 @@ describe('the arrow for where the wall stands', () => {
     await pullUp(2.4)
     expect(wall().base).toBeCloseTo(3 - sill - height, 6)
     expect(messages()).toEqual(['A door or window would stick out of the top'])
+  })
+})
+
+describe('a wall 0.3 m long (v57)', () => {
+  it('keeps its height arrow, over its ends', async () => {
+    await open(docWith({ w: [0, 0, 0.3, 0] }))
+    expect(arrowCentre(rig, 'height')?.[1]).toBeCloseTo(3.5 + 0.65, 6)
   })
 })
 
