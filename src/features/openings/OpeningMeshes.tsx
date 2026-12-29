@@ -26,7 +26,7 @@ import { cornerCuts, type CornerCut } from './corner'
 import { openingLine, wallLine, type Line } from './runLine'
 import { useOpeningGhost } from './ghostStore'
 import { isResized, useResizePreview } from './resizeStore'
-import { isDragging, releasePlace } from './drag'
+import { isDragging, moveProblem, releasePlace } from './drag'
 import { alongRunAt, alongUnderRay, runOf, snapAlongRun, wallAt } from './alongRun'
 import { standingProblems } from './stand'
 import { centreHeight, FILL_LABELS, hiddenByCut } from './placement'
@@ -237,9 +237,13 @@ function BentMergedMesh({ parts, material, inert }: { parts: BentPart[]; materia
  */
 function finishMove(id: Id, pressedOn: HouseDoc | null): void {
   const { ghost, hide } = useOpeningGhost.getState()
-  const moved = releasePlace(useHouse.getState().doc, ghost, id)
+  const { doc } = useHouse.getState()
+  const [moved, problem] = [releasePlace(doc, ghost, id), moveProblem(doc, ghost, id)]
   hide()
-  if (moved === null || useHouse.getState().doc !== pressedOn) return
+  if (doc !== pressedOn) return
+  // v57: it goes back to where it was, and says why.
+  if (problem) useUI.getState().toast(problem)
+  if (moved === null) return
   const { commit } = useHouse.getState()
   // v44 (SPEC v44 E2, E3): along its run, on the wall under its centre, joined at a corner it was snapped onto.
   commit(`Move ${FILL_LABELS[moved.fill].toLowerCase()}`, (draft) => {

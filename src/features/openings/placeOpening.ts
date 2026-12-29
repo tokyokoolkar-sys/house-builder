@@ -95,8 +95,9 @@ export function placeOpeningAt(wallId: Id, along: number): void {
   // v34: every opening takes the last glass unit picked, whatever its fill; a unit held for its fill wins while held
   // (SPEC v34 rule 9). Thin is the absent field.
   const unit = unitToPlace(openingSpec.fill)
-  // Invalid spots show red as the ghost, and a click there does nothing.
-  if (specProblem(doc, placed.wallId, placed, placed.offset)) return
+  // The ghost there is red, with the reason; v57: a click says it too. At the one just placed there is no ghost, and nothing is refused.
+  const problem = specProblem(doc, placed.wallId, placed, placed.offset)
+  if (problem) return stillAtPlaced(doc, wallId, along) ? undefined : useUI.getState().toast(problem)
   const id = crypto.randomUUID()
   const wanted = finishesToPlace(openingSpec)
   const finishes = finishesThatFit(doc, wanted)
