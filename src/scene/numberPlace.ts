@@ -40,7 +40,7 @@ const CLEAR = 8
 const EDGE = 8
 /** how much room a place must have to spare before a number goes there or comes back: so none is taken and left again by a camera that trembles */
 export const STAY = 10
-/** the nearer of two that overlap stays; one that is shown stays until the other is nearer by this share */
+/** The nearer of two that overlap has its place; one that is shown keeps it until the other is nearer by this share, the firmer the less it had to turn: two as near as each other do not take turns. */
 const NEARER = 0.95
 /** straight out, and where that is not free a little, a quarter and then more to either side: an arrow up under the top bar has its number below its tip */
 const TURNS = [0, 45, -45, 90, -90, 135, -135].map((degrees) => (degrees * Math.PI) / 180)
@@ -79,8 +79,8 @@ function forced(spot: NumberSpot, view: ScreenRect): Placed {
 }
 
 /**
- * The place of each number, null for one left out. Straight out of its handle, else round it where it is clear of every other handle
- * and of `blocks` (the bar, the strip, the panels). Of two that overlap the farther from the eye is left out until it is pointed at; while
+ * The place of each number, null for one left out. Straight out of its handle, else round it where it is clear of every other handle,
+ * of `blocks` (the bar, the strip, the panels) and of the numbers nearer to the eye. One that has no such side is left out until it is pointed at; while
  * a handle is held only its own shows.
  */
 export function placeNumbers(spots: readonly NumberSpot[], handles: readonly HandleSpot[], blocks: readonly ScreenRect[], view: ScreenRect): (Placed | null)[] {
@@ -97,9 +97,8 @@ export function placeNumbers(spots: readonly NumberSpot[], handles: readonly Han
         inView(grown(rect, spare), view) &&
         !blocks.some((block) => overlap(grown(rect, CLEAR + spare), block)) &&
         !handles.some((other) => (other.x !== spot.handle.x || other.y !== spot.handle.y) && onHandle(grown(rect, spare), other))
-      if (!free) continue
-      const over = taken.some((other) => overlap(grown(rect, GAP + (spot.last === null ? STAY : 0)), other))
-      return over ? null : { x: Math.round(rect.left), y: Math.round(rect.top), turn }
+      if (!free || taken.some((other) => overlap(grown(rect, GAP + spare), other))) continue
+      return { x: Math.round(rect.left), y: Math.round(rect.top), turn }
     }
     return null
   }
@@ -108,7 +107,7 @@ export function placeNumbers(spots: readonly NumberSpot[], handles: readonly Han
     placed[held] = place(spots[held]) ?? forced(spots[held], view)
     return placed
   }
-  const weight = ({ far, last }: NumberSpot) => far * (last === null ? 1 : NEARER)
+  const weight = ({ far, last }: NumberSpot) => far * (last === null ? 1 : NEARER ** (1 / (last + 1)))
   const order = spots.map((_, i) => i).filter((i) => spots[i].pointed || !spots[i].quiet)
   order.sort((a, b) => Number(spots[b].pointed) - Number(spots[a].pointed) || weight(spots[a]) - weight(spots[b]))
   for (const i of order) {

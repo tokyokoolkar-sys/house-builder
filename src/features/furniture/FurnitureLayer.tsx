@@ -2,6 +2,7 @@
 import { useEffect } from 'react'
 import { useToolKey } from '../../core/toolKeys'
 import { useUI } from '../../core/ui'
+import { useWaits } from '../../scene/handled'
 import { endFurnitureDrag, useFurnitureDrag } from './furnitureDrag'
 import { FurnitureArrows } from './FurnitureArrows'
 import { FurnitureMeshes } from './FurnitureMeshes'
@@ -22,6 +23,7 @@ function SelectedFurniture() {
 export function FurnitureLayer() {
   const tool = useUI((s) => s.tool)
   const editing = useUI((s) => s.editing)
+  const waits = useWaits()
   return (
     <>
       <FurnitureMeshes />
@@ -29,7 +31,7 @@ export function FurnitureLayer() {
       {tool === 'furniture' ? <FurnitureTool /> : null}
       {tool === 'select' ? <SelectedFurniture /> : null}
       {/* v57 (SPEC v57 rule 16) */}
-      {tool === 'select' && !editing ? <FurnitureArrows /> : null}
+      {tool === 'select' && !editing && !waits ? <FurnitureArrows /> : null}
     </>
   )
 }

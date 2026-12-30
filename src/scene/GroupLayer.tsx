@@ -13,6 +13,7 @@ import { useColumnDrag } from '../features/columns/columnDrag'
 import { useFurnitureDrag } from '../features/furniture/furnitureDrag'
 import { useFurnitureSizing } from '../features/furniture/furnitureSizing'
 import { normalDeg } from '../features/furniture/furnitureKinds'
+import { useDormerPlacing } from '../features/roofs/dormerEdit'
 import { useHeldDormer } from '../features/roofs/heldDormer'
 import { useStairDrag } from '../features/stairs/stairDrag'
 import { createGestures, turningRing, useGroupDrag, type Gestures, type Pointer } from './group/gestures'
@@ -119,7 +120,7 @@ function useGestures() {
 
 /** What the turning ring follows. */
 function subscribeToRing(changed: () => void): () => void {
-  const stops = [useUI.subscribe(changed), useHouse.subscribe(changed), usePlacing.subscribe(changed), useHeldDormer.subscribe(changed)]
+  const stops = [useUI.subscribe(changed), useHouse.subscribe(changed), usePlacing.subscribe(changed), useHeldDormer.subscribe(changed), useDormerPlacing.subscribe(changed)]
   return () => stops.forEach((stop) => stop())
 }
 

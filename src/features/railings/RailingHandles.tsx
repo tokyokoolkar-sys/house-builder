@@ -13,7 +13,7 @@ import { useUI } from '../../core/ui'
 import { ArrowHandle } from '../../scene/ArrowHandle'
 import { HandleNumber } from '../../scene/HandleNumber'
 import { shownPlace } from '../../scene/shownPlace'
-import { commonReach, tidied } from '../../scene/handled'
+import { commonReach, tidied, useWaits } from '../../scene/handled'
 import { sizeText } from '../../scene/typedSize'
 import { METRE_STEPS } from '../../scene/arrowMath'
 import { handleColor, HANDLE_RIM_SCALE, pixelsPerMetre } from '../../scene/handleLook'
@@ -274,9 +274,10 @@ function RailingHandlesOf({ railings }: { railings: readonly Railing[] }) {
 export function RailingHandles() {
   const selected = useUI((s) => s.selected)
   const tool = useUI((s) => s.tool)
+  const waits = useWaits()
   const stored = useHouse((s) => s.doc.railings)
   const railings = useMemo(() => (selected.every(({ kind }) => kind === 'railing') ? selected.flatMap(({ id }) => stored[id] ?? []) : []), [selected, stored])
   // v48 (SPEC v48 rule 6): a following screen has no handles of its own.
-  if (tool !== 'select' || railings.length === 0 || railings.some(({ follower }) => follower !== undefined)) return null
+  if (tool !== 'select' || waits || railings.length === 0 || railings.some(({ follower }) => follower !== undefined)) return null
   return <RailingHandlesOf key={railings[railings.length - 1].id} railings={railings} />
 }

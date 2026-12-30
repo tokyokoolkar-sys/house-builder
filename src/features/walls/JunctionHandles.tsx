@@ -7,7 +7,6 @@ import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type RefObj
 import { Plane, Vector3, type Mesh } from 'three'
 import { clampToLot } from '../../core/lot'
 import { IDENTITY, type Clip } from '../../core/group'
-import { usePlacing } from '../../core/groupActions'
 import { bottomOf, levelBase, useActiveLevel, useLevelPlace, wallTop } from '../../core/levels'
 import { FREE_STEP } from '../../core/noSnap'
 import { useHouse } from '../../core/store'
@@ -15,6 +14,7 @@ import { useToolKey } from '../../core/toolKeys'
 import type { HouseDoc, Id, Selection, Vec2, Wall } from '../../core/types'
 import { useEditing, useUI } from '../../core/ui'
 import { GroupGhost } from '../../scene/GroupGhost'
+import { useWaits } from '../../scene/handled'
 import { handleColor, pixelsPerMetre } from '../../scene/handleLook'
 import { useInCrowd, type HandleCrowd } from '../../scene/handleCrowd'
 import { HandleNumber } from '../../scene/HandleNumber'
@@ -336,7 +336,6 @@ export function WallEnds({ wall, crowd, rank }: { wall: Wall; crowd: HandleCrowd
 
 export function JunctionHandles() {
   const editing = useEditing()
-  // A group on its way to being placed has the pointer.
-  const placing = usePlacing((s) => s.placing !== null)
-  return editing && !placing ? <Dots /> : null
+  const waits = useWaits()
+  return editing && !waits ? <Dots /> : null
 }

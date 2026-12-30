@@ -1,12 +1,14 @@
 // The floor tool with an opening in the hand: click to place nodes, close on the first node or Enter. It mirrors
 // the floor tool's controller. Mounted only while drawing voids, and per level, so leaving either
-// drops a half-drawn shape. v39 (SPEC v39 rule 10): in Circle shape, a centre and a point on the edge
+// drops a half-drawn shape. v57: a drag is a rectangle, as with a floor. v39 (SPEC v39 rule 10): in Circle shape, a centre and a point on the edge
 // make a round void; changing the shape drops a half-drawn one too.
+import { Html } from '@react-three/drei'
 import { Line } from '../../scene/lines/Line'
 import { useFrame } from '@react-three/fiber'
 import { useEffect, useRef, useState } from 'react'
 import { COLOR_INVALID, COLOR_POP, FLOOR_Y, MIN_SHAPE_NODES } from '../../core/constants'
 import { currentLevel, useActiveLevel } from '../../core/levels'
+import { distance } from '../../core/geometry'
 import { OFF_LOT } from '../../core/pullEdge'
 import { useHouse } from '../../core/store'
 import { useToolKey } from '../../core/toolKeys'
@@ -17,8 +19,10 @@ import { useFloorDraft } from '../floors/floorDraft'
 import { curvesOnLot, floorOutline } from '../floors/floorOutline'
 import { useFloorGeometry } from '../floors/floorGeometry'
 import { previewMaterial } from '../floors/materials'
+import { rectangle, useRectDrag, type RectDrag } from '../floors/rectDrag'
 import { addNode, canClose, closesShape, landNode, refusal, sameSpot } from '../floors/shape'
 import { clearSnapMark, useClosingReach, useSnapRadius } from '../snapping'
+import { formatMetres, LABEL_LIFT, labelStyle } from '../walls/label'
 import { addVoid, circleVoid, GROUND_REFUSAL, MIN_VOID_RADIUS, SMALL_CIRCLE } from './voidEdits'
 import { clickSlop, tapAllowed } from '../../core/pointer'
 
@@ -59,9 +63,9 @@ export function VoidTool() {
 /**
  * The pointer both shapes draw with: a click on an upper level's floor gives `onPoint` the point snapped as a node
  * is (Ctrl turns object snapping off) and the raw one; on the ground it is refused. Also the snapped cursor, drawn
- * only while the pointer is over the lot.
+ * only while the pointer is over the lot. `drag` is given what a press and a move with the button down are at.
  */
-function useVoidPointer(onPoint: (snapped: Vec2, raw: Vec2) => void) {
+function useVoidPointer(onPoint: (snapped: Vec2, raw: Vec2) => void, drag?: Pick<RectDrag, 'down' | 'move'>) {
   const [cursor, setCursor] = useState<Vec2 | null>(null)
   const shown = useRef<Vec2 | null>(null)
 
@@ -77,8 +81,12 @@ function useVoidPointer(onPoint: (snapped: Vec2, raw: Vec2) => void) {
   useEffect(() => () => clearSnapMark(), [])
 
   const pointer = useGroundPointer(base, {
-    onMove: (_point, event) => {
+    onDown: (point, event) => {
+      if (currentLevel().index > 0) drag?.down(snap(point, event.nativeEvent.ctrlKey), event)
+    },
+    onMove: (point, event) => {
       ctrl.current = event.nativeEvent.ctrlKey
+      if (event.buttons & 1) drag?.move(snap(point, event.nativeEvent.ctrlKey), event)
     },
     onClick: (point, event) => {
       // v20 rule 2: a touch a second finger joined was the camera's.
@@ -111,31 +119,42 @@ function useVoidPointer(onPoint: (snapped: Vec2, raw: Vec2) => void) {
 
 function PointsTool() {
   const [nodes, setNodes] = useState<readonly Vec2[]>([])
-  useDrawing(nodes.length > 0)
+  const cut = (corners: readonly Vec2[]): boolean => {
+    if (!canClose(corners)) {
+      useUI.getState().toast(refusal(corners))
+      return false
+    }
+    addVoid(currentLevel().id, corners)
+    clearSnapMark()
+    return true
+  }
+  const rect = useRectDrag((corners) => {
+    if (!sameSpot(corners[0], corners[2])) cut(corners)
+  })
+  useDrawing(nodes.length > 0 || rect.corners !== null)
   // Closing now would be invalid. Only a shape of three or more nodes can close at all.
   const invalid = nodes.length >= MIN_SHAPE_NODES && !canClose(nodes)
 
   const close = () => {
-    if (!canClose(nodes)) {
-      useUI.getState().toast(refusal(nodes))
-      return
-    }
-    addVoid(currentLevel().id, nodes)
-    setNodes([])
-    clearSnapMark()
+    if (cut(nodes)) setNodes([])
   }
 
   const { base } = useActiveLevel()
   const reachAt = useClosingReach()
   // The raw point decides closing: a click within the radius of the first node closes, snapped or not.
-  const { cursor } = useVoidPointer((snapped, point) => {
-    const reach = reachAt(nodes[0], base)
-    if (closesShape(nodes, point, reach) || closesShape(nodes, snapped, reach)) close()
-    else setNodes(addNode(nodes, snapped))
-  })
+  const { cursor } = useVoidPointer(
+    (snapped, point) => {
+      const reach = reachAt(nodes[0], base)
+      if (closesShape(nodes, point, reach) || closesShape(nodes, snapped, reach)) close()
+      else setNodes(addNode(nodes, snapped))
+    },
+    // Once a corner is set the shape goes on by corners.
+    nodes.length === 0 ? rect : undefined,
+  )
 
   // A key the tool has nothing to do with falls through: the handler returns false.
   useToolKey('Escape', () => {
+    if (rect.drop()) return true
     if (!nodes.length) return false
     setNodes([])
     clearSnapMark()
@@ -153,11 +172,13 @@ function PointsTool() {
   })
 
   const color = invalid ? COLOR_INVALID : COLOR_POP
-  const outline = cursor ? [...nodes, cursor] : nodes
+  const pulled = rect.corners && rectangle(...rect.corners)
+  const outline = pulled ? [...pulled, pulled[0]] : cursor ? [...nodes, cursor] : nodes
+  const fill = pulled ? (canClose(pulled) ? pulled : null) : nodes.length >= MIN_SHAPE_NODES ? nodes : null
 
   return (
     <group position-y={base}>
-      {nodes.length >= MIN_SHAPE_NODES ? <Fill nodes={nodes} invalid={invalid} /> : null}
+      {fill ? <Fill nodes={fill} invalid={invalid} /> : null}
       {outline.length >= 2 ? (
         <Line
           points={outline.map(({ x, z }) => [x, PREVIEW_Y, z] as [number, number, number])}
@@ -169,7 +190,13 @@ function PointsTool() {
       {nodes.map((node, i) => (
         <Dot key={i} at={node} radius={NODE_RADIUS} color={color} />
       ))}
-      {cursor ? <Dot at={cursor} radius={CURSOR_RADIUS} color={color} /> : null}
+      {cursor && !pulled ? <Dot at={cursor} radius={CURSOR_RADIUS} color={color} /> : null}
+      {/* How wide and how deep it is pulled, as with a floor. */}
+      {pulled?.slice(1, 3).map((to, i) => (
+        <Html key={i} position={[(pulled[i].x + to.x) / 2, FLOOR_Y + LABEL_LIFT, (pulled[i].z + to.z) / 2]} center zIndexRange={[0, 0]} style={labelStyle}>
+          {formatMetres(distance(pulled[i], to))}
+        </Html>
+      ))}
     </group>
   )
 }

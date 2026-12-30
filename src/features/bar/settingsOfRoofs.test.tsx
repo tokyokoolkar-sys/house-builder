@@ -566,10 +566,10 @@ describe('a roof in the hand', () => {
     const grey = () => [...markup(<Strip />).matchAll(/data-look="([^"]+)"[^>]*aria-disabled="true"/g)].map(([, look]) => look)
     expect(grey()).toEqual([])
     choose('corners')
-    expect([grey(), markup(<Strip />)]).toEqual([['cone'], expect.stringContaining('needs a round room')])
+    expect([grey(), markup(<Strip />)]).toEqual([['cone'], expect.stringContaining('A cone needs a round room')])
     useRoofDraft.setState({ nodes: [at(0, 0), at(4, 0), at(4, 4), at(2, 6), at(0, 4)] })
     expect(grey().sort()).toEqual(['butterfly', 'cone', 'gable', 'shed'])
-    expect(markup(<Strip />)).toContain('needs 4 points in a rectangle')
+    expect(markup(<Strip />)).toContain('need 4 points in a rectangle')
     useRoofDraft.setState({ nodes: [] })
   })
 

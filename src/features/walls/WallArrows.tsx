@@ -5,7 +5,6 @@ import { useAnyUnhandled } from '../../core/visibility'
 import { useMemo, useState } from 'react'
 import { BoxGeometry, Quaternion, Vector3 } from 'three'
 import { COLOR_POP } from '../../core/constants'
-import { usePlacing } from '../../core/groupActions'
 import { bottomOf, levelBase, useLevelPlace, wallBaseMax, wallTop } from '../../core/levels'
 import { BASE_STEP, setBase, wallBasesProblem } from '../../core/standing'
 import { useHouse } from '../../core/store'
@@ -304,7 +303,5 @@ export function WallArrows() {
   const stored = useHouse((s) => s.doc.walls)
   const walls = useMemo(() => ids.flatMap((id) => stored[id] ?? []), [ids, stored])
   const unhandled = useAnyUnhandled('wall', walls)
-  // A group on its way to being placed has the pointer.
-  const placing = usePlacing((s) => s.placing !== null)
-  return walls.length > 0 && !unhandled && !placing ? <Handles key={walls[walls.length - 1].id} walls={walls} /> : null
+  return walls.length > 0 && !unhandled ? <Handles key={walls[walls.length - 1].id} walls={walls} /> : null
 }

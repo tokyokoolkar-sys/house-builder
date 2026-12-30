@@ -10,6 +10,7 @@ import { useUI } from '../../core/ui'
 import { groundSubscribers } from '../../scene/groundPointer'
 import { choose, useBar } from '../bar/barState'
 import { takePart } from '../bar/barStore'
+import { CAP_TOAST, CATALOG_CAP } from '../catalog/catalogRules'
 import { at, docWith } from '../walls/testDocs'
 import { isMesh, mountScene, type Rig } from '../walls/testRig'
 import { CONE_MESSAGE } from './draft'
@@ -142,6 +143,42 @@ it('a take asked again once its roof is there makes nothing', () => {
     for (const roof of taken.made.roofs) after.roofs[roof.id] = roof
     expect(roofTake(after, roofPlaces(after, 'ground'), name, { ...toolChoices(), style: 'gable', levelId: 'ground' })).toBeNull()
   }
+  rig = { unmount: async () => {} } as Rig
+})
+
+describe('a texture used last', () => {
+  const texture = (id: string) => ({ id, scale: 1, turn: 0 as const })
+  const worn = { slopes: { ...DEFAULT_FINISH.slopes(false), texture: texture('one_more') }, ends: DEFAULT_FINISH.ends(false) }
+  const full = (uses: number) => {
+    const doc = house()
+    for (let i = 0; i < uses; i++) doc.columns[i] = { id: `${i}`, levelId: 'ground', at: at(i - 8, -8), section: 'round', width: 0.2, height: 2, finish: { kind: 'wood', color: '#336655', texture: texture(`full_${i}`) } }
+    return doc
+  }
+
+  it.each([[CATALOG_CAP, undefined, [CAP_TOAST]], [CATALOG_CAP - 1, 'one_more', []]] as const)('comes where the house has room for it (%i in use), and is left out once with a word where not', async (uses, id, said) => {
+    await start('room')
+    await act(async () => {
+      useHouse.getState().load(full(uses))
+      useUI.setState((s) => ({ roofSettings: { ...s.roofSettings, finishes: { pitched: worn } } }))
+    })
+    // Pointing at it says nothing yet.
+    await over(LEFT)
+    expect(toasts()).toEqual([])
+    await click(LEFT)
+    await click(RIGHT)
+    expect(roofs().map(({ slopes: { texture } }) => texture?.id)).toEqual([id, id])
+    expect(toasts()).toEqual(said)
+  })
+})
+
+it('one room is what is asked for, also under the storey above, which the whole house leaves out', () => {
+  const doc = house()
+  doc.levels.push({ ...doc.levels[0], id: 'up' })
+  for (const [i, [ax, az, bx, bz]] of [[-4, -2, 0, -2], [0, -2, 0, 2], [0, 2, -4, 2], [-4, 2, -4, -2]].entries()) doc.walls[`up${i}`] = { ...doc.walls.n, id: `up${i}`, levelId: 'up', a: at(ax, az), b: at(bx, bz) }
+  const places = roofPlaces(doc, 'ground')
+  expect(roofTakeAt(places, at(-2, 0), null, 'house')).toBeNull()
+  expect(roofTakeAt(places, at(2, 0), null, 'house')).toMatch(/^house:/)
+  expect(roofTakeAt(places, at(-2, 0), null, 'room')).toMatch(/^room:/)
   rig = { unmount: async () => {} } as Rig
 })
 

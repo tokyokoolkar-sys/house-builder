@@ -1,14 +1,16 @@
 // Dormers and mansards in the scene (SPEC v17 rules 11, 12): drawn from the view, placed by a click, and a cut through
 // a mansard's many solids.
 import { act } from 'react'
-import { Raycaster, Vector3, type Object3D } from 'three'
+import { Box3, Raycaster, Vector3, type MeshStandardMaterial, type Object3D } from 'three'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { INVALID_OPACITY } from '../../core/constants'
 import { loadManifold } from '../../core/csg'
 import { emptyDoc } from '../../core/doc'
 import { useHouse } from '../../core/store'
 import type { HouseDoc, RoofShape, Vec2 } from '../../core/types'
 import { useUI } from '../../core/ui'
 import { groundSubscribers } from '../../scene/groundPointer'
+import { turningRing } from '../../scene/group/gestures'
 import { pickHit } from '../../scene/highlight/pickMeshes'
 import { newShape } from '../shapes/shapeRules'
 import { isMesh, mountScene, type Rig } from '../walls/testRig'
@@ -105,6 +107,36 @@ describe('dormers and mansards in the scene', () => {
     expect(useDormerPlacing.getState().roofId).toBeNull()
     expect(useHouse.getState().past).toHaveLength(1)
     expect(named(`dormer:${dormers[0].id}`)).toHaveLength(1)
+  })
+
+  it('what a click would place goes along with the pointer as itself, and the handles of its roof wait', async () => {
+    const doc = emptyDoc()
+    doc.roofs.r = roofOf('gable', { dormers: [newDormer(doc, roofOf('gable'), at(-2, -3), 'a')] })
+    await load(doc)
+    await act(async () => useUI.getState().setSelection({ kind: 'roof', id: 'r' }))
+    const handles = () => rig.find((o): o is Object3D => /^(arrow|roof-handle):/.test(o.name)).length
+    const over = async (x: number, z: number) => {
+      await rig.send('Move', [x, roofSurfaceAt(useHouse.getState().doc, useHouse.getState().doc.roofs.r, at(x, z))!.top, z])
+      await settle()
+    }
+    expect(handles()).toBeGreaterThan(0)
+    await over(1.5, -3)
+    expect(named('dormer:waiting')).toHaveLength(0)
+    await act(async () => armDormer('r'))
+    expect(handles()).toBe(0)
+    expect(turningRing()).toBeNull()
+    await over(1.5, -3)
+    const [waiting] = named('dormer:waiting')
+    const middle = new Box3().setFromObject(waiting).getCenter(new Vector3())
+    expect(middle.x).toBeCloseTo(1.5, 1)
+    // Over the other one there is no room: red, and a click says why.
+    const red = () => rig.find(isMesh).some((mesh) => mesh.parent?.name === 'dormer:waiting' && (mesh.material as MeshStandardMaterial).opacity === INVALID_OPACITY)
+    expect(red()).toBe(false)
+    await over(-2, -2.9)
+    expect(red()).toBe(true)
+    expect(useHouse.getState().past).toHaveLength(0)
+    await act(async () => armDormer(null))
+    expect([named('dormer:waiting').length, handles() > 0]).toEqual([0, true])
   })
 
   it('cuts every part of a mansard a cut shape passes through, and leaves the others drawn', async () => {

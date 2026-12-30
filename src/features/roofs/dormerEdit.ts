@@ -12,10 +12,10 @@ import type { EdgeFace } from './edgeSupports'
 import { takeDormer } from './heldDormer'
 import { pitchedEdgeFaces } from './pitchedFaces'
 
-/** The roof whose next click places a dormer ("Add dormer" armed), or none. Not saved, not in history. */
-export const useDormerPlacing = create<{ roofId: Id | null }>()(() => ({ roofId: null }))
+/** The roof whose next click places a dormer ("Add dormer" armed), or none; `at`: where the pointer is on it. Not saved, not in history. */
+export const useDormerPlacing = create<{ roofId: Id | null; at: Vec2 | null }>()(() => ({ roofId: null, at: null }))
 
-export const armDormer = (roofId: Id | null): void => useDormerPlacing.setState({ roofId })
+export const armDormer = (roofId: Id | null): void => useDormerPlacing.setState({ roofId, at: null })
 
 // Another selection, or none, disarms it.
 useUI.subscribe((state, before) => {
@@ -124,6 +124,13 @@ export function fitDormer(roof: RoofShape, dormer: Dormer, { widths = true, face
   return null
 }
 
+/** The dormer a click at a plan point would place: the default, shrunk to fit if it has to (fitDormer); `fits` is false where none does. */
+export function dormerAt(doc: HouseDoc, roof: RoofShape, at: Vec2, id?: Id): { dormer: Dormer; fits: boolean } {
+  const wanted = newDormer(doc, roof, at, id)
+  const fitted = fitDormer(roof, wanted, { faces: pitchedEdgeFaces(doc, roof) })
+  return { dormer: fitted ?? wanted, fits: fitted !== null }
+}
+
 /**
  * The armed roof's click at a plan point: a new dormer there, shrunk to fit if the default does not (fitDormer), and the
  * placing ends; when none fits it says so and stays armed.
@@ -132,16 +139,16 @@ export function placeDormerAt(roofId: Id, at: Vec2): boolean {
   const { doc } = useHouse.getState()
   const roof = doc.roofs[roofId]
   if (!roof) return false
-  const fitted = fitDormer(roof, newDormer(doc, roof, at), { faces: pitchedEdgeFaces(doc, roof) })
-  if (!fitted) {
+  const { dormer, fits } = dormerAt(doc, roof, at)
+  if (!fits) {
     useUI.getState().toast(DORMER_MISFIT)
     return false
   }
-  const placed = commitDormer('Add dormer', roof, fitted)
+  const placed = commitDormer('Add dormer', roof, dormer)
   if (placed) {
     armDormer(null)
     // v57: what was just placed is in the bar, as every part is.
-    takeDormer(roofId, fitted.id)
+    takeDormer(roofId, dormer.id)
   }
   return placed
 }

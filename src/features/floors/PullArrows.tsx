@@ -21,7 +21,7 @@ const GHOST_LIFT = 0.003
 const noRaycast = () => null
 
 /** The outline as pulled, translucent over the shape that is still there. */
-function Ghost({ nodes, y }: { nodes: readonly Vec2[]; y: number }) {
+export function PullGhost({ nodes, y }: { nodes: readonly Vec2[]; y: number }) {
   const geometry = useFloorGeometry(nodes, y + GHOST_LIFT)
   return <mesh geometry={geometry} material={previewMaterial(false)} raycast={noRaycast} />
 }
@@ -90,7 +90,7 @@ export function PullArrows({ nodes, bulges, smooth, y, label, onCommit, onPull, 
 
   return (
     <>
-      {pulled && ghost ? <Ghost nodes={drawnRing(pulled.nodes, pulled.bulges, smooth)} y={y} /> : null}
+      {pulled && ghost ? <PullGhost nodes={drawnRing(pulled.nodes, pulled.bulges, smooth)} y={y} /> : null}
       {shown.nodes.map((_, i) => {
         const middle = middleOf(shown.nodes, shown.bulges, i)
         const out = outwardNormal(shown.nodes, shown.bulges, i)
