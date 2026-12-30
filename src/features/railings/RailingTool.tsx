@@ -3,15 +3,17 @@
 // anywhere else sets the first point of one drawn point by point: a double-click or Enter finishes, Esc drops the points,
 // Backspace takes the last one back, and a typed length (Wall's keys) puts the next point that far along from the last,
 // towards the cursor. Points snap to what the object snap catches, then to the corners and edges of the level's floors and
-// flat roofs. Mounted only while the tool is active.
+// flat roofs. v57 (SPEC v57 rule 11): with "All round" a click on an edge takes every free one of its floor or roof, and By corners none lights up.
+// Mounted only while the tool is active.
 import { useFrame, useThree } from '@react-three/fiber'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Plane, Vector3, type Ray } from 'three'
-import { currentLevel, useActiveLevel } from '../../core/levels'
+import { currentLevel, levelBase, useActiveLevel } from '../../core/levels'
 import { snapsOff } from '../../core/noSnap'
 import { onLot } from '../../core/lot'
 import { useToolKey } from '../../core/toolKeys'
 import type { HouseDoc, Id, Vec2 } from '../../core/types'
+import { useBar } from '../bar/barState'
 import { clearSnapMark, useSnapRadius } from '../snapping'
 import { SizeBox } from '../sizes/SizeBox'
 import { useHouse } from '../../core/store'
@@ -20,13 +22,13 @@ import { pointAlong, shortenToLot } from '../sizes/typedSize'
 import { useGroundPointer } from '../../scene/groundPointer'
 import { Line } from '../../scene/lines/Line'
 import { railingBaseAt } from './railingPlace'
-import { addEdgeRailing, edgeTaken, finishRailing, newRailing, standsAt } from './railingEdit'
+import { addAllRound, addEdgeRailing, edgeTaken, finishRailing, newRailing, railingsAllRound, standsAt } from './railingEdit'
 import { RailingGhost } from './RailingMeshes'
 import { addPoint, clearPoints, removeLastPoint, useRailingDraft } from './railingDraft'
 import { edgeSnap, railingSnap } from './railingSnap'
 import { useRailingSettings } from './railingSettings'
 import { edgeLit, letGo, type RailingPress } from './railingDraw'
-import { edgeCandidates, nearestEdge, type EdgeCandidate } from './railingEdges'
+import { edgeCandidates, nearestEdge, type EdgeCandidate, type RailingReach } from './railingEdges'
 import { pastClickSlop } from '../stairs/stairDrag'
 import { clickSlop, doubleTap, fromFinger, tapAllowed } from '../../core/pointer'
 
@@ -62,9 +64,28 @@ const spot = new Vector3()
 const samePoint = (a: Vec2 | null, b: Vec2 | null) => a === b || (a !== null && b !== null && a.x === b.x && a.z === b.z)
 
 /** The edge a click would rail, lit where it is drawn. */
-function LitEdge({ edge }: { edge: EdgeCandidate }) {
+function LitEdge({ edge }: { edge: Pick<EdgeCandidate, 'nodes' | 'y'> }) {
   const line = useMemo(() => edge.nodes.map((p): [number, number, number] => [p.x, edge.y + LIFT, p.z]), [edge])
   return <Line points={line} color={MARK} lineWidth={4} raycast={noRaycast} />
+}
+
+/** All that a click with "All round" would lay on the floor or roof this edge is of, each part over the line it stands on; the edge alone where there is nothing. */
+function LitRound({ edge }: { edge: EdgeCandidate }) {
+  const settings = useRailingSettings()
+  const doc = useHouse((s) => s.doc)
+  const { kind, id } = edge.along
+  const made = useMemo(() => {
+    let count = 0
+    const railings = railingsAllRound(doc, { kind, id }, settings, () => `ghost${count++}`)
+    return typeof railings === 'string' ? null : railings.map((railing) => ({ railing, line: { nodes: railing.nodes, y: levelBase(doc, railing.levelId) + (railing.base ?? 0) } }))
+  }, [doc, kind, id, settings])
+  if (!made) return <LitEdge edge={edge} />
+  return made.map(({ railing, line }) => (
+    <Fragment key={railing.id}>
+      <LitEdge edge={line} />
+      <RailingGhost railing={railing} />
+    </Fragment>
+  ))
 }
 
 /** What the pointer is on: the edge that is lit, or none, and where a point would land. */
@@ -98,6 +119,8 @@ export function RailingTool() {
   const points = useRailingDraft((s) => s.points)
   const [shown, setShown] = useState<Shown>(NOTHING)
   const { from, edge, cursor } = shown
+  // A fence of Garden's is on the same tool and has no such buttons.
+  const reach = useBar((s) => (s.part === 'railing' ? ((s.choice as RailingReach | null) ?? 'edge') : 'edge'))
   const active = useActiveLevel()
   const radiusAt = useSnapRadius()
   const get = useThree((s) => s.get)
@@ -116,8 +139,8 @@ export function RailingTool() {
   // Ctrl turns object snapping off; the frame loop has no event, so it reads the last move's.
   const ctrl = useRef(false)
 
-  /** Whether an edge takes hold of the pointer; v56 (SPEC v56 rule 11): nor with Alt held. */
-  const edgesOff = (ctrlKey: boolean) => ctrlKey || snapsOff()
+  /** Whether no edge takes hold of the pointer; v56 (SPEC v56 rule 11): nor with Alt held; v57: nor By corners. */
+  const edgesOff = (ctrlKey: boolean) => reach === 'corners' || ctrlKey || snapsOff()
 
   /** The height a railing drawn from this point stands at. */
   const heightFrom = (first: Vec2) => active.base + railingBaseAt(doc, active.id, first)
@@ -159,7 +182,7 @@ export function RailingTool() {
     const drawing = useRailingDraft.getState().points.length > 0
     const close = drawing || edgesOff(ctrlKey) ? null : near()
     const at = close ? snapTo(close) : drawing ? snap(read(drawnAt) ?? point, drawnAt, ctrlKey) : firstAt(point, ctrlKey)
-    const lit = edgeLit(close, { drawing, ctrlKey, corner: close !== null && isCorner(at, close) })
+    const lit = edgeLit(close, { drawing, ctrlKey, corner: reach !== 'round' && close !== null && isCorner(at, close) })
     // What is lit says enough: no mark of where a point would land.
     if (lit) clearSnapMark()
     return { edge: lit, at, on: close }
@@ -179,7 +202,10 @@ export function RailingTool() {
     const held = press.current
     press.current = null
     const laid = held && !stale() ? letGo(held, held.to) : null
-    if (laid?.lay === 'edge') addEdgeRailing(laid.edge.along)
+    if (laid?.lay === 'edge') {
+      if (reach === 'round') addAllRound(laid.edge.along)
+      else addEdgeRailing(laid.edge.along)
+    }
     else if (laid?.lay === 'piece') finishRailing(laid.nodes, laid.edge ?? undefined)
     else if (laid) addPoint(laid.at)
   }
@@ -303,16 +329,16 @@ export function RailingTool() {
   // An edge that has its railing lights up, for a click to say so, with no second one on it.
   const along = !from && edge ? edge : null
   const nodes = useMemo(() => {
-    if (along) return edgeTaken(doc, along.along) ? [] : along.nodes
+    if (along) return reach === 'round' || edgeTaken(doc, along.along) ? [] : along.nodes
     const set = from ? [from] : points
     // On the last point the pointer adds nothing yet.
     return cursor && set.length > 0 && !samePoint(cursor, set[set.length - 1]) ? [...set, cursor] : set
-  }, [doc, along, from, points, cursor])
+  }, [doc, along, reach, from, points, cursor])
   // The typed length shows where the next point would go: at the cursor, else at the last point.
   const tip = cursor ?? points.at(-1) ?? null
   return (
     <>
-      {along ? <LitEdge edge={along} /> : null}
+      {along ? reach === 'round' ? <LitRound edge={along} /> : <LitEdge edge={along} /> : null}
       <Ghost nodes={nodes} on={edge} />
       {tip ? <SizeBox at={tip} y={drawnAt} /> : null}
     </>

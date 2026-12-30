@@ -114,6 +114,29 @@ export function editRailingGlass(ids: Ids, glass: Glass | ((own: Glass) => Glass
 export const NO_FREE_EDGE = 'Every edge already has a railing or a wall'
 export const NO_DROP = 'No edge here drops more than 0.6 m'
 
+/**
+ * v57 (SPEC v57 rule 11): what "All round" lays on the floor or roof an edge is of: one railing round the corners along all that has neither a
+ * wall nor a railing yet, however little it drops, for that is asked for here; or why there is none.
+ */
+export function railingsAllRound(doc: HouseDoc, { kind, id }: Pick<RailingAlong, 'kind' | 'id'>, settings: RailingSettings, newId: () => Id = () => crypto.randomUUID()): Railing[] | string {
+  const made = freeEdgeRailings(doc, { kind, id }, newId, { dropMin: -Infinity }).flatMap(({ id: own, levelId, base = 0, nodes }) => newRailing(own, { levelId, base }, nodes, settings) ?? [])
+  return made.length > 0 ? made : NO_FREE_EDGE
+}
+
+/** The same in one commit; a toast when there is none. */
+export function addAllRound(along: RailingAlong): boolean {
+  const { doc, commit } = useHouse.getState()
+  const made = railingsAllRound(doc, along, useRailingSettings.getState())
+  if (typeof made === 'string') {
+    useUI.getState().toast(made)
+    return false
+  }
+  commit('Railing all round', (draft) => {
+    for (const railing of made) draft.railings[railing.id] = railing
+  })
+  return true
+}
+
 /** What free edges get: what the tool used last (SPEC v55 rule 49), and the first railing after a screen, which is none and may stand 6 m high. */
 function edgeSettings(): RailingSettings {
   const settings = useRailingSettings.getState()

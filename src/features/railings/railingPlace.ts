@@ -168,9 +168,10 @@ export function reachToRim(from: Vec2, way: Vec2, ring: readonly Vec2[]): number
  * Whether a run of an outline drops more than RAILING_DROP_MIN below `edgeTop`: the highest walkable surface a
  * step outside its middle (the walker's surfaces; the ground at 0 when nothing is there) is the bottom it drops to.
  * v20: `rim`, a flat roof's mesh outline, which reaches past its drawn edge (the support's reach): the step is taken
- * outside the rim, or the probe would land on the roof's own slab (SPEC v20 rule 3).
+ * outside the rim, or the probe would land on the roof's own slab (SPEC v20 rule 3). With -Infinity as the least drop every run does.
  */
 function dropsEnough(doc: HouseDoc, outline: readonly Vec2[], edgeTop: number, dropMin: number, rim?: readonly Vec2[]): (run: Run) => boolean {
+  if (dropMin === -Infinity) return () => true
   const { surfaces } = walkWorld(doc)
   return ([a, b]) => {
     const mid = { x: (a.x + b.x) / 2, z: (a.z + b.z) / 2 }

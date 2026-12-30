@@ -125,7 +125,7 @@ describe('the pictures', () => {
     ui().setTool('railing')
     expect(names(shown())).not.toContain('Done')
     addPoint({ x: 0, z: 0 })
-    expect(names(shown()).slice(0, 3)).toEqual(['Done', 'Back', 'Cancel'])
+    expect(names(shown()).slice(0, 6)).toEqual(['One edge', 'All round', 'By corners', 'Done', 'Back', 'Cancel'])
   })
 
   it('of the Railing tool end with Screen, after the fences (SPEC v36 rule 14)', () => {

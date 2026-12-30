@@ -7,6 +7,14 @@ import { alongEdge } from './railingFollow'
 /** A pointer this many pixels from an edge on screen is on it (the snap's reach). */
 export const EDGE_PIXELS = 12
 
+/** v57 (SPEC v57 rule 11): what a click on an edge takes. */
+export type RailingReach = 'edge' | 'round' | 'corners'
+export const RAILING_REACHES = [
+  { value: 'edge', name: 'One edge' },
+  { value: 'round', name: 'All round' },
+  { value: 'corners', name: 'By corners' },
+] as const satisfies readonly { value: RailingReach; name: string }[]
+
 export interface EdgeCandidate {
   along: RailingAlong
   /** the level a railing on it belongs to: its part's */

@@ -4,12 +4,14 @@ import { STYLE_COLOURS, styledRailing } from '../../../core/stairStyles'
 import { DRAFT_BUTTONS } from '../../../hud/draftKeys'
 import { followerOfSelection } from '../../follow/group'
 import { useRailingDraft } from '../../railings/railingDraft'
+import { RAILING_REACHES, type RailingReach } from '../../railings/railingEdges'
 import { setRailingLook, STAYS_SCREEN } from '../../railings/railingEdit'
 import { isStyle, lookOf, withLook, type RailingLook } from '../../railings/railingLook'
 import { pickedLook, useRailingSettings } from '../../railings/railingSettings'
 import { screenPictures, screenSorts } from '../../railings/screen/screenAhead'
 import { SolidBody } from '../../railings/SolidBody'
 import { StyledPlacedRailing } from '../../stairStyles/StyledStair'
+import { useBar } from '../barState'
 import { RAILING_PICTURES } from '../pictures'
 import { RailingMore, ScreenPattern } from '../RailingMore'
 import type { Colour, KindFile } from './record'
@@ -22,6 +24,13 @@ export const railingColours = (styled: boolean, frame: FinishPart, rail: FinishP
         { menu: 'frame', label: 'Frame', part: frame },
       ]
     : [{ menu: 'frame', label: 'Railing', part: frame }]
+
+const HOW: Record<RailingReach, string> = {
+  edge: 'Click an edge for all of it, drag one straight piece, or click point after point; Done finishes.',
+  round: 'Click an edge of a floor or a flat roof: every free edge of it gets a railing, in one piece round the corners.',
+  corners: 'Click point after point, or drag one straight piece; Done finishes.',
+}
+const useHow = () => HOW[(useBar((s) => s.choice) as RailingReach | null) ?? 'edge']
 
 const NO_BUTTONS = [] as const
 
@@ -66,10 +75,12 @@ export const railing: KindFile = {
       places: ['railing'],
       strip: {
         noun: 'railing',
-        how: 'Click an edge for all of it, drag one straight piece, or click point after point; Done finishes.',
+        how: HOW.edge,
+        useHow,
         pictures: RAILING_PICTURES,
         useLook: () => useRailingSettings((s) => s.look),
         pick: (look) => useRailingSettings.setState((settings) => pickedLook(settings, look as RailingLook)),
+        choices: RAILING_REACHES,
       },
       useKeys: () => (useRailingDraft((s) => s.points.length > 0) ? DRAFT_BUTTONS : NO_BUTTONS),
       begun: () => useRailingDraft.getState().points.length > 0,
