@@ -38,7 +38,7 @@ const noRaycast = () => null
  * `top` is the roof's level top; `underLevel`, another level stands on it (a flat roof then hangs);
  * `inert` roofs (on a level below the active one) show but take no pointer events.
  */
-function RoofMesh({ roof, top, underLevel, inert }: { roof: RoofShape; top: number; underLevel: boolean; inert: boolean }) {
+export function RoofMesh({ roof, top, underLevel, inert }: { roof: RoofShape; top: number; underLevel: boolean; inert: boolean }) {
   // While a handle or arrow changes it, the roof shows the change.
   const edited = useRoofDraft((s) => draftOf(s.edit, roof.id))
   const selecting = useUI((s) => s.tool === 'select')

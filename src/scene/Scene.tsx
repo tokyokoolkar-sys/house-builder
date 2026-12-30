@@ -19,6 +19,7 @@ import { GroundCatcher } from './GroundCatcher'
 import { LevelArrows } from './LevelArrows'
 import { LinesAhead } from './lines/LinesAhead'
 import { MoveAhead } from './MoveAhead'
+import { HandsAhead } from '../features/bar/HandsAhead'
 import { PointerTracker } from './PointerTracker'
 import { TouchGuard } from './TouchGuard'
 import { Lighting } from './sky/Lighting'
@@ -96,6 +97,7 @@ export function Scene() {
       {/* v51: a still page draws less often; not while it is measured or pictured. */}
       {meterRequested() || refParams() ? null : <PageRest />}
       {refParams() ? null : <MoveAhead />}
+      {refParams() ? null : <HandsAhead />}
       {/* postprocessing is WebGL only: the trial draws its effects with three's node passes. */}
       {WEBGPU ? (
         <>

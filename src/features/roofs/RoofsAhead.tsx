@@ -1,0 +1,29 @@
+// v57: the roofs a hand can hold and put down, for their shaders to be made before the first one shows (bar/HandsAhead): by the parts
+// that draw them, with a wall's finish for its ends and without, and with a dormer. It stands in no scene. A piece at a time, as the
+// first of each takes a while to work out.
+import { useState, type FC } from 'react'
+import { emptyDoc } from '../../core/doc'
+import type { HouseDoc, RoofShape } from '../../core/types'
+import { newDormer } from './dormerEdit'
+import { newRoof } from './room'
+import { Lit } from './RoofTool'
+import { RoofMesh } from './RoofMeshes'
+import { toolChoices } from './toolChoices'
+
+/** Off the lot, where nothing of the house meets it. */
+const AWAY = 1000
+const outline = { nodes: [[0, 0], [4, 0], [4, 4], [0, 4]].map(([x, z]) => ({ x: AWAY + x, z: AWAY + z })), bulges: [0, 0, 0, 0] }
+/** without a pattern, which would have to be drawn: what is tiled has its shader from FinishesAhead */
+const PLAIN = { kind: 'membrane', color: '#cccccc' } as const
+
+const ahead = (style: 'gable' | 'flat', drawn: (roof: RoofShape, doc: HouseDoc) => RoofShape, held: boolean): FC =>
+  function Ahead() {
+    // A house with nothing in it: what stands there would only have to be asked.
+    const [doc] = useState(emptyDoc)
+    const [roof] = useState(() => drawn({ ...newRoof('ahead', outline, { ...toolChoices(), levelId: doc.levels[0].id, style }), slopes: PLAIN }, doc))
+    return held ? <Lit roof={roof} top={0} doc={doc} /> : <RoofMesh roof={roof} top={0} underLevel={false} inert />
+  }
+const bare = (roof: RoofShape) => roof
+const dormered = (roof: RoofShape, doc: HouseDoc) => ({ ...roof, dormers: [newDormer(doc, roof, { x: AWAY + 2, z: AWAY + 1 }, 'ahead')] })
+
+export const ROOFS_AHEAD: readonly FC[] = [ahead('flat', bare, true), ahead('flat', bare, false), ahead('gable', bare, true), ahead('gable', bare, false), ahead('gable', dormered, true), ahead('gable', dormered, false)]

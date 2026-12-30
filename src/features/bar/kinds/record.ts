@@ -199,6 +199,8 @@ export interface PartRecord {
     /** the names of the pickers that opens */
     menus?: readonly string[]
   }
+  /** each draws, in no scene, some of what its next click shows and leaves, a mesh of every sort at least: their shaders are made ahead (HandsAhead) */
+  ahead?: readonly FC[]
   /** a hook, for a part without pictures: the line in the strip's place; null while there is nothing to say (SPEC v57 rule 6) */
   useLine?: () => string | null
   /** a hook: the buttons for a finger, in the strip or beside the line; with no line to say they stand there alone */

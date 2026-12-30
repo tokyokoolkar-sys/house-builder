@@ -5,6 +5,7 @@ import { TURN_BUTTON } from '../../../hud/draftKeys'
 import { openingsAs } from '../../openings/changed'
 import { pictureOpenings } from '../../openings/edit'
 import { lookOfOpening, partOfLook, pictured, picturesFor, picturesOf, type OpeningLook, type OpeningPart } from '../../openings/openingLook'
+import { DOORS_AHEAD, WINDOWS_AHEAD } from '../../openings/OpeningsAhead'
 import { partInHand, pickOpening, takeOpening, useLookInHand } from '../../openings/openingSettings'
 import { standingProblem } from '../../openings/stand'
 import { OpeningMore } from '../OpeningMore'
@@ -32,6 +33,7 @@ const part = (id: OpeningPart): PartRecord => ({
   places: ['opening'],
   ready: () => takeOpening(id),
   holds: () => partInHand() === id,
+  ahead: id === 'door' ? DOORS_AHEAD : WINDOWS_AHEAD,
   strip: {
     noun: id,
     how: HOW,

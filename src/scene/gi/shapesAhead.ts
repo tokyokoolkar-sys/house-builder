@@ -2,7 +2,7 @@
 // a shader with the last mesh drawn with it, so going to and fro between two styles made the same three anew every time, 50 to
 // 60 ms in the one frame of the pick. Bounced light's own compile ahead makes them a piece at a time between the frames, and keeps
 // what it made them for (DDGISystem.compileShapes).
-import { BufferAttribute, BufferGeometry, Group, InstancedBufferAttribute, InstancedMesh, Mesh, type Material, type Object3D, type Texture } from 'three'
+import { BufferAttribute, BufferGeometry, Group, InstancedBufferAttribute, InstancedBufferGeometry, InstancedMesh, LineSegments, Mesh, type Material, type Object3D, type Texture } from 'three'
 
 interface ShapeCompiler {
   compileShapes(root: Group): Promise<void>
@@ -13,7 +13,7 @@ let compiler: ShapeCompiler | null = null
 /** what each thing that is drawn now and then does as soon as something makes shaders ahead (whenAhead) */
 const waiting = new Set<() => void>()
 
-/** Bounced light's system, while it is there (DDGI.tsx). */
+/** Bounced light's system while it is there (DDGI.tsx), else the plain one (PlainAhead.tsx); neither on WebGL. */
 export function setAheadCompiler(given: ShapeCompiler | null): void {
   compiler = given
   if (given) waiting.forEach((make) => make())
@@ -36,7 +36,9 @@ const textureSort = ({ mapping, channel, magFilter, minFilter, wrapS, wrapT }: T
  * to be had from outside. A colour or a roughness makes none, so a stair painted in twenty colours leaves one stand-in and not twenty.
  */
 function materialSort(material: Material): unknown[] {
-  return Object.entries(material)
+  // A line's dashes are no property of its own, but its shader's.
+  const { dashed = false } = material as Material & { dashed?: boolean }
+  return Object.entries({ ...material, dashed })
     .filter(([name]) => !/^_|^(uuid|name|version|userData|opacity)$/.test(name))
     .map(([name, value]: [string, unknown]) => {
       // All that counts of an amount is whether there is any; the numbers that name a setting go on from there.
@@ -47,16 +49,28 @@ function materialSort(material: Material): unknown[] {
 }
 
 /** The sort of thing this mesh is to the renderer: one shader serves all of a sort, with an index or without. */
-export function meshSort(mesh: Mesh): string {
+export function meshSort(mesh: Mesh, material = mesh.material as Material): string {
   const attributes = Object.entries(mesh.geometry.attributes).map(([name, { itemSize, normalized }]) => [name, itemSize, normalized])
-  return JSON.stringify([attributes.sort(), mesh instanceof InstancedMesh, mesh instanceof InstancedMesh && mesh.instanceColor !== null, mesh.receiveShadow, materialSort(mesh.material as Material)])
+  return JSON.stringify([attributes.sort(), mesh.type === 'LineSegments' ? 'lines' : mesh instanceof InstancedMesh, mesh instanceof InstancedMesh && mesh.instanceColor !== null, mesh.receiveShadow, materialSort(material)])
 }
 
 /** A mesh of the same sort with next to nothing in it, which nobody lets go of when the thing it stands for goes. */
-function standIn(mesh: Mesh, sort: string): Mesh {
+function standIn(mesh: Mesh, material: Material, sort: string): Mesh {
+  // A tool's line: its points are laid out in a way of their own, and its material goes with it (LineGPU).
+  if (mesh.geometry instanceof InstancedBufferGeometry) {
+    const line = mesh.clone(false)
+    line.geometry = mesh.geometry.clone()
+    line.material = material.clone()
+    line.frustumCulled = false
+    line.userData = { shapeKey: sort }
+    return line
+  }
   const geometry = new BufferGeometry()
-  for (const [name, { itemSize, normalized }] of Object.entries(mesh.geometry.attributes)) geometry.setAttribute(name, new BufferAttribute(new Float32Array(3 * itemSize), itemSize, normalized))
-  const copy = mesh instanceof InstancedMesh ? new InstancedMesh(geometry, mesh.material, 1) : new Mesh(geometry, mesh.material)
+  for (const [name, { itemSize, normalized, array }] of Object.entries(mesh.geometry.attributes)) {
+    const Kind = array.constructor as new (length: number) => typeof array
+    geometry.setAttribute(name, new BufferAttribute(new Kind(3 * itemSize), itemSize, normalized))
+  }
+  const copy = mesh instanceof InstancedMesh ? new InstancedMesh(geometry, material, 1) : new (mesh instanceof LineSegments ? LineSegments : Mesh)(geometry, material) as Mesh
   if (copy instanceof InstancedMesh && (mesh as InstancedMesh).instanceColor) copy.instanceColor = new InstancedBufferAttribute(new Float32Array(3), 3)
   copy.receiveShadow = mesh.receiveShadow
   copy.frustumCulled = false
@@ -69,17 +83,25 @@ export function standInsFor(...roots: readonly Object3D[]): Mesh[] {
   const found = new Map<string, Mesh>()
   for (const root of roots)
     root.traverse((object) => {
-      if (!(object instanceof Mesh) || Array.isArray(object.material) || !(object.material as Material).visible) return
-      const sort = meshSort(object)
-      if (!found.has(sort)) found.set(sort, standIn(object, sort))
+      if (!(object instanceof Mesh || object instanceof LineSegments)) return
+      const mesh = object as Mesh
+      // One of several finishes (a roof's slopes and its ends) is drawn once for each.
+      for (const material of [mesh.material].flat()) {
+        if (!material.visible) continue
+        const sort = meshSort(mesh, material)
+        if (!found.has(sort)) found.set(sort, standIn(mesh, material, sort))
+      }
     })
   return [...found.values()]
 }
 
 /** Makes the shaders of these and all under them, or keeps those they have for when they are gone. */
-export async function shadersFor(...roots: readonly Object3D[]): Promise<void> {
+export const shadersFor = (...roots: readonly Object3D[]): Promise<void> => shadersOf(standInsFor(...roots))
+
+/** The same for stand-ins that are there already (standInsFor). */
+export async function shadersOf(standIns: readonly Mesh[]): Promise<void> {
   if (!compiler) return
   const group = new Group()
-  group.children.push(...standInsFor(...roots))
+  group.children.push(...standIns)
   await compiler.compileShapes(group)
 }

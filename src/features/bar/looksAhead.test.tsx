@@ -17,7 +17,7 @@ import { barHouse, open } from './testBar'
 
 const wait = (ms: number) => act(async () => new Promise((resolve) => setTimeout(resolve, ms)))
 /** the sorts of what is seen: no lines of a selection, nor what only catches the pointer */
-const sortsIn = (rig: Rig) => rig.find((o): o is Mesh => isMesh(o) && !!o.geometry.attributes.position && !Array.isArray(o.material) && o.material.visible && o.material.depthTest).map(meshSort)
+const sortsIn = (rig: Rig) => rig.find((o): o is Mesh => isMesh(o) && !!o.geometry.attributes.position && !Array.isArray(o.material) && o.material.visible && o.material.depthTest).map((mesh) => meshSort(mesh))
 
 /** The bar's house with walls round both its storeys: a railing stands round a hole only where there is a floor beside it. */
 function walled(): HouseDoc {

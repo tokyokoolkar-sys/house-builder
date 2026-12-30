@@ -8,28 +8,25 @@
 import {
   Box3,
   Color,
-  DepthTexture,
   DirectionalLight,
   DoubleSide,
   Group,
-  HalfFloatType,
   HemisphereLight,
   InstancedMesh,
   Matrix3,
   Matrix4,
   PointLight,
   Quaternion,
-  RenderTarget,
   Scene,
   Sphere,
   Vector3,
   type BufferGeometry,
   type Camera,
-  type Light,
   type Material,
   type Mesh,
   type Object3D,
   type PerspectiveCamera,
+  type RenderTarget,
   type Texture,
 } from 'three'
 import { float, renderGroup, storage, uniform } from 'three/tsl'
@@ -65,7 +62,7 @@ import { DEFAULT_LOT } from '../../core/lot'
 import type { Lot } from '../../core/types'
 import { surfaceAlbedo } from './albedo'
 import { ClusterTree } from './clusterTree'
-import { isWithin, sweepAfter } from '../afterCompile'
+import { isWithin } from '../afterCompile'
 import { drawingAgain, renderDataLost } from '../highlight/outlineAhead'
 import { REASSIGNED_BY_VIEW } from '../sky/LightPool'
 import { skyOf } from '../sky/sunLight'
@@ -88,6 +85,7 @@ import { copyLens } from '../../features/glass/lens'
 import { ddgiMaterialClasses, PROBE_MARK } from './ddgiEnvironment'
 import { copyNodeSlots } from '../../features/catalog/nodeSlots'
 import { giMeshes, glassPanes, instanceContent, isPlantMesh, meshKinds, meshSignature, paneSignature, surfaceSignature } from './giSource'
+import { compileTarget, compileThrough, sceneLights, type CompilingRenderer } from './compileThrough'
 import { probeLayout, sameLayout, type ProbeLayout } from './probeLayout'
 import { noLayers, unitDataOf, type BVHView, type GlassClient, type GlassHost, type GlassViews, type TextureLayers } from './glass/contract'
 import { HIT_VEC4S, HIT_WORDS, OBJECT_VISIBLE_WORD, PANE_VEC4S, PANE_WORDS, paneBaseOf, SHADING_WORDS, VEC4 } from './glass/layout'
@@ -1115,15 +1113,6 @@ function applyClasses(library: NodeLibraryLike, entry: { originals: MaterialClas
   library.materialNodes.set('MeshPhysicalMaterial', live.physical)
 }
 
-/** The parts of three's WebGPURenderer the compile ahead uses (see DDGISystem.compileInto). */
-interface CompilingRenderer {
-  compileAsync(scene: Object3D, camera: Camera, targetScene?: Scene | null): Promise<void>
-  getRenderTarget(): RenderTarget | null
-  setRenderTarget(target: RenderTarget | null): void
-  _finishPreCompile(): void
-  lighting?: { getNode(scene: Object3D): { getLights(): Light[] } }
-}
-
 /** What the page tells the system: the house, the camera, and whether a pointer or a key is being held. */
 export interface DDGISources {
   content: () => Object3D | null
@@ -1517,8 +1506,8 @@ export class DDGISystem implements GlassHost {
     const camera = this.sources.camera()
     const renderer = this.renderer as unknown as Partial<CompilingRenderer>
     if (!camera || typeof renderer.compileAsync !== 'function' || this.disposed) return
-    this.ensureCompileTarget()
-    await this.compileThrough(renderer as CompilingRenderer, root, framingCamera(camera, this.sources.content()), proxy, this.sceneLights())
+    this.compileTarget ??= compileTarget()
+    await compileThrough(renderer as CompilingRenderer, this.scene, this.compileTarget, root, framingCamera(camera, this.sources.content()), proxy, sceneLights(this.renderer, this.scene))
   }
 
   /**
@@ -2122,18 +2111,6 @@ export class DDGISystem implements GlassHost {
     }
   }
 
-  /** The scene's lights as three drew them last frame (in its order, which keys the shaders), else as found. */
-  private sceneLights(): Light[] {
-    const lighting = (this.renderer as unknown as Partial<CompilingRenderer>).lighting
-    const drawn = lighting?.getNode(this.scene).getLights()
-    if (drawn && drawn.length > 0) return [...drawn]
-    const found: Light[] = []
-    this.scene.traverseVisible((object) => {
-      if ((object as Light).isLight) found.push(object as Light)
-    })
-    return found
-  }
-
   /**
    * Compiles the scene's shaders in the background (three's compileAsync, which yields to the page), twice, through
    * copies of the meshes drawn with lit materials (each a mesh of its own sharing the geometry, where the mesh is):
@@ -2149,7 +2126,7 @@ export class DDGISystem implements GlassHost {
   private async compileAhead(camera: Camera, current: () => boolean) {
     const renderer = this.renderer as unknown as CompilingRenderer
     this.proxies ??= { v28: new Scene(), probes: new Scene() }
-    this.ensureCompileTarget()
+    this.compileTarget ??= compileTarget()
     const view = framingCamera(camera, this.sources.content())
     this.releaseCopies()
     const marked = new Map<Material, Material>()
@@ -2183,22 +2160,11 @@ export class DDGISystem implements GlassHost {
       }
     })
     this.copies = { meshes: [...v28.children, ...probes.children], materials: [...marked.values()] }
-    const lights = this.sceneLights()
+    const lights = sceneLights(this.renderer, this.scene)
     // The proxy adds the scene's lights, in the order three drew them, after the copies (which have none).
-    await this.compileThrough(renderer, v28, view, this.proxies.v28, lights)
+    await compileThrough(renderer, this.scene, this.compileTarget, v28, view, this.proxies.v28, lights)
     if (!current()) return
-    await this.compileThrough(renderer, probes, view, this.proxies.probes, lights)
-  }
-
-  /**
-   * The target the house is drawn into (EffectsGPU's scene pass): half float, four samples, a depth texture. Its formats
-   * are part of each pipeline's key, so pipelines compiled for it are the ones the frames use.
-   */
-  private ensureCompileTarget() {
-    if (this.compileTarget) return
-    const target = new RenderTarget(1, 1, { type: HalfFloatType, samples: 4 })
-    target.depthTexture = new DepthTexture(1, 1)
-    this.compileTarget = target
+    await compileThrough(renderer, this.scene, this.compileTarget, probes, view, this.proxies.probes, lights)
   }
 
   /** The compile's copies: freeing them lets three free what it made for them. */
@@ -2211,44 +2177,6 @@ export class DDGISystem implements GlassHost {
     for (const mesh of this.copies.meshes) refreshMesh(mesh)
     for (const material of this.copies.materials) material.dispose()
     this.copies = null
-  }
-
-  /** One compile of `root` through `proxy`, with `lights` after any found under root (see compileAhead). */
-  private async compileThrough(renderer: CompilingRenderer, root: Object3D, view: Camera, proxy: Scene, lights: Light[]) {
-    const { scene } = this
-    proxy.environment = scene.environment
-    proxy.environmentIntensity = scene.environmentIntensity
-    proxy.environmentRotation.copy(scene.environmentRotation)
-    proxy.fog = scene.fog
-    const nodes = scene as unknown as { environmentNode?: unknown; fogNode?: unknown }
-    Object.assign(proxy, { environmentNode: nodes.environmentNode ?? null, fogNode: nodes.fogNode ?? null })
-    // compileAsync adds the lights it finds in its target scene to those it found under root.
-    proxy.traverseVisible = (callback: (object: Object3D) => void) => {
-      for (const light of lights) callback(light)
-    }
-    const previous = renderer.getRenderTarget()
-    const target = this.compileTarget as RenderTarget
-    // compileAsync sets the target before each piece of work and, after it, sets it to the target it was called with,
-    // then yields to the page: the page's frames would draw into the compile's target. Each piece's end is wrapped
-    // here to put the page's target back.
-    const own = Object.prototype.hasOwnProperty.call(renderer, '_finishPreCompile')
-    const ownFinish = own ? renderer._finishPreCompile : undefined
-    const finish = renderer._finishPreCompile
-    renderer._finishPreCompile = function (this: CompilingRenderer) {
-      finish.call(this)
-      this.setRenderTarget(previous)
-    }
-    const sweep = sweepAfter(scene, lights)
-    try {
-      renderer.setRenderTarget(target)
-      const done = renderer.compileAsync(root, view, proxy)
-      renderer.setRenderTarget(previous)
-      await done
-    } finally {
-      if (own) renderer._finishPreCompile = ownFinish as () => void
-      else delete (renderer as Partial<CompilingRenderer>)._finishPreCompile
-      sweep()
-    }
   }
 
   dispose() {

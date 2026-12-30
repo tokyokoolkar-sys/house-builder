@@ -271,7 +271,7 @@ interface OpeningMeshProps {
   slides: boolean
 }
 
-function OpeningMesh({ opening: stored, wall, tool, selected, corners, line = wallLine(wall), straight = !arcOf(wall), slides }: OpeningMeshProps) {
+export function OpeningMesh({ opening: stored, wall, tool, selected, corners, line = wallLine(wall), straight = !arcOf(wall), slides }: OpeningMeshProps) {
   // v44 (SPEC v44 P2): one up through a floor onto a level not drawn is drawn cut off at the walls' drawn top.
   const clip = useOpeningClip(stored)
   const opening = useMemo(() => (clip !== null && stored.sill + stored.height > clip ? { ...stored, height: Math.max(0, clip - stored.sill) } : stored), [stored, clip])

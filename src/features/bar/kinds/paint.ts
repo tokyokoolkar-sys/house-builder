@@ -1,6 +1,7 @@
 // v57 (SPEC v57 rules 8, 10 and 12): Paint in the hand: every finish by what takes it. It places nothing, so its strip has no "New ...".
 import { useStickyKeys } from '../../../core/stickyKeys'
 import { armBrush, useBrush } from '../../paint/brushStore'
+import { PaintAhead } from '../../paint/PaintAhead'
 import { COLOUR_MENU, PaintHead, TEXTURE_MENU } from '../../paint/PaintHead'
 import { PAINT_PICTURES, type PaintLook } from '../partPictures'
 import type { KindFile } from './record'
@@ -19,6 +20,7 @@ export const paint: KindFile = {
     {
       id: 'paint',
       places: [],
+      ahead: [PaintAhead],
       strip: {
         title: 'Paint',
         noun: 'paint',

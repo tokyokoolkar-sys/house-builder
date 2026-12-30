@@ -3,6 +3,7 @@
 import { furniturePart } from '../../../core/finishEdit'
 import type { FurnitureKind, HouseDoc, Id, PlantShape } from '../../../core/types'
 import { TURN_BUTTON } from '../../../hud/draftKeys'
+import { FurnitureAhead } from '../../furniture/FurnitureAhead'
 import { setPlantShape } from '../../furniture/furnitureEdit'
 import { readyFurniture } from '../../furniture/furnitureHand'
 import { hangsFromCeiling, isPlantKind, kindInfo } from '../../furniture/furnitureKinds'
@@ -65,6 +66,7 @@ export const furniture: KindFile = {
       places: ['furniture'],
       ready: readyFurniture,
       holds: () => gardenLook() === null,
+      ahead: [FurnitureAhead],
       strip: {
         noun: 'furniture',
         how: HOW,

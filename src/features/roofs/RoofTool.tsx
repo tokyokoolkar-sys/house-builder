@@ -45,7 +45,7 @@ function drafted(id: string, outline: { nodes: readonly Vec2[]; bulges: readonly
 }
 
 /** The roof a click would make, as the commit will leave it, with a line round it. */
-function Lit({ roof, top, doc }: { roof: RoofShape; top: number; doc: HouseDoc }) {
+export function Lit({ roof, top, doc }: { roof: RoofShape; top: number; doc: HouseDoc }) {
   const line = useMemo(() => roofLine(roof, top + roof.baseOffset), [roof, top])
   return (
     <>

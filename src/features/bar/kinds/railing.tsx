@@ -6,7 +6,8 @@ import { followerOfSelection } from '../../follow/group'
 import { useRailingDraft } from '../../railings/railingDraft'
 import { RAILING_REACHES, type RailingReach } from '../../railings/railingEdges'
 import { setRailingLook, STAYS_SCREEN } from '../../railings/railingEdit'
-import { isStyle, lookOf, withLook, type RailingLook } from '../../railings/railingLook'
+import { isStyle, lookOf, RAILING_LOOKS, withLook, type RailingLook } from '../../railings/railingLook'
+import { RailingAhead } from '../../railings/RailingAhead'
 import { pickedLook, useRailingSettings } from '../../railings/railingSettings'
 import { screenPictures, screenSorts } from '../../railings/screen/screenAhead'
 import { SolidBody } from '../../railings/SolidBody'
@@ -73,6 +74,8 @@ export const railing: KindFile = {
     {
       id: 'railing',
       places: ['railing'],
+      // Garden's fences with them.
+      ahead: RAILING_LOOKS.map((look) => () => <RailingAhead look={look} />),
       strip: {
         noun: 'railing',
         how: HOW.edge,

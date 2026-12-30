@@ -2,8 +2,7 @@
 // painting by click or drag. Alt-click picks a part's finish up instead.
 import { useThree } from '@react-three/fiber'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { BufferGeometry, DoubleSide, Float32BufferAttribute, Group, Mesh, MeshBasicMaterial, Raycaster, Vector2, type Object3D } from 'three'
-import { COLOR_POP } from '../../core/constants'
+import { BufferGeometry, Float32BufferAttribute, Group, Mesh, Raycaster, Vector2, type Object3D } from 'three'
 import { resolveColor } from '../../core/finishes'
 import { usePlacing } from '../../core/groupActions'
 import { pickOf } from '../../core/pick'
@@ -18,26 +17,11 @@ import { useCutStore } from '../walls/cutStore'
 import { facedOf, facedSlab, NO_FACE, type SlabFace } from '../floors/slabFaces'
 import { paintsFace, partLabel, targetAt, type Target } from './brush'
 import { useBrush } from './brushStore'
+import { hoverFill, strokeFill } from './paintFill'
 import { addToStroke, dropStroke, endStroke, pickUp, samples, type ScreenPoint } from './stroke'
 import { underBrush } from './underBrush'
 import './paint.css'
 
-/** Lies on the surface it covers: pulled toward the camera, never written to depth. */
-const overlay = (color: string) =>
-  new MeshBasicMaterial({
-    color,
-    transparent: true,
-    opacity: 0.45,
-    depthWrite: false,
-    polygonOffset: true,
-    polygonOffsetFactor: -2,
-    polygonOffsetUnits: -4,
-    side: DoubleSide,
-    toneMapped: false,
-  })
-const hoverFill = overlay(COLOR_POP)
-/** while a stroke is made, what it has passed over shows in the colour it is about to get */
-const strokeFill = overlay(COLOR_POP)
 const noRaycast = () => {}
 
 /**

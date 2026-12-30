@@ -8,6 +8,7 @@ import { isStyle } from '../../railings/railingLook'
 import { otherShapeProblem, setStairLook, shapedFor } from '../../stairs/stairEdit'
 import { stairProblem } from '../../stairs/stairRules'
 import { useStairSettings } from '../../stairs/stairSettings'
+import { StairAhead } from '../../stairs/StairAhead'
 import { stairStyleOf } from '../../stairStyles/layout'
 import { StyledStairParts } from '../../stairStyles/StyledStair'
 import { Handrail } from '../Handrail'
@@ -58,6 +59,7 @@ export const stair: KindFile = {
     {
       id: 'stair',
       places: ['stair'],
+      ahead: STAIR_PICTURES.map(({ look }) => () => <StairAhead look={look} />),
       strip: {
         noun: 'stair',
         how: 'Press where it starts and drag the way it climbs; Shift places more than one.',

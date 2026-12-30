@@ -4,6 +4,7 @@ import { useFloorDraft } from '../../floors/floorDraft'
 import { useRailingDraft } from '../../railings/railingDraft'
 import { armGarden, gardenLook, gardenTool, readyGarden, streetInHand, useGarden } from '../../site/gardenHand'
 import { useTakesAway } from '../../site/streetHand'
+import { WiresAhead } from '../../street/WiresAhead'
 import { GARDEN_PICTURES, type GardenLook } from '../partPictures'
 import type { KindFile } from './record'
 
@@ -41,6 +42,7 @@ export const garden: KindFile = {
       ready: readyGarden,
       tool: gardenTool,
       holds: () => gardenLook() !== null,
+      ahead: [WiresAhead],
       strip: {
         noun: 'garden',
         how: HOW.ground,
