@@ -168,7 +168,7 @@ describe('the card\'s edits (SPEC v52 rule 8)', () => {
     expect(now()).toBe(before)
   })
 
-  it('New shape is another plant of the same shape and size; a sofa has none', () => {
+  it('Grow another is another plant of the same shape and size, each of several its own; a sofa stays', () => {
     const was = plantSeed(now().furniture.a)
     regrowPlant('a')
     expect(plantSeed(now().furniture.a)).not.toBe(was)
@@ -176,6 +176,11 @@ describe('the card\'s edits (SPEC v52 rule 8)', () => {
     const before = now()
     regrowPlant('s')
     expect(now()).toBe(before)
+    const steps = useHouse.getState().past.length
+    regrowPlant(['a', 'h', 's'])
+    expect(useHouse.getState().past).toHaveLength(steps + 1)
+    expect(plantSeed(now().furniture.a)).not.toBe(plantSeed(now().furniture.h))
+    expect(now().furniture.s).toEqual(before.furniture.s)
   })
 })
 

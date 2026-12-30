@@ -102,7 +102,7 @@ describe('the furniture tool under a finger', () => {
     await send('Up', [2, 0, 3])
     await send('Click', [2, 0, 3])
     expect(pieces()).toHaveLength(1)
-    // The mouse's ghost stays under the cursor.
-    expect(ghost()).not.toBeNull()
+    // v57: a mouse's next one shows once it is away from the one just placed (SPEC v57 rule 8).
+    expect(ghost()).toBeNull()
   })
 })

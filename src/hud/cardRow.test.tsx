@@ -130,7 +130,6 @@ describe('the card row', () => {
   })
 })
 
-/** v57: a wall has its bar and no card (SPEC v57 rule 19), so its card's lines are looked at on a chair. */
 const chair: Selection = { kind: 'furniture', id: 'c' }
 const withChair = () => {
   const doc = structuredClone(house().doc)
@@ -144,9 +143,9 @@ describe('the options card', () => {
     useUI.getState().setSelected([chair])
   })
 
-  it("starts a selected object's card with the row", () => {
-    const markup = html(<OptionsCard />)
-    expect(markup).toMatch(/<h2>Furniture<\/h2><div class="option-row card-row">/)
+  it('is not there for a selected object, which has its bar (SPEC v57 rule 19)', () => {
+    expect(html(<OptionsCard />)).toBe('')
+    expect(barMarkup(<SelectionBar />)).toContain('<strong class="bar-name">Armchair</strong>')
   })
 
   it('gives a room no turn, duplicate or delete in More; only a disabled Repeat that says why, and Save as part (v12)', () => {
@@ -167,10 +166,11 @@ describe('the options card', () => {
     expect(barNames(bar)).toEqual(['Turn left', 'Turn right', 'Mirror left to right', 'Mirror front to back', 'Duplicate', 'Delete', 'Hide', 'Lock', 'More'])
   })
 
-  it('says edit mode is on above whatever it shows', () => {
-    expect(html(<OptionsCard />)).not.toContain('Edit mode')
+  it('leaves it to the bar to say that edit mode is on', () => {
+    expect(barMarkup(<SelectionBar />)).not.toContain('Edit mode')
     useUI.getState().setEditing(true)
-    expect(html(<OptionsCard />)).toMatch(/^<section[^>]*><p class="edit-hint">Edit mode · Tab to leave<\/p><h2>Furniture<\/h2>/)
+    expect(html(<OptionsCard />)).toBe('')
+    expect(barMarkup(<SelectionBar />)).toContain('Edit mode · Tab to leave')
     useUI.getState().setSelected([wallA, chair])
     expect(barMarkup(<SelectionBar />)).toContain('Edit mode · Tab to leave')
     useUI.getState().setSelected([])

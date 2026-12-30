@@ -1,20 +1,21 @@
-// v18: the furniture tool (SPEC v18 rules 4 and 7): with a kind picked in the catalogue, a ghost of it follows the
-// pointer on the active level's floor through the wall and corner snaps, R / Shift+R turn it a quarter, and a click
-// places exactly the ghost, as one commit. Mounted only while the tool is active.
+// v18: the furniture tool (SPEC v18 rules 4 and 7): the kind picked in the strip follows the pointer on the active level's
+// floor through the wall and corner snaps, R / Shift+R turn it a quarter, and a click places exactly what is shown, as
+// one commit. Mounted only while the tool is active. v57: it is not shown over the one just placed until it is away from that.
 import { useEffect } from 'react'
 import { currentLevel, useActiveLevel } from '../../core/levels'
 import { clampToLot } from '../../core/lot'
 import { snapsOff } from '../../core/noSnap'
 import { useHouse } from '../../core/store'
 import { useToolKey } from '../../core/toolKeys'
-import type { Vec2 } from '../../core/types'
+import type { Furniture, Id, Vec2 } from '../../core/types'
 import { useGroundPointer } from '../../scene/groundPointer'
 import { FurnitureGhost } from './FurnitureGhost'
 import { useFurnitureGhost } from './furnitureGhostStore'
-import { shapedPlant } from './furnitureEdit'
-import { newFurniture, normalDeg } from './furnitureKinds'
+import { cameWithout, pieceToPlace } from './furnitureHand'
+import { normalDeg } from './furnitureKinds'
 import { snapWithTurn, type TurnMemory } from './furniturePlace'
-import { pickFurniture, useFurnitureTool } from './furnitureToolStore'
+import { useFurnitureTool } from './furnitureToolStore'
+import { sayCapOnce } from '../catalog/capSaid'
 import { clickSlop, fromFinger, tapAllowed } from '../../core/pointer'
 
 /**
@@ -26,6 +27,18 @@ let snap: TurnMemory = { turnDeg: 0 }
 let last: Vec2 | null = null
 /** v52: the id of the piece the next click places: the ghost has it too, so a plant's ghost is the plant it places. */
 let nextId = crypto.randomUUID()
+/** the one just placed, while the pointer is still at it */
+let justPlaced: Id | null = null
+
+/** how near its middle counts as at it, metres, however large or small it is */
+const [AT_LEAST, AT_MOST] = [0.15, 0.5]
+/** Whether a piece there would stand in the one just placed; once it would not, that one is as any other. */
+function atPlaced({ at }: Furniture): boolean {
+  const placed = justPlaced === null ? undefined : useHouse.getState().doc.furniture[justPlaced]
+  if (placed && Math.hypot(at.x - placed.at.x, at.z - placed.at.z) < Math.max(AT_LEAST, Math.min(AT_MOST, placed.width / 2, placed.depth / 2))) return true
+  justPlaced = null
+  return false
+}
 // The tool key route carries no Shift; the press itself does, and it is seen here before the keyboard handles R.
 let shiftHeld = false
 const noteShift = (event: KeyboardEvent) => void (shiftHeld = event.shiftKey)
@@ -38,21 +51,24 @@ function ghostAt(point: Vec2) {
   const { doc } = useHouse.getState()
   const { placed, memory } = snapWithTurn(doc, levelId, kind, clampToLot(doc, point), free, snap, undefined, undefined, useFurnitureGhost.getState().ghost?.rotationDeg)
   snap = memory
-  const piece = newFurniture(kind, clampToLot(doc, placed.at), levelId, placed.rotationDeg, nextId)
-  return shapedPlant(piece, useFurnitureTool.getState().shapes[kind])
+  return pieceToPlace(doc, kind, clampToLot(doc, placed.at), levelId, placed.rotationDeg, nextId)
 }
 
 function showGhost(point: Vec2 | null): void {
   last = point
-  useFurnitureGhost.setState({ ghost: point ? ghostAt(point) : null })
+  const ghost = point && ghostAt(point)
+  useFurnitureGhost.setState({ ghost: ghost && !atPlaced(ghost) ? ghost : null })
 }
 
 /** Places the piece a click at `point` places: exactly the ghost there, as one commit. */
 function placeAt(point: Vec2): boolean {
   const piece = ghostAt(point)
-  if (!piece) return false
+  // The second click of a double one: the first has placed it.
+  if (!piece || atPlaced(piece)) return false
   useHouse.getState().commit('Place furniture', (draft) => void (draft.furniture[piece.id] = piece))
+  justPlaced = piece.id
   nextId = crypto.randomUUID()
+  if (cameWithout(piece)) sayCapOnce()
   return true
 }
 
@@ -63,9 +79,11 @@ export function FurnitureTool() {
   const active = useActiveLevel()
   const picked = useFurnitureTool((s) => s.picked)
   const shape = useFurnitureTool((s) => (s.picked ? s.shapes[s.picked] : undefined))
+  const used = useFurnitureTool((s) => s.used)
   useEffect(() => {
     free = 0
     snap = { turnDeg: 0 }
+    justPlaced = null
     window.addEventListener('keydown', noteShift, true)
     return () => {
       window.removeEventListener('keydown', noteShift, true)
@@ -73,13 +91,7 @@ export function FurnitureTool() {
     }
   }, [])
   // A new kind, or a plant's new shape, is shown at once where the pointer is; none picked, no ghost.
-  useEffect(() => showGhost(picked ? last : null), [picked, shape])
-  // Esc puts the picked kind down; with none picked it is the select tool's (nothing here).
-  useToolKey('Escape', () => {
-    if (!useFurnitureTool.getState().picked) return false
-    pickFurniture(null)
-    return true
-  })
+  useEffect(() => showGhost(picked ? last : null), [picked, shape, used])
   // R turns the ghost right a quarter, Shift+R left: from the snap's facing while it is against a wall.
   useToolKey('R', () => {
     if (!useFurnitureTool.getState().picked) return false
