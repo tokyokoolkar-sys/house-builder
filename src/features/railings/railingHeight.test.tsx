@@ -85,6 +85,9 @@ describe('the arrow for a railing’s height', () => {
 
   it.each([['bars', 1.5], ['picket', 1.8], ['screen', 6]] as const)('holds %s to 0.3 and %d m', async (kind, most) => {
     await open({ kind })
+    // From 9 m: nearer by, the arrow of a railing 6 m high is over the edge of the picture.
+    sideView(rig, [1.5, 1.5, -3])
+    await rig.frame()
     await act(() => dragArrow(rig, NAME, up(9)))
     expect(stored().height).toBe(most)
     await rig.frame()
