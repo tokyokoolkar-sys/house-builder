@@ -24,6 +24,7 @@ import { useHaze } from '../../scene/atmosphere/haze'
 import { PALETTES } from './neighbours/paints'
 import { isMaking, useStanding } from './standing'
 import { StreetLayer } from './StreetLayer'
+import { useStreetTextures } from './streetTextures'
 
 let rig: Rig | null = null
 
@@ -458,6 +459,34 @@ describe('StreetLayer', () => {
     } finally {
       vi.useRealTimers()
       setAheadCompiler(null)
+    }
+  })
+
+  it.each([
+    ['classic', 'idle', true, 0],
+    ['classic', 'loading', true, 0],
+    ['new', 'idle', false, 6],
+  ] as const)('in %s, its photos %s, a first street shows without them: %s', async (look, status, shown, sentFor) => {
+    const before = useStreetTextures.getState()
+    const fetched = vi.fn(() => new Promise<Response>(() => {}))
+    vi.stubGlobal('fetch', fetched)
+    useStreetTextures.setState({ status, maps: null })
+    useLookStore.setState({ look })
+    setAheadCompiler({ compileShapes: () => Promise.resolve() })
+    // The three seconds after which it shows all the same never pass.
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    try {
+      useHouse.getState().load(emptyDoc())
+      rig = await mountScene(<StreetLayer />)
+      await act(async () => useHouse.getState().commit('Site', (draft) => void (draft.site.context = { streets: ['top'], seed: 9, wind: 0 })))
+      for (let i = 0; i < 2000 && isMaking(); i += 1) await rig.frame()
+      for (let i = 0; i < 300 && useStanding.getState().coming; i += 1) await rig.frame()
+      expect(useStanding.getState().standing?.shown).toBe(shown)
+      expect(fetched).toHaveBeenCalledTimes(sentFor)
+    } finally {
+      vi.useRealTimers()
+      setAheadCompiler(null)
+      useStreetTextures.setState(before)
     }
   })
 

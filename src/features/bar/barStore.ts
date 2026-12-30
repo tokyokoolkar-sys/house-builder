@@ -53,8 +53,12 @@ function openNew(id: PartId): void {
   useBar.setState({ menu: null, more: false, wide: null, strip: record?.strip ? { mode: 'new', kind: id } : null })
 }
 
+/** What the game itself put in the hand, until its name is pressed or any part is taken anew. */
+let given: PartId | null = null
+
 /** Taken anew: the first of its small buttons is lit (SPEC v57 rule 11). */
 function hold(id: PartId): void {
+  given = null
   useBar.setState({ part: id, choice: partRecord(id)?.strip?.choices?.[0].value ?? null })
   openNew(id)
 }
@@ -74,9 +78,6 @@ export function takePart(id: PartId): void {
   if (partOf(useUI.getState().tool) !== id) useBar.setState({ part: null, choice: null })
 }
 
-/** What the game itself put in the hand, until a name of the row is pressed or the hand is emptied. */
-let given: PartId | null = null
-
 /** Puts a part in the hand that nobody asked for (SPEC v57 rule 38). */
 export function givePart(id: PartId): void {
   takePart(id)
@@ -85,7 +86,6 @@ export function givePart(id: PartId): void {
 
 /** The keys 1 and Esc, and a press on the lit name: from then on the mouse selects (SPEC v57 rules 3 and 5). */
 export const emptyHand = (): void => {
-  given = null
   // What waits to be placed is in the hand too.
   cancelPlacing()
   useUI.getState().setTool('select')

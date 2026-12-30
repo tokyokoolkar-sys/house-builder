@@ -259,13 +259,13 @@ const ROOM = { least: 2, most: 8, slow: 0.028 }
 const SHADERS_IN = 3000
 
 /** Goes on with a street that is being made, in every picture. */
-function useMaking() {
+function useMaking(isNew: boolean) {
   const room = useRef(ROOM.least)
   useFrame((_, delta) => {
     if (!isMaking()) return
     stir()
-    // Their maps come meanwhile: a first street waits for them (useAllFirst).
-    if (makesAhead()) requestStreetTextures()
+    // Their maps come meanwhile: a first street waits for them (useAllFirst). Classic has none.
+    if (isNew && makesAhead()) requestStreetTextures()
     room.current = delta > ROOM.slow ? Math.max(ROOM.least, room.current / 2) : Math.min(ROOM.most, room.current + 1)
     makeOn(room.current, makesAhead())
   })
@@ -320,12 +320,12 @@ function NextShapes({ made, before }: { made: MadeStreet; before: MadeStreet }) 
 }
 
 /** three lets go of a shader with the last mesh drawn with it, so a street where none stood needs new ones: they and all else it is drawn with are made before it shows. */
-function useAllFirst(hidden: MadeStreet | null) {
+function useAllFirst(hidden: MadeStreet | null, isNew: boolean) {
   const inside = useRef<Group>(null)
   const [withShaders, setWithShaders] = useState<MadeStreet | null>(null)
   useSetUp(inside, hidden !== null && withShaders === hidden, () => hidden && showStreet(hidden))
   // The photos of its road bring shaders of their own, and are on their way since it was mounted (useSurfaceMaterials).
-  const loading = useStreetTextures((s) => s.status === 'loading')
+  const loading = useStreetTextures((s) => isNew && s.status === 'loading')
   useEffect(() => {
     if (!hidden) return
     const late = setTimeout(() => showStreet(hidden), SHADERS_IN)
@@ -333,7 +333,7 @@ function useAllFirst(hidden: MadeStreet | null) {
   }, [hidden])
   useEffect(() => {
     // Asked now: the street's own effects, which send for them, have just run.
-    if (!hidden || useStreetTextures.getState().status === 'loading') return
+    if (!hidden || (isNew && useStreetTextures.getState().status === 'loading')) return
     const drawn: Mesh[] = []
     inside.current?.traverse((object) => {
       if (object instanceof Mesh && object.layers.isEnabled(0)) drawn.push(object)
@@ -341,7 +341,7 @@ function useAllFirst(hidden: MadeStreet | null) {
     shadersFor(...drawn)
       .catch((error: unknown) => console.warn('Making the shaders of a street ahead failed', error))
       .finally(() => setWithShaders(hidden))
-  }, [hidden, loading])
+  }, [hidden, loading, isNew])
   return inside
 }
 
@@ -363,10 +363,12 @@ export function StreetLayer() {
   // Before the next picture: another lot never has the old street round it, nor is there one after None.
   useLayoutEffect(() => haveStreet(lot, context, of), [lot, context, of])
   useLayoutEffect(() => () => letGoOfStreet(), [])
-  useMaking()
+  const mode = useUI((s) => s.cameraMode)
+  const isNew = effectiveLook(useLook(), mode) === 'new'
+  useMaking(isNew)
   const standing = useStanding((s) => s.standing)
   const next = useStanding((s) => s.next)
-  const inside = useAllFirst(standing && !standing.shown ? standing.made : null)
+  const inside = useAllFirst(standing && !standing.shown ? standing.made : null, isNew)
   if (!standing) return null
   return (
     // Scenery: the shadow box and houseBounds leave the street out (scene/sky/sunLight).

@@ -4,7 +4,7 @@ import { stairClimb } from '../../core/levels'
 import { useHouse } from '../../core/store'
 import type { StairStyle } from '../../core/types'
 import type { StairLook } from '../bar/pictures'
-import { StairParts } from './StairParts'
+import { StairBody } from './StairParts'
 import { shapedFor } from './stairEdit'
 import { FIRST_STAIR, newStair } from './stairSettings'
 
@@ -20,5 +20,6 @@ export function StairAhead({ look }: { look: StairLook }) {
     const style = look === 'plain' || look === 'spiral' ? undefined : (look as StairStyle)
     return { stair: newStair(doc, { id: 'ahead', levelId, at: { x: AWAY, z: AWAY }, dir: 0, width: FIRST_STAIR.width }, { ...shapedFor(FIRST_STAIR, look, climb), style }), height: climb }
   })
-  return LOOKS.map((drawn) => <StairParts key={drawn} stair={stair} height={height} base={0} look={drawn} />)
+  // Without the light line: that is the held stair's alone, and one list for the whole page (GhostOutline).
+  return LOOKS.map((drawn) => <StairBody key={drawn} stair={stair} height={height} base={0} look={drawn} />)
 }
