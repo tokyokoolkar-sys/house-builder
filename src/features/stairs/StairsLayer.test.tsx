@@ -328,7 +328,7 @@ describe('the stair tool (SPEC v55 rules 21 to 24)', () => {
       expect(drawn).toBe(meshCount())
     })
 
-    it.each(['pointerdown', 'keydown', 'visibilitychange'])('a %s empties the hand at once, before anything else hears it', async (type) => {
+    it.each(['pointerdown', 'keydown', 'visibilitychange'])('a %s empties the hand at once, before the tools hear it', async (type) => {
       await drag([0, 0], [5, 0])
       let heard: unknown
       window.addEventListener(type, () => void (heard = hand()[0]))
