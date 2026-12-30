@@ -11,6 +11,7 @@ import { addOpening, docWith } from '../walls/testDocs'
 import { isMesh, mountScene, type Rig } from '../walls/testRig'
 import { houseView } from '../../core/view'
 import { OpeningMeshes } from './OpeningMeshes'
+import { standingProblems } from './stand'
 
 let rig: Rig | undefined
 afterEach(async () => {
@@ -62,12 +63,12 @@ describe('the openings of a repeated wall', () => {
 
 describe('an opening in a wall up to its roof', () => {
   /** a gable end 6 m wide, with a door so high in its middle */
-  function gable(height: number): HouseDoc {
+  function gable(height: number, pitch = 40): HouseDoc {
     const doc = docWith({ w: [0, 0, 4, 0], s: [4, 0, 4, 6], t: [4, 6, 0, 6], u: [0, 6, 0, 0] })
     doc.walls.s.toRoof = true
     const [{ id }] = doc.levels
     const nodes = [{ x: 0, z: 0 }, { x: 4, z: 0 }, { x: 4, z: 6 }, { x: 0, z: 6 }]
-    doc.roofs.r = { ...newRoof('r', { nodes, bulges: [0, 0, 0, 0] }, { ...toolChoices(), style: 'gable', levelId: id }), pitchDeg: 40, pitchDegB: 40, ridgeAlongFirstEdge: true }
+    doc.roofs.r = { ...newRoof('r', { nodes, bulges: [0, 0, 0, 0] }, { ...toolChoices(), style: 'gable', levelId: id }), pitchDeg: pitch, pitchDegB: pitch, ridgeAlongFirstEdge: true }
     Object.assign(addOpening(doc, 'a', 's', 3).openings.a, { width: 1, height, sill: 0 })
     return doc
   }
@@ -77,5 +78,16 @@ describe('an opening in a wall up to its roof', () => {
     await rig!.unmount()
     useUI.setState({ cutaway: 'down' })
     expect(await shownOf(gable(4))).toEqual([])
+  })
+
+  it('is red, and not an empty hole, when the roof or the wall was made too low for it later (SPEC v44 rule 4)', async () => {
+    const low = addOpening(docWith({ w: [0, 0, 4, 0] }), 'a', 'w', 2)
+    low.walls.w.low = 1.2
+    for (const doc of [gable(4, 10), low]) {
+      expect([...standingProblems(doc)]).toEqual(['a'])
+      expect(await shownOf(doc)).toEqual(['a'])
+      await rig!.unmount()
+    }
+    rig = undefined
   })
 })

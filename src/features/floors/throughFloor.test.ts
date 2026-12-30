@@ -96,9 +96,10 @@ describe('a window through a floor, drawn', () => {
     const below = (wall: Wall) => (wall.levelId === 'ground' ? whole(wall) : null)
     expect(shown(below)).toBe(true)
     expect(openingCut(doc, o, below).clip).toBeCloseTo(WALL_HEIGHT, 9)
-    // One reaching past its wall's top with no wall above it to run onto (red) is cut off at that top, as before.
+    // One reaching past its wall's top with no wall above it to run onto is red, so it shows (SPEC v44 rule 4; hidden until v57).
     const low = house()
     for (const id of ['us', 'ue', 'un', 'uw']) delete low.walls[id]
-    expect(openingCut(low, low.openings.o, whole)).toEqual({ cut: WALL_HEIGHT, clip: null })
+    expect(hiddenByCut(o, openingCut(low, low.openings.o, whole).cut)).toBe(false)
+    expect(hiddenByCut(o, openingCut(low, low.openings.o, () => 1.2).cut)).toBe(true)
   })
 })
