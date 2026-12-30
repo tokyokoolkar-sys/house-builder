@@ -2,7 +2,7 @@
 // one of glass, the hull bounced light meets, and at night the panes with a light behind them.
 import { BufferAttribute, BufferGeometry, Color, Float32BufferAttribute } from 'three'
 import { mixSeed, seededRandom } from '../../../core/random'
-import { cross, NO_ROOM, sub, type Faces, type Vec } from './faces'
+import { NO_ROOM, type Faces } from './faces'
 import type { NeighbourHouse } from './neighbour'
 import { PAINTS, type Palette } from './paints'
 
@@ -16,9 +16,11 @@ export interface PlacedNeighbour {
   facing: 0 | 90 | 180 | 270
 }
 
+const TURNS = { 0: [1, 0], 90: [0, 1], 180: [-1, 0], 270: [0, -1] } as const
+
 /** A spot of a house's frame in plan. */
 export function placed({ x, z, facing }: Pick<PlacedNeighbour, 'x' | 'z' | 'facing'>, u: number, v: number): [number, number] {
-  const [c, s] = ({ 0: [1, 0], 90: [0, 1], 180: [-1, 0], 270: [0, -1] } as const)[facing]
+  const [c, s] = TURNS[facing]
   return [x + u * c + v * s, z - u * s + v * c]
 }
 
@@ -31,22 +33,31 @@ function joined(houses: readonly Placed[], part: 'solid' | 'glass' | 'hull', kee
   const position = new Float32Array(triangles * 9)
   const normal = new Int8Array(triangles * 9)
   const paint = new Uint8Array(triangles)
+  // one for all: a street has tens of thousands of triangles, and lists of their own for each took most of its time
+  const corners = new Float64Array(9)
   let n = 0
   houses.forEach((at, h) => {
     const faces: Faces = at.house[part]
+    const [c, s] = TURNS[at.facing]
     for (let i = 0; i < faces.count; i += 1) {
       if (keep && !keep(h, i)) continue
-      const corners = [0, 1, 2].map((k): Vec => {
-        const [u, y, v] = faces.corners.slice(i * 9 + k * 3, i * 9 + k * 3 + 3)
-        const [x, z] = placed(at, u, v)
-        return [x, y, z]
-      })
-      const out = cross(sub(corners[1], corners[0]), sub(corners[2], corners[0]))
-      const long = Math.hypot(...out)
-      corners.forEach((corner, k) => {
-        position.set(corner, (n * 3 + k) * 3)
-        normal.set(out.map((v) => Math.round((v / long) * 127)), (n * 3 + k) * 3)
-      })
+      for (let k = 0; k < 3; k += 1) {
+        const from = i * 9 + k * 3
+        const [u, v] = [faces.corners[from], faces.corners[from + 2]]
+        corners[k * 3] = at.x + u * c + v * s
+        corners[k * 3 + 1] = faces.corners[from + 1]
+        corners[k * 3 + 2] = at.z - u * s + v * c
+      }
+      const [ax, ay, az] = [corners[3] - corners[0], corners[4] - corners[1], corners[5] - corners[2]]
+      const [bx, by, bz] = [corners[6] - corners[0], corners[7] - corners[1], corners[8] - corners[2]]
+      const [outX, outY, outZ] = [ay * bz - az * by, az * bx - ax * bz, ax * by - ay * bx]
+      const long = Math.hypot(outX, outY, outZ)
+      position.set(corners, n * 9)
+      for (let k = 0; k < 3; k += 1) {
+        normal[(n * 3 + k) * 3] = Math.round((outX / long) * 127)
+        normal[(n * 3 + k) * 3 + 1] = Math.round((outY / long) * 127)
+        normal[(n * 3 + k) * 3 + 2] = Math.round((outZ / long) * 127)
+      }
       paint[n] = faces.paints[i]
       n += 1
     }
