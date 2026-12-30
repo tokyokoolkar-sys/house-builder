@@ -76,7 +76,7 @@ export const GLASS_MODE = {
 export const REFLECTION_CASTS = 2
 export const REFRACTION_CASTS = 4
 /** v57: from the near face it first crosses its own unit, of a Triple the five faces behind that one, and then meets the frame */
-const AGAIN_CASTS = 6
+export const AGAIN_CASTS = 6
 /** the reflection ray starts this far off the pane (m) */
 const REFLECTION_LIFT = 0.003
 /** a shadow or visibility ray starts this far off its hit (m) */
@@ -238,7 +238,7 @@ export function makeGlassOutput(host: GlassHost, layers: TextureLayers): TracedG
           const margin = vec2(SCREEN_MARGIN).div(screenSize)
           const colour = vec3(0).toVar()
           // Two paths, one loop, so the shading is in the shader once: 0 the reflection, 1 the view through the unit. v57: 2 is that view
-          // again from the near face, for the few pixels along the frame where the far one lies inside it (glassMath.glassStart).
+          // again from the near face, for the few pixels along the frame where the far one lies inside it.
           const again = float(0).toVar()
           Loop(3, ({ i }: { i: Node<'int'> }) => {
             If(i.equal(2).and(again.equal(0)), () => {

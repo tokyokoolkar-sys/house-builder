@@ -1,7 +1,7 @@
 // v35 traced glass: the pane maths against hand numbers (design E, B).
 import { Vector3 } from 'three'
 import { describe, expect, it } from 'vitest'
-import { coneSpread, EDGE_COS, glassExit, glassStart, GLASS_F0, GLASS_IOR, isOuterPane, rayConeLod, schlick } from './glassMath'
+import { coneSpread, EDGE_COS, glassExit, GLASS_F0, GLASS_IOR, isOuterPane, rayConeLod, schlick } from './glassMath'
 
 const PANE = 0.004
 
@@ -42,27 +42,6 @@ describe('glassExit', () => {
     const exit = glassExit(new Vector3(), new Vector3(1, 0, 0), new Vector3(0, 0, -1), 0.008, 0.024)
     expect([exit.x, exit.y, exit.z].every(Number.isFinite)).toBe(true)
     expect(exit.length()).toBeLessThanOrEqual(0.024 / EDGE_COS)
-  })
-})
-
-describe('glassStart (v57)', () => {
-  const theta = Math.PI / 4
-  const d = new Vector3(Math.sin(theta), 0, -Math.cos(theta))
-  const n = new Vector3(0, 0, -1)
-
-  it('is on the near face, on the line the ray leaves by', () => {
-    for (const p of [new Vector3(), new Vector3(1, 2, 3)]) {
-      const [start, exit] = [glassStart, glassExit].map((of) => of(p, d, n, 2 * PANE, 0.024))
-      expect(start.z).toBeCloseTo(p.z, 12)
-      expect(exit.clone().sub(start).normalize().distanceTo(d)).toBeLessThan(1e-9)
-    }
-  })
-
-  it('beside the frame, which the ray enters within the glass, it is still in the opening, where the far face is not', () => {
-    const frame = 1
-    const p = new Vector3(frame - 0.0005, 0, 0)
-    expect(glassExit(p, d, n, 2 * PANE, 0.024).x).toBeGreaterThan(frame)
-    expect(glassStart(p, d, n, 2 * PANE, 0.024).x).toBeLessThan(frame)
   })
 })
 

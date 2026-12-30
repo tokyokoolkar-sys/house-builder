@@ -11,7 +11,9 @@ import { GIBVH } from '../ddgiSystem'
 import { DDGIVolume } from '../DDGIVolume'
 import { GLASS_MARK, glassOutput, glassUniforms, noLayers, type GlassHost, type GlassViews, type TextureLayers } from './contract'
 import { bindingCounts, fragmentWgsl } from './shaderTestKit'
-import { GLASS_MODE, makeGlassOutput } from './traceNodes'
+import { HAIR, PATH } from './traceCasts'
+import { AGAIN_CASTS, GLASS_MODE, makeGlassOutput } from './traceNodes'
+import { runWgsl } from './wgslRunner'
 
 const small = () => new StorageBufferAttribute(new Float32Array(16), 4)
 
@@ -167,5 +169,40 @@ describe('the traced glass output', () => {
     expect(listeners.size).toBe(1)
     a.dispose()
     expect(listeners.size).toBe(0)
+  })
+})
+
+describe('the view through a unit, tried again from its near face (v57)', () => {
+  const OWN = 7n
+  /** where a ray going in meets the faces of a Triple, metres behind the near one */
+  const FACES = [0.004, 0.02, 0.024, 0.04, 0.044]
+
+  it('meets the frame, however close behind a face of its own unit that is, and never starts inside it', async () => {
+    const host = await stubHost()
+    const output = makeGlassOutput(host, noLayers)
+    glassOutput.current = output
+    const whole = fragmentWgsl(pane(host.volume, output.token) as never)
+    // The loop up to what it met: what that looks like is not asked, and the boxes it goes through are given below.
+    const wgsl = whole
+      .slice(whole.indexOf('fn glass_castPath('))
+      .replace(/(if \( !front \) \{\s*return \d+u;\s*\})[\s\S]*/, `$1 return ${PATH.hit}u; } return ${PATH.sky}u; }`)
+      .replace(/\w+\( \w+\( o, direction, 0\.0 \), &hit \);/, 'hit = met( o );')
+      .replace(/hit\.objectIndex == [\w.]+/, 'hit.objectIndex == 1u')
+      .replace(/let at = [\w.]+ \+/, 'let at = 5u +')
+      .replaceAll('bitcast<u32>', 'u32')
+    const data = Array.from({ length: 10 }, () => [0, 0, 0, 0] as (number | bigint)[])
+    data[6][3] = OWN
+    const none = [0, 0, 0]
+    const from = (frame: number) =>
+      runWgsl(wgsl, {
+        met: ([x]: number[]) => {
+          const at = FACES.find((face) => face > x && face < frame) ?? (x < frame ? frame : 1)
+          return { didHit: true, dist: at - x, objectIndex: at < frame ? 1n : 0n, side: at === 1 ? -1 : 1, indices: { x: 0n }, normal: [1, 0, 0] }
+        },
+        glass_data: { value: data },
+        glass_shading: { value: [0n, 0n, 0n, 0n] },
+        ...Object.fromEntries(['thru', 'skyWeight', 'skyDirection', 'veilWeight', 'veilDirection'].map((name) => [`glass_${name}`, none])),
+      })<bigint>('glass_castPath', [HAIR, 0, 0], [1, 0, 0], BigInt(AGAIN_CASTS), OWN)
+    for (const face of FACES) expect(from(face + 0.0003), `the frame behind the face at ${face} m`).toBe(BigInt(PATH.hit))
   })
 })
