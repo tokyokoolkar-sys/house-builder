@@ -587,13 +587,25 @@
   flex: none;
 }
 
-/* The names it jumps to, and how much one click takes: they may go on to a line of their own. */
+/* The names it jumps to, and how much one click takes: the strip is as wide as they need, with some room for what it says, and
+   where that is too wide they go on to a line of their own. Close keeps its corner. */
 .strip-head:has(.strip-buttons) {
+  position: relative;
   flex-wrap: wrap;
+  width: auto;
+  padding-right: 48px;
 }
 
 .strip-head:has(.strip-buttons) p {
+  contain: inline-size;
   flex-basis: 240px;
+  min-width: 240px;
+}
+
+.strip-head:has(.strip-buttons) .strip-close {
+  position: absolute;
+  top: 0;
+  right: 0;
 }
 
 .strip-buttons {

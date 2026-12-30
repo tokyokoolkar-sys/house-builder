@@ -6,6 +6,7 @@ import { Color, Vector2 } from 'three'
 import { lotHalf } from '../../core/lot'
 import { useHouse } from '../../core/store'
 import { useSkyNow } from '../../core/sunSettings'
+import { useStanding } from '../../features/street/standing'
 import { cloudDay, nightShare } from '../sky/nightLight'
 import { smooth } from '../sky/sunLight'
 
@@ -34,6 +35,7 @@ export function hazeAt(elevation: number, overcast: boolean): Haze {
 /** The haze over this house's surroundings now, and half its lot each way; none without a street. */
 export function useHaze(): Haze & { half: Vector2 } {
   const street = useHouse((s) => s.doc.site.context !== undefined)
+  const coming = useStanding((s) => s.coming)
   const latitude = useHouse((s) => s.doc.site.latitude)
   const north = useHouse((s) => s.doc.site.north)
   const x = useHouse((s) => lotHalf(s.doc).x)
@@ -41,6 +43,6 @@ export function useHaze(): Haze & { half: Vector2 } {
   const { elevation, overcast } = useSkyNow({ latitude, north })
   return useMemo(() => {
     const haze = hazeAt(elevation, overcast)
-    return { ...haze, density: street ? haze.density : 0, half: new Vector2(x, z) }
-  }, [elevation, overcast, street, x, z])
+    return { ...haze, density: street && !coming ? haze.density : 0, half: new Vector2(x, z) }
+  }, [elevation, overcast, street, coming, x, z])
 }
