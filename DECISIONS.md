@@ -2014,6 +2014,7 @@ What was agreed on 2026-12-27 (v55 round 1, Q5 to Q8 and Q11 to Q13) and on 2026
 
 ## v57: a sliding door and real handles, built now (the user: "Yes to all", 2026-12-30)
 - **Asked and agreed:** (1) the Glass door becomes Sliding and every other door gets a proper handle on both sides, now, beside the new screen; the glass door that swings comes next with a picture of its own, the eight others in the doors and windows version, and doors stay drawn closed. (2) The doors of saved houses change too. (3) One helper at a time builds it.
+- **"Looks right"** (the user, 2026-12-30, shown a picture of the sliding door and the handles).
 - **What was looked at:** photos of real doors and a maker's parts drawing. Read off them: a panel's frame is about 8 cm wide, a lever stands 1 m up on a plate 23 cm long, two panels run on two tracks and overlap where they meet.
 - **Decided while planning (the user can turn any of it round when trying them):**
     - The number of panels is the number of panes across: a setting there already, and saved glass doors have two or three of them.
