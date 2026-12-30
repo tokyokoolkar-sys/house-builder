@@ -155,8 +155,8 @@ body {
   font: inherit;
 }
 
-/* "Save as part"'s name field, under the card row. */
-.part-name input {
+/* "Save as part"'s name field, under its button. */
+.keep-name input {
   flex: 1;
   min-width: 0;
 }
@@ -199,13 +199,13 @@ body {
 
 .options-card h2 {
   margin: 0 0 8px;
-  font-size: 15px;
+  font-size: 16px;
   font-weight: 700;
 }
 
 .options-card p {
   margin: 0;
-  font-size: 13px;
+  font-size: 14px;
   line-height: 1.45;
   color: var(--ink-soft);
   text-wrap: pretty;
@@ -225,7 +225,7 @@ body {
 .option-group legend {
   margin-bottom: 6px;
   padding: 0;
-  font-size: 12px;
+  font-size: 14px;
   font-weight: 600;
   color: var(--ink-soft);
 }
@@ -247,7 +247,7 @@ body {
   padding: 6px 10px;
   border-radius: 12px;
   background: var(--sand);
-  font-size: 12px;
+  font-size: 14px;
   font-weight: 600;
 }
 
@@ -263,7 +263,7 @@ body {
   box-shadow: inset 0 0 0 1px rgb(36 27 19 / 0.3);
 }
 
-/* Rotate left, rotate right, duplicate, delete: one row across the card, whatever the labels. */
+/* One row across the card, whatever the labels. */
 .card-row {
   flex-wrap: nowrap;
 }
@@ -276,16 +276,6 @@ body {
   flex: 1 1 auto;
   min-width: 44px;
   padding-inline: 6px;
-}
-
-.hud .card-row .option-button[aria-label] {
-  font-size: 18px;
-}
-
-.options-card .edit-hint {
-  margin-bottom: 4px;
-  font-size: 12px;
-  font-weight: 600;
 }
 
 /* A stepper is one row, minus | value | plus, with 44 px touch targets. */
@@ -416,39 +406,11 @@ body {
   }
 }
 
-/* The card would run into the row of names: it stands over it, and ends under the storeys. */
-@media (max-width: 1599.98px) {
-  .options-card {
-    bottom: var(--above-toolbar);
-    max-height: calc(100% - var(--above-toolbar) - var(--under-levels, 190px));
-  }
-}
-
-@media (max-width: 1100px) {
-  .options-card {
-    max-height: 40%;
-  }
-}
-
 @media (max-width: 560px) {
   :root {
     --edge: 8px;
     --above-toolbar: 76px;
   }
-}
-
-/* Hide and Lock: a row of their own under the first, so the first keeps its four buttons across a narrow card. */
-.card-row-flags {
-  flex-wrap: nowrap;
-}
-
-.card-row-flags + * {
-  margin-top: 12px;
-}
-
-.hud .card-row-flags .option-button {
-  flex: 0 0 auto;
-  min-width: 44px;
 }
 
 /* A finger on the scene drives the camera or a tool, never the page (SPEC v20 rule 9). */

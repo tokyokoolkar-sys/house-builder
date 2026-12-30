@@ -5,7 +5,6 @@ import { emptyDoc } from '../../core/doc'
 import { useHouse } from '../../core/store'
 import type { Furniture, FurnitureKind, HouseDoc } from '../../core/types'
 import { useUI } from '../../core/ui'
-import { TurnButton } from '../../hud/DraftButtons'
 import { numberOf } from '../../scene/arrowTestKit'
 import { GroupLayer } from '../../scene/GroupLayer'
 import { FurnitureArrows } from '../furniture/FurnitureArrows'
@@ -152,5 +151,6 @@ it('says of every piece which picture it has', () => {
 })
 
 it('a finger turns the piece in the hand by the button', () => {
-  expect(markup(<TurnButton />)).toContain('Turn')
+  takePart('furniture')
+  expect(names(markup(<Strip />))).toContain('Turn')
 })

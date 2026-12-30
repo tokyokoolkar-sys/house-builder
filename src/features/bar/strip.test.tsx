@@ -5,7 +5,6 @@ import { railingRailPart, railingToolRailPart, setPartColor, stairFramePart } fr
 import { useHouse } from '../../core/store'
 import type { Selection } from '../../core/types'
 import { useUI } from '../../core/ui'
-import { OptionsCard } from '../../hud/OptionsCard'
 import { addPoint, clearPoints } from '../railings/railingDraft'
 import { RAILING_LOOKS } from '../railings/railingLook'
 import { useRailingSettings } from '../railings/railingSettings'
@@ -54,13 +53,12 @@ describe('what opens and closes the strip', () => {
     expect(strip()).toBeNull()
   })
 
-  it('with the hand empty there is no card, neither while it is open nor once it is closed (SPEC v57 rule 5)', () => {
+  it('stays when the hand is emptied, and once it is closed nothing stands there (SPEC v57 rule 5)', () => {
     ui().setTool('stair')
     ui().setTool('select')
     expect(strip()).not.toBeNull()
-    expect(markup(<OptionsCard />)).toBe('')
     closeStrip()
-    expect(markup(<OptionsCard />)).toBe('')
+    expect(shown()).toBe('')
   })
 
   it('stays for what was just placed, and goes for anything else selected', () => {
