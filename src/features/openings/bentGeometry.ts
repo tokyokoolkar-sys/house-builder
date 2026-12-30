@@ -39,7 +39,7 @@ export function partGeometry(part: OpeningPart): BufferGeometry {
   if (part.outline) return bentGeometry(profileMesh(part))
   if (part.ring !== undefined) return ringGeometry(part.size, part.ring)
   const [x, y, z] = part.size
-  const box = metricUVs(new BoxGeometry(x, y, z))
+  const box = metricUVs(new BoxGeometry(x, y, z), part.material === 'leaf')
   return part.slant ? slanted(box, part.slant) : box
 }
 

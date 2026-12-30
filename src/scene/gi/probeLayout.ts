@@ -64,7 +64,8 @@ export function probeLayout(bounds: Box3, maxProbes = MAX_PROBES, lot: Lot = DEF
     counts = [along(extent.x, step), along(extent.y, step), along(extent.z, step)]
   }
   const spacing = new Vector3(extent.x / (counts[0] - 1), extent.y / (counts[1] - 1), extent.z / (counts[2] - 1))
-  if (onSeam(min, spacing, counts, lot)) min.x += ASIDE
+  // Aside, another of them may stand on it.
+  for (let i = 0; i < 50 && onSeam(min, spacing, counts, lot); i++) min.x += ASIDE
   return { origin: min, spacing, counts }
 }
 

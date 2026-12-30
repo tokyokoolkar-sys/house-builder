@@ -1,5 +1,5 @@
 // v57 (SPEC v57 rules 8 to 10): which picture an opening in a wall is, worked out from what it is, and what a picture makes of it. Pure.
-import { DEFAULT_GLASS, OPENING_MIN_SIZE } from '../../core/constants'
+import { DEFAULT_GLASS, OPENING_MIN_SIZE, WALKER_HEIGHT } from '../../core/constants'
 import { glassFixed, openingShape } from '../../core/openingShape'
 import type { HouseDoc, Id, Opening, OpeningSpec, Wall } from '../../core/types'
 import { DOOR_PICTURES, DOOR_SPECS, WINDOW_PICTURES, WINDOW_SPECS, type DoorLook, type WindowLook } from '../bar/partPictures'
@@ -36,8 +36,8 @@ const WIDE = Math.sqrt(WINDOW_SPECS.small.width * WINDOW_SPECS.wide.width)
  * ends at its own top too). Everything else is a window, by its shape and then
  * by whether it is tall for its width, and how wide.
  */
-/** v57 (SPEC v57 rule 39): glass on the floor slides from this size up, a sliding door being at least this high and this wide. */
-const SLIDES_FROM = { width: 0.6, height: 1.6 }
+/** v57 (SPEC v57 rule 39): glass on the floor slides from this size up: what the walker does not fit through is no door. */
+const SLIDES_FROM = { width: 0.6, height: WALKER_HEIGHT }
 
 /** Glass that can slide: not fixed, not of glass blocks, and at least SLIDES_FROM big. */
 const canSlide = (opening: Seen): boolean =>

@@ -10,12 +10,12 @@ import { barMesh } from './handles'
 import { barDepthFor, DEFAULT_SITE, FRAME_WIDTH, MULLION_HEIGHT, openingParts, paneUnit, SPACER_WIDTH, STEEL_BAR_WIDTH, STEEL_FRAME_WIDTH, type OpeningPart, type OpeningSite, type Vec3Tuple } from './openingModel'
 import { panesShown } from './panesShown'
 
-/** the sill, a flat one on the floor, and the rails that stand on it */
-const SILL_HEIGHT = 0.012
-const RAIL_HEIGHT = 0.008
+/** the sill, a flat one, and the rails that stand on it: both clear of the drawn floors that come in under the door (FLOOR_Y) */
+const SILL_HEIGHT = 0.024
+const RAIL_HEIGHT = 0.006
 const RAIL_DEPTH = 0.006
 /** a panel's uprights start this far above the floor */
-const FOOT = 0.014
+const FOOT = 0.026
 /** the gap between two panels on one track, metres */
 const SAME_TRACK_GAP = 0.003
 /** the two tracks lie this far apart, between the panels' faces */
