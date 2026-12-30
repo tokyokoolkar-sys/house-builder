@@ -394,7 +394,7 @@ describe('StreetLayer', () => {
         expect(Math.max(...pictures)).toBeGreaterThan(40)
       })
 
-      it('has the plants another one brings met before it takes the place of the one before, which stands until then', async () => {
+      it('has the plants and the houses another one brings met before it takes the place of the one before, which stands until then', async () => {
         await open(true, 'dutch')
         const old = drawn()
         const before = new Set(old)
@@ -414,6 +414,8 @@ describe('StreetLayer', () => {
         const plants = rig!.find(isDrawn).filter((o): o is Mesh => isMesh(o) && isTree(o)).map(({ geometry }) => geometry)
         expect(plants.filter((geometry) => !before.has(geometry)).length).toBeGreaterThan(5)
         expect(plants.filter((geometry) => !shapes.has(geometry))).toEqual([])
+        const { houses } = useStanding.getState().standing!.made
+        expect(Object.values(houses).filter((geometry) => !shapes.has(geometry) || !geometry.boundingBox || !geometry.boundingSphere)).toEqual([])
         const made = looks()
         expect(await opened()).toEqual(made)
       })

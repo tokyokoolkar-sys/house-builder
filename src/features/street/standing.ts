@@ -42,6 +42,12 @@ function* wholeSteps(lot: Lot, context: StreetContext): Steps<MadeStreet> {
     yield
     paint(houses, paletteFor(useClayStore.getState().clay))
   }
+  // Where each shape reaches, which the picture it first shows in asks for: the street's shadow and what the camera sees go by it.
+  for (const shape of new Set([...Object.values(made.houses), ...made.plants.map(({ geometry }) => geometry)])) {
+    yield
+    if (!shape.boundingBox) shape.computeBoundingBox()
+    if (!shape.boundingSphere) shape.computeBoundingSphere()
+  }
   yield
   nightOf(made)
   // What it is drawn with then comes into the scene, four hundred meshes at once: that has a picture to itself.

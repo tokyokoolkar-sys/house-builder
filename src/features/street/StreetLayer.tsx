@@ -291,18 +291,25 @@ function useSetUp(root: RefObject<Group | null>, on: boolean, then: () => void) 
   }, -1)
 }
 
-/** The shapes that the next street brings: its plants, all else of it is little. The rest of it goes on in the meshes of the one before. */
+/** Reads of a shape what the houses' own materials read, so three makes the same buffers for it. */
+const AS_HOUSES = new MeshStandardMaterial({ vertexColors: true, roughness: 0.88 })
+
+/**
+ * The shapes that the next street brings: its plants, and its houses, which are joined to the largest shapes of it. Its ground is
+ * little, and comes with the street.
+ */
 function NextShapes({ made, before }: { made: MadeStreet; before: MadeStreet }) {
   const inside = useRef<Group>(null)
   const shapes = useMemo(() => {
     const there = new Set(before.plants.map(({ geometry }) => geometry))
-    return [...new Set(made.plants.map(({ geometry }) => geometry))].filter((geometry) => !there.has(geometry))
+    const plants = [...new Set(made.plants.map(({ geometry }) => geometry))].filter((geometry) => !there.has(geometry))
+    return [...Object.values(made.houses).map((geometry) => ({ geometry, material: AS_HOUSES })), ...plants.map((geometry) => ({ geometry, material: PLANT_MATERIAL }))]
   }, [made, before])
   useSetUp(inside, true, () => showNext(made))
   return (
     <group ref={inside} visible={false}>
-      {shapes.map((geometry) => (
-        <mesh key={geometry.uuid} geometry={geometry} material={PLANT_MATERIAL} receiveShadow frustumCulled={false} raycast={noRaycast} userData={{ [UNTRACED]: true }} />
+      {shapes.map(({ geometry, material }) => (
+        <mesh key={geometry.uuid} geometry={geometry} material={material} receiveShadow frustumCulled={false} raycast={noRaycast} userData={{ [UNTRACED]: true }} />
       ))}
     </group>
   )
