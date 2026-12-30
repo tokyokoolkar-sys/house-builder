@@ -36,7 +36,10 @@ function addGeometry(trace: Trace, geometry: BufferGeometry): void {
   trace.add(geometry.id)
   const position = geometry.attributes.position as { version?: number; data?: { version: number } } | undefined
   trace.add(position?.version ?? position?.data?.version ?? -1)
-  trace.add(geometry.index?.version ?? -1)
+  // v57: Bounced light's search tree gives a shape without an index one of its own, of the same triangles: no other shadow. It was drawn
+  // twice more some time after each wall let go.
+  trace.add(geometry.index?.version ?? 0)
+  trace.add((geometry.index ?? geometry.attributes.position)?.count ?? 0)
   trace.add(geometry.drawRange.start)
   trace.add(geometry.drawRange.count)
 }

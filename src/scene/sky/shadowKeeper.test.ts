@@ -1,5 +1,6 @@
 // The sun's shadow is drawn again when something in it changed, and only then (SPEC v51 rule 1).
 import { BoxGeometry, DirectionalLight, DoubleSide, FrontSide, Group, InstancedMesh, Matrix4, Mesh, MeshStandardMaterial, PointLight, Scene, Texture, Vector3, type Camera, type WebGLRenderer } from 'three'
+import { MeshBVH } from 'three-mesh-bvh'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { castersChangedAt, keepShadow, shadowsLost } from './shadowKeeper'
 import { createStreetLight, STREET_LAYER } from './streetShadow'
@@ -89,6 +90,8 @@ describe('each change of the shadow draws it in the same frame, once', () => {
       house.add(next)
     }],
     ['its shape is another', () => (wall.geometry = new BoxGeometry(2, 1, 1))],
+    ['its shape is another with as many corners, as a wall let go elsewhere', () => (wall.geometry = new BoxGeometry(1, 1, 1))],
+    ['its corners are joined another way', () => wall.geometry.setIndex([0, 1, 2])],
     ['its shape is changed in place', () => (wall.geometry.attributes.position.needsUpdate = true)],
     ['less of its shape is drawn', () => wall.geometry.setDrawRange(0, 6)],
     ['its material is another', () => (wall.material = new MeshStandardMaterial({ side: DoubleSide }))],
@@ -111,6 +114,22 @@ describe('each change of the shadow draws it in the same frame, once', () => {
     ['its map is a new one', () => (sun.shadow.map = {} as never)],
   ])('%s', (_, change) => {
     change()
+    expect([frame(), frame()]).toEqual([true, false])
+  })
+
+  it.each([[false], [true]])("v57: not the index Bounced light's search tree gives a shape without one (groups %s), but every change after it", (groups) => {
+    wall.geometry = new BoxGeometry().toNonIndexed() as BoxGeometry
+    if (!groups) wall.geometry.clearGroups()
+    expect([frame(), frame()]).toEqual([true, false])
+    new MeshBVH(wall.geometry)
+    expect(wall.geometry.index?.count).toBe(36)
+    expect([frame(), frame()]).toEqual([false, false])
+    wall.geometry.attributes.position.needsUpdate = true
+    expect([frame(), frame()]).toEqual([true, false])
+    wall.geometry.index!.needsUpdate = true
+    expect([frame(), frame()]).toEqual([true, false])
+    // As the wall let go once more: a new shape with as many corners, without an index.
+    wall.geometry = new BoxGeometry().toNonIndexed() as BoxGeometry
     expect([frame(), frame()]).toEqual([true, false])
   })
 

@@ -7,7 +7,7 @@ import { MeshBasicNodeMaterial, StorageBufferAttribute, StorageTexture } from 't
 import { describe, expect, it } from 'vitest'
 import { GIBVH } from './ddgiSystem'
 import { volumeIrradiance, type DDGIVolume } from './DDGIVolume'
-import { blendKernel, copyKernel, lampBuffer, traceKernel, volumeUniforms, type ProbeMaps } from './ddgiKernels'
+import { blendKernel, copyKernel, lampBuffer, ProbeMaps, traceKernel, volumeUniforms } from './ddgiKernels'
 import { computeWgsl, fragmentWgsl } from './glass/shaderTestKit'
 import { runWgsl, type Given, type Value } from './glass/wgslRunner'
 
@@ -291,6 +291,18 @@ describe("the blend of a probe's rays (v54)", () => {
     close(leaves(grey(1, 0), 0), [0.5, 4, 0])
     close(leaves(grey(1, 1), Math.PI), [1, 4, 0.5])
   })
+})
+
+it('v57: the maps have no smaller sizes of themselves, and what reads them reads the full one', () => {
+  const maps = new ProbeMaps()
+  expect([maps.irradianceTexture, maps.distanceTexture].map(({ generateMipmaps, mipmaps }) => [generateMipmaps, mipmaps?.length ?? 0])).toEqual([[false, 0], [false, 0]])
+  const material = new MeshBasicNodeMaterial()
+  material.colorNode = Fn(() => vec4(volumeIrradiance({ volume: volumeUniforms(), maps } as DDGIVolume, vec3(0.5), vec3(0, 1, 0), vec3(0, 1, 0)), 1))()
+  const read = fragmentWgsl(new Mesh(new BoxGeometry(), material)).split('\n').filter((line) => /textureSample|textureLoad/.test(line))
+  // Eight probes, two maps.
+  expect(read).toHaveLength(16)
+  for (const line of read) expect(line).toMatch(/textureSampleLevel\(.*, 0\.0 \)/)
+  maps.dispose()
 })
 
 /** eight probes round a point, each with its light and whether it is in a room */

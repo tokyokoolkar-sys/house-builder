@@ -194,6 +194,9 @@ export class ProbeMaps {
 
 function atlasTexture({ width, height }: { width: number; height: number }): StorageTexture {
   const texture = new StorageTexture(width, height)
+  // v57: three makes the smaller sizes of a texture by itself, 23 passes for the two maps each time the light is worked out anew, and the
+  // probes are read at full size only (DDGIVolume's sampleTile).
+  texture.generateMipmaps = false
   texture.type = HalfFloatType
   texture.format = RGBAFormat
   return texture
