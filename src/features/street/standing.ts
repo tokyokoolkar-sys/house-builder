@@ -24,6 +24,8 @@ interface StandingState {
 export const useStanding = create<StandingState>()(() => ({ standing: null, coming: false }))
 
 let making: { steps: Steps<MadeStreet>; of: string } | null = null
+/** the layer has just come: it has the street that the house has, and no one waits for a press */
+let fresh = true
 
 /** A street and all that is lit in it: when the sun goes down the lights are there. */
 function* wholeSteps(lot: Lot, context: StreetContext): Steps<MadeStreet> {
@@ -42,11 +44,13 @@ function fitsNoMore(before: Standing | null, lot: Lot): boolean {
 /** The house has this street now, or none; `of` says all it is made of. */
 export function haveStreet(lot: Lot, context: StreetContext | undefined, of: string): void {
   making = null
+  const first = fresh
+  fresh = false
   const { standing } = useStanding.getState()
   const before = standing?.shown ? standing : null
   if (!context) useStanding.setState({ standing: null, coming: false })
   else if (before?.of === of) useStanding.setState({ standing: before, coming: false })
-  else if (fitsNoMore(before, lot)) useStanding.setState({ standing: { made: atOnce(madeSteps(lot, context)), of, shown: true }, coming: false })
+  else if (first || fitsNoMore(before, lot)) useStanding.setState({ standing: { made: atOnce(madeSteps(lot, context)), of, shown: true }, coming: false })
   else {
     making = { steps: wholeSteps(lot, context), of }
     useStanding.setState({ standing: before, coming: before === null })
@@ -56,6 +60,7 @@ export function haveStreet(lot: Lot, context: StreetContext | undefined, of: str
 /** The layer is gone, and its street with it. */
 export function letGoOfStreet(): void {
   making = null
+  fresh = true
   useStanding.setState({ standing: null, coming: false })
 }
 

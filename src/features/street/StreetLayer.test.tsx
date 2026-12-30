@@ -282,6 +282,18 @@ describe('StreetLayer', () => {
       expect(await opened()).toEqual(sized)
     })
 
+    it('has its street in the first picture when the layer comes back to a house with a history', async () => {
+      await open(true)
+      await begin({ style: 'dutch' })
+      await untilThere()
+      const made = looks()
+      await rig!.unmount()
+      expect(useHouse.getState().canUndo).toBe(true)
+      rig = await mountScene(<StreetLayer />)
+      expect(isMaking()).toBe(false)
+      expect(looks()).toEqual(made)
+    })
+
     it('shows a first one when its shaders are made, the haze with it, and None takes both away', async () => {
       useLookStore.setState({ look: 'new' })
       let ready = () => {}
