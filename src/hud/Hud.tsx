@@ -9,6 +9,7 @@ import { startOnEmptyLot } from '../features/bar/firstRoom'
 import { More } from '../features/bar/More'
 import { SelectionBar } from '../features/bar/SelectionBar'
 import { Strip } from '../features/bar/Strip'
+import { StripAhead } from '../features/bar/StripAhead'
 import { WidePanel } from '../features/bar/WidePanel'
 import { ElevationArrows } from './ElevationArrows'
 import './hud.css'
@@ -31,6 +32,7 @@ export function Hud() {
       <BarKeys />
       {viewing ? null : <SelectionBar />}
       {viewing ? null : <HandleNumbers />}
+      <StripAhead />
       {viewing ? null : <Strip />}
       {viewing ? null : <More />}
       {viewing ? null : <WidePanel />}

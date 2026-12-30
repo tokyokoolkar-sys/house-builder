@@ -535,6 +535,14 @@
   font-size: 16px;
 }
 
+/* Drawn once as the page begins (StripAhead), as large as a strip and too faint to see. */
+.hud > .strip-ahead {
+  width: 900px;
+  height: 220px;
+  opacity: 0.001;
+  pointer-events: none;
+}
+
 /* With two or three pictures the strip is wider than they are, so that what it says has room. */
 .strip:has(#strip-says:not(:empty)) {
   min-width: min(480px, calc(100% - 2 * var(--edge)));
@@ -708,6 +716,7 @@
   padding-top: 2px;
 }
 
+/* Drawn ahead by StripAhead: what is drawn here in another way belongs there too. */
 .hud .picture[aria-current='true'] {
   box-shadow: inset 0 0 0 3px var(--pop);
   font-weight: 700;
@@ -731,7 +740,7 @@
   place-self: center;
 }
 
-/* There is more that way: the pictures fade out there, and a button goes on. */
+/* There is more that way: the pictures fade out there, and a button goes on. StripAhead draws them ahead. */
 .side-view[data-before] .side-line {
   mask-image: linear-gradient(to right, transparent 32px, #000 88px);
 }
