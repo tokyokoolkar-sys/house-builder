@@ -59,7 +59,7 @@ const VIEWS = {
   'furniture-pendant': { way: [-0.5, -0.3, 1], around: [[-0.4, -0.8, -0.4], [0.4, 0, 0.4]], fov: 25, upstairs: true, unshaded: true },
   'furniture-wall-light': { way: [-0.75, 0.3, 1], fov: 25, share: 0.6, fills: true },
   'furniture-wall-cabinet': { way: [-0.55, 0.3, 1], fov: 25, share: 0.8, fills: true },
-  'paint-wall': { way: [-0.45, 0.2, 1], around: [[-0.6, 2.3, 0], [0.6, 3.2, 0]], fov: 30, share: 1, fills: true },
+  'paint-wall': { way: [-0.45, 0.2, 1], around: [[-0.6, 1.2, 0], [0.6, 2.1, 0]], fov: 30, share: 1, fills: true },
   'paint-floor': { way: [-0.5, 0.9, 1], around: [[-0.6, 0, -0.45], [0.6, 0, 0.45]], fov: 30, share: 1, fills: true, upstairs: true },
   'paint-roof': { way: [-0.5, 0.75, 1], around: [[-0.5, 2.55, 1.35], [0.5, 3.05, 1.95]], fov: 30, share: 1, fills: true },
   'paint-trim': { way: [-0.4, 0.15, 1], around: [[-0.55, 1.35, 0], [0.35, 2.2, 0]], fov: 30, share: 1, fills: true },
@@ -310,7 +310,13 @@ async function makeHouses(walls) {
       const finish = own(family, kind)
       if (family === 'floor') return makers.floor(doc, kind)
       if (family === 'stair') return addStair(doc, look, { finish, handrail: undefined })
-      if (family === 'wall') return addWall(doc, p(-4, 0), p(4, 0), { finish: { left: finish, right: finish } })
+      if (family === 'wall') {
+        const painted = { finish: { left: finish, right: finish } }
+        // Plaster has no pattern: a corner, whose two faces are not equally light, shows that it is a wall and not an empty picture.
+        if (kind !== 'plaster') return addWall(doc, p(-4, 0), p(4, 0), painted)
+        addWall(doc, p(0.4, 0), p(0.4, 4), painted)
+        return addWall(doc, p(-4, 0), p(0.4, 0), painted)
+      }
       if (family === 'trim') {
         ground(doc).height = 2.6
         return Object.assign(addOpening(doc, addWall(doc, p(-3, 0), p(3, 0)), game.DOOR_SPECS.door, 3), { frame: finish, leaf: finish })
