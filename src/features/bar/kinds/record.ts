@@ -200,7 +200,7 @@ export interface PartRecord {
     menus?: readonly string[]
   }
   /** each draws, in no scene, some of what its next click shows and leaves, a mesh of every sort at least: their shaders are made ahead (HandsAhead) */
-  ahead?: readonly FC[]
+  ahead?: readonly Piece[]
   /** a hook, for a part without pictures: the line in the strip's place; null while there is nothing to say (SPEC v57 rule 6) */
   useLine?: () => string | null
   /** a hook: the buttons for a finger, in the strip or beside the line; with no line to say they stand there alone */
@@ -208,6 +208,9 @@ export interface PartRecord {
   /** whether something is begun, which Esc then gives up before it empties the hand */
   begun?: () => boolean
 }
+
+/** One of the things a part has drawn ahead; `look`: the picture it is for, where each picture has its own. */
+export type Piece = FC & { look?: string }
 
 /** What one file of the list says: a kind of thing, the parts of the row that place it, or only the one or the other. */
 export interface KindFile {

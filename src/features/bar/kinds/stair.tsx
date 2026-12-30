@@ -59,7 +59,7 @@ export const stair: KindFile = {
     {
       id: 'stair',
       places: ['stair'],
-      ahead: STAIR_PICTURES.map(({ look }) => () => <StairAhead look={look} />),
+      ahead: STAIR_PICTURES.map(({ look }) => Object.assign(() => <StairAhead look={look} />, { look })),
       strip: {
         noun: 'stair',
         how: 'Press where it starts and drag the way it climbs; Shift places more than one.',

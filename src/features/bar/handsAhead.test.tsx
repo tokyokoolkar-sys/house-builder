@@ -8,7 +8,7 @@ import { useLookStore } from '../../core/look'
 import { useHouse } from '../../core/store'
 import type { FloorFinishKind, FurnitureKind, HouseDoc, StairStyle, Vec2 } from '../../core/types'
 import { useUI } from '../../core/ui'
-import { meshSort, standInsFor } from '../../scene/gi/shapesAhead'
+import { meshSort, setAheadCompiler, standInsFor } from '../../scene/gi/shapesAhead'
 import { ColumnMeshes } from '../columns/ColumnMeshes'
 import { StoredFloors } from '../floors/FloorMeshes'
 import { HeldFloor } from '../floors/HeldFloor'
@@ -19,6 +19,7 @@ import { FurnitureMeshes } from '../furniture/FurnitureMeshes'
 import { OpeningMeshes } from '../openings/OpeningMeshes'
 import { newRailing } from '../railings/railingEdit'
 import { RAILING_LOOKS } from '../railings/railingLook'
+import { useRailingSettings } from '../railings/railingSettings'
 import { RailingGhost, RailingMeshes } from '../railings/RailingMeshes'
 import { newDormer } from '../roofs/dormerEdit'
 import { newRoof } from '../roofs/room'
@@ -30,8 +31,12 @@ import { shapedFor } from '../stairs/stairEdit'
 import { FIRST_STAIR, newStair } from '../stairs/stairSettings'
 import { mountScene, type Rig } from '../walls/testRig'
 import { WallMeshes } from '../walls/WallMeshes'
-import { PARTS } from './handsParts'
-import { KINDS } from './kinds'
+import { useBar } from './barStore'
+import { HandsAhead } from './HandsAhead'
+import { nextPiece, PARTS } from './handsParts'
+import { KINDS, partRecord } from './kinds'
+import type { Piece } from './kinds/record'
+import type { PartId } from './kinds/row'
 import { DOOR_SPECS, FLOOR_FINISH_PICTURES, ROOF_PICTURES, WINDOW_SPECS } from './partPictures'
 import { STAIR_PICTURES } from './pictures'
 
@@ -144,3 +149,66 @@ it('every part of the row that has pictures makes its own ahead, or has a finish
   const parts = KINDS.flatMap(({ parts = [] }) => parts).filter(({ strip }) => strip)
   expect(parts.filter(({ ahead }) => !ahead).map(({ id }) => id).sort()).toEqual([...plain].sort())
 })
+
+/** The whole line, with this in the hand all the time. */
+function line(part: PartId | null, framed: string | null): Piece[] {
+  const done = new Set<Piece>()
+  for (let piece = nextPiece(done, part, framed); piece; piece = nextPiece(done, part, framed)) done.add(piece)
+  return [...done]
+}
+
+it('what the part in the hand has goes first, the framed picture of it before the others, and nothing is left out', () => {
+  expect(line(null, null)).toEqual(PARTS)
+  for (const [part, framed] of [['railing', 'glass'], ['stair', 'steelWood'], ['roof', 'gable'], ['wall', 'wall']] as const) {
+    const own = partRecord(part)?.ahead ?? []
+    const all = line(part, framed)
+    expect(new Set(all.slice(0, own.length)), part).toEqual(new Set(own))
+    if (part === 'railing' || part === 'stair') expect(all[0].look, part).toBe(framed)
+    expect(all.slice(own.length), part).toEqual(PARTS.filter((piece) => !own.includes(piece)))
+  }
+})
+
+it('a part taken while others are made goes first and does not wait for a still hand, and nothing is made twice', async () => {
+  const frames: FrameRequestCallback[] = []
+  vi.stubGlobal('requestAnimationFrame', (call: FrameRequestCallback) => frames.push(call))
+  const made: string[] = []
+  setAheadCompiler({ compileShapes: async (group) => void made.push(...group.children.map((one) => one.userData.shapeKey as string)) })
+  // Pictures one after the other, 5 ms each.
+  let now = 10_000
+  const pictures = async (count: number) => {
+    for (let i = 0; i < count; i++) {
+      now += 5
+      await act(async () => {
+        frames.splice(0).forEach((call) => call(now))
+        await new Promise((resolve) => setTimeout(resolve))
+      })
+    }
+  }
+  try {
+    const Glass = partRecord('railing')!.ahead!.find(({ look }) => look === 'glass')!
+    const glass = standInsFor(await shown(<Glass />)).map((one) => one.userData.shapeKey as string)
+    await rig?.unmount()
+    rig = await mountScene(<HandsAhead />)
+    for (let i = 0; i < 70; i++) await rig.frame()
+    for (let i = 0; i < 40 && made.length === 0; i++) await pictures(1)
+    expect(made.length).toBeGreaterThan(0)
+    // The hand, which moved last at 0, has not been still for long: the line waits.
+    now = 0
+    await pictures(5)
+    const waiting = made.length
+    await pictures(20)
+    expect(made.length).toBe(waiting)
+    now = 0
+    useRailingSettings.setState({ look: 'glass' })
+    await act(async () => useBar.setState({ part: 'railing' }))
+    const wanted = glass.filter((sort) => !made.includes(sort))
+    expect(wanted.length).toBeGreaterThan(0)
+    await pictures(40)
+    expect(new Set(made.slice(waiting, waiting + wanted.length))).toEqual(new Set(wanted))
+    expect(new Set(made).size).toBe(made.length)
+  } finally {
+    setAheadCompiler(null)
+    useBar.setState({ part: null })
+    vi.unstubAllGlobals()
+  }
+}, 30_000)

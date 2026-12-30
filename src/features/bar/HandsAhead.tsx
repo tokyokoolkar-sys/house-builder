@@ -3,10 +3,14 @@
 // them made anew at every room, as three lets go of a shader with the last mesh drawn with it. Each part is drawn by its own
 // components in a group that is in no scene; its shaders are made one after the other, each while the page has nothing to do.
 import { createPortal, useFrame } from '@react-three/fiber'
-import { Suspense, useEffect, useRef, useState, type FC } from 'react'
+import { Suspense, useCallback, useEffect, useRef, useState, type FC } from 'react'
 import { Group } from 'three'
 import { shadersOf, standInsFor, whenAhead } from '../../scene/gi/shapesAhead'
-import { PARTS } from './handsParts'
+import { useBar } from './barStore'
+import { nextPiece, PARTS } from './handsParts'
+import { partRecord } from './kinds'
+import type { Piece } from './kinds/record'
+import type { PartId } from './kinds/row'
 
 /** the house is on the screen, and the browser is done with what loading left it */
 const PICTURES = 60
@@ -27,7 +31,7 @@ if (typeof window !== 'undefined') {
 }
 
 /** The next moment right after a picture that nothing hurries. The browser's own idle time hardly comes while pictures are drawn one after the other. */
-const quiet = () =>
+const quiet = (atOnce = false) =>
   new Promise<void>((resolve) => {
     const from = performance.now()
     let last = from
@@ -35,24 +39,34 @@ const quiet = () =>
       const took = now - last
       last = now
       const still = now - hand.at > STILL || now - from > PATIENCE
-      if (still && !hand.down && took < BUSY) setTimeout(resolve)
+      if (!hand.down && (atOnce || (still && took < BUSY))) setTimeout(resolve)
       else requestAnimationFrame(look)
     }
     requestAnimationFrame(look)
   })
 
-/** Makes what is in `group`. `had`: the sorts of mesh that are made already. */
-function Make({ group, had, onDone }: { group: Group; had: Set<string>; onDone: () => void }) {
+interface MakeProps {
+  group: Group
+  /** the sorts of mesh that are made already */
+  had: Set<string>
+  /** of what is in the hand: whoever took it is about to need it, so it does not wait for the hand to be still */
+  held: boolean
+  onDone: () => void
+}
+
+/** Makes what is in `group`. */
+function Make({ group, had, held, onDone }: MakeProps) {
   useEffect(() => {
     let live = true
     const make = async () => {
       for (const one of standInsFor(group)) {
         const sort = one.userData.shapeKey as string
         if (had.has(sort)) continue
-        await quiet()
+        await quiet(held)
         if (!live) return
         await shadersOf([one])
-        if (live) had.add(sort)
+        // Also when another piece went before this one meanwhile: it comes back for the rest.
+        had.add(sort)
       }
     }
     make()
@@ -61,32 +75,61 @@ function Make({ group, had, onDone }: { group: Group; had: Set<string>; onDone: 
     return () => {
       live = false
     }
-  }, [group, had, onDone])
+  }, [group, had, held, onDone])
   return null
 }
 
 /** One that wears what is not drawn yet waits for that, and its shaders with it. */
-function Part({ Drawn, had, onDone }: { Drawn: FC; had: Set<string>; onDone: () => void }) {
+function Part({ Drawn, ...made }: { Drawn: FC } & Omit<MakeProps, 'group'>) {
   const [group] = useState(() => new Group())
   return (
     <Suspense>
       {createPortal(<Drawn />, group)}
-      <Make group={group} had={had} onDone={onDone} />
+      <Make group={group} {...made} />
     </Suspense>
   )
 }
 
+const useNone = () => null
+
+/** What is in the hand: the part, and which picture of it is framed. */
+interface InHand {
+  part: PartId | null
+  framed: string | null
+}
+
+/** Tells what is in the hand. The picture by a hook of the part's own, so this comes anew with every part. */
+function Hand({ part, onHand }: { part: PartId | null; onHand: (hand: InHand) => void }) {
+  const useFramed: () => string | null = partRecord(part)?.strip?.useLook ?? useNone
+  const framed = useFramed()
+  useEffect(() => onHand({ part, framed }), [part, framed, onHand])
+  return null
+}
+
+/** One coming of something that makes shaders: what the one before had made went with it. */
+const newTurn = (n: number) => ({ n, had: new Set<string>(), done: new Set<Piece>() })
+
 export function HandsAhead() {
   const drawn = useRef(0)
   const [ready, setReady] = useState(false)
-  /** how often something that makes shaders has come: what the one before had made went with it */
-  const [turn, setTurn] = useState({ n: 0, had: new Set<string>() })
-  const [at, setAt] = useState(0)
+  const [turn, setTurn] = useState(() => newTurn(0))
+  // Whoever opens a house and goes straight for one thing waits for that thing alone.
+  const part = useBar((s) => s.part)
+  const [inHand, setInHand] = useState<InHand>({ part: null, framed: null })
   useFrame(() => {
     if (!ready && ++drawn.current > PICTURES) setReady(true)
   })
-  useEffect(() => whenAhead(() => (setTurn(({ n }) => ({ n: n + 1, had: new Set() })), setAt(0))), [])
-  const [next] = useState(() => () => void quiet().then(() => setAt((n) => n + 1)))
-  if (!ready || turn.n === 0 || at >= PARTS.length) return null
-  return <Part key={`${turn.n}:${at}`} Drawn={PARTS[at]} had={turn.had} onDone={next} />
+  useEffect(() => whenAhead(() => setTurn(({ n }) => newTurn(n + 1))), [])
+  const piece = ready && turn.n > 0 ? nextPiece(turn.done, inHand.part, inHand.framed) : undefined
+  const held = piece !== undefined && partRecord(inHand.part)?.ahead?.includes(piece) === true
+  const onDone = useCallback(() => {
+    // Told a moment later, when another turn may have begun: that has all of it to make again.
+    if (piece) void quiet(held).then(() => setTurn((now) => (now.n === turn.n ? { ...now, done: new Set(now.done).add(piece) } : now)))
+  }, [piece, held, turn.n])
+  return (
+    <>
+      <Hand key={part ?? ''} part={part} onHand={setInHand} />
+      {piece ? <Part key={`${turn.n}:${PARTS.indexOf(piece)}`} Drawn={piece} had={turn.had} held={held} onDone={onDone} /> : null}
+    </>
+  )
 }
