@@ -32,7 +32,7 @@ export function Hud() {
       <BarKeys />
       {viewing ? null : <SelectionBar />}
       {viewing ? null : <HandleNumbers />}
-      <StripAhead />
+      {viewing ? null : <StripAhead />}
       {viewing ? null : <Strip />}
       {viewing ? null : <More />}
       {viewing ? null : <WidePanel />}

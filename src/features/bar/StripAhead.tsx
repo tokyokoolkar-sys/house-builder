@@ -7,14 +7,20 @@ import './bar.css'
 
 /** pictures of the page it is there for: one is drawn a little after the page has it */
 const PICTURES = 10
+/** Once for the page: the way back from View mode needs none. */
+let drawn = false
 
 export function StripAhead() {
-  const [there, setThere] = useState(true)
+  const [there, setThere] = useState(!drawn)
   useEffect(() => {
+    if (drawn) return
     let left = PICTURES
     let next = requestAnimationFrame(function look() {
       if (--left > 0) next = requestAnimationFrame(look)
-      else setThere(false)
+      else {
+        drawn = true
+        setThere(false)
+      }
     })
     return () => cancelAnimationFrame(next)
   }, [])
