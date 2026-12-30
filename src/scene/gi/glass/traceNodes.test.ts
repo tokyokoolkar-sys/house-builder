@@ -88,8 +88,9 @@ describe('the traced glass output', () => {
     expect(count('glass_RaycastOpaqueAnyHit')).toBe(1)
     expect(count('bvh_RaycastAnyHit')).toBe(0)
     expect(count('ddgi_lampLight')).toBe(1)
-    // the shading is in the shader once: the two paths share one loop
+    // the shading is in the shader once: the paths share one loop, v57: the second try of the view through too
     expect(wgsl.split('glass_castPath(').length - 1).toBe(2)
+    expect(wgsl).toMatch(/for \( var i : i32 = 0; i < 3; i \+\+ \)/)
   })
 
   it('fits the budget: at most 6 storage buffers (5: nodes, geometry, glass records, glass data, shading), textures under 16', async () => {
