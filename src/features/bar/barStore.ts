@@ -74,7 +74,7 @@ export function takePart(id: PartId): void {
   if (partOf(useUI.getState().tool) !== id) useBar.setState({ part: null, choice: null })
 }
 
-/** What the game itself put in the hand, until a name of the row is pressed. */
+/** What the game itself put in the hand, until a name of the row is pressed or the hand is emptied. */
 let given: PartId | null = null
 
 /** Puts a part in the hand that nobody asked for (SPEC v57 rule 38). */
@@ -85,6 +85,7 @@ export function givePart(id: PartId): void {
 
 /** The keys 1 and Esc, and a press on the lit name: from then on the mouse selects (SPEC v57 rules 3 and 5). */
 export const emptyHand = (): void => {
+  given = null
   // What waits to be placed is in the hand too.
   cancelPlacing()
   useUI.getState().setTool('select')
