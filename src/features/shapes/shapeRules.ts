@@ -2,8 +2,7 @@
 import { SHAPE_SIZE_MAX, SHAPE_SIZE_MIN } from '../../core/constants'
 import { DEFAULT_FINISH } from '../../core/finishes'
 import { editEach, given, type Given, type Ids } from '../../core/editEach'
-import { currentLevel, levelBase, stackTop } from '../../core/levels'
-import { onLot } from '../../core/lot'
+import { levelBase, stackTop } from '../../core/levels'
 import { roofTop } from '../../core/parapets'
 import { followWall } from './attach'
 import { bendReach } from './bend'
@@ -11,7 +10,6 @@ import { isLaid, leanOf } from './flat'
 import { hasRoom } from './knife/seat'
 import { hostTops, topAt } from './knife/surfaces'
 import { cutIntoOf, MEETS_NEXT, NOTHING_UNDER, pushed, withPush } from './push'
-import { OFF_LOT } from '../../core/pullEdge'
 import { useHouse } from '../../core/store'
 import type { FreeShape, FreeShapeKind, HouseDoc, Id, ShapeLean, ShapeMode, Vec2 } from '../../core/types'
 import { useUI } from '../../core/ui'
@@ -37,23 +35,12 @@ export function newShape(id: Id, levelId: Id, kind: FreeShapeKind, mode: ShapeMo
   }
 }
 
-/**
- * A click of the shape tool: a 1 m shape centred on `at` (the spot the tool has already snapped, to an object or the
- * point grid, SPEC v11 rule 1) on the current level, then selected. Refused off the lot, with the placing rules'
- * toast. False when nothing was placed.
- */
-export function placeShape(at: Vec2, kind: FreeShapeKind, mode: ShapeMode): boolean {
-  if (!onLot(useHouse.getState().doc, at)) {
-    useUI.getState().toast(OFF_LOT)
-    return false
-  }
-  const id = crypto.randomUUID()
-  const levelId = currentLevel().id
+/** A click of the shape tool places exactly the shape that is shown there, in one step, and selects it. */
+export function addShape(shape: FreeShape): void {
   useHouse.getState().commit('Add shape', (draft) => {
-    draft.shapes[id] = newShape(id, levelId, kind, mode, at)
+    draft.shapes[shape.id] = shape
   })
-  useUI.getState().setSelection({ kind: 'shape', id })
-  return true
+  useUI.getState().setSelection({ kind: 'shape', id: shape.id })
 }
 
 export const clampShapeSize = (metres: number) => Math.min(SHAPE_SIZE_MAX, Math.max(SHAPE_SIZE_MIN, metres))

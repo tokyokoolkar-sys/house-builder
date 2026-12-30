@@ -303,14 +303,9 @@ describe('where there is no strip', () => {
   })
 })
 
-it('a part that has no record yet opens its old card, and one with pictures has none', () => {
+it('a part with pictures has no card', () => {
   ui().setFloorMaterial('oak')
-  for (const [id, title] of [['shape', 'Shape']] as const) {
-    takePart(id)
-    expect(markup(<OptionsCard />), id).toContain('options-card')
-    expect(below(), title).toBe('')
-  }
-  for (const id of ['wall', 'column', 'stair', 'door', 'window', 'floor', 'roof', 'furniture', 'garden'] as const) {
+  for (const id of ['wall', 'column', 'stair', 'door', 'window', 'floor', 'roof', 'furniture', 'shape', 'garden'] as const) {
     takePart(id)
     expect(markup(<OptionsCard />), id).toBe('')
   }

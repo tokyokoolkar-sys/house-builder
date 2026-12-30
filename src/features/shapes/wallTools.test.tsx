@@ -1,17 +1,21 @@
 // The shape tool on walls, the knife, the push arrow and the slide, through R3F's real event system (SPEC v10).
-import { act } from 'react'
-import { Mesh, MeshBasicMaterial, type Object3D } from 'three'
+import { act, type ReactNode } from 'react'
+import type { Mesh, Object3D } from 'three'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { COLOR_INVALID, COLOR_POP } from '../../core/constants'
+import { COLOR_INVALID } from '../../core/constants'
+import { DEFAULT_FINISH } from '../../core/finishes'
 import { handleKeyDown, handleRightClick } from '../../core/keyboard'
 import { useHouse } from '../../core/store'
+import { emitToolKey } from '../../core/toolKeys'
 import type { HouseDoc } from '../../core/types'
 import { useUI } from '../../core/ui'
 import { arrowCentre } from '../../scene/arrowTestKit'
+import { heldShape } from '../../scene/group/heldLook'
 import { groundSubscribers } from '../../scene/groundPointer'
 import { docWith } from '../walls/testDocs'
 import { mountScene, type Rig, type World } from '../walls/testRig'
 import { WallsLayer } from '../walls/WallsLayer'
+import { CUT_WAITS } from './cutLook'
 import { resetKnife, useKnife } from './knife/knifeStore'
 import { ShapesLayer } from './ShapesLayer'
 import { useShapeTool, type ShapeToolKind } from './shapeToolStore'
@@ -20,9 +24,10 @@ import { LOT_DEFAULT } from '../../core/constants'
 
 const LOT_HALF = LOT_DEFAULT / 2
 
+const said = vi.hoisted(() => ({ now: [] as unknown[] }))
 // drei's Html and Line need a page and a real renderer.
 vi.mock('@react-three/drei', () => ({
-  Html: () => null,
+  Html: ({ children }: { children: ReactNode }) => (said.now.push(children), null),
   Line: ({ color }: { color: string }) => <group name="knife-line" userData={{ color }} />,
 }))
 
@@ -66,8 +71,7 @@ const doc = () => useHouse.getState().doc
 const shapes = () => Object.values(doc().shapes)
 const labels = () => useHouse.getState().past.map((entry) => entry.label)
 const named = (name: string) => rig.find((o): o is Object3D => o.name === name)
-const ghostColor = () => named('shape-ghost').map((o) => ((o as Mesh).material as MeshBasicMaterial).color.getStyle())
-const style = (hex: string) => new MeshBasicMaterial({ color: hex }).color.getStyle()
+const ghostMaterial = () => (named('shape-ghost')[0] as Mesh | undefined)?.material
 const press = (key: string) =>
   act(async () => handleKeyDown({ key, ctrlKey: false, metaKey: false, shiftKey: false, altKey: false, repeat: false, target: null, preventDefault: () => {} }))
 const release = () => act(async () => void window.dispatchEvent(Object.assign(new Event('pointerup'), { button: 0 })))
@@ -111,10 +115,10 @@ describe('the placement ghost and clicks', () => {
     expect(shapes()[0].attach).toBeUndefined()
   })
 
-  it.each(['box', 'cylinder', 'wedge', 'cone', 'sphere'] as const)('shows a %s under the pointer on the ground', async (kind) => {
+  it.each(['box', 'cylinder', 'wedge', 'cone', 'sphere'] as const)('shows a %s under the pointer on the ground, in its own finish', async (kind) => {
     await open(oneWall(), kind, 'solid')
     await rig.send('Move', [1, 0, 2])
-    expect(ghostColor()).toEqual([style(COLOR_POP)])
+    expect(ghostMaterial()).toBe(heldShape(DEFAULT_FINISH.wall(), false))
   })
 
   it('goes red where a click would be refused', async () => {
@@ -124,13 +128,32 @@ describe('the placement ghost and clicks', () => {
     camera.lookAt(LOT_HALF, 0, 0)
     camera.updateMatrixWorld()
     await rig.send('Move', [LOT_HALF + 0.4, 0, 0])
-    expect(ghostColor()).toEqual([style(COLOR_INVALID)])
+    expect(ghostMaterial()).toBe(heldShape(DEFAULT_FINISH.wall(), true))
+    expect(said.now).toContain('Everything must stay on the lot')
   })
 
-  it('Escape leaves the tool', async () => {
+  it('leaves Escape to the hand, which it empties', async () => {
     await open(oneWall(), 'box', 'solid')
-    await press('Escape')
-    expect(useUI.getState().tool).toBe('select')
+    expect(emitToolKey('Escape')).toBe(false)
+  })
+
+  it('shows nothing over the one just placed until the pointer is away from it, and a double click places one (SPEC v57 rule 8)', async () => {
+    await open(oneWall(), 'box', 'solid')
+    await rig.click([1, 0, 2])
+    await rig.send('Move', [1.05, 0, 2])
+    expect(named('shape-ghost')).toEqual([])
+    await rig.click([1, 0, 2])
+    expect(shapes()).toHaveLength(1)
+    await rig.send('Move', [3, 0, 2])
+    expect(named('shape-ghost')).toHaveLength(1)
+  })
+
+  it('a cut that waits is the dark of its hole, on the wall and on the ground', async () => {
+    await open(oneWall(), 'box', 'cut')
+    for (const at of [on(2, 1.5), [1, 0, 2] as World]) {
+      await rig.send('Move', at)
+      expect(ghostMaterial()).toBe(CUT_WAITS)
+    }
   })
 })
 
@@ -175,14 +198,13 @@ describe('the knife', () => {
     expect(points()).toHaveLength(1)
   })
 
-  it('Escape drops the outline, and a second leaves the tool', async () => {
+  it('Escape drops the outline, and a second is the hand’s', async () => {
     await open(oneWall())
     await rig.click(on(2, 0.5))
     await press('Escape')
     expect(useKnife.getState().outline).toBeNull()
     expect(useUI.getState().tool).toBe('shape')
-    await press('Escape')
-    expect(useUI.getState().tool).toBe('select')
+    expect(emitToolKey('Escape')).toBe(false)
   })
 
   it('draws on a curved wall too (SPEC v50 rule 16)', async () => {

@@ -1,29 +1,42 @@
-// The shape tool (SPEC v10 Q5, Q6, Q13, Q15): a click places the card's 1 m shape, a Cut box over a wall drops into
-// it, and the knife draws on wall faces, v50: floors and flat roofs. A faint ghost shows what a click would place. Escape gives up a knife
-// outline, else leaves the tool. Mounted only while the tool is active.
+// The shape tool (SPEC v10 Q5, Q6, Q13, Q15): a click places the shape in the hand, a Cut box over a wall drops into
+// it, and the knife draws on wall faces, v50: floors and flat roofs. v57: what a click would place is drawn as itself, red and with the reason
+// where it cannot stand, and not over the one just placed until the pointer is away from that. Escape gives up a knife outline; else it
+// empties the hand, which is the bar's. Mounted only while the tool is active.
 import { useFrame, useThree } from '@react-three/fiber'
 import { useEffect, useRef, useState } from 'react'
 import { Ray, Vector3 } from 'three'
 import { useActiveLevel } from '../../core/levels'
 import { onLot } from '../../core/lot'
+import { OFF_LOT } from '../../core/pullEdge'
 import { shapeStep, snapToGrid } from '../../core/snap'
 import { useHouse } from '../../core/store'
 import { useToolKey } from '../../core/toolKeys'
 import type { FreeShape, Id, ShapeMode, Vec2 } from '../../core/types'
 import { useUI } from '../../core/ui'
 import { useGroundPointer } from '../../scene/groundPointer'
+import { SceneLabel } from '../../scene/SceneLabel'
+import { sayCapOnce } from '../catalog/capSaid'
 import { clearSnapMark, snapPlanPoint, useClosingReach, useSnapRadius } from '../snapping'
 import { useWallPointer } from '../walls/wallPointer'
 import type { WallHit } from '../walls/wallMath'
 import { KnifeTool } from './knife/KnifeTool'
 import { knifeBackspace, knifeClick, knifeEnter, knifeEscape, knifeHover, resetKnife, useKnife } from './knife/knifeStore'
-import { ShapeGhost } from './ShapeGhost'
-import { newShape, placeShape } from './shapeRules'
+import { WaitingShape } from './WaitingShape'
+import { rememberPreset, shapeCameWithout, shapeToPlace, usedOf } from './shapeHand'
+import { addShape } from './shapeRules'
 import { useShapeTool, type ShapeToolKind } from './shapeToolStore'
-import { placeWallBox, placeWallPreset, wallPresetShape, wallSnapBox } from './wallSnap'
+import { wallPresetShape, wallSnapBox } from './wallSnap'
 import { clickSlop, tapAllowed } from '../../core/pointer'
 
-const GHOST_ID = 'shape-tool-ghost'
+/** the one the next click places: what is shown is that very shape */
+let nextId: Id = crypto.randomUUID()
+/** the one just placed, while the pointer is still at it */
+let justPlaced: Id | null = null
+
+/** how near its middle counts as at it, metres, however large or small it is */
+const [AT_LEAST, AT_MOST] = [0.15, 0.5]
+/** over the top of the one that waits, where the reason stands */
+const LABEL_LIFT = 0.3
 
 /** Where the pointer is: over a wall of the active level (`y` from its floor), or over the ground, and its ray. */
 interface Sample {
@@ -36,33 +49,44 @@ interface Sample {
 
 interface Ghost {
   shape: FreeShape
-  refused: boolean
+  /** why it cannot stand there */
+  refused: string | null
+}
+
+/** Whether a shape there would stand in the one just placed; once it would not, that one is as any other. */
+function atPlaced({ at, lift, size }: FreeShape): boolean {
+  const { shapes } = useHouse.getState().doc
+  const placed = justPlaced !== null && Object.hasOwn(shapes, justPlaced) ? shapes[justPlaced] : undefined
+  const near = Math.max(AT_LEAST, Math.min(AT_MOST, size.x / 2))
+  if (placed && Math.hypot(at.x - placed.at.x, lift - placed.lift, at.z - placed.at.z) < near) return true
+  justPlaced = null
+  return false
 }
 
 /** Only a Cut box drops into a wall; solids and the other kinds never snap to one (SPEC v10 Q13). */
 const snapsIntoWalls = (kind: ShapeToolKind, mode: ShapeMode) => kind === 'box' && mode === 'cut'
 
-/** The shape a click at `sample` would place, where `standAt` says it stands; refused off the lot. */
-function placing(
-  sample: Sample,
-  levelId: Id,
-  kind: Exclude<ShapeToolKind, 'knife'>,
-  mode: ShapeMode,
-  standAt: (sample: Sample) => Vec2 | null,
-): Ghost | null {
+/** The shape a click at `sample` places, where `standAt` says it stands; a niche and a shelf only on a wall. */
+function placing(sample: Sample, levelId: Id, standAt: (sample: Sample) => Vec2 | null): Ghost | null {
   const { doc } = useHouse.getState()
+  const { kind, mode, preset } = useShapeTool.getState()
+  if (preset) {
+    const shape = sample.hit && wallPresetShape(doc, sample.hit, nextId, preset, usedOf(doc, preset))
+    return shape && { shape, refused: null }
+  }
+  if (kind === 'knife') return null
   if (sample.hit && snapsIntoWalls(kind, mode)) {
-    const box = wallSnapBox(doc, sample.hit, GHOST_ID, shapeStep())
-    return box && { shape: box, refused: false }
+    const box = wallSnapBox(doc, sample.hit, nextId, shapeStep(), usedOf(doc, kind))
+    return box && { shape: box, refused: null }
   }
   const at = standAt(sample)
-  return at && { shape: newShape(GHOST_ID, levelId, kind, mode, at), refused: !onLot(doc, at) }
+  return at && { shape: shapeToPlace(doc, nextId, levelId, kind, mode, at), refused: onLot(doc, at) ? null : OFF_LOT }
 }
 
 export function ShapeTool() {
   // Shapes stand on the active level: its floor is the plane the tool works on.
   const active = useActiveLevel()
-  const kind = useShapeTool((s) => s.kind)
+  const kind = useShapeTool((s) => (s.preset ? null : s.kind))
   const camera = useThree((s) => s.camera)
   const radiusAt = useSnapRadius()
   const reachAt = useClosingReach()
@@ -111,29 +135,24 @@ export function ShapeTool() {
   }
 
   const hover = (sample: Sample) => {
-    const tool = useShapeTool.getState()
-    // v17: a preset is only placed on a wall's face, so it shows only over one.
-    if (tool.preset) {
-      const shape = sample.hit ? wallPresetShape(useHouse.getState().doc, sample.hit, GHOST_ID, tool.preset) : null
-      return show(shape ? { shape, refused: false } : null)
-    }
-    if (tool.kind === 'knife') return knifeHover({ ...sample, reachAt })
-    show(placing(sample, active.id, tool.kind, tool.mode, standAt))
+    if (useShapeTool.getState().kind === 'knife' && !useShapeTool.getState().preset) return knifeHover({ ...sample, reachAt })
+    const next = placing(sample, active.id, standAt)
+    show(next && !atPlaced(next.shape) ? next : null)
   }
   const click = (sample: Sample, travelled: number) => {
     if (travelled > clickSlop()) return
-    const { kind: chosen, mode, preset } = useShapeTool.getState()
-    if (preset) {
-      if (sample.hit) placeWallPreset(sample.hit, preset)
-      return
-    }
-    if (chosen === 'knife') return knifeClick({ ...sample, reachAt })
-    if (sample.hit && snapsIntoWalls(chosen, mode)) {
-      placeWallBox(sample.hit)
-      return
-    }
-    const at = standAt(sample)
-    if (at && placeShape(at, chosen, mode)) clearSnapMark()
+    const { kind: chosen, preset } = useShapeTool.getState()
+    if (chosen === 'knife' && !preset) return knifeClick({ ...sample, reachAt })
+    const next = placing(sample, active.id, standAt)
+    // The second click of a double one: the first has placed it.
+    if (!next || atPlaced(next.shape)) return
+    if (next.refused) return useUI.getState().toast(next.refused)
+    addShape(next.shape)
+    if (preset) rememberPreset(nextId, preset)
+    if (shapeCameWithout(next.shape, preset ?? (chosen as Exclude<ShapeToolKind, 'knife'>))) sayCapOnce()
+    justPlaced = nextId
+    nextId = crypto.randomUUID()
+    show(null)
   }
 
   // Ctrl is read from every pointer move, so a hover over a wall (which reports no event) knows it too.
@@ -145,7 +164,10 @@ export function ShapeTool() {
     return () => window.removeEventListener('pointermove', track)
   }, [])
   // The marker goes with the ghost: it clears when the tool is left.
-  useEffect(() => () => clearSnapMark(), [])
+  useEffect(() => {
+    justPlaced = null
+    return () => clearSnapMark()
+  }, [])
 
   useGroundPointer(active.base, {
     onMove: (point, event) => hover({ hit: null, ground: point, ray: event.ray, ctrlKey: event.nativeEvent.ctrlKey }),
@@ -170,14 +192,17 @@ export function ShapeTool() {
     if (useKnife.getState().cursor) useKnife.setState({ cursor: null })
   })
 
-  useToolKey('Escape', () => {
-    // A second Escape leaves the tool, as the first left the outline.
-    if (!knifeEscape()) useUI.getState().setTool('select')
-    return true
-  })
+  useToolKey('Escape', knifeEscape)
   useToolKey('Enter', knifeEnter)
   useToolKey('Backspace', knifeBackspace)
 
   if (kind === 'knife') return <KnifeTool />
-  return ghost ? <ShapeGhost shape={ghost.shape} invalid={ghost.refused} /> : null
+  if (!ghost) return null
+  const { shape, refused } = ghost
+  return (
+    <>
+      <WaitingShape shape={shape} invalid={refused !== null} />
+      {refused ? <SceneLabel at={[shape.at.x, active.base + shape.size.y + LABEL_LIFT, shape.at.z]}>{refused}</SceneLabel> : null}
+    </>
+  )
 }

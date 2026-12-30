@@ -15,7 +15,6 @@ import { selectionPanel, tools } from './tools'
 /** Shown for tools that have nothing to choose. A part with a strip or a line has its words there (SPEC v55 rule 38, v57 rule 6). */
 const HINTS: Partial<Record<ToolId, string>> = {
   opening: 'Hover a wall and click to place. R flips it.',
-  shape: 'Click to place a shape.',
   site: 'Set the size of the lot',
 }
 

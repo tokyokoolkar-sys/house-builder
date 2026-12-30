@@ -287,7 +287,7 @@ Once everything above is built, build the Optical Glass House (Hiroshima, Hirosh
 
 # E. The user's list after building on the live version (2026-12-28)
 
-The user built a whole house on the live version (v54) and wrote down what went wrong and what they wished for. F2, F3 and F4 are not from the user's words: they were found afterwards in pictures of that house. "Today" was read from the code on 2026-12-28; nothing was measured in the running game. The order at the end is agreed (the user, 2026-12-28: "Yes, that order"); each step still starts with its own grilling round.
+The user built a whole house on the live version (v54) and wrote down what went wrong and what they wished for. F2, F3 and F4 are not from the user's words: they were found afterwards in pictures of that house; F8 and F9 were found while v57 was built. "Today" was read from the code on 2026-12-28; nothing was measured in the running game. The order at the end is agreed (the user, 2026-12-28: "Yes, that order"); each step still starts with its own grilling round.
 
 ## Faults
 
@@ -300,6 +300,8 @@ The user built a whole house on the live version (v54) and wrote down what went 
 | F5 | The grid cannot be seen where a floor lies | The grid is drawn 5 mm over the level and the tops of the floors lie at 10 mm or more, so they cover it | Done with v56 |
 | F6 | Roofs still flicker where they meet (z-fighting) | Two roofs can have a face in one plane, and nothing cuts them against each other. The user knows that fusing is not built yet | With fusing |
 | F7 | The railing of an opening in a floor cannot be changed | Live: on or off, and its finish. v55: click it and pick a style and handrail from the pictures | Done, live with v55 |
+| F8 | (found) The lower edges of a gable roof get thicker as soon as the first dormer stands on it, on both sides | Seen on the live version and on v57 alike (2026-12-30). A plain gable's slopes end square to themselves; with a dormer both are built the way the other roofs' are, whose lower edges are always upright, so more of them shows (`roofGeometry.ts`: in `gableSolids`, `gablePieces` against `holedSolids`) | Roofs, with W8 |
+| F9 | (found) The edge boards at the front of a dormer's roof are speckled and flicker as the view turns | Seen on the live version and on v57 alike (2026-12-30). The dormer's front wall goes up to the very top of its roof, and the roof's own front edge lies in the same plane, so the two are drawn through each other; the tops of its side walls lie in its roof in the same way (`dormers.ts`: `dormerParts`) | Roofs |
 
 ## Wishes
 
@@ -327,7 +329,7 @@ The user built a whole house on the live version (v54) and wrote down what went 
 2. **v56, repairs and limits**: F1, F2, F4, F5, W1, W2, W3 and the key of W4. Its questions are answered (DECISIONS "Repairs and limits, round 1").
 3. **v57, the new screen** (agreed 2026-12-27), with W5 and W6.
 4. **v58, fusing** (agreed), with F6 and the rest of W4.
-5. **Roofs**: W7, W8 and F3.
+5. **Roofs**: W7, W8, F3, F8 and F9.
 6. **Doors and windows**: W9, W10 and W11.
 7. **Looks**: W13, W14, W15 and more railings (W12).
 

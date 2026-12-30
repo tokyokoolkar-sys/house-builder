@@ -12,7 +12,7 @@ import { PushArrow } from '../PushArrow'
 import { setCutPreview } from '../cut/cutStore'
 import { isSloped, riseOf, standsAlong } from '../flat'
 import { pushed } from '../push'
-import { ShapeGhost } from '../ShapeGhost'
+import { WaitingShape } from '../WaitingShape'
 import { bendStep } from '../bend'
 import { coneStrips, unrolled } from '../cone'
 import { outlineInStrips } from '../strips'
@@ -119,7 +119,7 @@ export function KnifeTool() {
         {points.map((p, i) => (
           <Dot key={i} face={face} at={p} radius={POINT_RADIUS} color={HANDLE_COLOR} />
         ))}
-        {preview ? <ShapeGhost shape={preview} invalid={!hasRoom(doc, preview)} /> : null}
+        {preview ? <WaitingShape shape={preview} invalid={!hasRoom(doc, preview)} open /> : null}
         <PushArrow
           centre={{ x: centre[0], y: centre[1], z: centre[2] }}
           out={preview && isSloped(preview) ? standsAlong(preview) : face.cone ? UP : faceOut(face, outlineCentre(points))}
