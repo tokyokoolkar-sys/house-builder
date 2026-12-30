@@ -250,6 +250,9 @@ describe('the knife', () => {
     expect(numberOf('push').read()).toBeNull()
     await pull(0.5)
     expect(numberOf('push').read()).toBe('Out 0.5 m')
+    // Seen from its end too, where a number has its handle's word in front.
+    numberOf('push').aside = true
+    expect(numberOf('push').reads()).toBe('Out 0.5 m')
     await release()
   })
 

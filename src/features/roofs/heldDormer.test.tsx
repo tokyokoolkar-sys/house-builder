@@ -79,7 +79,7 @@ const front = (x: number): World => [x, 4.8, 3]
 
 beforeEach(() => {
   vi.stubGlobal('window', new EventTarget())
-  useRoofDraft.setState({ edit: null, selectedEdge: null })
+  useRoofDraft.setState({ edit: null })
   useHeldDormer.setState({ held: null })
 })
 afterEach(async () => {

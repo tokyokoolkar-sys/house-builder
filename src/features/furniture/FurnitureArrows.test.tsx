@@ -70,6 +70,19 @@ afterEach(async () => {
   vi.unstubAllGlobals()
 })
 
+it('one of a storey below the one in view keeps them, one of a storey above has none (SPEC v57 rule 16)', async () => {
+  await open([piece('a', 'sofa-3')])
+  await act(async () => useHouse.getState().commit('Storeys', (draft) => void draft.levels.push({ id: 'up', height: 3 })))
+  const see = (activeLevelId: string) => act(async () => useUI.setState({ activeLevelId }))
+  const own = names()
+  await see('up')
+  expect(names()).toEqual(own)
+  await act(async () => useHouse.getState().commit('Up', (draft) => void (draft.furniture.a.levelId = 'up')))
+  expect(names()).toEqual(own)
+  await see('ground')
+  expect(names()).toEqual([])
+})
+
 describe('which arrows a piece has', () => {
   it('one for each size its kind may change, the width at both sides', async () => {
     const has = async (kind: string) => {
@@ -85,7 +98,7 @@ describe('which arrows a piece has', () => {
     expect(names()).toEqual(['front', 'height', 'left', 'right'])
   })
 
-  it('none in Edit mode, on a locked or hidden one, on another storey, or among other things', async () => {
+  it('none in Edit mode, on a locked or hidden one, or among other things', async () => {
     await open([piece('p', 'sofa-3')])
     const now = async (change: () => void) => {
       await act(async () => change())
@@ -101,7 +114,6 @@ describe('which arrows a piece has', () => {
       useHouse.getState().undo()
       expect(await now(() => useUI.getState().setSelected([{ kind: 'furniture', id: 'p' }]))).toBe(4)
     }
-    expect(await now(() => useHouse.getState().commit('Another storey', (draft) => void (draft.furniture.p.levelId = 'up')))).toBe(0)
   })
 
   it('from far above the width stays and the height, a dot in the middle, waits', async () => {

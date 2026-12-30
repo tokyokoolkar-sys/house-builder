@@ -14,6 +14,7 @@ import { onLot } from '../../core/lot'
 import { useToolKey } from '../../core/toolKeys'
 import type { HouseDoc, Id, Vec2 } from '../../core/types'
 import { useBar } from '../bar/barState'
+import { useOtherInHand } from '../bar/otherInHand'
 import { clearSnapMark, useSnapRadius } from '../snapping'
 import { SizeBox } from '../sizes/SizeBox'
 import { useHouse } from '../../core/store'
@@ -308,6 +309,10 @@ export function RailingTool() {
     if (points.length === 0) return false
     clearPoints()
     return true
+  })
+  useOtherInHand(() => {
+    press.current = null
+    clearPoints()
   })
   useToolKey('Backspace', () => {
     if (sizeKey('Backspace')) return true

@@ -49,8 +49,6 @@ export const LEVEL_HEIGHT_MAX = 4
 export const LEVEL_HEIGHT_STEP = 0.1
 /** an upper level's floor slab: it fills the 0.2 m below the level's base, resting on the wall tops below */
 export const SLAB_THICKNESS = 0.2
-/** a tall wall's height steps in the wall card */
-export const WALL_HEIGHT_STEP = 0.1
 
 /** v5 platforms: a floor's height above its level's floor */
 export const PLATFORM_HEIGHT_MAX = 1.2
@@ -58,7 +56,6 @@ export const PLATFORM_HEIGHT_MAX = 1.2
 export const SUNKEN_DEPTH_MAX = 1.2
 /** v13: the least a level may start above the level below it */
 export const LEVEL_GAP_MIN = 0.5
-export const PLATFORM_HEIGHT_STEP = 0.05
 /** v5 void railings */
 export const RAILING_HEIGHT = 1
 /** v15: a railing's height, metres from its foot to its top: 0.3..1.5; RAILING_HEIGHT is the default */

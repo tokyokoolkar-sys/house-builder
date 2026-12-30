@@ -1,11 +1,11 @@
-// What the Railing tool lays next, and "Railing on free edges" with it: the look and height used last, kept in this browser under
-// its own key and never in the house file (SPEC v55 rule 49).
+// What the Railing tool lays next, and "Railing on free edges" with it: the picture in the hand and the height used last, kept in this browser
+// under its own key and never in the house file (SPEC v55 rule 49, v57 rule 9).
 import { create } from 'zustand'
 import { RAILING_HEIGHT } from '../../core/constants'
 import { keep, keptText } from '../../core/kept'
 import type { Railing, RailingKind } from '../../core/types'
-import { clampRailingHeight, heldRailingHeight, RAILING_HEIGHT_STEP, SCREEN_HEIGHT } from './railingKinds'
-import { kindOfLook, lookOf, RAILING_LOOKS, type RailingLook } from './railingLook'
+import { clampRailingHeight, heldRailingHeight, isFence, RAILING_HEIGHT_STEP, SCREEN_HEIGHT } from './railingKinds'
+import { kindOfLook, RAILING_LOOKS, type RailingLook } from './railingLook'
 
 export interface RailingSettings {
   look: RailingLook
@@ -34,12 +34,16 @@ export const useRailingSettings = create<RailingSettings>()(() => readRailingSet
 
 useRailingSettings.subscribe((settings) => keep(RAILING_KEY, settings))
 
+/** Railings, fences and screens are each as high as is usual for them. */
+const sortOf = (kind: RailingKind) => (kind === 'screen' ? 'screen' : isFence(kind) ? 'fence' : 'railing')
+
 /**
- * SPEC v55 rule 49: a railing just changed by hand is what the tool lays next, as a changed stair is the Stair tool's. Not one
- * that follows another part: its look and height are that part's.
+ * SPEC v57 rule 9: as high as a railing was made by hand is the next of its sort; its look is the picture's to give. Not after one that
+ * follows another part: its height is that part's.
  */
-export function rememberRailing(railing: Railing): void {
-  if (railing.follower === undefined) useRailingSettings.setState({ look: lookOf(railing), height: railing.height })
+export function rememberRailing({ kind, height, follower }: Railing): void {
+  const { look } = useRailingSettings.getState()
+  if (follower === undefined && sortOf(kind) === sortOf(kindOfLook(look))) useRailingSettings.setState({ height: heldRailingHeight(height, kindOfLook(look)) })
 }
 
 /**

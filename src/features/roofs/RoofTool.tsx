@@ -17,11 +17,12 @@ import { useUI } from '../../core/ui'
 import { useGroundPointer } from '../../scene/groundPointer'
 import { clearSnapMark, useClosingReach, useSnapRadius } from '../snapping'
 import { useBar } from '../bar/barState'
+import { useOtherInHand } from '../bar/otherInHand'
 import { sayCapOnce } from '../catalog/capSaid'
 import { finishesThatFit } from '../catalog/catalogRules'
 import { rectangle, useRectDrag } from '../floors/rectDrag'
 import { addNode, closesShape, closingError, CONE_MESSAGE, onFirstNode, sameSpot, snapInHouse, straight } from './draft'
-import { newRoof, type NewRoofChoices } from './room'
+import { classOf, newRoof, type NewRoofChoices } from './room'
 import { commitLinked } from './roomRoofs'
 import { smoothPath } from './smoothPoints'
 import { useRoofDraft } from './roofDraft'
@@ -57,7 +58,7 @@ function Lit({ roof, top, doc }: { roof: RoofShape; top: number; doc: HouseDoc }
 
 /** Adds the roof as one commit, or says why it cannot. Returns whether it was added. */
 function addRoof(label: string, outline: { nodes: readonly Vec2[]; bulges: readonly number[] }, smooth = false): boolean {
-  const choices = choicesThatFit()
+  const choices = fitting(useHouse.getState().doc, toolChoices())
   const roof = drafted(crypto.randomUUID(), outline, choices, smooth)
   const problem = closingError(roof.nodes, roof.style, roof.bulges, roof.smooth)
   if (problem) {
@@ -67,6 +68,7 @@ function addRoof(label: string, outline: { nodes: readonly Vec2[]; bulges: reado
   useHouse.getState().commit(label, (house) => {
     house.roofs[roof.id] = roof
   })
+  if (cameWithout([roof])) sayCapOnce()
   return true
 }
 
@@ -77,20 +79,26 @@ function closeDraft(): void {
   if (addRoof('Add roof', { nodes, bulges: straight(nodes) }, drawsSmooth())) setNodes([])
 }
 
-/** The choices with the finishes a new roof can have: a texture the house has no room for is left out. The same ones where all fit. */
+/**
+ * The choices with the finishes a new roof can have: a texture the house has no room for is left out. The same ones where all fit. Those of
+ * flat and of pitched roofs together, its own first: one click may make both, for where its style does not fit a roof is flat.
+ */
 function fitting(doc: HouseDoc, choices: NewRoofChoices): NewRoofChoices {
-  const worn = choices.finishes?.[choices.style === 'flat' ? 'flat' : 'pitched']
-  if (!worn) return choices
-  const fits = finishesThatFit(doc, worn)
-  return fits.slopes === worn.slopes && fits.ends === worn.ends ? choices : { ...choices, finishes: { flat: fits, pitched: fits } }
+  const own = classOf(choices.style)
+  const worn = ([own, own === 'flat' ? 'pitched' : 'flat'] as const).flatMap((sort) => {
+    const finishes = choices.finishes?.[sort]
+    return finishes ? [{ sort, ...finishes }] : []
+  })
+  const wanted = Object.fromEntries(worn.flatMap(({ sort, slopes, ends }) => [[`${sort} slopes`, slopes], [`${sort} ends`, ends]]))
+  const fits = finishesThatFit(doc, wanted)
+  if (Object.keys(wanted).every((part) => fits[part] === wanted[part])) return choices
+  return { ...choices, finishes: Object.fromEntries(worn.map(({ sort }) => [sort, { slopes: fits[`${sort} slopes`], ends: fits[`${sort} ends`] }])) }
 }
 
-/** What is placed now; that a texture was left out is said once. */
-function choicesThatFit(): NewRoofChoices {
-  const wanted = toolChoices()
-  const choices = fitting(useHouse.getState().doc, wanted)
-  if (choices !== wanted) sayCapOnce()
-  return choices
+/** Whether one of these was to have a texture that the house has no room for. */
+function cameWithout(roofs: readonly RoofShape[]): boolean {
+  const { finishes } = toolChoices()
+  return roofs.some((roof) => (['slopes', 'ends'] as const).some((part) => finishes?.[classOf(roof.style)]?.[part].texture && !roof[part].texture))
 }
 
 /** Mounted only while the roof tool is active, so a tool change drops the draft. */
@@ -171,9 +179,12 @@ export function RoofTool() {
         took.current = true
         const now = useHouse.getState().doc
         // A second click before the next picture finds the first one's roof there.
-        const taken = roofTake(now, now === doc ? places : roofPlaces(now, levelId), name, choicesThatFit())
+        const taken = roofTake(now, now === doc ? places : roofPlaces(now, levelId), name, fitting(now, toolChoices()))
         if (taken && 'refused' in taken) useUI.getState().toast(taken.refused)
-        else if (taken) commitLinked(taken.label, taken.made)
+        else if (taken) {
+          commitLinked(taken.label, taken.made)
+          if (cameWithout(taken.made.roofs)) sayCapOnce()
+        }
         return
       }
       const second = took.current && event.nativeEvent.detail >= 2
@@ -211,6 +222,11 @@ export function RoofTool() {
     setNodes([])
     clearSnapMark()
     return true
+  })
+  useOtherInHand(() => {
+    rect.drop()
+    useRoofDraft.getState().setNodes([])
+    clearSnapMark()
   })
   useToolKey('Enter', () => {
     const draft = useRoofDraft.getState()

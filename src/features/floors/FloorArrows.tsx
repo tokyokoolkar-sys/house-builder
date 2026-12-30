@@ -71,7 +71,7 @@ function Arrow({ floors }: { floors: readonly FloorShape[] }) {
         value={floor.height}
         rule={{ ...commonReach(floors.map((one) => ({ value: one.height, ...limits(one) }))), ...METRE_STEPS }}
         format={sizeText}
-        number={floors.length > 1 ? { rule: { ...own, step: METRE_STEPS.fineStep }, several: true, onType: (to) => editFloorHeight(ids, to) } : undefined}
+        number={{ rule: { ...own, step: METRE_STEPS.fineStep }, several: floors.length > 1, onType: (to) => editFloorHeight(ids, to) }}
         onDrag={(value) => void setPulled(tidied(value - floor.height))}
         onEnd={(value) => {
           setPulled(null)

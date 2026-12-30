@@ -382,7 +382,7 @@
   justify-content: space-between;
 }
 
-:is(.bar-more, .bar-wide, .bar-pop) .finish-custom {
+:is(.bar-more, .bar-wide, .bar-pop, .level-card) .finish-custom {
   min-height: 40px;
 }
 

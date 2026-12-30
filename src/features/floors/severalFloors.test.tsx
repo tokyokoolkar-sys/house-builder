@@ -86,6 +86,15 @@ describe('the height arrow of several', () => {
     expect(steps()).toEqual(['Floor height'])
   })
 
+  it('a typed height is kept to the centimetre, of one and of several', async () => {
+    for (const ids of [['a'], ['a', 'b']]) {
+      load(house(0.2, 0.5, 0.3), ...ids)
+      await arrows()
+      await act(async () => numberOf('height').ask(0.47))
+      expect(heights().slice(0, ids.length)).toEqual(ids.map(() => 0.47))
+    }
+  })
+
   it('stays with Edit mode on, which shows no points of several; one alone has its points instead', async () => {
     load(house(0.2, 0.5, 0), 'a', 'b')
     useUI.getState().setEditing(true)
