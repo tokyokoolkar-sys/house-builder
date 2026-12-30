@@ -82,11 +82,6 @@
   max-height: none;
 }
 
-/* SPEC v57 rule 33: nothing under 14 px, where the old card's own words are 12. */
-.hud .cell-editor-card :is(.option-button, legend) {
-  font-size: 14px;
-}
-
 .cell-editor-card .option-group {
   margin-top: 0;
 }

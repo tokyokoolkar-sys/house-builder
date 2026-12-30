@@ -23,8 +23,8 @@ import { wall } from './wall'
 
 export const KINDS: KindFile[] = [wall, room, opening, column, stair, railing, floor, roof, furniture, garden, street, hole, dormer, shape, repeat, several, paint, saved, measure]
 
-/** What the bar knows of a kind of thing; undefined for one that still has its card. */
+/** What the bar knows of a kind of thing; undefined for one the list does not have. */
 export const thingRecord = (kind: string | undefined): ThingRecord | undefined => KINDS.find(({ thing }) => thing !== undefined && thing.kind === kind)?.thing
 
-/** What the strip knows of a name of the row; undefined for one whose tool still has its card. */
+/** What the strip knows of a name of the row; undefined for one the list does not have. */
 export const partRecord = (id: PartId | null): PartRecord | undefined => KINDS.flatMap(({ parts = [] }) => parts).find((part) => part.id === id)

@@ -5,8 +5,8 @@ import { SIDE_GAP, type ScreenRect } from './barPlace'
 import { freePlace } from './freePlace'
 import type { ScreenPoint } from './panelPlace'
 
-/** What of the page the bar goes by; the whole overlay is the window. v57: the old card, the texture panel, the top bar's open panel and what opens out of the bar are only in the way of the numbers. */
-type Part = 'hud' | 'top' | 'levels' | 'tools' | 'strip' | 'more' | 'wide' | 'bar' | 'card' | 'textures' | 'brief' | 'menu' | 'pop' | 'messages'
+/** What of the page the bar goes by; the whole overlay is the window. v57: the texture panel, the top bar's open panel and what opens out of the bar are only in the way of the numbers. */
+type Part = 'hud' | 'top' | 'levels' | 'tools' | 'strip' | 'more' | 'wide' | 'bar' | 'textures' | 'brief' | 'menu' | 'pop' | 'messages'
 
 export interface BarLayout {
   bar: { width: number; height: number }
@@ -45,7 +45,7 @@ let stripUnder = false
 
 const right = (element: HTMLElement | undefined) => (element ? element.offsetLeft + element.offsetWidth : 0)
 
-const PANELS = ['top', 'levels', 'tools', 'strip', 'more', 'wide', 'card', 'textures', 'brief', 'menu'] as const
+const PANELS = ['top', 'levels', 'tools', 'strip', 'more', 'wide', 'textures', 'brief', 'menu'] as const
 
 /**
  * The strip, the line in its place and the row of tools are put in the middle by a shift their offsets do not tell. They only rise as

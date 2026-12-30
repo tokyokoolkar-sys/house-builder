@@ -969,21 +969,9 @@ export interface ToolDef {
   label: string
   /** '1'..'9', then '0' for the tenth */
   hotkey: string
-  /** rendered in the options card */
-  Options?: FC
 }
 export interface FeatureDef {
   tools: ToolDef[]
   /** always mounted inside <Canvas>: renders this feature's doc objects, previews and handles */
   Layer: FC
-  /**
-   * The options card for a selected object of this kind, shown under the select tool.
-   * It edits the selected object directly, one commit per change.
-   */
-  selectionOptions?: Partial<Record<SelectionKind, SelectionPanel>>
-}
-export interface SelectionPanel {
-  /** the card's heading, e.g. "Roof" */
-  label: string
-  Options: FC
 }

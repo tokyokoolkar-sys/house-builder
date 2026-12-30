@@ -153,7 +153,7 @@ describe('build mode and edit mode', () => {
     expect(handles()).toEqual({ ...NONE, ...shown, ring: (shown.ring ?? 0) + outline })
   })
 
-  it('gives a stair no turning handle of its own in build mode: it turns by the card row, R and the ring', async () => {
+  it('gives a stair no turning handle of its own in build mode: it turns by the bar, R and the ring', async () => {
     await open([{ kind: 'stair', id: 's' }])
     const tori = () => rig.find((o): o is Object3D => (o as { geometry?: { type: string } }).geometry?.type === 'TorusGeometry').length
     expect([tori(), handles()]).toEqual([0, { ...NONE, ring: 2 }])

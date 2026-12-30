@@ -40,7 +40,7 @@ export function HandLine() {
   const part = partRecord(useBar((s) => s.part))
   const placing = usePlacing((s) => s.placing !== null)
   const editing = useEditing()
-  // Whatever is selected has a bar or a card, which says these two itself.
+  // Whatever is selected has a bar, which says these two itself.
   const selected = useUI((s) => s.selected.length > 0)
   if (part && !part.strip) return <PartLine key={part.id} part={part} />
   if (placing)

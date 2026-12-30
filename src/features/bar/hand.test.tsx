@@ -8,15 +8,15 @@ import { useHouse } from '../../core/store'
 import { subscribeToolKey } from '../../core/toolKeys'
 import type { HouseDoc, ToolId } from '../../core/types'
 import { useUI } from '../../core/ui'
-import { OptionsCard } from '../../hud/OptionsCard'
 import { Toolbar } from '../../hud/Toolbar'
+import { tools } from '../../hud/tools'
 import { useMeasureStore } from '../measure/measureStore'
 import { armGarden } from '../site/gardenHand'
 import { enterView, leaveView } from '../view/view'
 import { choose, closeStrip, pressName, takePart, toggleChange, useBar } from './barStore'
 import { KINDS, partRecord } from './kinds'
 import type { KindFile } from './kinds/record'
-import { ROW } from './kinds/row'
+import { namesOfTool, ROW } from './kinds/row'
 import { pickNew } from './looks'
 import { SelectionBar } from './SelectionBar'
 import { Strip } from './Strip'
@@ -250,13 +250,12 @@ describe('a name is not a tool', () => {
 describe('where there is no strip', () => {
   const empty = (): HouseDoc => emptyDoc()
 
-  it('Measure says how, with the buttons for a finger once a point is set, and has no card', () => {
+  it('Measure says how, with the buttons for a finger once a point is set', () => {
     takePart('measure')
     expect(below()).toContain('Click two points to measure between them')
     expect(names(below())).toEqual([])
     useMeasureStore.getState().click({ x: 0, y: 0, z: 0 })
     expect(markupWithMeasure()).toEqual(['Done', 'Back', 'Cancel'])
-    expect(markup(<OptionsCard />)).toBe('')
   })
   /** The measure store is none of those markup lends. */
   function markupWithMeasure(): string[] {
@@ -272,7 +271,6 @@ describe('where there is no strip', () => {
     open(empty())
     takePart('room')
     expect(below()).toContain('Drag on the grass to make your first room')
-    expect(markup(<OptionsCard />)).toBe('')
     open(barHouse())
     takePart('room')
     expect(below()).toBe('')
@@ -299,15 +297,15 @@ describe('where there is no strip', () => {
   })
 
   it('and nothing at all with an empty hand', () => {
-    expect([below(), markup(<OptionsCard />)]).toEqual(['', ''])
+    expect(below()).toBe('')
   })
 })
 
-it('a part with pictures has no card', () => {
-  ui().setFloorMaterial('oak')
-  for (const id of ['wall', 'column', 'stair', 'door', 'window', 'floor', 'roof', 'furniture', 'shape', 'garden'] as const) {
-    takePart(id)
-    expect(markup(<OptionsCard />), id).toBe('')
+it('every tool has a part in the hand, and that its strip or its line: nothing else says what a tool does', () => {
+  for (const { id } of tools) {
+    const parts = namesOfTool(id)
+    expect(parts, id).not.toEqual([])
+    for (const { id: part } of parts) expect(partRecord(part)?.strip ?? partRecord(part)?.useLine, part).toBeDefined()
   }
 })
 

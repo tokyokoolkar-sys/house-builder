@@ -6,7 +6,6 @@ import { duplicate } from '../../core/clipboard'
 import { useHouse } from '../../core/store'
 import { useEditing, useUI } from '../../core/ui'
 import { selectionHidden, selectionLocked, toggleHidden, toggleLocked } from '../../core/visibility'
-import { EyeOffIcon, LockIcon } from '../../hud/CardRow'
 import { Icon } from '../../hud/Icon'
 import { measured } from './barLayout'
 import { setMenu, setMore, toggleChange, useBar } from './barStore'
@@ -21,6 +20,28 @@ import { boundThing, thingLook, thingPictures } from './looks'
 import { MIXED } from './mixed'
 import { Swatches } from './Swatches'
 import './bar.css'
+
+const ICON = { width: 16, height: 16, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 2, strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': true } as const
+
+/** An eye with a slash: Hide (SPEC v14 rule 1). */
+function EyeOffIcon() {
+  return (
+    <svg {...ICON}>
+      <path d="M17.9 17.9A10.8 10.8 0 0 1 12 19C5 19 1 12 1 12a18.5 18.5 0 0 1 5.1-5.9M9.9 5.2A10.9 10.9 0 0 1 12 5c7 0 11 7 11 7a18.4 18.4 0 0 1-2.2 3.2M1 1l22 22" />
+      <path d="M9.9 9.9a3 3 0 0 0 4.2 4.2" />
+    </svg>
+  )
+}
+
+/** A padlock: Lock (SPEC v14 rule 1). */
+function LockIcon() {
+  return (
+    <svg {...ICON}>
+      <rect x="5" y="11" width="14" height="10" rx="2" />
+      <path d="M8 11V7a4 4 0 0 1 8 0v4" />
+    </svg>
+  )
+}
 
 interface IconButtonProps {
   label: string
@@ -61,7 +82,7 @@ function DeleteButton({ says = 'Delete', never, onClick }: { says?: string; neve
   )
 }
 
-/** The first card rows of every other thing (hud/CardRow), as icons. */
+/** What can be done with anything, as icons. */
 function Actions({ turns, several }: { turns: boolean; several: boolean }) {
   const doc = useHouse((s) => s.doc)
   const selected = useUI((s) => s.selected)

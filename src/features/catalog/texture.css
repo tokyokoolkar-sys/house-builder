@@ -1,9 +1,8 @@
-/* v40 (SPEC v40 rules 3 and 8): the "Poly Haven textures" panel beside the options card, and a card's Texture row.
+/* v40 (SPEC v40 rules 3 and 8): the "Poly Haven textures" panel beside what opened it, and a Texture row.
    The card's cream and sand family; the current texture is ringed as a pressed finish tile is. */
 
 .texture-panel {
-  /* Beside the card that opened it: --beside is that card's right edge and the gap, measured when it opens (a level's
-     card sits further right than the options card). */
+  /* Beside what opened it: --beside is that panel's right edge and the gap, measured when it opens (they are not all as wide). */
   --texture-panel-left: var(--beside, calc(var(--edge) + min(264px, 100% - 2 * var(--edge)) + 12px));
   position: absolute;
   left: var(--texture-panel-left);
