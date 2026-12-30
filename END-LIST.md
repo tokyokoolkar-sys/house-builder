@@ -53,6 +53,7 @@
   - photo textures in traced hits are about 2% darker than on screen (their layer is shrunk in sRGB; fix in `textureLayers.ts` `read()`);
   - two glass meshes with the same pane key would share one pane record (counted in the proxy's `duplicates`; not seen in any house);
   - for 60 s after Traced glass goes Off, its panes stay in Bounced light's BVH (so a quick On again needs no rebuild); SPEC rule 7 holds from load and after that minute;
+  - seen almost edge-on, a small dark piece stands beside a frame at the horizon, where there is nothing: in the version before v57 a grey one, in v57 one in the frame's own colour. Not looked into (found 2026-12-30).
   - `GlassHost.queueRefresh` and its branch in `frame()` are unused (the switch marks per material).
 
 - Closing a room's openings settles in 1.01-1.05 s with bounced light, about 50 ms over the 1 s line.

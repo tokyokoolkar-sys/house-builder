@@ -985,6 +985,39 @@ describe('the traced glass in the BVH (v35 P1, design A)', () => {
     system.dispose()
   })
 
+  it('v57: a small edit has four times the rays, one round all of a large house no more in all than a reset of the fullest grid', async () => {
+    // Bounds of a large house, 24 x 20 m: most of the probes there can be.
+    const { system, s, u, holds } = await shown(new Vector3(0, 1.6, 0), [[-11.5, -10], [11.5, 10]])
+    s.engaged = true
+    expect(system.probes).toBeGreaterThan(8192)
+    let clock = 0
+    const rays = (region: Box3, kind?: string) => {
+      s.clock = clock += 10
+      s.reset(region, kind)
+      system.frame()
+      return u.rayCount.value / u.baseRays.value
+    }
+    const inside = () => {
+      const [origin, spacing, counts] = [u.probeOrigin.value, u.probeSpacing.value, u.probeCounts.value]
+      let n = 0
+      for (let x = 0; x < counts.x; x++)
+        for (let y = 0; y < counts.y; y++) for (let z = 0; z < counts.z; z++) if (holds(origin.x + x * spacing.x, origin.y + y * spacing.y, origin.z + z * spacing.z)) n++
+      return n
+    }
+    // A wall and a lamp, with the 6 m round them.
+    expect(rays(box(3, 5).expandByScalar(6))).toBe(4)
+    expect(inside()).toBeGreaterThan(1000)
+    expect(rays(box(3, 5).expandByScalar(6), 'lamp')).toBe(4)
+    // A street: its meshes run round the house.
+    const street = rays(new Box3(new Vector3(-80, -2, -80), new Vector3(80, 12, 80)))
+    expect(inside()).toBe(system.probes)
+    expect(street).toBeGreaterThanOrEqual(2)
+    expect(street).toBeLessThan(4)
+    expect(street * system.probes).toBeLessThanOrEqual(2 * 16384)
+    expect(street * system.probes).toBeGreaterThan(0.98 * 2 * 16384)
+    system.dispose()
+  })
+
   it('an edit keeps its own region wherever the camera is, and a new extent every probe', async () => {
     const { system, s, u, holds } = await shown(new Vector3(-4, 1.6, 0))
     s.engaged = true

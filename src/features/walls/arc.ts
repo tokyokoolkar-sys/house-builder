@@ -279,6 +279,24 @@ export function curveBounds(curve: Curve): Bounds {
   return { minX: Math.min(...xs), maxX: Math.max(...xs), minZ: Math.min(...zs), maxZ: Math.max(...zs) }
 }
 
+/** How far apart two boxes must be before their curves cannot meet: more than any slack two curves are said to meet within. */
+const APART = 0.01
+
+/**
+ * Whether two curves may meet or run along each other, by the boxes round them alone: false only where they surely do not.
+ * For a group of many walls that is asked at every step of the pointer where it may land (SPEC v57: a frame under 33.3 ms).
+ */
+export function mayMeet(p: Curve, q: Curve): boolean {
+  // An arc of at most half a circle lies within its sagitta of its chord. Twice that leaves room for one that turns further.
+  const reach = 2 * (Math.abs(p.bulge) + Math.abs(q.bulge)) + APART
+  return (
+    Math.min(p.a.x, p.b.x) - Math.max(q.a.x, q.b.x) <= reach &&
+    Math.min(q.a.x, q.b.x) - Math.max(p.a.x, p.b.x) <= reach &&
+    Math.min(p.a.z, p.b.z) - Math.max(q.a.z, q.b.z) <= reach &&
+    Math.min(q.a.z, q.b.z) - Math.max(p.a.z, p.b.z) <= reach
+  )
+}
+
 /** True when some stretch of the curve runs along one of these walls. */
 export function liesAlong(curve: Pick<Wall, 'a' | 'b' | 'bulge'>, walls: readonly Wall[]): boolean {
   const points = orderAlong(curve, [curve.a, curve.b, ...walls.flatMap((wall) => meetingPoints(curve, wall))])

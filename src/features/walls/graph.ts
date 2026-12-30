@@ -13,7 +13,7 @@ import { pullBackFromPlainEnds } from '../openings/cornerEnd'
 import { anchored } from '../openings/runs'
 import { brokenText, CROSSES_OPENING, newlyBroken, WALL_MEETS } from '../openings/stand'
 import { followWall, followWalls, freed, onWallAt, shapesOn } from '../shapes/attach'
-import { arcLength, closestAlong, curveBounds, isCovered, liesAlong, meetingPoints, orderAlong, pointAt, subBulge, tangentAt } from './arc'
+import { arcLength, closestAlong, curveBounds, isCovered, liesAlong, mayMeet, meetingPoints, orderAlong, pointAt, subBulge, tangentAt } from './arc'
 import { samePoint, TOLERANCE } from './planar'
 import { asOneLevel, junctionsOf, type Member } from './wallShape'
 
@@ -67,11 +67,14 @@ const openingsOn = (doc: HouseDoc, wallId: Id): Opening[] =>
 
 /**
  * The walls an edit of this wall can meet: those on its own level and on every level it rises
- * into, tall walls from below included. Splits, covering and junctions go no further.
+ * into, tall walls from below included, and none that is too far off to touch it. Splits, covering and junctions go no
+ * further.
  */
 export function wallsMeeting(doc: HouseDoc, wall: Wall): Wall[] {
+  // The boxes first: they leave a handful of a large house's walls to ask the rest of.
+  const near = Object.values(doc.walls).filter((other) => mayMeet(wall, other))
   const levels = doc.levels.filter(({ id }) => id === wall.levelId || wallRisesInto(doc, wall, id))
-  return [...new Set(levels.flatMap(({ id }) => wallsOnLevel(doc, id)))]
+  return [...new Set(levels.flatMap(({ id }) => wallsOnLevel(doc, id, near)))]
 }
 
 /**

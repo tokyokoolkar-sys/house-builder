@@ -1,7 +1,7 @@
 // Storeys: splitting, covering, sharp junctions and mitres only ever involve walls of one level.
 import { describe, expect, it } from 'vitest'
 import type { HouseDoc, Id } from '../../core/types'
-import { bendWall, insertWalls, type InsertResult, type Segment } from './graph'
+import { bendWall, insertWalls, wallsMeeting, type InsertResult, type Segment } from './graph'
 import { wallJoins } from './joins'
 import { addOpening, at, docWith, type Ends } from './testDocs'
 
@@ -28,6 +28,16 @@ const shapes = (doc: HouseDoc, levelId: Id) =>
     .filter((w) => w.levelId === levelId)
     .map(({ a, b }) => `${a.x},${a.z} ${b.x},${b.z}`)
     .sort()
+
+describe('wallsMeeting', () => {
+  it('gives the walls it touches on its own level and on those it rises into, and none that is far off', () => {
+    const doc = house({ tall: [0, 0, 4, 0], touches: [4, 0, 4, 3], far: [0, 3, 3, 3] }, { over: [2, -1, 2, 1], away: [2, 2, 2, 4] })
+    const ids = () => wallsMeeting(doc, doc.walls.tall).map(({ id }) => id)
+    expect(ids()).toEqual(['tall', 'touches'])
+    doc.walls.tall = { ...doc.walls.tall, heightTo: 'l1' }
+    expect(ids()).toEqual(['tall', 'touches', 'over'])
+  })
+})
 
 describe('insertWalls per level', () => {
   it('adds a wall exactly above a ground wall, and leaves the ground wall alone', () => {

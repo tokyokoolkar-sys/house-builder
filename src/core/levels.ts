@@ -173,9 +173,9 @@ export function wallsAbove(doc: HouseDoc, levelId: Id): Wall[] {
   return wallsOnLevel(doc, above.id).filter((wall) => !own.includes(wall))
 }
 
-/** The walls that stand on this level or rise into it: what closes its rooms. */
-export function wallsOnLevel(doc: HouseDoc, levelId: Id): Wall[] {
-  return Object.values(doc.walls).filter((wall) => wall.levelId === levelId || wallRisesInto(doc, wall, levelId))
+/** The walls that stand on this level or rise into it: what closes its rooms. `among`: of these of its walls alone. */
+export function wallsOnLevel(doc: HouseDoc, levelId: Id, among: readonly Wall[] = Object.values(doc.walls)): Wall[] {
+  return among.filter((wall) => wall.levelId === levelId || wallRisesInto(doc, wall, levelId))
 }
 
 /**
