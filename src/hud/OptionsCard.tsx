@@ -16,7 +16,6 @@ import { selectionPanel, tools } from './tools'
 const HINTS: Partial<Record<ToolId, string>> = {
   opening: 'Hover a wall and click to place. R flips it.',
   shape: 'Click to place a shape.',
-  furniture: 'Pick a piece, then click the floor to place it',
   site: 'Set the size of the lot',
 }
 

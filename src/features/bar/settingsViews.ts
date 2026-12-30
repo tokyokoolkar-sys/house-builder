@@ -93,16 +93,12 @@ export const VIEWS = {
     'outline shape, a circle or a rectangle',
     'window in a roof',
   ],
+  furniture: ['furniture', 'plant', 'ceiling light', 'in the hand: furniture'],
   garden: ['in the hand: site', 'in the hand: site, with a street', "a challenge's brief"],
 } as const satisfies Record<string, readonly string[]>
 
 /** Those whose own piece of v57 has yet to come; none at its end. */
 export const STILL_TO_COME: readonly string[] = [
-  // furniture and plants
-  'furniture',
-  'plant',
-  'ceiling light',
-  'in the hand: furniture',
   // Shape in the hand
   'in the hand: shape',
 ]

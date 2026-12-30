@@ -14,6 +14,8 @@ import { useFurnitureGhost } from './furnitureGhostStore'
 import * as plants from './geometry/plants'
 import { FurnitureLayer } from './FurnitureLayer'
 import { pickFurniture, pickPlantShape, useFurnitureTool } from './furnitureToolStore'
+import { trimLook } from '../../scene/group/heldLook'
+import { PLANT_MATERIAL } from '../plants/plantGeometry'
 import { plantSeed } from './plantShapes'
 
 // The layer and the tool's clicks through R3F's real event system, with a renderer that draws nothing (as StairsLayer.test).
@@ -201,12 +203,36 @@ describe('the furniture tool (SPEC v18 rule 4)', () => {
     expect(useFurnitureTool.getState().picked).toBe('desk')
   })
 
-  it('Esc puts the picked kind down', async () => {
+  it('leaves Esc to the hand, which it empties, and keeps the piece for the next time', async () => {
     pickFurniture('wc')
-    await act(async () => void emitToolKey('Escape'))
-    expect(useFurnitureTool.getState().picked).toBeNull()
-    await click([0, 0])
-    expect(pieces()).toEqual([])
+    expect(emitToolKey('Escape')).toBe(false)
+    expect(useFurnitureTool.getState().picked).toBe('wc')
+  })
+
+  it('shows nothing over the one just placed until the pointer is away from it, and a double click places one (SPEC v57 rule 8)', async () => {
+    pickFurniture('sofa-3')
+    await send('Move', [1, 1])
+    expect(useFurnitureGhost.getState().ghost).not.toBeNull()
+    await click([1, 1])
+    expect(useFurnitureGhost.getState().ghost).toBeNull()
+    await click([1.1, 1])
+    expect(pieces()).toHaveLength(1)
+    await send('Move', [1.8, 1])
+    expect(useFurnitureGhost.getState().ghost).not.toBeNull()
+    await click([1.8, 1])
+    expect(pieces()).toHaveLength(2)
+  })
+
+  it('is drawn in what it wears once it stands', async () => {
+    pickFurniture('sofa-3')
+    useFurnitureTool.setState({ used: { 'sofa-3': { finish: { kind: 'painted', color: 'forest' } } } })
+    await send('Move', [1, 1])
+    const own = trimLook({ kind: 'painted', color: 'forest' }, false)
+    expect(meshes().filter((mesh) => mesh.material === own)).toHaveLength(1)
+    pickFurniture('shrub')
+    await send('Move', [2, 1])
+    expect(meshes().filter((mesh) => mesh.material === PLANT_MATERIAL)).toHaveLength(1)
+    useFurnitureTool.setState({ used: {} })
   })
 })
 
