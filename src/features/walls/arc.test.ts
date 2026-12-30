@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { Vec2 } from '../../core/types'
+import type { Vec2, Wall } from '../../core/types'
 import {
   arcLength,
   arcOf,
@@ -8,6 +8,8 @@ import {
   curveBounds,
   isCovered,
   leftNormalAt,
+  liesAlong,
+  mayMeet,
   meetingPoints,
   orderAlong,
   pointAt,
@@ -290,6 +292,40 @@ describe('curveBounds', () => {
 
   it('is the ends of a straight curve', () => {
     expect(curveBounds(curve(3, 4, -1, 2))).toEqual({ minX: -1, maxX: 3, minZ: 2, maxZ: 4 })
+  })
+})
+
+describe('mayMeet', () => {
+  it('is false only of curves that neither meet nor run along each other, bent, slanted, touching or in line', () => {
+    let seed = 7
+    const next = () => ((seed = (seed * 16807) % 2147483647) / 2147483647)
+    const some = (grid: number): Curve => {
+      const spot = () => at(Math.round((next() * 8) / grid) * grid, Math.round((next() * 8) / grid) * grid)
+      const [a, b] = [spot(), spot()]
+      if (next() < 0.5) b.x = a.x
+      const half = Math.hypot(b.x - a.x, b.z - a.z) / 2
+      const kind = next()
+      return { a, b, bulge: kind < 0.5 ? 0 : kind < 0.6 ? half : (next() * 2 - 1) * half }
+    }
+    let [apart, together] = [0, 0]
+    for (let i = 0; i < 20_000; i++) {
+      const [p, q] = [some([1, 0.5, 0.05][i % 3]), some([1, 0.5, 0.05][i % 3])]
+      if (Math.hypot(p.a.x - p.b.x, p.a.z - p.b.z) < 0.01 || Math.hypot(q.a.x - q.b.x, q.a.z - q.b.z) < 0.01) continue
+      const meets = meetingPoints(p, q).length > 0 || liesAlong(p, [q as Wall])
+      if (mayMeet(p, q)) together++
+      else apart++
+      if (meets) expect(mayMeet(p, q), JSON.stringify([p, q])).toBe(true)
+      expect(mayMeet(q, p)).toBe(mayMeet(p, q))
+    }
+    // It has something to say of many of them.
+    expect(apart).toBeGreaterThan(3_000)
+    expect(together).toBeGreaterThan(3_000)
+  })
+
+  it('counts the bow, and an end that only touches', () => {
+    expect(mayMeet(half, curve(0, -1, 2, -1))).toBe(true)
+    expect(mayMeet(curve(0, 0, 2, 0), curve(2, 0, 2, 3))).toBe(true)
+    expect(mayMeet(curve(0, 0, 2, 0), curve(2.02, 0, 4, 0))).toBe(false)
   })
 })
 
