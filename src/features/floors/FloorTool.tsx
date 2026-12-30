@@ -10,16 +10,15 @@ import { DEFAULT_FINISH } from '../../core/finishes'
 import { currentLevel, useActiveLevel } from '../../core/levels'
 import { useHouse } from '../../core/store'
 import { useToolKey } from '../../core/toolKeys'
-import { distance, pointInPolygon } from '../../core/geometry'
+import { pointInPolygon } from '../../core/geometry'
 import type { HouseDoc, Id, Vec2 } from '../../core/types'
 import { useUI } from '../../core/ui'
 import { useGroundPointer } from '../../scene/groundPointer'
-import { SceneLabel } from '../../scene/SceneLabel'
 import { clearSnapMark, useClosingReach, useSnapRadius } from '../snapping'
+import { SideLengths } from '../sizes/SideLengths'
 import { SizeBox } from '../sizes/SizeBox'
 import { clearTypedSize, currentTypedSize, sizeKey, useTypedSize } from '../sizes/sizeStore'
 import { pointAlong, shortenToLot } from '../sizes/typedSize'
-import { formatMetres, LABEL_LIFT } from '../walls/label'
 import { useBar } from '../bar/barState'
 import { openAt } from '../follow/roomTargets'
 import { useFloorDraft } from './floorDraft'
@@ -271,15 +270,7 @@ export function FloorTool() {
         <Dot key={i} at={node} radius={NODE_RADIUS} color={color} />
       ))}
       {cursor && !pulled ? <Dot at={cursor} radius={CURSOR_RADIUS} color={color} /> : null}
-      {/* The length of each side drawn, the last one to the cursor (SPEC v14 rule 11). */}
-      {(pulled ? pulled.slice(1, 3) : outline.slice(1)).map((to, i) => {
-        const from = outline[i]
-        return (
-          <SceneLabel key={i} at={[(from.x + to.x) / 2, FLOOR_Y + LABEL_LIFT, (from.z + to.z) / 2]}>
-            {formatMetres(distance(from, to))}
-          </SceneLabel>
-        )
-      })}
+      <SideLengths points={pulled ? pulled.slice(0, 3) : outline} y={FLOOR_Y} />
       {tip ? <SizeBox at={tip} y={FLOOR_Y} /> : null}
     </group>
   )

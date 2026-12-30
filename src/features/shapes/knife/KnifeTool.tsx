@@ -1,7 +1,8 @@
-// What the knife draws (SPEC v10 Q15, Q16): the outline on its face in white as it is clicked, the point under
+// What the knife draws (SPEC v10 Q15, Q16): the outline on its face in white as it is clicked, with a dark rim (v57), the point under
 // the pointer in pop, all of it red where a click would be refused; once closed, the push arrow at its centre and,
 // while that is held, the prism it would make. The pointer reaches the knife through ShapeTool.
 import { Line } from '../../../scene/lines/Line'
+import { HANDLE_RIM_COLOR, HANDLE_RIM_SCALE } from '../../../scene/handleLook'
 import { SceneLabel } from '../../../scene/SceneLabel'
 import { useEffect, useMemo } from 'react'
 import { BufferAttribute, BufferGeometry, DoubleSide, Quaternion, Shape, ShapeGeometry, Vector2, Vector3 } from 'three'
@@ -33,15 +34,26 @@ const FRONT = new Vector3(0, 0, 1)
 /** the way everything runs on a cone roof (shapes/cone) */
 const UP = { x: 0, y: 1, z: 0 }
 
-/** A flat dot lying on the face, drawn over it. */
+/** A flat dot lying on the face, drawn over it, in its rim. */
 function Dot({ face, at, radius, color }: { face: Face; at: Vec2; radius: number; color: string }) {
   const { x, y, z } = faceOut(face, at)
   const turn = useMemo(() => new Quaternion().setFromUnitVectors(FRONT, new Vector3(x, y, z)), [x, y, z])
-  return (
-    <mesh name="knife-point" position={faceWorld(face, at, LIFT * 2)} quaternion={turn} raycast={noRaycast} renderOrder={11}>
-      <circleGeometry args={[radius, 20]} />
-      <meshBasicMaterial color={color} depthTest={false} />
+  return [true, false].map((rim) => (
+    <mesh key={String(rim)} name={rim ? 'knife-rim' : 'knife-point'} position={faceWorld(face, at, LIFT * 2)} quaternion={turn} raycast={noRaycast} renderOrder={rim ? 10 : 11}>
+      <circleGeometry args={[rim ? radius * HANDLE_RIM_SCALE : radius, 20]} />
+      <meshBasicMaterial color={rim ? HANDLE_RIM_COLOR : color} depthTest={false} />
     </mesh>
+  ))
+}
+
+/** A line on the face through these points, over a dark one a little wider: white alone is lost on a white wall. */
+function Outline({ face, path, color }: { face: Face; path: readonly Vec2[]; color: string }) {
+  const at = (lift: number) => facePath(face, path).map((p) => faceWorld(face, p, lift))
+  return (
+    <>
+      <Line points={at(LIFT / 2)} color={HANDLE_RIM_COLOR} lineWidth={5} raycast={noRaycast} />
+      <Line points={at(LIFT)} color={color} lineWidth={2} raycast={noRaycast} />
+    </>
   )
 }
 
@@ -111,11 +123,10 @@ export function KnifeTool() {
   const points = outline?.points ?? []
   if (outline?.closed) {
     const centre = faceWorld(face, outlineCentre(points))
-    const loop = facePath(face, [...points, points[0]]).map((p) => faceWorld(face, p, LIFT))
     return (
       <>
         <Fill face={face} points={points} />
-        <Line points={loop} color={HANDLE_COLOR} lineWidth={2} raycast={noRaycast} />
+        <Outline face={face} path={[...points, points[0]]} color={HANDLE_COLOR} />
         {points.map((p, i) => (
           <Dot key={i} face={face} at={p} radius={POINT_RADIUS} color={HANDLE_COLOR} />
         ))}
@@ -144,7 +155,7 @@ export function KnifeTool() {
   const path = drawn ? [...drawn, drawn[0]] : cursor && step !== 'same' && draw === 'points' ? [...points, cursor.at] : points
   return (
     <>
-      {path.length >= 2 ? <Line points={facePath(face, path).map((p) => faceWorld(face, p, LIFT))} color={color} lineWidth={2} raycast={noRaycast} /> : null}
+      {path.length >= 2 ? <Outline face={face} path={path} color={color} /> : null}
       {points.map((p, i) => (
         <Dot key={i} face={face} at={p} radius={POINT_RADIUS} color={step === 'close' && i === 0 ? COLOR_POP : color} />
       ))}

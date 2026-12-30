@@ -8,15 +8,13 @@ import { COLOR_INVALID, COLOR_POP } from '../../core/constants'
 import { currentLevel, useActiveLevel } from '../../core/levels'
 import { useHouse } from '../../core/store'
 import { useToolKey } from '../../core/toolKeys'
-import { distance } from '../../core/geometry'
+import { SideLengths } from '../sizes/SideLengths'
 import { SizeBox } from '../sizes/SizeBox'
 import { clearTypedSize, currentTypedSize, sizeKey, useTypedSize } from '../sizes/sizeStore'
 import { pointAlong, shortenToLot } from '../sizes/typedSize'
-import { formatMetres, LABEL_LIFT } from '../walls/label'
 import type { HouseDoc, RoofShape, Vec2 } from '../../core/types'
 import { useUI } from '../../core/ui'
 import { useGroundPointer } from '../../scene/groundPointer'
-import { SceneLabel } from '../../scene/SceneLabel'
 import { clearSnapMark, useClosingReach, useSnapRadius } from '../snapping'
 import { useBar } from '../bar/barState'
 import { sayCapOnce } from '../catalog/capSaid'
@@ -266,14 +264,7 @@ export function RoofTool() {
     <group>
       {take && 'made' in take ? take.made.roofs.map((roof) => <Lit key={roof.id} roof={roof} top={top} doc={doc} />) : null}
       {take && 'refused' in take ? <RefusedRoof outline={take.outline} y={height} /> : null}
-      {(pulled ? points.slice(1, 3) : points.slice(1)).map((to, i) => {
-        const from = points[i]
-        return (
-          <SceneLabel key={i} at={[(from.x + to.x) / 2, height + LABEL_LIFT, (from.z + to.z) / 2]}>
-            {formatMetres(distance(from, to))}
-          </SceneLabel>
-        )
-      })}
+      <SideLengths points={pulled ? points.slice(0, 3) : points} y={height} />
       {tip ? <SizeBox at={tip} y={height} /> : null}
       {preview && invalid ? <RefusedRoof outline={preview} y={height} /> : preview ? <HeldRoof roof={preview} top={top} house={doc} /> : null}
       {path.length > 1 ? <Line points={path} color={colour} lineWidth={2} raycast={noRaycast} /> : null}

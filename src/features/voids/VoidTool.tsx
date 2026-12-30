@@ -7,14 +7,12 @@ import { useFrame } from '@react-three/fiber'
 import { useEffect, useRef, useState } from 'react'
 import { COLOR_INVALID, COLOR_POP, FLOOR_Y, MIN_SHAPE_NODES } from '../../core/constants'
 import { currentLevel, useActiveLevel } from '../../core/levels'
-import { distance } from '../../core/geometry'
 import { OFF_LOT } from '../../core/pullEdge'
 import { useHouse } from '../../core/store'
 import { useToolKey } from '../../core/toolKeys'
 import type { Vec2 } from '../../core/types'
 import { useUI } from '../../core/ui'
 import { useGroundPointer } from '../../scene/groundPointer'
-import { SceneLabel } from '../../scene/SceneLabel'
 import { useFloorDraft } from '../floors/floorDraft'
 import { curvesOnLot, floorOutline } from '../floors/floorOutline'
 import { useFloorGeometry } from '../floors/floorGeometry'
@@ -22,7 +20,7 @@ import { previewMaterial } from '../floors/materials'
 import { rectangle, useRectDrag, type RectDrag } from '../floors/rectDrag'
 import { addNode, canClose, closesShape, landNode, refusal, sameSpot } from '../floors/shape'
 import { clearSnapMark, useClosingReach, useSnapRadius } from '../snapping'
-import { formatMetres, LABEL_LIFT } from '../walls/label'
+import { SideLengths } from '../sizes/SideLengths'
 import { addVoid, circleVoid, GROUND_REFUSAL, MIN_VOID_RADIUS, SMALL_CIRCLE } from './voidEdits'
 import { clickSlop, tapAllowed } from '../../core/pointer'
 
@@ -192,11 +190,7 @@ function PointsTool() {
       ))}
       {cursor && !pulled ? <Dot at={cursor} radius={CURSOR_RADIUS} color={color} /> : null}
       {/* How wide and how deep it is pulled, as with a floor. */}
-      {pulled?.slice(1, 3).map((to, i) => (
-        <SceneLabel key={i} at={[(pulled[i].x + to.x) / 2, FLOOR_Y + LABEL_LIFT, (pulled[i].z + to.z) / 2]}>
-          {formatMetres(distance(pulled[i], to))}
-        </SceneLabel>
-      ))}
+      {pulled ? <SideLengths points={pulled.slice(0, 3)} y={FLOOR_Y} /> : null}
     </group>
   )
 }

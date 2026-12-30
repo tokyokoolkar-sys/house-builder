@@ -20,6 +20,7 @@ import { useHouse } from '../../core/store'
 import { clearTypedSize, currentTypedSize, sizeKey, useTypedSize } from '../sizes/sizeStore'
 import { pointAlong, shortenToLot } from '../sizes/typedSize'
 import { useGroundPointer } from '../../scene/groundPointer'
+import { HANDLE_RIM_COLOR } from '../../scene/handleLook'
 import { Line } from '../../scene/lines/Line'
 import { railingBaseAt } from './railingPlace'
 import { addAllRound, addEdgeRailing, edgeTaken, finishRailing, newRailing, railingsAllRound, standsAt } from './railingEdit'
@@ -65,8 +66,13 @@ const samePoint = (a: Vec2 | null, b: Vec2 | null) => a === b || (a !== null && 
 
 /** The edge a click would rail, lit where it is drawn. */
 function LitEdge({ edge }: { edge: Pick<EdgeCandidate, 'nodes' | 'y'> }) {
-  const line = useMemo(() => edge.nodes.map((p): [number, number, number] => [p.x, edge.y + LIFT, p.z]), [edge])
-  return <Line points={line} color={MARK} lineWidth={4} raycast={noRaycast} />
+  const [rim, line] = useMemo(() => [LIFT / 2, LIFT].map((lift) => edge.nodes.map((p): [number, number, number] => [p.x, edge.y + lift, p.z])), [edge])
+  return (
+    <>
+      <Line points={rim} color={HANDLE_RIM_COLOR} lineWidth={7} raycast={noRaycast} />
+      <Line points={line} color={MARK} lineWidth={4} raycast={noRaycast} />
+    </>
+  )
 }
 
 /** All that a click with "All round" would lay on the floor or roof this edge is of, each part over the line it stands on; the edge alone where there is nothing. */

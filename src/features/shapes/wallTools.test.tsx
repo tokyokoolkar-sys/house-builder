@@ -2,7 +2,7 @@
 import { act, type ReactNode } from 'react'
 import type { Mesh, Object3D } from 'three'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { COLOR_INVALID } from '../../core/constants'
+import { COLOR_INVALID, HANDLE_COLOR } from '../../core/constants'
 import { DEFAULT_FINISH } from '../../core/finishes'
 import { handleKeyDown, handleRightClick } from '../../core/keyboard'
 import { useHouse } from '../../core/store'
@@ -21,6 +21,7 @@ import { ShapesLayer } from './ShapesLayer'
 import { useShapeTool, type ShapeToolKind } from './shapeToolStore'
 import { wallSnapBox } from './wallSnap'
 import { LOT_DEFAULT } from '../../core/constants'
+import { HANDLE_RIM_COLOR } from '../../scene/handleLook'
 
 const LOT_HALF = LOT_DEFAULT / 2
 
@@ -178,9 +179,19 @@ describe('the knife', () => {
     await open(oneWall())
     for (const [along, up] of [[2, 0.5], [4, 1.5], [4, 0.5]]) await rig.click(on(along, up))
     await rig.send('Move', on(2, 1.5))
-    expect(named('knife-line')[0].userData.color).toBe(COLOR_INVALID)
+    expect(named('knife-line').at(-1)!.userData.color).toBe(COLOR_INVALID)
     await rig.click(on(2, 1.5))
     expect(points()).toHaveLength(3)
+  })
+
+  it('v57: its white line and points have a dark rim, open and closed, for a white wall', async () => {
+    await open(oneWall())
+    const seen = () => [named('knife-line').map((line) => line.userData.color), named('knife-rim').length, named('knife-point').length]
+    for (const [along, up] of [[2, 0.5], [4, 0.5], [4, 1.5]]) await rig.click(on(along, up))
+    await rig.send('Move', on(3, 1.5))
+    expect(seen()).toEqual([[HANDLE_RIM_COLOR, HANDLE_COLOR], 4, 4])
+    await press('Enter')
+    expect(seen()).toEqual([[HANDLE_RIM_COLOR, HANDLE_COLOR], 3, 3])
   })
 
   it('closes on Enter only with three points; Backspace and a right click take points back', async () => {
