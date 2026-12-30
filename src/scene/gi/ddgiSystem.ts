@@ -178,6 +178,12 @@ const FAST_RAY_FACTOR = 4
 /** the same for a reset of the whole volume (see frame) */
 const EVERYWHERE_RAY_FACTOR = 2
 /**
+ * v57: and an edit's region traces no more rays in all than such a reset does of the fullest grid. A street comes round the house, so
+ * its region held every probe: at four times their rays that was some 20 ms a frame in the 40-room house. A wall, a door or a
+ * lamp is far below the line and keeps the four times.
+ */
+const EDIT_RAYS_PROBES = EVERYWHERE_RAY_FACTOR * MAX_PROBES
+/**
  * v51: while the whole volume catches up with the light (a jump, a drag stopped, Walk's sky coming or going), the extra
  * rays are only for the probes this near the camera along each axis (m), about a large room's depth, and for no more
  * than so many of them: the probes stand 0.5 m apart in an ordinary house, where 6 m would be most of it.
@@ -940,7 +946,7 @@ export class GIBVH extends BVHComputeData {
 }
 
 /** The rays a probe can trace in a frame: its own count, or more during the fast window. */
-const rayCapacity = (rays: number, factor: number) => Math.min(MAX_RAYS, rays * Math.max(1, factor))
+const rayCapacity = (rays: number, factor: number) => Math.min(MAX_RAYS, Math.floor(rays * Math.max(1, factor)))
 
 const RAD = Math.PI / 180
 const _a = new Vector3()
@@ -1977,20 +1983,19 @@ export class DDGISystem implements GlassHost {
     if (!camera) return this.fastRegion
     camera.getWorldPosition(_a)
     let reach = EXTRA_RAYS_NEAR
-    while (this.probesNear(_a, reach) > EXTRA_RAYS_PROBES) reach -= 0.25
-    if (this.probesNear(_a, reach) > 0) _box.setFromCenterAndSize(_a, _b.setScalar(2 * reach))
-    else _box.makeEmpty()
+    const near = () => _box.setFromCenterAndSize(_a, _b.setScalar(2 * reach))
+    while (this.probesIn(near()) > EXTRA_RAYS_PROBES) reach -= 0.25
+    if (this.probesIn(near()) === 0) _box.makeEmpty()
     return _box.union(this.changed)
   }
 
-  /** How many probes stand within `reach` of a point along each axis. */
-  private probesNear(at: Vector3, reach: number): number {
+  /** How many probes stand in a box. */
+  private probesIn({ min, max }: Box3): number {
     const { origin, spacing, counts } = this.layout
     let n = 1
     for (let axis = 0; axis < 3; axis++) {
-      const from = (at.getComponent(axis) - origin.getComponent(axis)) / spacing.getComponent(axis)
-      const cells = reach / spacing.getComponent(axis)
-      n *= Math.max(0, Math.min(counts[axis] - 1, Math.floor(from + cells)) - Math.max(0, Math.ceil(from - cells)) + 1)
+      const cell = (at: Vector3) => (at.getComponent(axis) - origin.getComponent(axis)) / spacing.getComponent(axis)
+      n *= Math.max(0, Math.min(counts[axis] - 1, Math.floor(cell(max))) - Math.max(0, Math.ceil(cell(min))) + 1)
     }
     return n
   }
@@ -2075,8 +2080,9 @@ export class DDGISystem implements GlassHost {
     // The edited region's probes trace fastRayFactor times their rays during the fast window, the rest their own (see
     // ddgiKernels' probeRays); a reset of the whole volume only twice, as it can be every probe's trace again: all of
     // them where they start from nothing (the first build, a new layout), those round the camera where only the light
-    // changed (extraRays).
-    const factor = everywhere ? Math.min(this.fastRayFactor, EVERYWHERE_RAY_FACTOR) : this.fastRayFactor
+    // changed (extraRays). v57: an edit of most of a large volume comes near that too (EDIT_RAYS_PROBES).
+    const most = everywhere || !extra ? EVERYWHERE_RAY_FACTOR : Math.max(EVERYWHERE_RAY_FACTOR, EDIT_RAYS_PROBES / this.probesIn(extra))
+    const factor = Math.min(this.fastRayFactor, most)
     const rays = fast ? rayCapacity(this.raysPerProbe, factor) : this.raysPerProbe
     // The passes take the counts from these uniforms (and the Fibonacci sets are made for them), so they can change per
     // frame.
