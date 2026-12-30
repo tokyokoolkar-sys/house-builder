@@ -9,7 +9,7 @@ import { useHouse } from '../../core/store'
 import { emitToolKey } from '../../core/toolKeys'
 import type { HouseDoc } from '../../core/types'
 import { useUI } from '../../core/ui'
-import { arrowCentre } from '../../scene/arrowTestKit'
+import { arrowCentre, numberOf } from '../../scene/arrowTestKit'
 import { heldShape } from '../../scene/group/heldLook'
 import { groundSubscribers } from '../../scene/groundPointer'
 import { docWith } from '../walls/testDocs'
@@ -242,6 +242,15 @@ describe('the knife', () => {
     expect(labels()).toEqual(['Knife'])
     expect(useUI.getState().selection).toEqual({ kind: 'shape', id: shapes()[0].id })
     expect(useKnife.getState().outline).toBeNull()
+  })
+
+  it('v57: the arrow of an outline not pushed yet has no number; held, it says which way and how deep', async () => {
+    await open(oneWall())
+    await outline(...TRIANGLE)
+    expect(numberOf('push').read()).toBeNull()
+    await pull(0.5)
+    expect(numberOf('push').read()).toBe('Out 0.5 m')
+    await release()
   })
 
   it('pushed in makes a cut that goes through', async () => {

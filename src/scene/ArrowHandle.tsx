@@ -231,6 +231,7 @@ export function ArrowHandle(props: ArrowHandleProps) {
 
   const { word = wordOf(name), named, aside, picks, quiet, several, of = same, to = same, text, onlyHeld, onType, rule: typedRule } = number ?? PLAIN
   const read = number?.format ?? format
+  const silent = number === null || (onlyHeld && !held)
   /** A typed size goes the way of a drag let go there: what the house refuses changes nothing and is said. */
   const type = (size: number) => {
     const next = Number(Math.min(rule.max, Math.max(rule.min, to(size))).toFixed(6)) + 0
@@ -290,10 +291,10 @@ export function ArrowHandle(props: ArrowHandleProps) {
           at={() => shownPlace(hit.current)}
           out={unit}
           aside={aside}
-          value={() => (number === null || (onlyHeld && !held) ? null : of(dragged.current ?? value))}
+          value={() => (silent ? null : of(dragged.current ?? value))}
           rule={typedRule ?? { min: of(rule.min), max: of(rule.max), step: rule.step }}
           format={read}
-          text={text && (() => text(dragged.current ?? value, held))}
+          text={text && (() => (silent ? null : text(dragged.current ?? value, held)))}
           picks={picks}
           quiet={quiet}
           several={several}
