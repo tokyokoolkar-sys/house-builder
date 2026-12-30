@@ -26,10 +26,11 @@ export function placed({ x, z, facing }: Pick<PlacedNeighbour, 'x' | 'z' | 'faci
 }
 
 const PAINT_OF = 'paint'
+const PAINTED_IN = 'paintedIn'
 type Placed = Pick<PlacedNeighbour, 'x' | 'z' | 'facing'> & { house: Pick<NeighbourHouse, 'solid' | 'glass' | 'hull'> }
 
-/** One mesh of the `part` of every house; it has no colours until it is painted. */
-function joined(houses: readonly Placed[], part: 'solid' | 'glass' | 'hull', keep?: (house: number, triangle: number) => boolean): BufferGeometry {
+/** One mesh of the `part` of every house, a house at a time: a whole street of them took 25 ms. It has no colours until it is painted. */
+function* joined(houses: readonly Placed[], part: 'solid' | 'glass' | 'hull', keep?: (house: number, triangle: number) => boolean): Steps<BufferGeometry> {
   const triangles = houses.reduce((sum, { house }) => sum + house[part].count, 0)
   const position = new Float32Array(triangles * 9)
   const normal = new Int8Array(triangles * 9)
@@ -37,7 +38,7 @@ function joined(houses: readonly Placed[], part: 'solid' | 'glass' | 'hull', kee
   // one for all: a street has tens of thousands of triangles, and lists of their own for each took most of its time
   const corners = new Float64Array(9)
   let n = 0
-  houses.forEach((at, h) => {
+  for (const [h, at] of houses.entries()) {
     const faces: Faces = at.house[part]
     const [c, s] = TURNS[at.facing]
     for (let i = 0; i < faces.count; i += 1) {
@@ -62,7 +63,8 @@ function joined(houses: readonly Placed[], part: 'solid' | 'glass' | 'hull', kee
       paint[n] = faces.paints[i]
       n += 1
     }
-  })
+    yield
+  }
   const geometry = new BufferGeometry()
   geometry.setAttribute('position', new BufferAttribute(position.slice(0, n * 9), 3))
   geometry.setAttribute('normal', new BufferAttribute(normal.slice(0, n * 9), 3, true))
@@ -71,8 +73,10 @@ function joined(houses: readonly Placed[], part: 'solid' | 'glass' | 'hull', kee
   return geometry
 }
 
-/** Gives a mesh of houses the colours of a palette: its shape is left alone. */
+/** Gives a mesh of houses the colours of a palette, if it does not have them: its shape is left alone. */
 export function paint(geometry: BufferGeometry, palette: Palette): void {
+  if (geometry.userData[PAINTED_IN] === palette) return
+  geometry.userData[PAINTED_IN] = palette
   const names: Uint8Array = geometry.userData[PAINT_OF]
   const colours = PAINTS.map((name) => new Color(palette[name]))
   const attribute = (geometry.getAttribute('color') as BufferAttribute | undefined) ?? new BufferAttribute(new Float32Array(names.length * 9), 3)
@@ -91,17 +95,13 @@ export interface NeighbourGeometry {
 
 export const neighbourGeometry = (houses: readonly PlacedNeighbour[]): NeighbourGeometry => atOnce(neighbourSteps(houses))
 
-/** The same a mesh at a time. */
+/** The same a house at a time. */
 export function* neighbourSteps(houses: readonly PlacedNeighbour[]): Steps<NeighbourGeometry> {
-  const solid = joined(houses, 'solid')
-  yield
-  const glass = joined(houses, 'glass')
-  yield
-  return { solid, glass, hull: joined(houses, 'hull') }
+  return { solid: yield* joined(houses, 'solid'), glass: yield* joined(houses, 'glass'), hull: yield* joined(houses, 'hull') }
 }
 
 /** One mesh of faces that are in plan already: the street's own things, which belong to no house. */
-export const planGeometry = (solid: Faces): BufferGeometry => joined([{ x: 0, z: 0, facing: 0, house: { solid, glass: solid, hull: solid } }], 'solid')
+export const planGeometry = (solid: Faces): BufferGeometry => atOnce(joined([{ x: 0, z: 0, facing: 0, house: { solid, glass: solid, hull: solid } }], 'solid'))
 
 /** this share of the neighbours' rooms has its light on */
 const LIT_SHARE = 0.7
@@ -124,11 +124,11 @@ export function litRooms({ house, seed }: Pick<PlacedNeighbour, 'house' | 'seed'
 export function litNeighbours(houses: readonly PlacedNeighbour[]): BufferGeometry | null {
   const lamps = houses.map(litRooms)
   const colours: number[] = []
-  const geometry = joined(houses, 'glass', (h, i) => {
+  const geometry = atOnce(joined(houses, 'glass', (h, i) => {
     const lamp = lamps[h].get(houses[h].house.glass.rooms[i])
     if (lamp) for (let k = 0; k < 3; k += 1) colours.push(lamp.r, lamp.g, lamp.b)
     return lamp !== undefined
-  })
+  }))
   if (colours.length === 0) {
     geometry.dispose()
     return null
