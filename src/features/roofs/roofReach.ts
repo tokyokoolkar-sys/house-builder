@@ -3,7 +3,7 @@
 // is, is asked every frame; what comes of it is worked out when that changes.
 import type { FloorShape, HouseDoc, Id, Vec2 } from '../../core/types'
 import { linkOutline } from '../follow/roomLink'
-import { isCovered, roofsOn, type RoomGroup } from '../follow/roomTargets'
+import { coveredShare, isCovered, roofsOn, roomsAbove, type RoomGroup } from '../follow/roomTargets'
 import { floorOutline } from '../floors/floorOutline'
 import type { Room } from '../walls/rooms'
 import { roomsFor } from '../walls/useRooms'
@@ -17,10 +17,16 @@ export const ROOF_REACHES = [
   { value: 'corners', name: 'By corners' },
 ] as const satisfies readonly { value: RoofReach; name: string }[]
 
+export const UNDER_ROOMS = 'The storey above has rooms over all of this one'
+/** of its area: walls a little out of line with those below leave a sliver, which is no place for a roof */
+const ALL_OF_IT = 0.98
+
 /** The rooms of the storey, and what of it has no roof yet: rooms, those that belong together, and drawn floors. */
 export interface RoofPlaces {
   rooms: readonly Room[]
   open: ReadonlySet<Room>
+  /** those with rooms of the storey above over all of them */
+  under: ReadonlySet<Room>
   groups: readonly RoomGroup[]
   floors: readonly FloorShape[]
 }
@@ -28,9 +34,11 @@ export interface RoofPlaces {
 export function roofPlaces(doc: HouseDoc, levelId: Id): RoofPlaces {
   const rooms = roomsFor(doc, levelId)
   const roofs = roofsOn(doc, levelId)
+  const above = roomsAbove(doc, levelId)
   return {
     rooms,
     open: new Set(rooms.filter((room) => !isCovered(room.polygon, roofs))),
+    under: new Set(rooms.filter((room) => coveredShare(room.polygon, above) >= ALL_OF_IT)),
     groups: roofGroups(doc, levelId),
     floors: Object.values(doc.floors).filter((floor) => floor.levelId === levelId && !isCovered(floorOutline(floor), roofs)),
   }
@@ -61,7 +69,7 @@ export type RoofTake =
   | { made: Linked; label: string }
   | { outline: Room['outline']; refused: string }
 
-export function roofTake(doc: HouseDoc, { rooms, open, groups, floors }: RoofPlaces, take: string, choices: NewRoofChoices): RoofTake | null {
+export function roofTake(doc: HouseDoc, { rooms, open, under, groups, floors }: RoofPlaces, take: string, choices: NewRoofChoices): RoofTake | null {
   const [sort, id] = [take.slice(0, take.indexOf(':')), take.slice(take.indexOf(':') + 1)]
   const taken = (made: Linked | string, outline: Room['outline'], label: string): RoofTake => (typeof made === 'string' ? { outline, refused: made } : { made, label })
   if (sort === 'house') {
@@ -70,7 +78,7 @@ export function roofTake(doc: HouseDoc, { rooms, open, groups, floors }: RoofPla
   }
   if (sort === 'room') {
     const room = rooms.find((one) => one.id === id && open.has(one))
-    return room ? taken(roofForRoom(doc, room, choices), roofOutlineOfRoom(room.outline), 'Roof room') : null
+    return room ? taken(under.has(room) ? UNDER_ROOMS : roofForRoom(doc, room, choices), roofOutlineOfRoom(room.outline), 'Roof room') : null
   }
   const floor = floors.find((one) => one.id === id)
   return floor ? taken(roofForFloor(doc, floor, choices), floorRoofOutline(floor), 'Roof floor') : null

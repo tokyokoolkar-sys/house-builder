@@ -68,7 +68,13 @@ export function levelAboveOver(doc: HouseDoc, levelId: Id): Vec2[][] {
   const above = hasLevelAbove(doc, levelId) ? levelAbove(doc, levelId) : null
   if (!above) return []
   const floors = Object.values(doc.floors).filter((floor) => floor.levelId === above.id)
-  return [...roomsFor(doc, above.id).map((room) => room.polygon), ...floors.map((floor) => floorOutline(floor))]
+  return [...roomsAbove(doc, levelId), ...floors.map((floor) => floorOutline(floor))]
+}
+
+/** Its rooms alone. */
+export function roomsAbove(doc: HouseDoc, levelId: Id): Vec2[][] {
+  const above = hasLevelAbove(doc, levelId) ? levelAbove(doc, levelId) : null
+  return above ? roomsFor(doc, above.id).map((room) => room.polygon) : []
 }
 
 /**

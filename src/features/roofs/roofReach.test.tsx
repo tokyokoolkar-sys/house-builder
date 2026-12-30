@@ -16,7 +16,7 @@ import { isMesh, mountScene, type Rig } from '../walls/testRig'
 import { CONE_MESSAGE } from './draft'
 import { useRoofDraft } from './roofDraft'
 import { pickRoof } from './roofHand'
-import { roofPlaces, roofTake, roofTakeAt } from './roofReach'
+import { roofPlaces, roofTake, roofTakeAt, UNDER_ROOMS } from './roofReach'
 import { RoofTool } from './RoofTool'
 import { toolChoices } from './toolChoices'
 
@@ -171,15 +171,33 @@ describe('a texture used last', () => {
   })
 })
 
-it('one room is what is asked for, also under the storey above, which the whole house leaves out', () => {
-  const doc = house()
-  doc.levels.push({ ...doc.levels[0], id: 'up' })
-  for (const [i, [ax, az, bx, bz]] of [[-4, -2, 0, -2], [0, -2, 0, 2], [0, 2, -4, 2], [-4, 2, -4, -2]].entries()) doc.walls[`up${i}`] = { ...doc.walls.n, id: `up${i}`, levelId: 'up', a: at(ax, az), b: at(bx, bz) }
-  const places = roofPlaces(doc, 'ground')
-  expect(roofTakeAt(places, at(-2, 0), null, 'house')).toBeNull()
-  expect(roofTakeAt(places, at(2, 0), null, 'house')).toMatch(/^house:/)
-  expect(roofTakeAt(places, at(-2, 0), null, 'room')).toMatch(/^room:/)
-  rig = { unmount: async () => {} } as Rig
+describe('under the storey above', () => {
+  /** With a room over the left one, up to `far` of its four metres. */
+  function under(far: number): HouseDoc {
+    const doc = house()
+    doc.levels.push({ ...doc.levels[0], id: 'up' })
+    for (const [i, [ax, az, bx, bz]] of [[-4, -2, far - 4, -2], [far - 4, -2, far - 4, 2], [far - 4, 2, -4, 2], [-4, 2, -4, -2]].entries()) doc.walls[`up${i}`] = { ...doc.walls.n, id: `up${i}`, levelId: 'up', a: at(ax, az), b: at(bx, bz) }
+    return doc
+  }
+
+  it('one room is refused with its reason where rooms stand over all of it, and the whole house leaves it out', async () => {
+    await start('room')
+    await act(async () => useHouse.getState().load(under(4)))
+    await click(LEFT)
+    expect([toasts(), roofs(), useRoofDraft.getState().nodes]).toEqual([[UNDER_ROOMS], [], []])
+    await click(RIGHT)
+    expect(roofs()).toHaveLength(1)
+    const places = roofPlaces(under(4), 'ground')
+    expect(roofTakeAt(places, at(-2, 0), null, 'house')).toBeNull()
+    expect(roofTakeAt(places, at(2, 0), null, 'house')).toMatch(/^house:/)
+  })
+
+  it('one room has its roof where they stand over a part of it', async () => {
+    await start('room')
+    await act(async () => useHouse.getState().load(under(3)))
+    await click(LEFT)
+    expect([toasts(), roofs().length]).toEqual([[], 1])
+  })
 })
 
 describe('a corner', () => {
