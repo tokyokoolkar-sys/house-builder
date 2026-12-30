@@ -306,6 +306,10 @@ function NextShapes({ made, before }: { made: MadeStreet; before: MadeStreet }) 
     return [...Object.values(made.houses).map((geometry) => ({ geometry, material: AS_HOUSES })), ...plants.map((geometry) => ({ geometry, material: PLANT_MATERIAL }))]
   }, [made, before])
   useSetUp(inside, true, () => showNext(made))
+  // Dropped, it never stands, and only what stands is let go of as it leaves (Street).
+  useLayoutEffect(() => () => {
+    if (useStanding.getState().standing?.made !== made) disposeStreet(made)
+  }, [made])
   return (
     <group ref={inside} visible={false}>
       {shapes.map(({ geometry, material }) => (

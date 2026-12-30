@@ -401,12 +401,14 @@ describe('StreetLayer', () => {
         await begin({ style: 'village', seed: 4 })
         const shapes = new Set<unknown>()
         let waited = 0
+        let gone = 0
         await untilThere(() => {
           const { next } = useStanding.getState()
           if (!next) return
           waited += 1
           // painted on the way: that is much of the work of a picture too
           expect(next.made.houses.solid.getAttribute('color')).toBeDefined()
+          if (waited === 1) next.made.houses.solid.addEventListener('dispose', () => (gone += 1))
           expect(drawn()).toEqual(old)
           met().forEach(({ geometry }) => shapes.add(geometry))
         })
@@ -414,6 +416,7 @@ describe('StreetLayer', () => {
         const plants = rig!.find(isDrawn).filter((o): o is Mesh => isMesh(o) && isTree(o)).map(({ geometry }) => geometry)
         expect(plants.filter((geometry) => !before.has(geometry)).length).toBeGreaterThan(5)
         expect(plants.filter((geometry) => !shapes.has(geometry))).toEqual([])
+        expect(gone).toBe(0)
         const { houses } = useStanding.getState().standing!.made
         expect(Object.values(houses).filter((geometry) => !shapes.has(geometry) || !geometry.boundingBox || !geometry.boundingSphere)).toEqual([])
         const made = looks()
@@ -428,8 +431,11 @@ describe('StreetLayer', () => {
         const old = drawn()
         await begin({ style: 'village', seed: 4 })
         for (let i = 0; i < 2000 && !useStanding.getState().next; i += 1) await rig!.frame()
-        expect(useStanding.getState().next).not.toBeNull()
+        const { made } = useStanding.getState().next!
+        let gone = 0
+        Object.values(made.houses).forEach((geometry) => geometry.addEventListener('dispose', () => (gone += 1)))
         await press()
+        expect(gone).toBe(Object.keys(made.houses).length)
         for (let i = 0; i < 20; i += 1) await rig!.frame()
         expect(drawn()).toEqual(stays ? old : [])
         expect(useStanding.getState().next).toBeNull()
