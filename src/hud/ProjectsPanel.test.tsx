@@ -54,9 +54,11 @@ describe('the Projects menu', () => {
     for (const action of ['Rename', 'Duplicate', 'Delete']) expect(markup).toContain(`aria-label="${action} Barn"`)
   })
 
-  it('cannot delete the last project', () => {
+  it('cannot delete the last project, and says so under the grey button', () => {
     useProjects.setState({ projects: [{ id: 'house', name: 'My house', key: 'house-builder:doc', changed: 0 }], openId: 'house' })
-    expect(html(<ProjectsPanel onClose={() => {}} />)).toMatch(/aria-label="Delete My house" title="The last project cannot be deleted" disabled/)
+    const markup = html(<ProjectsPanel onClose={() => {}} />)
+    expect(markup).toMatch(/aria-label="Delete My house" disabled/)
+    expect(markup).toContain('<p class="top-why">The last project cannot be deleted</p>')
   })
 
   it('asks a delete by name, and says when each was changed', () => {

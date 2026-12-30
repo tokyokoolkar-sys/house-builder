@@ -2,10 +2,11 @@
 // frame loop: reading a size there would have the browser lay the page out again every frame.
 
 import { SIDE_GAP, type ScreenRect } from './barPlace'
+import { freePlace } from './freePlace'
 import type { ScreenPoint } from './panelPlace'
 
 /** What of the page the bar goes by; the whole overlay is the window. v57: the old card, the texture panel, the top bar's open panel and what opens out of the bar are only in the way of the numbers. */
-type Part = 'hud' | 'top' | 'levels' | 'tools' | 'strip' | 'more' | 'wide' | 'bar' | 'card' | 'textures' | 'brief' | 'menu' | 'pop'
+type Part = 'hud' | 'top' | 'levels' | 'tools' | 'strip' | 'more' | 'wide' | 'bar' | 'card' | 'textures' | 'brief' | 'menu' | 'pop' | 'messages'
 
 export interface BarLayout {
   bar: { width: number; height: number }
@@ -24,9 +25,11 @@ export interface BarLayout {
   panels: ScreenRect[]
   /** the list or picker that is open, from the bar's corner */
   pop: ScreenRect | null
+  /** where the messages stand; null while there is none */
+  message: ScreenRect | null
 }
 
-export const layout: BarLayout = { bar: { width: 0, height: 0 }, view: { width: 0, height: 0 }, left: 0, right: 0, corner: null, ceiling: 0, floor: 0, panels: [], pop: null }
+export const layout: BarLayout = { bar: { width: 0, height: 0 }, view: { width: 0, height: 0 }, left: 0, right: 0, corner: null, ceiling: 0, floor: 0, panels: [], pop: null, message: null }
 
 /** between things that stand over one another */
 const GAP = 12
@@ -35,6 +38,10 @@ const elements = new Map<Part, HTMLElement>()
 let observer: ResizeObserver | null = null
 let docked = false
 let barAt: { x: number; y: number } | null = null
+/** how far down the top bar's open panel may reach, for a message to have room under it; null: as far as there is room */
+let menuEnd: number | null = null
+/** the strip is behind the top bar's open panel, and out of sight for as long */
+let stripUnder = false
 
 const right = (element: HTMLElement | undefined) => (element ? element.offsetLeft + element.offsetWidth : 0)
 
@@ -57,6 +64,63 @@ function rectIn(element: HTMLElement, corner: HTMLElement): ScreenRect {
   return { left, top, right: left + element.offsetWidth, bottom: top + element.offsetHeight }
 }
 
+const overlap = (a: ScreenRect, b: ScreenRect) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom
+
+/** how wide a message may be, the widest it finds room for: narrower it goes on in more lines */
+const MESSAGE_WIDTHS = [null, 480, 340, 240]
+/** the top bar's panel is never cut shorter than this for one */
+const LEAST_MENU = 160
+
+/**
+ * The messages stand in the middle over the strip, or where the nearest free place is, so that they never lie on words. With no free
+ * place at all the top bar's open panel ends higher, for as long as they are there.
+ */
+function placeMessages(hud: HTMLElement): void {
+  const box = elements.get('messages')
+  const menu = elements.get('menu')
+  layout.message = null
+  if (!box?.childElementCount || !menu) setMenuEnd(hud, null)
+  if (!box?.childElementCount) return
+  const { width, height } = layout.view
+  const floor = stripUnder ? (elements.get('tools')?.offsetTop ?? height) : layout.floor
+  const view = { left: SIDE_GAP, top: SIDE_GAP, right: width - SIDE_GAP, bottom: height - SIDE_GAP }
+  const find = (): ScreenRect | null => {
+    for (const most of MESSAGE_WIDTHS) {
+      box.style.maxWidth = most === null ? '' : `${most}px`
+      const size = { width: box.offsetWidth, height: box.offsetHeight }
+      const free = freePlace({ at: { x: width / 2, y: floor - GAP - size.height / 2 }, size, blocks: inTheWay(), view, gap: GAP })
+      if (free) return free
+    }
+    box.style.maxWidth = ''
+    return null
+  }
+  let free = find()
+  if (!free && menu) {
+    setMenuEnd(hud, Math.max(rectIn(menu, hud).top + LEAST_MENU, floor - 2 * GAP - box.offsetHeight))
+    layout.panels = panelsIn(hud)
+    free = find()
+  }
+  if (!free) return void (box.style.left = box.style.bottom = box.style.translate = '')
+  box.style.translate = 'none'
+  box.style.left = `${free.left}px`
+  box.style.bottom = `${height - free.bottom}px`
+  layout.message = free
+}
+
+function setMenuEnd(hud: HTMLElement, next: number | null): void {
+  if (next === menuEnd) return
+  menuEnd = next
+  if (next === null) hud.style.removeProperty('--menu-end')
+  else hud.style.setProperty('--menu-end', `${next}px`)
+}
+
+const panelsIn = (hud: HTMLElement): ScreenRect[] =>
+  PANELS.flatMap((part) => {
+    const element = elements.get(part)
+    if (!element || (part === 'strip' && stripUnder)) return []
+    return part === 'strip' || part === 'tools' ? shiftedIn(element, hud) : rectIn(element, hud)
+  })
+
 function measure(): void {
   const hud = elements.get('hud')
   if (!hud) return
@@ -70,27 +134,36 @@ function measure(): void {
   const brief = elements.get('brief')
   layout.corner = brief ? { left: brief.offsetLeft, bottom: brief.offsetTop + brief.offsetHeight } : null
   layout.bar = { width: bar?.offsetWidth ?? 0, height: bar?.offsetHeight ?? 0 }
-  layout.panels = PANELS.flatMap((part) => {
-    const element = elements.get(part)
-    if (!element) return []
-    return part === 'strip' || part === 'tools' ? shiftedIn(element, hud) : rectIn(element, hud)
-  })
+  const menu = elements.get('menu')
+  // One that ends higher for a message is over the strip as before, or the two would take turns.
+  if (!menu || !strip) stripUnder = false
+  else if (menuEnd === null) stripUnder = overlap(rectIn(menu, hud), shiftedIn(strip, hud))
+  hud.toggleAttribute('data-strip-under', stripUnder)
+  layout.panels = panelsIn(hud)
   const pop = elements.get('pop')
   layout.pop = pop && bar ? rectIn(pop, bar) : null
   if (!bar) barAt = null
   // What else stands in the middle at the bottom stands over these: the toasts, and More in a window with no room beside them.
   const over = height - layout.floor + GAP + (docked ? layout.bar.height + GAP : 0)
   hud.style.setProperty('--above-bar', `${over}px`)
+  // More ends under the storeys, however many there are; the open card of one stands beside them.
+  const stack = elements.get('levels')
+  if (stack) hud.style.setProperty('--under-levels', `${stack.offsetTop + ((stack.firstElementChild as HTMLElement | null)?.offsetHeight ?? 0) + GAP}px`)
   // Where the bar does not fit in one row beside More it goes on in a second (bar.css).
   hud.style.setProperty('--bar-room', `${layout.right - layout.left - 2 * SIDE_GAP}px`)
+  placeMessages(hud)
 }
+
+/** There are other messages than before. */
+export const messagesChanged = (): void => measure()
 
 /** The ref of one of the parts: from then on its size, and that it is there, count. */
 export const measured = (part: Part) => (element: HTMLElement | null) => {
   if (!element) return
   observer ??= new ResizeObserver(measure)
   elements.set(part, element)
-  observer.observe(element)
+  // The messages are given their width here: watched, each time would call the next. Toasts says when there are others.
+  if (part !== 'messages') observer.observe(element)
   measure()
   return () => {
     observer?.unobserve(element)

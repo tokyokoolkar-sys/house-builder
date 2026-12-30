@@ -1,6 +1,5 @@
 // The measure tool (SPEC v14 rule 12): click a point, click a second, and a line runs between them with its length.
 // Mounted only while the tool is active; nothing is selected, changed or saved.
-import { Html } from '@react-three/drei'
 import { Line } from '../../scene/lines/Line'
 import { useThree } from '@react-three/fiber'
 import { useEffect, useRef, useState } from 'react'
@@ -10,9 +9,10 @@ import { useActiveLevel } from '../../core/levels'
 import { useToolKey } from '../../core/toolKeys'
 import type { Vec2 } from '../../core/types'
 import { useGroundPointer } from '../../scene/groundPointer'
+import { SceneLabel } from '../../scene/SceneLabel'
 import { clearSnapMark, useSnapRadius } from '../snapping'
 import { landOn } from '../walls/landing'
-import { LABEL_LIFT, labelStyle } from '../walls/label'
+import { LABEL_LIFT } from '../walls/label'
 import { measureLabel } from './measure'
 import { useMeasureStore, type MeasurePoint } from './measureStore'
 import { clickSlop, tapAllowed } from '../../core/pointer'
@@ -131,14 +131,7 @@ export function MeasureTool() {
       {a && to ? (
         <>
           <Line points={[toTuple(a), toTuple(to)]} color={COLOR_POP} lineWidth={2} depthTest={false} renderOrder={2} raycast={noRaycast} />
-          <Html
-            position={[(a.x + to.x) / 2, (a.y + to.y) / 2 + LABEL_LIFT, (a.z + to.z) / 2]}
-            center
-            zIndexRange={[0, 0]}
-            style={labelStyle}
-          >
-            {measureLabel(a, to)}
-          </Html>
+          <SceneLabel at={[(a.x + to.x) / 2, (a.y + to.y) / 2 + LABEL_LIFT, (a.z + to.z) / 2]}>{measureLabel(a, to)}</SceneLabel>
         </>
       ) : null}
     </group>

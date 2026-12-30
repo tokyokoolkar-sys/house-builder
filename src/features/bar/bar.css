@@ -224,9 +224,26 @@
   background: var(--sage);
 }
 
-.hud :is(.bar-more, .bar-wide, .bar-pop) {
-  scrollbar-width: thin;
-  scrollbar-color: var(--ink-soft) transparent;
+/* The browser's own bar is white, and it and its arrows stand in the round corners: this one has none, and ends before them. */
+.hud :is(.bar-more, .bar-wide, .bar-pop, .top-panel, .level-card)::-webkit-scrollbar {
+  width: 12px;
+}
+
+.hud :is(.bar-more, .bar-wide, .bar-pop, .top-panel, .level-card)::-webkit-scrollbar-track {
+  margin-block: 14px;
+}
+
+.hud :is(.bar-more, .bar-wide, .bar-pop, .top-panel, .level-card)::-webkit-scrollbar-thumb {
+  border: 3px solid transparent;
+  border-radius: 6px;
+  background: var(--ink-soft) padding-box;
+}
+
+@supports not selector(::-webkit-scrollbar) {
+  .hud :is(.bar-more, .bar-wide, .bar-pop, .top-panel, .level-card) {
+    scrollbar-width: thin;
+    scrollbar-color: var(--ink-soft) transparent;
+  }
 }
 
 /* More stands where the card of anything else stands, and over the row of tools where that would run into it. */
@@ -253,7 +270,7 @@
 @media (max-width: 1679.98px) {
   .hud .bar-more {
     bottom: var(--above-toolbar);
-    max-height: calc(100% - var(--above-toolbar) - 190px);
+    max-height: calc(100% - var(--above-toolbar) - var(--under-levels, 190px));
   }
 }
 
@@ -354,8 +371,8 @@
   box-shadow: 0 0 0 8px var(--cream);
 }
 
-/* Beside More's scroll bar there is no room for eight. */
-.bar-more .finish-chips {
+/* Beside a scroll bar there is no room for eight. */
+:is(.bar-more, .level-card) .finish-chips {
   grid-template-columns: repeat(auto-fill, 40px);
 }
 
@@ -523,7 +540,7 @@
   min-width: min(480px, calc(100% - 2 * var(--edge)));
 }
 
-.strip:has(#strip-says:not(:empty)):has(.strip-buttons) {
+.strip:has(#strip-says:not(:empty)):has(.strip-buttons, .strip-remove) {
   min-width: min(760px, calc(100% - 2 * var(--edge)));
 }
 
@@ -555,6 +572,19 @@
   font-size: 14px;
   line-height: 1.3;
   color: var(--ink-soft);
+}
+
+/* The name a person gave gives way, not what the strip says. */
+.strip-head:has(.strip-remove) p {
+  min-width: 45%;
+}
+
+.hud .strip-remove {
+  min-width: 72px;
+}
+
+.strip-head:has(.strip-remove) :is(.bar-button, .strip-close) {
+  flex: none;
 }
 
 /* The names it jumps to, and how much one click takes: they may go on to a line of their own. */

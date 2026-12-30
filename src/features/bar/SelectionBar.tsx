@@ -42,15 +42,18 @@ function IconButton({ label, keys, pressed, never, disabled = never !== undefine
   )
 }
 
+/** why that button is grey, which the line under the bar says */
+const NOTHING = 'Nothing to put back'
+
 /** Of one that other things make, or several: what was set on them goes. */
 function PutBack({ thing, deletes: { says, any, run } }: { thing: BarThing; deletes: NonNullable<ThingRecord['deletes']> }) {
   const some = useHouse((s) => everyOf(thing).some((id) => any(s.doc, id)))
-  return <DeleteButton says={says} disabled={!some} onClick={() => run(everyOf(thing))} />
+  return <DeleteButton says={says} never={some ? undefined : NOTHING} onClick={() => run(everyOf(thing))} />
 }
 
-function DeleteButton({ says = 'Delete', disabled, onClick }: { says?: string; disabled?: boolean; onClick: () => void }) {
+function DeleteButton({ says = 'Delete', never, onClick }: { says?: string; never?: string; onClick: () => void }) {
   return (
-    <IconButton label={says} keys="Del" disabled={disabled} onClick={onClick}>
+    <IconButton label={says} keys="Del" never={never} onClick={onClick}>
       <Icon>
         <path d="M4 6.5h16M9.5 6.5V4h5v2.5M18 6.5l-.9 13.5H6.9L6 6.5M10 10.5v6M14 10.5v6" />
       </Icon>
@@ -182,10 +185,13 @@ function Line({ thing }: { thing: BarThing }) {
   const editing = useEditing()
   const said = useEditButton(thing)?.lit === true
   const placing = usePlacing((s) => s.placing !== null)
+  const { deletes } = thingRecord(thing.kind)!
+  const nothing = useHouse((s) => deletes !== undefined && !everyOf(thing).some((id) => deletes.any(s.doc, id)))
   return (
     <div className="bar-line">
       {/* A lit button above says it already (SPEC v57 rule 5). */}
       {editing && !said ? <p>Edit mode · Tab to leave</p> : null}
+      {nothing ? <p>{NOTHING}</p> : null}
       <Problems thing={thing} />
       {/* A copy being placed is given up here by a finger, as Esc does. */}
       {placing ? (

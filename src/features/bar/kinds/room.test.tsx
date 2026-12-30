@@ -37,9 +37,12 @@ describe('a room in the bar', () => {
 
   it('puts its colours back, which is greyed while there are none of its own', () => {
     expect(putBack()).toContain('disabled')
+    // Why, in words under the bar: a tooltip does not open on a grey button.
+    expect(bar()).toContain('<p>Nothing to put back</p>')
     setPartColor(coloursOf(doc(), barThing()!, {})[0].part, 'forest')
     expect(Object.keys(doc().rooms)).toEqual(['x'])
     expect(putBack()).not.toContain('disabled')
+    expect(bar()).not.toContain('Nothing to put back')
     room.thing!.deletes!.run(['x'])
     expect(doc().rooms).toEqual({})
     expect(useHouse.getState().past.map(({ label }) => label).at(-1)).toBe('Reset room')

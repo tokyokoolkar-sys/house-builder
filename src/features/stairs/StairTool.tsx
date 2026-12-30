@@ -1,7 +1,6 @@
 // The stair tool (SPEC v55 rules 21 to 24): a whole stair stands under the pointer as a click would leave it. Press where it
 // starts and drag the way it climbs, or only press: letting go places it, and the hand is empty again. With Shift held the
 // tool stays for the next one. Mounted only while the tool is active, and afresh on every level.
-import { Html } from '@react-three/drei'
 import { useFrame } from '@react-three/fiber'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { bottomOf, stairRise, useActiveLevel } from '../../core/levels'
@@ -12,8 +11,8 @@ import { useToolKey } from '../../core/toolKeys'
 import type { HouseDoc, Id, Stair, Vec2 } from '../../core/types'
 import { useUI } from '../../core/ui'
 import { useGroundPointer } from '../../scene/groundPointer'
+import { SceneLabel } from '../../scene/SceneLabel'
 import { useSnapRadius } from '../snapping'
-import { labelStyle } from '../walls/label'
 import { openSides } from './openSides'
 import { pastClickSlop } from './stairDrag'
 import { StairParts } from './StairMeshes'
@@ -181,10 +180,9 @@ function StairGhost({ stair, problem, point, base }: Ghost & { base: number }) {
     <>
       <StairParts stair={stair} open={open} height={stairRise(doc, stair)} base={base + bottomOf(stair)} look={problem ? 'invalid' : 'ghost'} />
       {problem ? (
-        // Beside the pointer, clear of it; zIndexRange keeps it under the HUD.
-        <Html position={[point.x, base, point.z]} zIndexRange={[0, 0]} style={{ ...labelStyle, margin: '16px 0 0 18px' }}>
+        <SceneLabel at={[point.x, base, point.z]} beside>
           {problem}
-        </Html>
+        </SceneLabel>
       ) : null}
     </>
   )

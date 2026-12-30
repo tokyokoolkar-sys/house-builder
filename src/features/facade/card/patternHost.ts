@@ -25,7 +25,7 @@ export const sameHost = (a: PatternHost | null, b: PatternHost | null): boolean 
  * The preset groups the host's picker offers: every group for a wall; for a screen the patterns only (SPEC v36 rule 14):
  * the old kinds hang their members off a wall.
  */
-export const hostPresetGroups = (host: PatternHost): readonly PresetGroup[] => (host.kind === 'wall' ? PRESET_GROUPS : PRESET_GROUPS.filter((group) => group !== 'Old'))
+export const hostPresetGroups = (host: PatternHost): readonly PresetGroup[] => (host.kind === 'wall' ? PRESET_GROUPS : PRESET_GROUPS.filter((group) => group !== 'Simple'))
 
 /** Whether the host's picker offers "None": a wall side may have no layer; a screen is its pattern. */
 export const hostTakesNone = (host: PatternHost): boolean => host.kind === 'wall'

@@ -1,5 +1,4 @@
 // The wall and room tools: press, drag, release.
-import { Html } from '@react-three/drei'
 import { useFrame } from '@react-three/fiber'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { Mesh } from 'three'
@@ -12,6 +11,7 @@ import { useToolKey } from '../../core/toolKeys'
 import type { Opening, Vec2, WallFinish } from '../../core/types'
 import { useUI } from '../../core/ui'
 import { useGroundPointer } from '../../scene/groundPointer'
+import { SceneLabel } from '../../scene/SceneLabel'
 import { LOW_WALL_HEIGHT } from '../bar/partPictures'
 import { surfaceMaterial } from '../finishes/materials'
 import { SizeBox } from '../sizes/SizeBox'
@@ -21,7 +21,7 @@ import { clearSnapMark, useSnapMark, useSnapRadius } from '../snapping'
 import { dragEnd, freeEndAt, ghostLabel, layOut, sizedDrag, wallTurnAt, type DrawKind } from './drawing'
 import { landOn } from './landing'
 import { insertWalls, newWall, type Segment, type WallHow } from './graph'
-import { LABEL_LIFT, labelStyle } from './label'
+import { LABEL_LIFT } from './label'
 import { samePoint } from './planar'
 import { drawnFields } from './thickness'
 import { useWallSettings } from './wallSettings'
@@ -105,16 +105,10 @@ function Ghost({ kind, start, end, turn, segments }: Drag & { kind: DrawKind; tu
           />
         </group>
       ))}
-      {/* zIndexRange keeps the label under the HUD. */}
-      <Html
-        position={[(start.x + end.x) / 2, top + LABEL_LIFT, (start.z + end.z) / 2]}
-        center
-        zIndexRange={[0, 0]}
-        style={labelStyle}
-      >
+      <SceneLabel at={[(start.x + end.x) / 2, top + LABEL_LIFT, (start.z + end.z) / 2]}>
         {ghostLabel(kind, start, end, turn)}
         {refused === null ? null : <div>{refused}</div>}
-      </Html>
+      </SceneLabel>
       {/* The typed size, by the end the ghost shows (SPEC v14 rule 11). */}
       <SizeBox at={end} y={top} />
     </group>
@@ -294,9 +288,7 @@ export function DrawTool({ kind }: { kind: DrawKind }) {
       </mesh>
       {shown && laid ? <Ghost kind={kind} {...shown} turn={turn} segments={laid} /> : null}
       {shown && !laid ? (
-        <Html position={[shown.end.x, base + LABEL_LIFT, shown.end.z]} center zIndexRange={[0, 0]} style={labelStyle}>
-          {TOO_SHARP}
-        </Html>
+        <SceneLabel at={[shown.end.x, base + LABEL_LIFT, shown.end.z]}>{TOO_SHARP}</SceneLabel>
       ) : null}
     </>
   )

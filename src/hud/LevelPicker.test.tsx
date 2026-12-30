@@ -69,6 +69,18 @@ describe('the level card', () => {
   })
 })
 
+it('what is grey says why under it: a fifth storey, and the ground, which stays', () => {
+  const built = emptyDoc()
+  built.levels.push({ id: 'l1', height: 2.7 })
+  useHouse.getState().load(built)
+  useLevelCard.setState({ open: { panel: 'card', levelId: 'ground' } })
+  const why = () => [...html(<LevelPicker />).matchAll(/<p class="level-why">([^<]*)</g)].map(([, text]) => text)
+  expect(why()).toEqual(['The ground stays'])
+  built.levels.push({ id: 'l2', height: 2.7 }, { id: 'l3', height: 2.7 })
+  useHouse.getState().load(structuredClone(built))
+  expect(why()).toEqual(['4 at most', 'A house has at most 4 storeys', 'The ground stays'])
+})
+
 describe('the card: "Add storey above" and the locked count', () => {
   it('is enabled between two levels that have room', () => {
     const built = emptyDoc()

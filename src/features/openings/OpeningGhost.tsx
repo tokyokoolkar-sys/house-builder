@@ -11,7 +11,9 @@ import { useHouse } from '../../core/store'
 import type { GlassUnit, Opening } from '../../core/types'
 import { useUI } from '../../core/ui'
 import { shadersFor, whenAhead } from '../../scene/gi/shapesAhead'
+import { SceneLabel } from '../../scene/SceneLabel'
 import { bendsWithWall, openingPlacement } from '../walls'
+import { LABEL_LIFT } from '../walls/label'
 import { useOpeningGhost } from './ghostStore'
 import { surfaceMaterial } from '../finishes/materials'
 import { bentParts, type BentPart } from './bentOpening'
@@ -168,11 +170,16 @@ function Ghost({ opening, ignoreId, unit, cut = false, corners }: Shown & { corn
   // v13: the sill counts from the wall's bottom, which may stand on a platform.
   const base = levelBase(doc, wall.levelId) + bottomOf(wall)
   const { center, rotationY } = openingPlacement(wall, offset, width)
+  const problem = specProblem(doc, wall.id, opening, offset, ignoreId)
   return (
-    <group name="opening-ghost" position={line ? [0, base, 0] : [center.x, base, center.z]} rotation-y={line ? 0 : rotationY}>
-      <group position={[0, centreHeight(spec), 0]}>
-        <GhostMeshes as={JSON.stringify(of)} line={line} offset={line ? offset : 0} valid={specProblem(doc, wall.id, opening, offset, ignoreId) === null} />
+    <>
+      <group name="opening-ghost" position={line ? [0, base, 0] : [center.x, base, center.z]} rotation-y={line ? 0 : rotationY}>
+        <group position={[0, centreHeight(spec), 0]}>
+          <GhostMeshes as={JSON.stringify(of)} line={line} offset={line ? offset : 0} valid={problem === null} />
+        </group>
       </group>
-    </group>
+      {/* v57: red says that it cannot stand there, and this why, as a wall that waits does. */}
+      {problem ? <SceneLabel at={[center.x, base + spec.sill + spec.height + LABEL_LIFT, center.z]}>{problem}</SceneLabel> : null}
+    </>
   )
 }

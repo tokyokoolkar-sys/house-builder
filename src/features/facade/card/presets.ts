@@ -65,8 +65,8 @@ const SHEET = FACADE_PATTERN.partSize.min
 /** the face's wave both Wave rules follow */
 const WAVE = { kind: 'wave', direction: 25, length: 6, phase: 0 } as const
 
-export type PresetGroup = 'Old' | 'Brick' | 'Shade' | 'Relief'
-export const PRESET_GROUPS: readonly PresetGroup[] = ['Old', 'Brick', 'Shade', 'Relief']
+export type PresetGroup = 'Simple' | 'Brick' | 'Shade' | 'Relief'
+export const PRESET_GROUPS: readonly PresetGroup[] = ['Simple', 'Brick', 'Shade', 'Relief']
 
 type OldKind = Exclude<FacadeKind, 'pattern'>
 /** A picker entry: one of today's kinds, or a pattern made new each time it is picked. */
@@ -75,10 +75,10 @@ export type Preset = { name: string; group: PresetGroup; old: OldKind } | { name
 const made = (name: string, group: PresetGroup, make: (name: string) => Facade): Preset => ({ name, group, make: () => make(name) })
 
 export const PRESETS: readonly Preset[] = [
-  { name: 'Louvres ↕', group: 'Old', old: 'louvreV' },
-  { name: 'Louvres ↔', group: 'Old', old: 'louvreH' },
-  { name: 'Screen', group: 'Old', old: 'screen' },
-  { name: 'Boards', group: 'Old', old: 'boards' },
+  { name: 'Louvres ↕', group: 'Simple', old: 'louvreV' },
+  { name: 'Louvres ↔', group: 'Simple', old: 'louvreH' },
+  { name: 'Screen', group: 'Simple', old: 'screen' },
+  { name: 'Boards', group: 'Simple', old: 'boards' },
   made('Sawtooth', 'Brick', (name) => layer(name, 0, pattern([0.16, 0.075, 0.12], [part('box', BRICK, M.brick, { z: 0.04, yaw: 45 })], { rowOffset: 0.5 }))),
   made('Wave', 'Brick', (name) =>
     layer(
