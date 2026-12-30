@@ -297,6 +297,36 @@ describe('placing with snaps and turns (SPEC v18 rule 7)', () => {
     expect(pieces()).toEqual([ghost, next])
   })
 
+  it('of a sort that was made deeper by hand the next stands with that back at the wall, not in it (SPEC v57 rule 9)', async () => {
+    await load(docWith({ w: [-5, 0, 5, 0] }))
+    const stand = async () => {
+      pickFurniture('wardrobe')
+      await send('Move', [0, 0.5])
+      const { at, depth } = useFurnitureGhost.getState().ghost!
+      return { depth, back: at.z - depth / 2 }
+    }
+    const first = await stand()
+    useFurnitureTool.setState({ used: { wardrobe: { depth: first.depth + 0.3 } } })
+    await send('Move', [0, 1.5])
+    const next = await stand()
+    expect(next.depth).toBeCloseTo(first.depth + 0.3, 9)
+    expect(next.back).toBeCloseTo(first.back, 6)
+  })
+
+  it('one just placed is in the way of no other on another storey', async () => {
+    const doc = emptyDoc()
+    doc.levels.push({ id: 'up', height: 3 })
+    await load(doc)
+    pickFurniture('wc')
+    // Straight under the eye, so that it is the same place upstairs.
+    await click([0, 0])
+    await click([0, 0])
+    expect(pieces()).toHaveLength(1)
+    await act(async () => useUI.setState({ activeLevelId: 'up' }))
+    await click([0, 0])
+    expect(pieces().map(({ levelId }) => levelId)).toEqual(['ground', 'up'])
+  })
+
   it('no ghost once the kind is put down', async () => {
     pickFurniture('wc')
     await send('Move', [1, 1])

@@ -33,9 +33,9 @@ let justPlaced: Id | null = null
 /** how near its middle counts as at it, metres, however large or small it is */
 const [AT_LEAST, AT_MOST] = [0.15, 0.5]
 /** Whether a piece there would stand in the one just placed; once it would not, that one is as any other. */
-function atPlaced({ at }: Furniture): boolean {
+function atPlaced({ at, levelId }: Furniture): boolean {
   const placed = justPlaced === null ? undefined : useHouse.getState().doc.furniture[justPlaced]
-  if (placed && Math.hypot(at.x - placed.at.x, at.z - placed.at.z) < Math.max(AT_LEAST, Math.min(AT_MOST, placed.width / 2, placed.depth / 2))) return true
+  if (placed && placed.levelId === levelId && Math.hypot(at.x - placed.at.x, at.z - placed.at.z) < Math.max(AT_LEAST, Math.min(AT_MOST, placed.width / 2, placed.depth / 2))) return true
   justPlaced = null
   return false
 }
@@ -49,9 +49,11 @@ function ghostAt(point: Vec2) {
   if (!kind) return null
   const levelId = currentLevel().id
   const { doc } = useHouse.getState()
-  const { placed, memory } = snapWithTurn(doc, levelId, kind, clampToLot(doc, point), free, snap, undefined, undefined, useFurnitureGhost.getState().ghost?.rotationDeg)
+  // As large as it will be, which is not always as its kind comes.
+  const piece = pieceToPlace(doc, kind, clampToLot(doc, point), levelId, free, nextId)
+  const { placed, memory } = snapWithTurn(doc, levelId, kind, piece.at, free, snap, undefined, piece, useFurnitureGhost.getState().ghost?.rotationDeg)
   snap = memory
-  return pieceToPlace(doc, kind, clampToLot(doc, placed.at), levelId, placed.rotationDeg, nextId)
+  return { ...piece, at: clampToLot(doc, placed.at), rotationDeg: placed.rotationDeg }
 }
 
 function showGhost(point: Vec2 | null): void {

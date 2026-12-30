@@ -6,6 +6,7 @@ import type { FloorShape, Railing } from '../../core/types'
 import { useUI } from '../../core/ui'
 import { newRoof } from '../roofs/room'
 import { addFreeEdgeRailings, editRailing, finishRailing, setRailingLook } from './railingEdit'
+import type { RailingLook } from './railingLook'
 import { FIRST_RAILING, useRailingSettings } from './railingSettings'
 
 const square = [{ x: 0, z: 0 }, { x: 4, z: 0 }, { x: 4, z: 4 }, { x: 0, z: 4 }]
@@ -56,15 +57,27 @@ describe('railing commits', () => {
     expect(added).toMatchObject({ levelId: GROUND_LEVEL_ID, kind: 'bars', height: 1 })
   })
 
-  it('lays next what a railing was changed to: its height, its look (SPEC v55 rule 49)', () => {
+  it('lays next the picture in the hand, as high as a railing was made by hand (SPEC v57 rule 9)', () => {
     useRailingSettings.setState({ look: 'glass', height: 1 })
     editRailing('r', { height: 1.23 })
-    expect(useRailingSettings.getState()).toEqual({ look: 'plain-bars', height: 1.23 })
-    finishRailing([{ x: 8, z: 0 }, { x: 9, z: 0 }])
-    expect(Object.values(useHouse.getState().doc.railings).at(-1)).toMatchObject({ kind: 'bars', height: 1.23 })
     setRailingLook('r', 'steelWood')
-    finishRailing([{ x: 8, z: 1 }, { x: 9, z: 1 }])
-    expect(Object.values(useHouse.getState().doc.railings).at(-1)).toMatchObject({ style: 'steelWood', height: 1.23 })
+    expect(useRailingSettings.getState()).toEqual({ look: 'glass', height: 1.23 })
+    finishRailing([{ x: 8, z: 0 }, { x: 9, z: 0 }])
+    expect(Object.values(useHouse.getState().doc.railings).at(-1)).toMatchObject({ style: 'glass', height: 1.23 })
+  })
+
+  it('a railing, a fence and a screen each say nothing of how high the others are', () => {
+    const next = (look: RailingLook) => {
+      setRailingLook('r', look)
+      editRailing('r', { height: 1.3 })
+      return useRailingSettings.getState().height
+    }
+    useRailingSettings.setState({ look: 'glass', height: 1 })
+    expect([next('plain-picket'), next('plain-screen'), next('classic')]).toEqual([1, 1, 1.3])
+    useRailingSettings.setState({ look: 'plain-wire', height: 1 })
+    expect([next('glass'), next('plain-screen'), next('plain-picket')]).toEqual([1, 1, 1.3])
+    useRailingSettings.setState({ look: 'plain-screen', height: 2.4 })
+    expect([next('glass'), next('plain-picket'), next('plain-screen')]).toEqual([2.4, 2.4, 1.3])
   })
 
   it('lays nothing after one that follows another part, whose height is not its own', () => {

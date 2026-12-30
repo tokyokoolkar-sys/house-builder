@@ -36,7 +36,7 @@ function FileRow({ onClose }: { onClose: () => void }) {
     // Cleared so that picking the same file again fires another change.
     event.target.value = ''
     if (!file) return
-    void importFile(file).then(startOnEmptyLot)
+    void importFile(file).then((opened) => opened && startOnEmptyLot())
     onClose()
   }
   return (

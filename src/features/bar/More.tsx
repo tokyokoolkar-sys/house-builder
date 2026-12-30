@@ -1,11 +1,11 @@
-// v55 (SPEC v55 rule 45): More: what is neither on the thing nor in the bar, on one page where the card of anything else stands.
+// v55 (SPEC v55 rule 45): More: what is neither on the thing nor in the bar, on one page.
 import { useEffect, useLayoutEffect, useRef } from 'react'
 import { useHouse } from '../../core/store'
-import { CardRow } from '../../hud/CardRow'
 import { measured } from './barLayout'
 import { setMore, useBar } from './barStore'
 import { Followers, Follows } from './FollowMore'
 import { nameOfThing, thisThing, useBarThing, type BarThing } from './barThing'
+import { Keep } from './Keep'
 import { thingRecord } from './kinds'
 import { useLeaving } from './leaving'
 import { useStillRows } from './stillRows'
@@ -42,7 +42,7 @@ function Card({ thing }: { thing: BarThing }) {
       <Follows thing={thing} />
       {Own ? <Own id={thing.id} ids={thing.ids} /> : null}
       <Followers thing={thing} />
-      {held ? null : <CardRow keepOnly />}
+      {held ? null : <Keep />}
     </section>
   )
 }

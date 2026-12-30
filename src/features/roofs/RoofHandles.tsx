@@ -178,8 +178,6 @@ interface RoofArrowProps {
   apply: (from: RoofShape, value: number) => RoofShape | string
   /** the value a pull of `along` metres asks for, from the roof as the drag began; left out: start + along */
   valueAt?: (along: number, start: number, from: RoofShape) => number
-  /** the arrow was pulled */
-  onUse?: () => void
   /** how far clear of its place it is drawn, on screen; left out, HANDLE_GAP_PX. A pitch ball sits on its slope: 0 */
   gapPx?: number
   /** v57: how its number differs from its value */
@@ -201,7 +199,7 @@ interface OfEach {
  * One arrow of the roof, started clear of the roof: previews through the roof draft while held, one commit on release. Of several, all
  * that have its value go by as much, and a typed one is given to each.
  */
-export function RoofArrow({ roof, name, shape, crowd, rank, spec, value, rule, format, label, apply, valueAt, onUse, gapPx = HANDLE_GAP_PX, number, others = [], of }: RoofArrowProps) {
+export function RoofArrow({ roof, name, shape, crowd, rank, spec, value, rule, format, label, apply, valueAt, gapPx = HANDLE_GAP_PX, number, others = [], of }: RoofArrowProps) {
   const handle = `arrow:${name}`
   // The roof as the drag began: the draft's source while one is held, else the roof itself.
   const began = (): RoofShape => {
@@ -238,7 +236,6 @@ export function RoofArrow({ roof, name, shape, crowd, rank, spec, value, rule, f
       valueAt={valueAt && ((along, start) => valueAt(along, start, began()))}
       onDrag={(next) => {
         const from = began()
-        onUse?.()
         const result = apply(from, next)
         // Refused: the draft stays where it was, and the arrow walks back to the last value that was not.
         if (typeof result === 'string') return result
@@ -290,8 +287,6 @@ const slope = (kind: PitchKind): OfEach => ({
 function RoofArrows({ roof, shown, base, linked, others }: { roof: RoofShape; shown: RoofShape; base: number; linked: Linked; others: readonly RoofShape[] }) {
   const baseOfDoc = (from: RoofShape) => baseOf(from, useHouse.getState().doc)
   const field = (key: FieldKey, edge = 0) => (from: RoofShape, value: number) => withField(from, key, value, edge)
-  /** the card's Overhang follows the edge whose arrow was used last */
-  const remember = (edge: number) => () => useRoofDraft.getState().setSelectedEdge(roof.id, edge)
   const crowd = useHandleCrowd()
   const arrows: React.ReactNode[] = []
   // What holds up each edge: the eaves, and so the side arrows and wedges on them, sit out from its face. A flat roof's
@@ -329,7 +324,6 @@ function RoofArrows({ roof, shown, base, linked, others }: { roof: RoofShape; sh
           number={sideNumber(across[i], roof.nodes.length, doc)}
           label="Resize roof"
           apply={(from, pull) => pulledRoof(from, i, pull, useHouse.getState().doc)}
-          onUse={remember(i)}
         />,
       )
     })
@@ -377,7 +371,6 @@ function RoofArrows({ roof, shown, base, linked, others }: { roof: RoofShape; sh
         number={{ word: 'Overhang' }}
         label="Change roof overhang"
         apply={field('overhang', i)}
-        onUse={remember(i)}
       />,
     )
   }

@@ -1,4 +1,4 @@
-// The Hidden and locked list (SPEC v14 rule 15): what it lists, and its buttons (the same html read as the card row's).
+// The Hidden and locked list (SPEC v14 rule 15): what it lists, and its buttons (read from their html).
 import { renderToStaticMarkup } from 'react-dom/server'
 import type { ReactElement } from 'react'
 import { beforeEach, describe, expect, it } from 'vitest'

@@ -2,8 +2,8 @@
 // plant with the furniture's, and a street with its own. While it is in the hand it has their settings on loan, so that each of those parts
 // is afterwards as it was used last.
 import { create } from 'zustand'
-import { GROUND_FINISH_KINDS, GROUND_LEVEL_ID, SUNKEN_DEPTH_MAX } from '../../core/constants'
-import { keep, keptText, keptValue } from '../../core/kept'
+import { GROUND_FINISH_KINDS, SUNKEN_DEPTH_MAX } from '../../core/constants'
+import { changedOf, keep, keptText, keptValue, onHandChange } from '../../core/kept'
 import { useHouse } from '../../core/store'
 import { STREET_STYLES, styleOf } from '../../core/streetStyle'
 import type { FloorFinishKind, FurnitureKind, StreetStyle, ToolId } from '../../core/types'
@@ -13,7 +13,7 @@ import { GARDEN_PICTURES, type GardenLook, type PlantLook } from '../bar/partPic
 import { isPlantKind } from '../furniture/furnitureKinds'
 import { pickFurniture, pickPlantShape, useFurnitureTool } from '../furniture/furnitureToolStore'
 import { firstShape, plantShapes } from '../furniture/plantShapes'
-import { heldRailingHeight } from '../railings/railingKinds'
+import { heldRailingHeight, isFence } from '../railings/railingKinds'
 import { readRailingSettings, useRailingSettings, type RailingSettings } from '../railings/railingSettings'
 
 const FENCES = GARDEN_PICTURES.flatMap(({ look }) => (look.startsWith('fence:') ? [look.slice('fence:'.length)] : []))
@@ -85,8 +85,8 @@ export function streetInHand(): StreetStyle {
   return STREET_STYLES.find((style) => look === `street:${style}`) ?? styleOf(useHouse.getState().doc.site.context ?? {})
 }
 
-/** A pool is as deep as the floor tool allows, which is on the ground alone; every other ground is flat. */
-const groundHeight = (kind: FloorFinishKind): number => (kind === 'water' && useUI.getState().activeLevelId === GROUND_LEVEL_ID ? -SUNKEN_DEPTH_MAX : 0)
+/** A pool is as deep as the floor tool allows, which lays it flat above the ground (FloorTool); every other ground is flat. */
+const groundHeight = (kind: FloorFinishKind): number => (kind === 'water' ? -SUNKEN_DEPTH_MAX : 0)
 
 /** Makes its tool ready to lay the last picture. */
 function arm(): void {
@@ -131,6 +131,10 @@ function giveBack({ floor, railing, furniture }: Loan): void {
 // However high a fence was made, by its handle too, the next is as high (SPEC v57 rule 9).
 useRailingSettings.subscribe((settings) => {
   if (fenceOf(settings) && settings.height !== useGarden.getState().fence) useGarden.setState({ fence: settings.height })
+})
+onHandChange((doc, last) => {
+  const fence = changedOf(doc.railings, last.railings).findLast(([one, was]) => isFence(one.kind) && one.follower === undefined && one.height !== was.height)
+  if (fence) useGarden.setState({ fence: fence[0].height })
 })
 
 useBar.subscribe(({ part }, last) => {

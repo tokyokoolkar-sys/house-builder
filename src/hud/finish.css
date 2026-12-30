@@ -24,7 +24,7 @@
   min-width: 0;
   padding: 4px 2px;
   border-radius: 12px;
-  font-size: 11px;
+  font-size: 14px;
   font-weight: 600;
   line-height: 1.2;
   text-align: center;
@@ -83,7 +83,7 @@
   min-height: 28px;
   border-radius: 999px;
   background: var(--sand);
-  font-size: 12px;
+  font-size: 14px;
   font-weight: 600;
   cursor: pointer;
 }
@@ -98,12 +98,6 @@
   .finish-custom:hover {
     background: rgb(255 255 255 / 0.65);
   }
-}
-
-.finish-band {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
 }
 
 /* Under a card's other controls. */

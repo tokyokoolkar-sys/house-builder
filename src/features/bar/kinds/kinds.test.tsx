@@ -10,7 +10,6 @@ import { virtualId } from '../../../core/virtual'
 import { setStairHandrail } from '../../stairs/stairEdit'
 import { TOO_SHORT } from '../../railings/railingEdit'
 import { useUI } from '../../../core/ui'
-import { OptionsCard } from '../../../hud/OptionsCard'
 import { screenFacade } from '../../railings/screen/screenFace'
 import { setMore, toggleChange, useBar } from '../barStore'
 import { barThing } from '../barThing'
@@ -73,11 +72,10 @@ describe('the table of kinds', () => {
     }
     afterEach(() => void KINDS.splice(KINDS.indexOf(column), 1))
 
-    it('has its bar, its strip and its More from its line in the list, and no card', () => {
+    it('has its bar, its strip and its More from its line in the list', () => {
       KINDS.unshift(column)
       open(barHouse(), { kind: 'column', id: 'c' })
       expect(names(markup(<SelectionBar />))).toEqual(expect.arrayContaining(['Steel. Change this column', 'Turn left', 'Delete', 'More']))
-      expect(markup(<OptionsCard />)).toBe('')
       toggleChange('column')
       expect(markup(<Strip />)).toContain('<h2>Change this column</h2>')
       pickChange(barThing()!, 'timber')
@@ -110,7 +108,7 @@ describe('the table of kinds', () => {
       expect(markup(<Strip />)).not.toContain('Not c')
     })
 
-    it('without its line it has its card', () => {
+    it('without its line it has no bar', () => {
       const at = KINDS.findIndex(({ thing }) => thing?.kind === 'column')
       const [own] = KINDS.splice(at, 1)
       open(barHouse(), { kind: 'column', id: 'c' })
@@ -128,7 +126,6 @@ describe('several of one kind', () => {
     const html = markup(<SelectionBar />)
     expect(html).toContain('<strong class="bar-name">3 stairs</strong>')
     expect(names(html)).toEqual(['Plain. Change these 3 stairs', 'Turn left', 'Turn right', 'Mirror left to right', 'Mirror front to back', 'Duplicate', 'Delete', 'Hide', 'Lock', 'Handrail: None', 'Colour: Stair', 'More'])
-    expect(markup(<OptionsCard />)).toBe('')
   })
 
   it('one alone has no mirror, as before', () => {
@@ -142,7 +139,6 @@ describe('several of one kind', () => {
     const html = markup(<SelectionBar />)
     expect(html).toContain('<strong class="bar-name">2 things</strong>')
     expect(names(html)).toEqual(['Turn left', 'Turn right', 'Mirror left to right', 'Mirror front to back', 'Duplicate', 'Delete', 'Hide', 'Lock', 'More'])
-    expect(markup(<OptionsCard />)).toBe('')
   })
 
   it('take a picture together: one step, "Mixed" and nothing framed until then', () => {

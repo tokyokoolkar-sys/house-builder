@@ -61,12 +61,12 @@ describe('the arrow for a railing’s height', () => {
     }
   })
 
-  it('pulls it in steps of 0.05 m, one undo step, and the tool’s next railing takes after it', async () => {
+  it('pulls it in steps of 0.05 m, one undo step, and the tool’s next railing is as high', async () => {
     await open()
     await act(() => dragArrow(rig, NAME, up(0.23)))
     expect(stored().height).toBe(1.25)
     expect(steps()).toBe(1)
-    expect(useRailingSettings.getState()).toEqual({ look: 'plain-bars', height: 1.25 })
+    expect(useRailingSettings.getState()).toEqual({ look: 'glass', height: 1.25 })
     await act(async () => useHouse.getState().undo())
     expect(stored().height).toBe(1)
     // What is undone changes nothing in the hand.
@@ -85,6 +85,9 @@ describe('the arrow for a railing’s height', () => {
 
   it.each([['bars', 1.5], ['picket', 1.8], ['screen', 6]] as const)('holds %s to 0.3 and %d m', async (kind, most) => {
     await open({ kind })
+    // From 9 m: nearer by, the arrow of a railing 6 m high is over the edge of the picture.
+    sideView(rig, [1.5, 1.5, -3])
+    await rig.frame()
     await act(() => dragArrow(rig, NAME, up(9)))
     expect(stored().height).toBe(most)
     await rig.frame()

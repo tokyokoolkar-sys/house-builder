@@ -171,6 +171,29 @@ describe('a texture used last', () => {
   })
 })
 
+it('a roof that can only be flat there wears what the last flat one wore, held to the textures the house has room for', async () => {
+  const texture = (id: string) => ({ ...DEFAULT_FINISH.slopes(true), texture: { id, scale: 1, turn: 0 as const } })
+  const round = docWith({ n: [-3, -2, 3, -2], e: [3, -2, 3, 2], s: [3, 2, -3, 2], w: [-3, 2, -3, -2] })
+  round.walls.n.bulge = 0.8
+  const place = async (last: ReturnType<typeof texture>, uses: number) => {
+    await start('house', 'gable')
+    await act(async () => {
+      useHouse.getState().load(structuredClone(round))
+      useHouse.getState().commit('Full', (draft) => {
+        for (let i = 0; i < uses; i++) draft.columns[i] = { id: `${i}`, levelId: 'ground', at: at(i - 8, -8), section: 'round', width: 0.2, height: 2, finish: texture(`t${i}`) } as (typeof draft.columns)[string]
+      })
+      useUI.setState((s) => ({ toasts: [], roofSettings: { ...s.roofSettings, finishes: { flat: { slopes: last, ends: DEFAULT_FINISH.ends(true) }, pitched: { slopes: DEFAULT_FINISH.slopes(false), ends: DEFAULT_FINISH.ends(false) } } } }))
+    })
+    await click([0, 0])
+    const [{ style, slopes: worn }] = roofs()
+    await rig.unmount()
+    return { style, kind: worn.kind, texture: worn.texture?.id, said: toasts().includes(CAP_TOAST) }
+  }
+  const { kind } = texture('x')
+  expect(await place(texture('t0'), CATALOG_CAP)).toEqual({ style: 'flat', kind, texture: 't0', said: false })
+  expect(await place(texture('more'), CATALOG_CAP)).toEqual({ style: 'flat', kind, texture: undefined, said: true })
+})
+
 describe('under the storey above', () => {
   /** With a room over the left one, up to `far` of its four metres. */
   function under(far: number): HouseDoc {

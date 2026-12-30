@@ -1,6 +1,6 @@
-// v19 track S: every kind of selection mounts and draws its card (SPEC v19, the render check). A railing's selected
+// v19 track S: every kind of selection mounts and has its bar (SPEC v19, the render check; v57 rule 19). A railing's selected
 // handles once crashed the app for four versions because no test ever rendered a selected railing; this covers each
-// kind a selection can be, with edit mode off and on, through the scene's own layers and the selection's card.
+// kind a selection can be, with edit mode off and on, through the scene's own layers and the selection's bar.
 import { createRoot, events, extend, type ReconcilerRoot } from '@react-three/fiber'
 import { act } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
@@ -14,7 +14,6 @@ import { useHouse } from '../core/store'
 import type { HouseDoc, Selection, SelectionKind } from '../core/types'
 import { useUI } from '../core/ui'
 import { SelectionBar } from '../features/bar/SelectionBar'
-import { OptionsCard } from '../hud/OptionsCard'
 import { allFeatures } from '../hud/tools'
 import { referenceHouses } from '../dev/referenceHouses'
 import { Diorama } from './Diorama'
@@ -113,13 +112,10 @@ function withOne(kind: SelectionKind): { doc: HouseDoc; selection: Selection } {
 
 const KINDS: SelectionKind[] = ['wall', 'opening', 'floor', 'roof', 'column', 'stair', 'void', 'room', 'shape', 'repeat', 'railing', 'furniture']
 
-/** The kinds that have the bar and no card (SPEC v55 rule 36, v57 rule 19). */
-const IN_BAR: readonly SelectionKind[] = ['wall', 'column', 'stair', 'railing', 'void', 'opening', 'room', 'repeat', 'floor', 'roof', 'shape', 'furniture']
-
 const textOf = (markup: string) => markup.replace(/<[^>]+>/g, '').trim()
 
-/** What the selected object's card and its bar say. The stores' first states are poured full first, as the bar's tests do. */
-function shown(): { card: string; bar: string } {
+/** What the selected object's bar says. The stores' first states are poured full first, as the bar's tests do. */
+function shown(): string {
   const restore = [useUI, useHouse].map((store) => {
     const first = store.getInitialState() as object
     const saved = { ...first }
@@ -127,7 +123,7 @@ function shown(): { card: string; bar: string } {
     return () => Object.assign(first, saved)
   })
   try {
-    return { card: textOf(renderToStaticMarkup(<OptionsCard />)), bar: textOf(renderToStaticMarkup(<SelectionBar />)) }
+    return textOf(renderToStaticMarkup(<SelectionBar />))
   } finally {
     restore.forEach((undo) => undo())
   }
@@ -156,15 +152,7 @@ async function mountScene() {
   return store!.getState().scene
 }
 
-/** Exactly one of the two shows something: the bar for its own kinds, the card for every other. */
-function expectOne(kind: SelectionKind): void {
-  const { card, bar } = shown()
-  const [full, empty] = IN_BAR.includes(kind) ? [bar, card] : [card, bar]
-  expect(full).not.toBe('')
-  expect(empty).toBe('')
-}
-
-describe('every kind of selection mounts and draws its card or its bar', () => {
+describe('every kind of selection mounts and has its bar', () => {
   it.each(KINDS)('%s: selected under the select tool, then in edit mode', async (kind) => {
     const { doc, selection } = withOne(kind)
     useHouse.getState().load(doc)
@@ -173,14 +161,14 @@ describe('every kind of selection mounts and draws its card or its bar', () => {
     expect(useUI.getState().selection).toEqual(selection)
 
     await mountScene()
-    expectOne(kind)
+    expect(shown()).not.toBe('')
 
     // Edit mode: the precise handles in place of the size arrows.
     useUI.getState().setEditing(true)
     await act(async () => root!.unmount())
     root = null
     await mountScene()
-    expectOne(kind)
+    expect(shown()).not.toBe('')
     useUI.getState().setEditing(false)
   })
 })

@@ -246,7 +246,7 @@
   }
 }
 
-/* More stands where the card of anything else stands, and over the row of tools where that would run into it. */
+/* More stands at the left under the storeys, and over the row of names where it would run into that. */
 .hud .bar-more {
   width: 300px;
   outline: none;
@@ -322,7 +322,7 @@
   }
 }
 
-/* What the cards share is smaller there (12 px words, 28 px chips): here nothing is under 14 px and 40 px (rule 52). */
+/* Nothing here is under 14 px and 40 px (rule 52), whatever the browser or a part of its own would have. */
 .hud :is(.bar-more, .bar-wide, .bar-pop, .level-card) :is(button, input, select, label, legend, p, span, output) {
   font-size: 14px;
 }
@@ -382,7 +382,7 @@
   justify-content: space-between;
 }
 
-:is(.bar-more, .bar-wide, .bar-pop) .finish-custom {
+:is(.bar-more, .bar-wide, .bar-pop, .level-card) .finish-custom {
   min-height: 40px;
 }
 

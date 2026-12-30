@@ -6,7 +6,7 @@ import { useUI, type RoofSettings } from '../../core/ui'
 import { ROOF_PICTURES } from '../bar/partPictures'
 import { sameFinish } from '../catalog/catalogRules'
 import { FIELD_RULES, type FieldKey } from './fields'
-import type { RoofFinishes } from './room'
+import { classOf, type RoofFinishes } from './room'
 import { roofFollower } from './roofSettings'
 
 export const ROOF_KEY = 'house-builder:roof'
@@ -59,9 +59,11 @@ useUI.subscribe((now, was) => {
   if ((Object.keys(next) as (keyof KeptRoof)[]).some((field) => next[field] !== last[field])) keep(ROOF_KEY, next)
 })
 
-const classOf = (style: RoofStyle) => (style === 'flat' ? 'flat' : 'pitched')
 /** All of its corners round or none: with only some of them it says nothing of the next. */
 const roundOf = ({ nodes, smooth }: RoofShape): boolean | null => (nodes.every((_, i) => smooth?.[i]) ? true : smooth?.some(Boolean) ? null : false)
+
+/** The same numbers in other places, as a mirror leaves them: none of them was given by hand. */
+const reordered = (now: readonly number[], was: readonly number[]) => now.toSorted().join() === was.toSorted().join()
 
 // Its style is the picture's to say, and what comes with another style is no hand's. A canopy is its wall's.
 onHandChange((doc, last) => {
@@ -70,12 +72,13 @@ onHandChange((doc, last) => {
   for (const [roof, was] of changedOf(doc.roofs, last.roofs)) {
     if (roof.style !== was.style || roofFollower(doc, roof)?.pair === 'wall-roof') continue
     // A mansard starts at slopes of its own (newRoof), which no other style could have.
-    if (roof.style !== 'mansard') {
+    if (roof.style !== 'mansard' && !reordered([roof.pitchDeg, roof.pitchDegB], [was.pitchDeg, was.pitchDegB])) {
       if (roof.pitchDeg !== was.pitchDeg) next.roofPitchDeg = roof.pitchDeg
       if (roof.pitchDegB !== was.pitchDegB) next.roofPitchDegB = roof.pitchDegB
     }
     // The edge that was pulled says it for every edge of the next.
-    const pulled = roof.overhangs.length === was.overhangs.length ? roof.overhangs.findLast((to, i) => to !== was.overhangs[i]) : undefined
+    const given = roof.overhangs.length === was.overhangs.length && !reordered(roof.overhangs, was.overhangs)
+    const pulled = given ? roof.overhangs.findLast((to, i) => to !== was.overhangs[i]) : undefined
     if (pulled !== undefined) heard.overhang = pulled
     if (roof.baseOffset !== was.baseOffset) heard.baseOffset = roof.baseOffset
     if (roof.slabThickness !== was.slabThickness) heard.slabThickness = roof.slabThickness

@@ -14,7 +14,6 @@ import { ElevationArrows } from './ElevationArrows'
 import './hud.css'
 import { HandleNumbers } from './HandleNumbers'
 import { LevelPicker } from './LevelPicker'
-import { OptionsCard } from './OptionsCard'
 import { Toasts } from './Toasts'
 import { Toolbar } from './Toolbar'
 import { TopBar } from './TopBar'
@@ -32,7 +31,6 @@ export function Hud() {
       <BarKeys />
       {viewing ? null : <SelectionBar />}
       {viewing ? null : <HandleNumbers />}
-      {viewing ? null : <OptionsCard />}
       {viewing ? null : <Strip />}
       {viewing ? null : <More />}
       {viewing ? null : <WidePanel />}

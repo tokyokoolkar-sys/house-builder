@@ -6,7 +6,6 @@ import {
   clampColumnHeight,
   clampColumnWidth,
   snapColumnPoint,
-  stepColumnHeight,
   stepColumnWidth,
   visibleHeight,
   widthAlong,
@@ -68,18 +67,14 @@ describe('column dimension clamps', () => {
     expect(clampColumnHeight(60)).toBe(COLUMN_HEIGHT_MAX)
   })
 
-  it('steps width by 0.05 and height by 0.1 without float drift', () => {
+  it('steps width by 0.05 without float drift', () => {
     expect(stepColumnWidth(0.2, 1)).toBe(0.25)
     expect(stepColumnWidth(0.2, -1)).toBe(0.15)
-    expect(stepColumnHeight(3, 1)).toBe(3.1)
-    expect(stepColumnHeight(3, -1)).toBe(2.9)
   })
 
   it('stops stepping at the limits', () => {
     expect(stepColumnWidth(COLUMN_WIDTH_MAX, 1)).toBe(COLUMN_WIDTH_MAX)
     expect(stepColumnWidth(COLUMN_WIDTH_MIN, -1)).toBe(COLUMN_WIDTH_MIN)
-    expect(stepColumnHeight(COLUMN_HEIGHT_MAX, 1)).toBe(COLUMN_HEIGHT_MAX)
-    expect(stepColumnHeight(COLUMN_HEIGHT_MIN, -1)).toBe(COLUMN_HEIGHT_MIN)
   })
 })
 

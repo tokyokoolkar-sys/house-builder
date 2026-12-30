@@ -10,6 +10,7 @@ import { takePart, useBar } from '../bar/barStore'
 import { pickNew } from '../bar/looks'
 import { GARDEN_PICTURES, type GardenLook } from '../bar/partPictures'
 import { useFurnitureTool } from '../furniture/furnitureToolStore'
+import { editRailing, finishRailing } from '../railings/railingEdit'
 import { useRailingSettings } from '../railings/railingSettings'
 import { enterView, leaveView } from '../view/view'
 import { gardenLook, readGarden, useGarden } from './gardenHand'
@@ -18,6 +19,11 @@ const ui = () => useUI.getState()
 const OAK = { floorMode: 'floor', floorMaterial: 'oak', floorSettings: { height: 0.2, sideFinish: { kind: 'plaster', color: 'chalk' } } } as const
 const others = () => ({ floor: ui().floorMaterial, height: ui().floorSettings.height, mode: ui().floorMode, railing: useRailingSettings.getState(), piece: useFurnitureTool.getState().picked })
 const theirs = { floor: 'oak', height: 0.2, mode: 'floor', railing: { look: 'glass', height: 1.1 }, piece: 'sofa-3' }
+
+function finishFence() {
+  pickNew('garden', 'fence:picket')
+  finishRailing([{ x: 0, z: 0 }, { x: 3, z: 0 }])
+}
 
 beforeEach(() => {
   ui().setTool('select')
@@ -38,14 +44,16 @@ describe('a picture of Garden', () => {
     }
   })
 
-  it('makes a pool as deep as the floor tool allows on the ground, and flat above it', () => {
+  it('makes a pool as deep as the floor tool allows, and every other ground flat', () => {
     pickNew('garden', 'ground:water')
     expect([ui().floorSettings.height, ui().floorMode]).toEqual([-SUNKEN_DEPTH_MAX, 'floor'])
     pickNew('garden', 'ground:paving')
     expect(ui().floorSettings.height).toBe(0)
+    // Taken upstairs, where the tool lays it flat, it is as deep once the ground is in view.
     useUI.setState({ activeLevelId: 'upstairs' })
     pickNew('garden', 'ground:water')
-    expect(ui().floorSettings.height).toBe(0)
+    useUI.setState({ activeLevelId: GROUND_LEVEL_ID })
+    expect(ui().floorSettings.height).toBe(-SUNKEN_DEPTH_MAX)
   })
 
   it('places a plant in the shape it shows', () => {
@@ -66,6 +74,15 @@ describe('a picture of Garden', () => {
     expect(useRailingSettings.getState().height).toBeGreaterThanOrEqual(RAILING_MAX)
     expect(useRailingSettings.getState().height).toBeLessThan(2)
   })
+})
+
+it('a fence made higher by hand is Garden’s next one; Railing keeps its own picture and height', () => {
+  finishFence()
+  ui().setTool('select')
+  editRailing(Object.keys(useHouse.getState().doc.railings), { height: 1.4 })
+  expect(useRailingSettings.getState()).toEqual({ look: 'glass', height: 1.1 })
+  pickNew('garden', 'fence:panel')
+  expect(useRailingSettings.getState()).toEqual({ look: 'plain-panel', height: 1.4 })
 })
 
 describe('whose a thing in the hand is', () => {

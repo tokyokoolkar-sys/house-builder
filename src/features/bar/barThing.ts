@@ -15,7 +15,7 @@ export interface BarThing extends Which {
   count: number
 }
 
-/** One of a kind with a record, a follower's parts together, or several of whatever kinds; null for one alone without a record, which keeps its card. */
+/** One of a kind with a record, a follower's parts together, or several of whatever kinds; null for one alone of a kind without a record. */
 export function barThingOf(doc: HouseDoc, selection: Selection | null, selected: readonly Selection[]): BarThing | null {
   if (selection) return thingRecord(selection.kind) ? { kind: selection.kind, id: selection.id, count: 1 } : null
   if (selected.length < 2) return null

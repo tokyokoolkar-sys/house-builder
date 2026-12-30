@@ -1,8 +1,6 @@
 // What the roof tool and the select tool are doing right now. Not saved, not in history.
 import { create } from 'zustand'
-import { useHouse } from '../../core/store'
 import type { Id, RoofShape, Vec2 } from '../../core/types'
-import { useUI } from '../../core/ui'
 
 /** A change to a roof being made with a handle or an arrow, shown but not yet committed. */
 export interface RoofEdit {
@@ -26,45 +24,16 @@ export interface RoofDraftState {
   /** where the roof tool's pointer would place the next node, snapped; null off the lot */
   cursor: Vec2 | null
   edit: RoofEdit | null
-  /**
-   * The edge whose side arrow or wedge was used last, and the roof it is on: the card's Overhang is that
-   * edge's (edge 0 until one is used). Dropped whenever the selection changes.
-   */
-  selectedEdge: { roofId: Id; index: number } | null
   setNodes: (nodes: Vec2[]) => void
   setCursor: (cursor: Vec2 | null) => void
   setEdit: (edit: RoofEdit | null) => void
-  setSelectedEdge: (roofId: Id, index: number) => void
 }
 
 export const useRoofDraft = create<RoofDraftState>()((set) => ({
   nodes: [],
   cursor: null,
   edit: null,
-  selectedEdge: null,
   setNodes: (nodes) => set({ nodes }),
   setCursor: (cursor) => set({ cursor }),
   setEdit: (edit) => set({ edit }),
-  setSelectedEdge: (roofId, index) => set({ selectedEdge: { roofId, index } }),
 }))
-
-useUI.subscribe((state, before) => {
-  // The same object picked again (a click on the selected roof) keeps its edge.
-  if (state.selection?.kind !== before.selection?.kind || state.selection?.id !== before.selection?.id) {
-    useRoofDraft.setState({ selectedEdge: null })
-  }
-})
-
-// A point added or removed (or undone) renumbers the edges: the one remembered may now be another.
-useHouse.subscribe((state, before) => {
-  const edge = useRoofDraft.getState().selectedEdge
-  if (!edge) return
-  if (state.doc.roofs[edge.roofId]?.nodes.length !== before.doc.roofs[edge.roofId]?.nodes.length) {
-    useRoofDraft.setState({ selectedEdge: null })
-  }
-})
-
-/** The edge the card's Overhang field is about: the last one used on this roof, kept inside its edges. */
-export function selectedEdgeOf(roof: RoofShape, selected: RoofDraftState['selectedEdge']): number {
-  return selected?.roofId === roof.id ? Math.min(selected.index, roof.nodes.length - 1) : 0
-}

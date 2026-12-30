@@ -266,7 +266,7 @@
 }
 
 .level-card .option-button + .level-why {
-  margin: 4px 0 8px;
+  margin: 4px 0 0;
 }
 
 .hud .level-button[aria-pressed='true'] {

@@ -1,4 +1,4 @@
-// v48 (SPEC v48 rules 4, 5, 10): the card rows of following. On a source's card, "Add along it" (v57; "Follow" before; a button per pair, greyed
+// v48 (SPEC v48 rules 4, 5, 10): the rows of following in More. On a source's, "Add along it" (v57; "Follow" before; a button per pair, greyed
 // with its reason when the follower would draw nothing) and "Followed by" (its followers, each a press away; one that
 // draws nothing says why and can be removed). On a follower's part, "Follows: Floor" with its pair's settings,
 // "Select source" and "Unlink".

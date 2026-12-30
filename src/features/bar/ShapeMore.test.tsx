@@ -7,7 +7,6 @@ import { docText, parseDoc } from '../../core/save'
 import { useHouse } from '../../core/store'
 import type { FreeShape, HouseDoc } from '../../core/types'
 import { useUI } from '../../core/ui'
-import { OptionsCard } from '../../hud/OptionsCard'
 import { detachShape } from '../shapes/attach'
 import { flatHit } from '../shapes/knife/face'
 import { circleOutline } from '../shapes/knife/outline'
@@ -21,7 +20,7 @@ import { SelectionBar } from './SelectionBar'
 import { shown } from './settingsButtons'
 import { more } from './settingsFollow'
 import { pressIn } from './settingsPress'
-import { markup, open } from './testBar'
+import { open } from './testBar'
 
 vi.mock('@react-three/drei', () => ({ Html: () => null, Line: () => null, Edges: () => null }))
 vi.mock('../../hud/controls', async (real) => (await import('./settingsControls')).watched(await real<typeof import('../../hud/controls')>()))
@@ -62,9 +61,8 @@ const toasts = () => useUI.getState().toasts.map(({ message }) => message)
 beforeEach(() => open(house()))
 
 describe('the bar', () => {
-  it('has a shape, and no card; its small picture is none', () => {
+  it('has a shape; its small picture is none', () => {
     select('box')
-    expect(markup(<OptionsCard />)).toBe('')
     expect(bar().html()).toContain('<strong class="bar-name">Shape</strong>')
     expect(bar().html()).not.toContain('bar-look')
   })

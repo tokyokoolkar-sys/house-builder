@@ -9,7 +9,6 @@ import { onWindow } from '../../core/fingerTestKit'
 import { handleKeyDown } from '../../core/keyboard'
 import { fingerEvent, onWindow as fingerOnWindow } from '../../core/fingerTestKit'
 import { forgetFingers, initPointerKind, useLastPointer } from '../../core/pointer'
-import { CARD_ACTIONS } from '../../hud/cardActions'
 import { guardTouch } from '../../scene/fingerGuards'
 import { useHouse } from '../../core/store'
 import type { HouseDoc } from '../../core/types'
@@ -134,7 +133,7 @@ describe("a finger's tap on the card's Delete (v20 review)", () => {
       await act(async () => void window.dispatchEvent(event))
     }
     expect(useUI.getState().pickedNode).toEqual({ kind: 'floor', id: 'f', index: 1 })
-    act(() => CARD_ACTIONS.find((action) => action.label === 'Delete')!.run())
+    act(() => useHouse.getState().deleteSelection())
     expect(useHouse.getState().doc.floors.f).toBeDefined()
     expect(nodes()).toEqual([[-2, -2], [2, 2], [-2, 2]])
     stopGuard()

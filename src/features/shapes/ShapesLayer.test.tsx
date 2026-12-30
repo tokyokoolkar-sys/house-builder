@@ -166,6 +166,20 @@ describe('the shape tool', () => {
 describe('the shapes on the select tool', () => {
   beforeEach(() => void useUI.setState({ tool: 'select' }))
 
+  it('one just placed is in the way of no other on another storey', async () => {
+    const doc = emptyDoc()
+    doc.levels.push({ id: 'up', height: 3 })
+    await act(async () => useHouse.getState().load(doc))
+    await act(async () => useUI.getState().setTool('shape'))
+    // Straight under the eye, so that it is the same place upstairs.
+    await click([0, 0])
+    await click([0, 0])
+    expect(shapes()).toHaveLength(1)
+    await act(async () => useUI.setState({ activeLevelId: 'up' }))
+    await click([0, 0])
+    expect(shapes().map(({ levelId }) => levelId)).toEqual(['ground', 'up'])
+  })
+
   it('selects a solid shape that is clicked', async () => {
     await load(newShape('s', 'ground', 'box', 'solid', { x: 3, z: 3 }))
     await click([3, 3])
