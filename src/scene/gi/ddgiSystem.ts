@@ -1940,6 +1940,15 @@ export class DDGISystem implements GlassHost {
     })
   }
 
+  /**
+   * What has come into the scene is marked in every frame that is drawn, also in one that traces nothing (the trace is
+   * being made again for a buffer that grew, or the page rests): three keeps the shader a mesh was first drawn with, so
+   * a mark that came a few frames late was never seen, and what was placed then stayed without the probes' light.
+   */
+  private markNew() {
+    if (this.phase === 'on' || this.phase === 'switching') this.followMaterials()
+  }
+
   /** Forgets the noted meshes that have left the scene (an edit's old walls). */
   private pruneTouched() {
     for (const mesh of this.touched) if (!isWithin(mesh, this.scene)) this.touched.delete(mesh)
@@ -2015,11 +2024,13 @@ export class DDGISystem implements GlassHost {
   /** v51: a frame drawn without tracing. The time until the next traced one does not count, or that one would flicker. */
   pause(): void {
     this.lastFrameAt = null
+    this.markNew()
   }
 
   /** One frame: check the scene now and then, follow the sun, the lamps and the environment, trace and blend. */
   frame() {
     if (!this.enabled) return
+    this.markNew()
     // Turned on while still leaving: the meshes the leave had not reached yet are made again here, a batch a frame,
     // with the marks gone, before the switch lines them all up again.
     if (this.phase === 'warming' && this.refreshing.length > 0) this.refreshBatch()
@@ -2105,7 +2116,6 @@ export class DDGISystem implements GlassHost {
       this.frames++
       this.warm += dt
       this.advanceSwitch()
-      if (this.phase === 'on') this.followMaterials()
       this.glass?.frame()
     } catch (error) {
       this.fail(error)
