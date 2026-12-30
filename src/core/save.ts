@@ -202,6 +202,9 @@ import { fittedLot } from './minLot'
 
 type Fields = Record<string, unknown>
 
+/** The newest file this build reads, and the one it writes. */
+const SAVE_VERSION = 36
+
 function fail(path: string, expected: string): never {
   throw new Error(`${path} must be ${expected}`)
 }
@@ -1594,45 +1597,8 @@ function readDoc(value: unknown): HouseDoc {
 
 function readDocFields(doc: Fields): HouseDoc {
   const version = doc.version
-  if (
-    version !== 1 &&
-    version !== 2 &&
-    version !== 3 &&
-    version !== 4 &&
-    version !== 5 &&
-    version !== 6 &&
-    version !== 7 &&
-    version !== 8 &&
-    version !== 9 &&
-    version !== 10 &&
-    version !== 11 &&
-    version !== 12 &&
-    version !== 13 &&
-    version !== 14 &&
-    version !== 15 &&
-    version !== 16 &&
-    version !== 17 &&
-    version !== 18 &&
-    version !== 19 &&
-    version !== 20 &&
-    version !== 21 &&
-    version !== 22 &&
-    version !== 23 &&
-    version !== 24 &&
-    version !== 25 &&
-    version !== 26 &&
-    version !== 27 &&
-    version !== 28 &&
-    version !== 29 &&
-    version !== 30 &&
-    version !== 31 &&
-    version !== 32 &&
-    version !== 33 &&
-    version !== 34 &&
-    version !== 35 &&
-    version !== 36
-  )
-    fail('version', '1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35 or 36')
+  if (typeof version !== 'number' || !Number.isInteger(version) || version < 1) throw new Error('this file is not a house')
+  if (version > SAVE_VERSION) throw new Error('this house was saved by a newer version')
   // v19: the lot first, so that whatever is clamped to it reads the house's own (SPEC v19 rule 4).
   const savedLot = lot(doc.lot, version)
   const savedSite = readSite(doc.site, version)
@@ -1691,7 +1657,7 @@ function readDocFields(doc: Fields): HouseDoc {
     // v50 (save v32): shapes the knife made on a drawn floor or a roof; v52 (save v33): plants' shapes and seeds, hedges.
     // v53 (save v34): the four kinds of street; v55 (save v35): stairs of any number of landings, and finished styles; v56
     // (save v36): the edges of single slabs and the rims of single holes.
-    version: 36,
+    version: SAVE_VERSION,
     levels: docLevels,
     site: savedSite,
     walls,

@@ -747,8 +747,9 @@ describe('parseDoc', () => {
   })
 
   const rejections: [string, (raw: Raw) => void, RegExp][] = [
-    ['a missing version', (r) => drop(r, 'version'), /version/],
-    ['a wrong version', (r) => set(r, 'version', 37), /version/],
+    ['a missing version', (r) => drop(r, 'version'), /not a house/],
+    ['a version of no build', (r) => set(r, 'version', 0.5), /not a house/],
+    ['a later version', (r) => set(r, 'version', 37), /newer version/],
     ['a tall wall reaching no level', (r) => set(r.walls.w2, 'heightTo', 'nope'), /walls\.w2\.heightTo/],
     ['a tall wall height that is not a number', (r) => set(r.walls.w3, 'height', '4'), /walls\.w3\.height/],
     ['a floor without a height', (r) => drop(r.floors.f1, 'height'), /floors\.f1\.height/],

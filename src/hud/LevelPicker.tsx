@@ -127,7 +127,7 @@ function LevelCard({ id, onDeleted }: { id: Id; onDeleted: () => void }) {
       {addProblem ? <Why>{addProblem}</Why> : null}
       <button
         type="button"
-        className="option-button level-delete"
+        className="option-button"
         disabled={index === 0}
         onClick={() => {
           deleteLevel(id)
