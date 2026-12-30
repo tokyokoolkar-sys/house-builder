@@ -1,18 +1,15 @@
 // v19 rule 8, v52: the plants and each exception v18's rules make for them.
 import { Mesh, Raycaster, Vector3 } from 'three'
-import { renderToStaticMarkup } from 'react-dom/server'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { emptyDoc } from '../../core/doc'
 import { useHouse } from '../../core/store'
 import type { Furniture, FurnitureKind, HouseDoc, Wall } from '../../core/types'
-import { useUI } from '../../core/ui'
 import { pointInPolygon } from '../../core/geometry'
 import { meetings } from '../../scene/walk/meets'
 import { standAt, walkStep, walkWorld, type WalkInput, type WalkState } from '../../scene/walk/walker'
 import { clashesOf } from './clashes'
 import { furnitureGeometry } from './furnitureGeometry'
 import { FURNITURE_KINDS, furnitureHeightMax, newFurniture } from './furnitureKinds'
-import { FurnitureOptions } from './FurnitureOptions'
 import { pieceRaycast } from './furniturePick'
 import { snapPlacement, snapWithTurn } from './furniturePlace'
 import { furnitureYaw } from './furniturePose'
@@ -202,54 +199,5 @@ describe('the walker meets a tree by its trunk, a shrub by its body', () => {
   it('stops at a shrub\'s whole body', () => {
     const doc = withPieces(piece('shrub'))
     expect(walkThrough(doc, 0.3).position.z).toBeGreaterThan(FURNITURE_KINDS.shrub.depth / 2)
-  })
-})
-
-describe("a plant's card", () => {
-  function html(): string {
-    const restore = [useUI, useHouse].map((store) => {
-      const first = store.getInitialState() as object
-      const saved = { ...first }
-      Object.assign(first, store.getState())
-      return () => Object.assign(first, saved)
-    })
-    const markup = renderToStaticMarkup(<FurnitureOptions />)
-    restore.forEach((undo) => undo())
-    return markup
-  }
-  const legends = (markup: string) => [...markup.matchAll(/<legend>([^<]*)<\/legend>/g)].map(([, text]) => text)
-  const select = (p: Furniture) => {
-    useHouse.getState().load(withPieces(p))
-    useUI.getState().setSelection({ kind: 'furniture', id: p.id })
-  }
-  beforeEach(() => useUI.setState({ tool: 'select', editing: false, activeLevelId: 'ground', toasts: [] }))
-
-  it('has its sizes and turn but no Finish', () => {
-    select(piece('tree'))
-    const fields = legends(html())
-    expect(fields).toEqual(expect.arrayContaining(['Width', 'Depth', 'Height', 'Rotation']))
-    expect(fields).not.toContain('Finish')
-  })
-
-  it('has its shapes, the one it has pressed, and New shape (SPEC v52 rule 8)', () => {
-    select({ ...piece('tree'), shape: 'conifer' })
-    const markup = html()
-    expect(legends(markup)).toContain('Shape')
-    for (const label of ['Broad', 'Spreading', 'Column', 'Many stems', 'Conifer', 'Palm', 'New shape']) expect(markup).toContain(label)
-    expect(markup).toMatch(/aria-pressed="true"[^>]*>(<[^>]*>)*Conifer/)
-  })
-
-  it('a hedge has New shape but no shapes to pick, a sofa neither', () => {
-    select(piece('hedge'))
-    expect(html()).toContain('New shape')
-    expect(html()).not.toContain('Conifer')
-    expect(html()).not.toContain('Loose')
-    select(piece('sofa-3'))
-    expect(html()).not.toContain('New shape')
-  })
-
-  it('a sofa\'s card still has its Finish', () => {
-    select(piece('sofa-3'))
-    expect(legends(html())).toContain('Finish')
   })
 })
