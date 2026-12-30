@@ -1,6 +1,6 @@
 // v46 (SPEC v46 rule 26): the group ghost draws a blended floor's landed shape once placed, never placed twice.
 import { Box3, InstancedMesh, type MeshBasicMaterial, type MeshStandardMaterial } from 'three'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { COLOR_INVALID } from '../core/constants'
 import { DEFAULT_FINISH } from '../core/finishes'
 import { extractGroup, insertClip, type Clip } from '../core/group'
@@ -243,7 +243,8 @@ describe('the group ghost of a stair and a railing (SPEC v55 rule 21)', () => {
 })
 
 describe('the group ghost of free shapes (SPEC v57 rule 8)', () => {
-  it('draws one that adds in its finish and one that cuts as the dark of its hole, each where it lands', async () => {
+  it('draws one that adds in its finish and one that cuts as the dark of its hole, each where it lands, and says nothing of having no wall', async () => {
+    const said = vi.spyOn(console, 'error')
     const doc = docWith({})
     const finish = { ...DEFAULT_FINISH.wall(), color: '#8a5a3c' as const }
     doc.shapes.adds = { ...newShape('adds', 'ground', 'box', 'solid', { x: 0, z: 0 }), finish }
@@ -256,5 +257,7 @@ describe('the group ghost of free shapes (SPEC v57 rule 8)', () => {
     expect([adds.length, cuts.length]).toEqual([1, 1])
     expect([adds[0].min.x, adds[0].max.x, adds[0].min.z, adds[0].max.z].map((v) => Number(v.toFixed(3)))).toEqual([-0.5, 0.5, 5.5, 6.5])
     expect(cuts[0].min.x).toBeCloseTo(2.5, 2)
+    expect(said).not.toHaveBeenCalled()
+    said.mockRestore()
   })
 })
