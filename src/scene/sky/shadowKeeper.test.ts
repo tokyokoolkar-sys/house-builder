@@ -247,6 +247,7 @@ describe("the street's own shadow (SPEC v53 rules 2, 3, 6)", () => {
   it.each<[string, () => void]>([
     ['a neighbour comes, goes or moves', () => neighbour.position.set(22, 6, 0)],
     ['the street is taken away', () => scene.remove(neighbour)],
+    ['a neighbour is to be set up, and casts nothing', () => (neighbour.count = 0)],
   ])("is drawn alone when %s, and the rays are not told the house changed", (_, change) => {
     change()
     expect([both(), both()]).toEqual([[false, true], [false, false]])
