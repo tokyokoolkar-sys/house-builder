@@ -81,6 +81,15 @@ describe("the street's light (SPEC v53 rule 2)", () => {
 })
 
 describe("the environment map (SPEC v50 rule 1)", () => {
+  // v57: a first picture without it had every surface's shader made twice.
+  it('is there before the first picture', async () => {
+    const sky = await mountRig(<SunSky content={createRef<Group>()} />)
+    expect(sky.state().scene.environment).not.toBeNull()
+    await sky.unmount()
+    await rig.unmount()
+    rig = await mountRig(<SunSky content={createRef<Group>()} />)
+  })
+
   it('says what its sky was multiplied by, for those who look at the sky through it, and what a room in Walk takes in its place', async () => {
     await settle()
     const outside = skyOf(rig.state().scene.environment)!

@@ -103,7 +103,7 @@ function useSkyEnvironment(toSun: Vector3, elevation: number, domes: DomeState, 
   const map = useRef<EnvironmentMap | null>(null)
   const lastBuild = useRef(-Infinity)
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     builder.current = createBuilder(gl)
     return () => {
       const scene = get().scene
@@ -121,9 +121,8 @@ function useSkyEnvironment(toSun: Vector3, elevation: number, domes: DomeState, 
     get().scene.environmentIntensity = strength
   }, [get, strength])
 
-  useEffect(() => {
-    const wait = Math.max(0, lastBuild.current + ENV_INTERVAL_MS - performance.now())
-    const id = setTimeout(() => {
+  useLayoutEffect(() => {
+    const build = () => {
       if (!builder.current) return
       lastBuild.current = performance.now()
       const next = builder.current.build(toSun, domes.overcast ? domes.cloudDay : sunFade(elevation), sky.light, domes)
@@ -132,7 +131,10 @@ function useSkyEnvironment(toSun: Vector3, elevation: number, domes: DomeState, 
       map.current = next
       get().scene.environment = next.texture
       if (old !== next) old?.dispose()
-    }, wait)
+    }
+    // v57: the first before New's first picture: drawn without it, every surface would have two shaders made, one after the other.
+    if (!map.current) return build()
+    const id = setTimeout(build, Math.max(0, lastBuild.current + ENV_INTERVAL_MS - performance.now()))
     return () => clearTimeout(id)
   }, [get, toSun, elevation, domes, sky])
 }
