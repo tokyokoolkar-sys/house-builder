@@ -2,6 +2,7 @@
 // one of glass, the hull bounced light meets, and at night the panes with a light behind them.
 import { BufferAttribute, BufferGeometry, Color, Float32BufferAttribute } from 'three'
 import { mixSeed, seededRandom } from '../../../core/random'
+import { atOnce, type Steps } from '../../../core/steps'
 import { NO_ROOM, type Faces } from './faces'
 import type { NeighbourHouse } from './neighbour'
 import { PAINTS, type Palette } from './paints'
@@ -88,11 +89,16 @@ export interface NeighbourGeometry {
   hull: BufferGeometry
 }
 
-export const neighbourGeometry = (houses: readonly PlacedNeighbour[]): NeighbourGeometry => ({
-  solid: joined(houses, 'solid'),
-  glass: joined(houses, 'glass'),
-  hull: joined(houses, 'hull'),
-})
+export const neighbourGeometry = (houses: readonly PlacedNeighbour[]): NeighbourGeometry => atOnce(neighbourSteps(houses))
+
+/** The same a mesh at a time. */
+export function* neighbourSteps(houses: readonly PlacedNeighbour[]): Steps<NeighbourGeometry> {
+  const solid = joined(houses, 'solid')
+  yield
+  const glass = joined(houses, 'glass')
+  yield
+  return { solid, glass, hull: joined(houses, 'hull') }
+}
 
 /** One mesh of faces that are in plan already: the street's own things, which belong to no house. */
 export const planGeometry = (solid: Faces): BufferGeometry => joined([{ x: 0, z: 0, facing: 0, house: { solid, glass: solid, hull: solid } }], 'solid')

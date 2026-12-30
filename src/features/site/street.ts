@@ -3,6 +3,7 @@
 // lights, so the scene can rebuild it at will. Lots stand only along the streets, each facing its road; ground with no
 // road frontage stays grass.
 import { mixSeed, seededRandom } from '../../core/random'
+import { atOnce, type Steps } from '../../core/steps'
 import { styleOf } from '../../core/streetStyle'
 import type { Lot, StreetContext, StreetSide, StreetStyle } from '../../core/types'
 import { dutch, rowWidths } from '../street/neighbours/dutch'
@@ -280,7 +281,10 @@ const COUNTRIES: Record<StreetStyle, Country> = {
  * The street (SPEC v45 phase A): a road along each street side, rows of lots along each street facing it, a house of the
  * street's kind on each, and lamps along the roads.
  */
-export function streetContext(lot: Lot, context: StreetContext): Street {
+export const streetContext = (lot: Lot, context: StreetContext): Street => atOnce(streetSteps(lot, context))
+
+/** The same a house at a time, for a street that is made while the one before it is still drawn. */
+export function* streetSteps(lot: Lot, context: StreetContext): Steps<Street> {
   const extent = contextExtent(lot)
   const streets = new Set(context.streets)
   const roads = SIDES.filter((side) => streets.has(side)).map((side) => road(side, lot, extent))
@@ -292,7 +296,7 @@ export function streetContext(lot: Lot, context: StreetContext): Street {
     let worn: Worn | null = null
     for (const run of row.runs) {
       const cutRandom = seededRandom(mixSeed(context.seed, rowKey, Math.round(run[0] * 10)))
-      lots.push(...runLots(country, lot, roads, context.seed, row, rowKey, run, cutRandom, worn))
+      lots.push(...(yield* runLots(country, lot, roads, context.seed, row, rowKey, run, cutRandom, worn)))
       worn = lots[lots.length - 1].neighbour.house.worn
     }
   }
@@ -312,7 +316,7 @@ const jointsAlong = (lots: readonly StreetLot[], side: StreetSide): number[] =>
   lots.filter((lot) => lot.far && lot.side === side).flatMap(({ cx, cz, w }) => [-w / 2, w / 2].map((half) => (across(side) ? cx : cz) + half))
 
 /** A run's lots, each with its house; `worn` is what the house before the run wears. */
-function runLots(country: Country, ours: Lot, roads: readonly Road[], seed: number, row: Row, rowKey: number, run: readonly [number, number], random: () => number, worn: Worn | null): StreetLot[] {
+function* runLots(country: Country, ours: Lot, roads: readonly Road[], seed: number, row: Row, rowKey: number, run: readonly [number, number], random: () => number, worn: Worn | null): Steps<StreetLot[]> {
   const widths = country.widths(run[1] - run[0], random)
   const d = row.depth[1] - row.depth[0]
   const deep = (row.depth[0] + row.depth[1]) / 2
@@ -329,7 +333,8 @@ function runLots(country: Country, ours: Lot, roads: readonly Road[], seed: numb
   const forward = row.facing === 0 || row.facing === 270
   let from = run[0]
   let before = worn
-  return widths.map((w, index) => {
+  const lots: StreetLot[] = []
+  for (const [index, w] of widths.entries()) {
     const to = index === widths.length - 1 ? run[1] : from + w
     const [cx, cz] = at((from + to) / 2, deep)
     const lotSeed = mixSeed(seed, rowKey, Math.round(run[0] * 10), index)
@@ -337,11 +342,12 @@ function runLots(country: Country, ours: Lot, roads: readonly Road[], seed: numb
     const house = country.build({ w: to - from, d, seed: lotSeed, left: forward ? start : end, right: forward ? end : start, before })
     const frame = { cx, cz, facing: row.facing, d }
     const [x, z] = toPlan(frame, 0, d / 2)
-    const lot: StreetLot = { side: row.side, far: row.far, index, ...frame, w: to - from, seed: lotSeed, drive: house.drive ? housePlan(frame, house.drive) : null, neighbour: { house, x, z } }
+    lots.push({ side: row.side, far: row.far, index, ...frame, w: to - from, seed: lotSeed, drive: house.drive ? housePlan(frame, house.drive) : null, neighbour: { house, x, z } })
     from = to
     before = house.worn
-    return lot
-  })
+    yield
+  }
+  return lots
 }
 
 /** how far a sidewalk's tree stands from the sidewalk's back edge, and from a lamp or another road beside it */

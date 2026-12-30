@@ -1,33 +1,30 @@
 // v23 (SPEC v23 S1, S2), v45 (SPEC v45 phase C): the street round the lot, drawn from the site's context and the lot.
 // It is scenery: never picked, never snapped to, not in the doc, and left out of the New sun's shadow fit. Without a
 // context it draws nothing, so a house standing alone looks exactly as before.
-import type { ThreeElements } from '@react-three/fiber'
-import { useEffect, useMemo } from 'react'
-import { Color, CustomBlending, DstColorFactor, DoubleSide, FrontSide, MeshStandardMaterial, OneFactor } from 'three'
+import { useFrame, type ThreeElements } from '@react-three/fiber'
+import { useEffect, useLayoutEffect, useMemo, useRef } from 'react'
+import { Color, CustomBlending, DstColorFactor, DoubleSide, FrontSide, type Group, Mesh, MeshStandardMaterial, OneFactor } from 'three'
 import { useClay } from '../../core/clay'
 import { useSkyNow } from '../../core/sunSettings'
-import { LOT_DEFAULT } from '../../core/constants'
 import { effectiveLook, useLook } from '../../core/look'
 import { lotOf } from '../../core/lot'
-import type { Lot, StreetContext, StreetSide } from '../../core/types'
+import type { StreetContext, StreetSide } from '../../core/types'
 import { useUI } from '../../core/ui'
 import { useView } from '../../core/view'
 import { ADDED, MARKED, NO_MARK } from '../../scene/atmosphere/glow'
 import { UNTRACED } from '../../scene/gi/giSource'
+import { makesAhead, shadersFor } from '../../scene/gi/shapesAhead'
+import { stir } from '../../scene/rest'
 import { lampShare } from '../../scene/sky/nightLight'
 import { BANDS } from '../../scene/groundBands'
-import { speckleTexture } from '../../scene/textures'
 import { groundPieces, holedGeometry, type Pit, pitsOf } from '../floors/groundPits'
 import { PLANT_MATERIAL } from '../plants/plantGeometry'
-import { type Street as StreetModel, streetContext } from '../site/street'
-import { bandGeometry, groundAround, KERB_HEIGHT, streetSurfaces, type Surfaces } from './streetGeometry'
-import { lampHeads, lampLight, litGround } from './streetNight'
-import { gardenPlants } from './gardenPlants'
-import { litNeighbours, neighbourGeometry, paint, planGeometry, type PlacedNeighbour } from './neighbours/neighbourGeometry'
+import { haveStreet, isMaking, letGoOfStreet, makeOn, showStreet, useStanding } from './standing'
+import { litGround } from './streetNight'
+import { disposeStreet, groundMap, type MadeStreet, nightOf } from './streetMade'
+import { paint } from './neighbours/neighbourGeometry'
 import { PALETTES } from './neighbours/paints'
-import { lightPoles } from './poles'
 import { StreetHull, StreetMesh } from './StreetMesh'
-import { wireGeometry, wirePoles } from './wires'
 import { requestStreetTextures, STREET_MAPS, streetMapColour, useStreetTextures, type StreetMapKind } from './streetTextures'
 import { catalogNodes, HEX_MARK, initNodeSlots } from '../catalog/nodeSlots'
 import { HEX_TURN, hexBeforeCompile, variedBeforeCompile } from '../textures/hexGL'
@@ -40,33 +37,12 @@ const NEW = { carriage: '#86827e', sidewalk: '#c3c0b8' } as const
 const LIFTED = { polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 } as const
 
 /** The ground round the lot: the Diorama's bands, one mesh each, its speckles at the lot's scale; the top band holds the grass. */
-function Ground({ lot, extent, surfaces }: { lot: Lot; extent: StreetModel['extent']; surfaces: Surfaces }) {
-  const maps = useMemo(
-    () =>
-      BANDS.map((band, i) =>
-        speckleTexture({ base: band.base, flecks: band.flecks, count: band.count, fleckSize: i === 0 ? 2.4 : 7, repeat: [1, 1], seed: 11 + i }),
-      ),
-    [],
-  )
-  useEffect(() => () => maps.forEach((map) => map.dispose()), [maps])
-  const geometries = useMemo(() => {
-    const pieces = groundAround(lot, extent)
-    return BANDS.map((band, i) => {
-      const [u, v] = band.repeat
-      const top = -BANDS.slice(0, i).reduce((sum, above) => sum + above.thickness, 0)
-      const perMetre: [number, number] = [u / LOT_DEFAULT, v / LOT_DEFAULT]
-      // As the Diorama's: the grass repeats per metre both ways, the soil once (v) up its thickness. The top band starts
-      // under the carriageway, the grass and the skirts closing it (SPEC v45 C4).
-      if (i === 0) return bandGeometry(pieces, top, top - band.thickness, perMetre, (v * lot.d) / LOT_DEFAULT, { boxTop: -KERB_HEIGHT, grass: surfaces.grass, skirts: surfaces.skirts })
-      return bandGeometry(pieces, top, top - band.thickness, perMetre, v)
-    })
-  }, [lot, extent, surfaces])
-  useEffect(() => () => geometries.forEach((geometry) => geometry.dispose()), [geometries])
+function Ground({ bands }: { bands: MadeStreet['ground'] }) {
   return (
     <>
-      {geometries.map((geometry, i) => (
+      {bands.map((geometry, i) => (
         <mesh key={BANDS[i].base} geometry={geometry} receiveShadow raycast={noRaycast}>
-          <meshStandardMaterial map={maps[i]} roughness={0.95} />
+          <meshStandardMaterial map={groundMap(i)} roughness={0.95} />
         </mesh>
       ))}
     </>
@@ -141,53 +117,44 @@ function useSurfaceMaterials(isNew: boolean, hex: boolean) {
   return materials
 }
 
-const neighboursOf = (street: StreetModel): PlacedNeighbour[] => street.lots.map(({ neighbour, seed, facing }) => ({ ...neighbour, seed, facing }))
-
 /**
  * v53 (SPEC v53 rules 9 to 11, 26): the houses and the poles, painted in clay or in its two quiet tones, and the plants
  * one by one (v52: each is grown, and one behind the camera is not drawn). Bounced light meets the houses' hull alone.
  */
-function Neighbours({ street, isNew }: { street: StreetModel; isNew: boolean }) {
+function Neighbours({ made: { houses, wires, plants }, isNew }: { made: MadeStreet; isNew: boolean }) {
   const palette = useClay() === 'on' ? PALETTES.clay : PALETTES.colour
-  const made = useMemo(
-    () => ({ ...neighbourGeometry(neighboursOf(street)), poles: planGeometry(street.wires.length > 0 ? wirePoles(street.wires) : lightPoles(street.lights)) }),
-    [street],
-  )
-  useEffect(() => () => Object.values(made).forEach((g) => g.dispose()), [made])
-  useMemo(() => Object.values(made).forEach((g) => paint(g, palette)), [made, palette])
-  const plants = useMemo(() => gardenPlants(street), [street])
+  useMemo(() => Object.values(houses).forEach((g) => paint(g, palette)), [houses, palette])
   return (
     <>
-      <StreetMesh geometry={made.solid} isNew={isNew}>
+      <StreetMesh geometry={houses.solid} isNew={isNew}>
         <meshStandardMaterial vertexColors roughness={0.88} />
       </StreetMesh>
-      <StreetMesh geometry={made.glass} isNew={isNew}>
+      <StreetMesh geometry={houses.glass} isNew={isNew}>
         <meshStandardMaterial vertexColors roughness={0.2} metalness={0.1} />
       </StreetMesh>
-      {isNew ? <StreetHull geometry={made.hull} /> : null}
-      <StreetMesh geometry={made.poles} isNew={isNew}>
+      {isNew ? <StreetHull geometry={houses.hull} /> : null}
+      <StreetMesh geometry={houses.poles} isNew={isNew}>
         <meshStandardMaterial vertexColors roughness={0.88} />
       </StreetMesh>
-      {street.wires.length > 0 ? <Wires lines={street.wires} colour={palette.dark} /> : null}
-      {plants.map(({ geometry, x, y, z, turn }) => (
-        <StreetMesh key={`${x} ${z}`} geometry={geometry} position={[x, y, z]} rotation={[0, turn, 0]} material={PLANT_MATERIAL} isNew={isNew} />
+      {wires ? <Wires {...wires} colour={palette.dark} /> : null}
+      {/* By number: a plant's mesh goes on as another's in the next street, for setting up two hundred new ones held up its picture. */}
+      {plants.map(({ geometry, x, y, z, turn }, i) => (
+        <StreetMesh key={i} geometry={geometry} position={[x, y, z]} rotation={[0, turn, 0]} material={PLANT_MATERIAL} isNew={isNew} />
       ))}
     </>
   )
 }
 
 /** v53 (SPEC v53 rule 27): what hangs from one of the tight street's poles to the next. */
-function Wires({ lines, colour }: { lines: StreetModel['wires']; colour: string }) {
-  const made = useMemo(() => wireGeometry(lines), [lines])
-  useEffect(() => () => Object.values(made).forEach((g) => g.dispose()), [made])
+function Wires({ cables, threads, colour }: NonNullable<MadeStreet['wires']> & { colour: string }) {
   // A wire is thinner than a point of the shadow's map, where it would leave a row of dots: it casts none.
   const common = { raycast: noRaycast, userData: { [UNTRACED]: true } }
   return (
     <>
-      <mesh geometry={made.cables} {...common}>
+      <mesh geometry={cables} {...common}>
         <meshStandardMaterial color={colour} roughness={0.88} />
       </mesh>
-      <lineSegments geometry={made.threads} {...common}>
+      <lineSegments geometry={threads} {...common}>
         <meshStandardMaterial color={colour} roughness={0.88} />
       </lineSegments>
     </>
@@ -204,27 +171,15 @@ const WINDOW_GLOW = 0.9
 
 /**
  * v51 (SPEC v51 rule 7): the street's lamps and most of the neighbours' windows, lit as the sun goes down, by the slider
- * as by the button. The street's own part is built as its evening begins, and no edit of the house builds it again.
+ * as by the button. The street's own part is kept with the street, and no edit of the house builds it again.
  */
-function StreetNight({ street, lot, surfaces }: { street: StreetModel; lot: Lot; surfaces: Surfaces }) {
+function StreetNight({ made }: { made: MadeStreet }) {
+  const { lot } = made
   const latitude = useView((v) => v.site.latitude)
   const north = useView((v) => v.site.north)
   const lit = lampShare(useSkyNow({ latitude, north }).elevation)
   const on = lit > 0
-  const parts = useMemo(() => {
-    if (!on) return null
-    const light = lampLight(street)
-    const { carriage, sidewalk, kerb, grass, driveways } = surfaces
-    return {
-      windows: litNeighbours(neighboursOf(street)),
-      heads: lampHeads(street),
-      map: light?.map,
-      ground: light && litGround([carriage, sidewalk, kerb, ...grass], light),
-      driveways: light && litGround([driveways], light),
-      light,
-    }
-  }, [street, surfaces, on])
-  useEffect(() => () => [parts?.windows, parts?.heads, parts?.map, parts?.ground, parts?.driveways].forEach((made) => made?.dispose()), [parts])
+  const parts = useMemo(() => (on ? nightOf(made) : null), [made, on])
   // Our own lawn, with the holes the sunken floors make in it (as the Diorama draws it).
   const pitKey = useView((v) => JSON.stringify(pitsOf(v)))
   const lawn = useMemo(() => {
@@ -260,7 +215,7 @@ function StreetNight({ street, lot, surfaces }: { street: StreetModel; lot: Lot;
       {[parts.ground, lawn, parts.driveways].map((geometry, i) =>
         geometry ? (
           <mesh key={i} geometry={geometry} renderOrder={-1} {...common}>
-            <Glowing color={POOL} strength={POOL_GAIN * lit} map={parts.map} side={FrontSide} transparent blending={CustomBlending} blendSrc={DstColorFactor} blendDst={OneFactor} {...NO_MARK} depthWrite={false} polygonOffset polygonOffsetFactor={geometry === parts.driveways ? LIFTED.polygonOffsetFactor : 0} polygonOffsetUnits={-3} />
+            <Glowing color={POOL} strength={POOL_GAIN * lit} map={parts.light?.map} side={FrontSide} transparent blending={CustomBlending} blendSrc={DstColorFactor} blendDst={OneFactor} {...NO_MARK} depthWrite={false} polygonOffset polygonOffsetFactor={geometry === parts.driveways ? LIFTED.polygonOffsetFactor : 0} polygonOffsetUnits={-3} />
           </mesh>
         ) : null,
       )}
@@ -274,19 +229,9 @@ function Glowing({ color, strength, ...rest }: { color: string; strength: number
   return <meshBasicMaterial color={shown} side={DoubleSide} {...rest} />
 }
 
-function Street({ lot, context }: { lot: Lot; context: StreetContext }) {
-  // Rebuilt only when the context or the lot changes (SPEC v23 S1): the house's own edits never touch it.
-  const street = useMemo(() => streetContext(lot, context), [lot, context])
-  const surfaces = useMemo(() => streetSurfaces(lot, street), [lot, street])
-  useEffect(
-    () => () => {
-      surfaces.carriage.dispose()
-      surfaces.sidewalk.dispose()
-      surfaces.kerb.dispose()
-      surfaces.driveways.dispose()
-    },
-    [surfaces],
-  )
+function Street({ made }: { made: MadeStreet }) {
+  const { surfaces } = made
+  useEffect(() => () => disposeStreet(made), [made])
   const mode = useUI((s) => s.cameraMode)
   const isNew = effectiveLook(useLook(), mode) === 'new'
   // read apart from the context, so the switch never rebuilds the street model (SPEC v47 rule 14)
@@ -296,15 +241,57 @@ function Street({ lot, context }: { lot: Lot; context: StreetContext }) {
   const elevation = mode === 'elevation'
   return (
     <>
-      <Ground lot={lot} extent={street.extent} surfaces={surfaces} />
+      <Ground bands={made.ground} />
       <mesh geometry={surfaces.carriage} material={materials.carriage} receiveShadow raycast={noRaycast} />
       <mesh geometry={surfaces.sidewalk} material={materials.sidewalk} receiveShadow raycast={noRaycast} />
       <mesh geometry={surfaces.kerb} material={materials.kerb} receiveShadow raycast={noRaycast} />
       <mesh geometry={surfaces.driveways} material={materials.driveway} receiveShadow raycast={noRaycast} />
-      {elevation ? null : <Neighbours street={street} isNew={isNew} />}
-      {isNew ? <StreetNight street={street} lot={lot} surfaces={surfaces} /> : null}
+      {elevation ? null : <Neighbours made={made} isNew={isNew} />}
+      {isNew ? <StreetNight made={made} /> : null}
     </>
   )
+}
+
+/** What a picture gives to a street that is being made, in ms: less after one that was slow, more after one that was not. */
+const ROOM = { least: 2, most: 8, slow: 0.028 }
+/** no first street waits longer than this for its pictures and its shaders (ms) */
+const SHADERS_IN = 3000
+
+/** Goes on with a street that is being made, in every picture. */
+function useMaking() {
+  const room = useRef(ROOM.least)
+  useFrame((_, delta) => {
+    if (!isMaking()) return
+    stir()
+    // Their maps come meanwhile: a first street waits for them (useShadersFirst).
+    if (makesAhead()) requestStreetTextures()
+    room.current = delta > ROOM.slow ? Math.max(ROOM.least, room.current / 2) : Math.min(ROOM.most, room.current + 1)
+    makeOn(room.current, makesAhead())
+  })
+}
+
+/** three lets go of a shader with the last mesh drawn with it, so a street where none stood needs new ones: they are made before it shows. */
+function useShadersFirst(hidden: MadeStreet | null) {
+  const inside = useRef<Group>(null)
+  // The photos of its road bring shaders of their own, and are on their way since it was mounted (useSurfaceMaterials).
+  const loading = useStreetTextures((s) => s.status === 'loading')
+  useEffect(() => {
+    if (!hidden) return
+    const late = setTimeout(() => showStreet(hidden), SHADERS_IN)
+    return () => clearTimeout(late)
+  }, [hidden])
+  useEffect(() => {
+    // Asked now: the street's own effects, which send for them, have just run.
+    if (!hidden || useStreetTextures.getState().status === 'loading') return
+    const drawn: Mesh[] = []
+    inside.current?.traverse((object) => {
+      if (object instanceof Mesh && object.layers.isEnabled(0)) drawn.push(object)
+    })
+    shadersFor(...drawn)
+      .catch((error: unknown) => console.warn('Making the shaders of a street ahead failed', error))
+      .finally(() => showStreet(hidden))
+  }, [hidden, loading])
+  return inside
 }
 
 export function StreetLayer() {
@@ -321,11 +308,18 @@ export function StreetLayer() {
     (): StreetContext | undefined => (streets ? { streets: streets.split(',') as StreetSide[], seed, wind: 0, ...(style ? { style } : {}) } : undefined),
     [streets, seed, style],
   )
-  if (!context) return null
+  const of = JSON.stringify([w, d, streets, seed, style])
+  // Before the next picture: another lot never has the old street round it, nor is there one after None.
+  useLayoutEffect(() => haveStreet(lot, context, of), [lot, context, of])
+  useLayoutEffect(() => () => letGoOfStreet(), [])
+  useMaking()
+  const standing = useStanding((s) => s.standing)
+  const inside = useShadersFirst(standing && !standing.shown ? standing.made : null)
+  if (!standing) return null
   return (
     // Scenery: the shadow box and houseBounds leave the street out (scene/sky/sunLight).
-    <group userData={{ scenery: true }}>
-      <Street lot={lot} context={context} />
+    <group ref={inside} userData={{ scenery: true }} visible={standing.shown}>
+      <Street made={standing.made} />
     </group>
   )
 }

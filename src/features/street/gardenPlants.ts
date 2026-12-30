@@ -1,6 +1,7 @@
 // v52: the trees of the street's gardens, grown as the house's own are, in fewer and larger leaves (SPEC v52 rule 16).
 import type { BufferGeometry } from 'three'
 import { mixSeed } from '../../core/random'
+import { atOnce, type Steps } from '../../core/steps'
 import type { PlantForm } from '../plants/grow'
 import { NATURAL_SIZES } from '../plants/naturalSizes'
 import { plantBody } from '../plants/plantBody'
@@ -65,9 +66,19 @@ function plantAt(kind: Kind, x: number, z: number, y = 0, facing: StreetLot['fac
 }
 
 /** Every plant of the street, each from its own place: in the gardens, in the tubs, and the trees on the sidewalks. */
-export function gardenPlants(street: Pick<Street, 'lots' | 'trees'>): StreetPlant[] {
-  const gardens = street.lots.flatMap(({ neighbour, facing }) =>
-    neighbour.house.plants.map((plant) => plantAt(plant.kind, ...placed({ ...neighbour, facing }, plant.x, plant.z), plant.y, facing)),
-  )
-  return [...gardens, ...street.trees.map(({ x, z }) => plantAt('street-tree', x, z))]
+export const gardenPlants = (street: Pick<Street, 'lots' | 'trees'>): StreetPlant[] => atOnce(gardenSteps(street))
+
+/** The same a plant at a time: the first street of a visit grows some seventy of them. */
+export function* gardenSteps(street: Pick<Street, 'lots' | 'trees'>): Steps<StreetPlant[]> {
+  const plants: StreetPlant[] = []
+  for (const { neighbour, facing } of street.lots)
+    for (const plant of neighbour.house.plants) {
+      plants.push(plantAt(plant.kind, ...placed({ ...neighbour, facing }, plant.x, plant.z), plant.y, facing))
+      yield
+    }
+  for (const { x, z } of street.trees) {
+    plants.push(plantAt('street-tree', x, z))
+    yield
+  }
+  return plants
 }

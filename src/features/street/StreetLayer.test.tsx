@@ -18,7 +18,10 @@ import { referenceHouses } from '../../dev/referenceHouses'
 import { stubCanvas } from '../finishes/canvasStub'
 import { isMesh, mountScene, type Rig } from '../walls/testRig'
 import { PLANT_MATERIAL } from '../plants/plantGeometry'
+import { setAheadCompiler } from '../../scene/gi/shapesAhead'
+import { useHaze } from '../../scene/atmosphere/haze'
 import { PALETTES } from './neighbours/paints'
+import { isMaking, useStanding } from './standing'
 import { StreetLayer } from './StreetLayer'
 
 let rig: Rig | null = null
@@ -42,6 +45,15 @@ async function open(withContext: boolean, style?: StreetStyle) {
   useHouse.getState().load(doc)
   rig = await mountScene(<StreetLayer />)
   return rig.find((o): o is Mesh => isMesh(o) && inScenery(o))
+}
+
+/** Runs frames until the street that was asked for is there. One that never comes is a failure. */
+async function untilThere(eachFrame?: () => void) {
+  for (let i = 0; i < 2000 && (isMaking() || useStanding.getState().coming); i += 1) {
+    await rig!.frame()
+    eachFrame?.()
+  }
+  expect([isMaking(), useStanding.getState().coming]).toEqual([false, false])
 }
 
 beforeEach(() => {
@@ -141,8 +153,10 @@ describe('StreetLayer', () => {
     const drawn = () => rig!.find(isDrawn).map((o) => o.geometry)
     // the plants are grown once and kept; the ground is our lot's
     const ofStreet = () => rig!.find(isDrawn).filter((o) => !isTree(o)).slice(4).map((o) => o.geometry)
-    const press = (change: Partial<StreetContext>) =>
-      act(async () => useHouse.getState().commit('Site', (draft) => void Object.assign(draft.site.context!, change)))
+    const press = async (change: Partial<StreetContext>) => {
+      await act(async () => useHouse.getState().commit('Site', (draft) => void Object.assign(draft.site.context!, change)))
+      await untilThere()
+    }
     const before = drawn()
     await press({ wind: 90 })
     expect(useHouse.getState().doc.site.context!.wind).toBe(90)
@@ -157,6 +171,177 @@ describe('StreetLayer', () => {
       expect(now.length).toBeGreaterThan(11)
       expect(now.filter((geometry) => old.includes(geometry)), JSON.stringify(change)).toEqual([])
       expect(old.filter((geometry) => !gone.has(geometry)), JSON.stringify(change)).toEqual([])
+    }
+  })
+
+  describe('while a street is being made (v57)', () => {
+    const change = (context: Partial<StreetContext> | null) =>
+      act(async () =>
+        useHouse.getState().commit('Site', (draft) => {
+          if (context) draft.site.context = { streets: ['top', 'left'], seed: 9, wind: 270, ...draft.site.context, ...context }
+          else delete draft.site.context
+        }),
+      )
+    /** A press, and the first of the pictures in which it is worked on. */
+    const begin = async (context: Partial<StreetContext>) => {
+      await change(context)
+      await rig!.frame()
+      expect(isMaking()).toBe(true)
+    }
+    const isShown = (object: Object3D) => {
+      for (let at: Object3D | null = object; at; at = at.parent) if (!at.visible) return false
+      return true
+    }
+    const drawn = () => rig!.find(isDrawn).filter(isShown).map((o) => o.geometry)
+    /** All that is drawn, down to each number of it, and where it stands. */
+    const looks = () =>
+      rig!.find(isDrawn).filter(isShown).map(({ geometry, position, rotation }) => [
+        ...position.toArray(), rotation.y, ...Object.values(geometry.attributes).map((at) => Array.from(at.array).join()), geometry.index && Array.from(geometry.index.array).join(),
+      ])
+    /** The same house, opened with its street as it now is. */
+    const opened = async () => {
+      const doc = structuredClone(useHouse.getState().doc)
+      await rig!.unmount()
+      useHouse.getState().load(doc)
+      rig = await mountScene(<StreetLayer />)
+      expect(isMaking()).toBe(false)
+      return looks()
+    }
+
+    it('keeps drawing the one before until the new one is whole: never both, never neither', async () => {
+      await open(true)
+      const old = drawn()
+      await begin({ style: 'japanese', seed: 4 })
+      expect(drawn()).toEqual(old)
+      const seen: unknown[][] = []
+      await untilThere(() => seen.push(drawn()))
+      const now = drawn()
+      expect(now.length).toBeGreaterThan(11)
+      expect(now[0]).not.toBe(old[0])
+      const same = (a: unknown[], b: unknown[]) => a.length === b.length && a.every((one, i) => one === b[i])
+      expect(seen.every((one) => same(one, old) || same(one, now))).toBe(true)
+    })
+
+    it.each(['suburb', 'dutch', 'japanese', 'village'] as const)('makes the very %s that is made at once, to the last plant', async (style) => {
+      useLookStore.setState({ look: 'new' })
+      useSunSettings.setState({ day: 172, hour: 0 })
+      await open(true, style === 'dutch' ? 'village' : 'dutch')
+      await begin({ style, seed: 31 })
+      await untilThere()
+      const made = looks()
+      expect(made.length).toBeGreaterThan(20)
+      expect(await opened()).toEqual(made)
+    })
+
+    it('drops it for another press, and only that one comes', async () => {
+      await open(true)
+      const old = drawn()
+      await begin({ style: 'dutch' })
+      await begin({ style: 'village' })
+      expect(drawn()).toEqual(old)
+      await untilThere()
+      const made = looks()
+      expect(await opened()).toEqual(made)
+    })
+
+    it('drops it for None, which takes the one before away at once', async () => {
+      await open(true)
+      await begin({ style: 'dutch' })
+      await change(null)
+      expect([isMaking(), drawn()]).toEqual([false, []])
+      for (let i = 0; i < 20; i += 1) await rig!.frame()
+      expect(drawn()).toEqual([])
+    })
+
+    it('drops it for Undo: the one before is still there, and was never let go of', async () => {
+      await open(true)
+      const old = drawn()
+      let gone = 0
+      old.forEach((geometry) => geometry.addEventListener('dispose', () => (gone += 1)))
+      await begin({ style: 'dutch' })
+      await act(async () => useHouse.getState().undo())
+      expect(isMaking()).toBe(false)
+      for (let i = 0; i < 20; i += 1) await rig!.frame()
+      expect(drawn()).toEqual(old)
+      expect(gone).toBe(0)
+    })
+
+    it('drops it for another house, and for a lot of another size: their street is there in the same picture', async () => {
+      await open(true)
+      await begin({ style: 'dutch' })
+      const doc = emptyDoc()
+      doc.site = { ...doc.site, context: { streets: ['right'], seed: 2, wind: 0, style: 'village' } }
+      await act(async () => useHouse.getState().load(doc))
+      expect(isMaking()).toBe(false)
+      const loaded = looks()
+      expect(await opened()).toEqual(loaded)
+      await begin({ style: 'japanese' })
+      await act(async () => useHouse.getState().commit('Lot', (draft) => void (draft.lot = { w: 30, d: 26 })))
+      expect(isMaking()).toBe(false)
+      const sized = looks()
+      expect(await opened()).toEqual(sized)
+    })
+
+    it('shows a first one when its shaders are made, the haze with it, and None takes both away', async () => {
+      useLookStore.setState({ look: 'new' })
+      let ready = () => {}
+      const asked: Object3D[][] = []
+      setAheadCompiler({ compileShapes: (root) => (asked.push([...root.children]), new Promise<void>((resolve) => (ready = resolve))) })
+      let haze = 0
+      function Haze() {
+        haze = useHaze().density
+        return null
+      }
+      try {
+        useHouse.getState().load(emptyDoc())
+        rig = await mountScene(<><StreetLayer /><Haze /></>)
+        const press = async (style: StreetStyle = 'suburb') => {
+          await begin({ style })
+          for (let i = 0; i < 2000 && isMaking(); i += 1) {
+            await rig!.frame()
+            expect([drawn(), haze]).toEqual([[], 0])
+          }
+          expect(isMaking()).toBe(false)
+        }
+        await press()
+        expect(asked[0].length).toBeGreaterThan(3)
+        expect(asked[0].every((mesh) => mesh.layers.isEnabled(0))).toBe(true)
+        // None while it waits for them: it never comes
+        await change(null)
+        await act(async () => ready())
+        expect([drawn(), haze]).toEqual([[], 0])
+        // another press while it waits: the first one's shaders bring nothing, only its own do
+        await press()
+        const late = ready
+        await press('village')
+        await act(async () => late())
+        expect([drawn(), haze]).toEqual([[], 0])
+        await act(async () => ready())
+        expect(drawn().length).toBeGreaterThan(11)
+        expect(haze).toBeGreaterThan(0)
+        await change(null)
+        expect([drawn(), haze]).toEqual([[], 0])
+      } finally {
+        setAheadCompiler(null)
+      }
+    })
+  })
+
+  it('shows a first street all the same when its shaders never come', async () => {
+    useLookStore.setState({ look: 'new' })
+    setAheadCompiler({ compileShapes: () => new Promise<void>(() => {}) })
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    try {
+      useHouse.getState().load(emptyDoc())
+      rig = await mountScene(<StreetLayer />)
+      await act(async () => useHouse.getState().commit('Site', (draft) => void (draft.site.context = { streets: ['top'], seed: 9, wind: 0 })))
+      for (let i = 0; i < 2000 && isMaking(); i += 1) await rig.frame()
+      expect(useStanding.getState().standing?.shown).toBe(false)
+      await act(async () => vi.advanceTimersByTime(3000))
+      expect(useStanding.getState()).toMatchObject({ coming: false, standing: { shown: true } })
+    } finally {
+      vi.useRealTimers()
+      setAheadCompiler(null)
     }
   })
 
