@@ -3,11 +3,11 @@
 import { isLotEmpty } from '../../core/bulldoze'
 import { useHouse } from '../../core/store'
 import { useUI } from '../../core/ui'
-import { emptyHand, takePart, useBar } from './barStore'
+import { emptyHand, givePart, useBar } from './barStore'
 
 export function startOnEmptyLot(): void {
   if (useUI.getState().viewing !== null) return
-  if (isLotEmpty(useHouse.getState().doc)) takePart('room')
+  if (isLotEmpty(useHouse.getState().doc)) givePart('room')
   // Nobody took it up for the house that is there now.
   else if (useBar.getState().part === 'room') emptyHand()
 }

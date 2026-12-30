@@ -1,5 +1,6 @@
 // v55 (SPEC v55 rules 36 to 40 and 51): what opens and closes the bar's lists, the strip and More (barState). Where the bar stands is
 // not here: that never draws anything anew (barLayout, BarTracker).
+import { isLotEmpty } from '../../core/bulldoze'
 import { recordsOf } from '../../core/collections'
 import { cancelPlacing, usePlacing } from '../../core/groupActions'
 import { useHouse } from '../../core/store'
@@ -73,6 +74,15 @@ export function takePart(id: PartId): void {
   if (partOf(useUI.getState().tool) !== id) useBar.setState({ part: null, choice: null })
 }
 
+/** What the game itself put in the hand, until a name of the row is pressed. */
+let given: PartId | null = null
+
+/** Puts a part in the hand that nobody asked for (SPEC v57 rule 38). */
+export function givePart(id: PartId): void {
+  takePart(id)
+  given = id
+}
+
 /** The keys 1 and Esc, and a press on the lit name: from then on the mouse selects (SPEC v57 rules 3 and 5). */
 export const emptyHand = (): void => {
   // What waits to be placed is in the hand too.
@@ -83,11 +93,14 @@ export const emptyHand = (): void => {
 /**
  * A press on a name of the row. On the one in the hand it brings back a strip that was closed; with nothing to bring back it empties
  * the hand, for a finger has no Esc and the row no Select. `clicks` is the event's own count: 0 for a key, which has Esc; the
- * second of a quick double press is not another one.
+ * second of a quick double press is not another one. What the game put there itself, on an empty lot, stays at the first press:
+ * whoever wants to build presses the name before anything else.
  */
 export function pressName(id: PartId, clicks: number): void {
   const { part, strip } = useBar.getState()
-  if (part !== id || clicks === 0 || (partRecord(id)?.strip && !strip)) takePart(id)
+  const first = given === id && isLotEmpty(useHouse.getState().doc)
+  given = null
+  if (part !== id || clicks === 0 || first || (partRecord(id)?.strip && !strip)) takePart(id)
   else if (clicks === 1) {
     emptyHand()
     closeStrip()

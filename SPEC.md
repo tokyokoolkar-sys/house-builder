@@ -2829,7 +2829,7 @@ Words: a **part** is a name in the row; what is **in the hand** is what the next
 
 ### The empty lot
 
-38. An empty lot, at the first start, in a new project and after Clear the lot, has Room in the hand and one line, "Drag on the grass to make your first room". It goes when something is built or Room is put down.
+38. An empty lot, at the first start, in a new project and after Clear the lot, has Room in the hand and one line, "Drag on the grass to make your first room". It goes when something is built or Room is put down. The first press on Room there keeps it in the hand, for whoever wants to build presses that name first; the next press puts it down, as with any name.
 
 ### The sliding door and the handles (the user's yes to all three questions, 2026-12-30)
 
