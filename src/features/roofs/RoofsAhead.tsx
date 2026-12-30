@@ -12,7 +12,9 @@ import { toolChoices } from './toolChoices'
 
 /** Off the lot, where nothing of the house meets it. */
 const AWAY = 1000
-const outline = { nodes: [[0, 0], [4, 0], [4, 4], [0, 4]].map(([x, z]) => ({ x: AWAY + x, z: AWAY + z })), bulges: [0, 0, 0, 0] }
+/** Deep enough for a dormer of the sizes a new one has: on a roof 4 m deep none fits, and one that does not fit is not drawn. */
+const SIZE = 8
+const outline = { nodes: [[0, 0], [SIZE, 0], [SIZE, SIZE], [0, SIZE]].map(([x, z]) => ({ x: AWAY + x, z: AWAY + z })), bulges: [0, 0, 0, 0] }
 /** without a pattern, which would have to be drawn: what is tiled has its shader from FinishesAhead */
 const PLAIN = { kind: 'membrane', color: '#cccccc' } as const
 
@@ -24,6 +26,7 @@ const ahead = (style: 'gable' | 'flat', drawn: (roof: RoofShape, doc: HouseDoc) 
     return held ? <Lit roof={roof} top={0} doc={doc} /> : <RoofMesh roof={roof} top={0} underLevel={false} inert />
   }
 const bare = (roof: RoofShape) => roof
-const dormered = (roof: RoofShape, doc: HouseDoc) => ({ ...roof, dormers: [newDormer(doc, roof, { x: AWAY + 2, z: AWAY + 1 }, 'ahead')] })
+/** its pitch and ridge its own, not the tool's: on a flat pitch, or with the ridge the other way, the dormer would not fit */
+const dormered = (roof: RoofShape, doc: HouseDoc) => ({ ...roof, pitchDeg: 45, pitchDegB: 45, ridgeAlongFirstEdge: true, dormers: [newDormer(doc, roof, { x: AWAY + SIZE / 2, z: AWAY + 1 }, 'ahead')] })
 
 export const ROOFS_AHEAD: readonly FC[] = [ahead('flat', bare, true), ahead('flat', bare, false), ahead('gable', bare, true), ahead('gable', bare, false), ahead('gable', dormered, true), ahead('gable', dormered, false)]
