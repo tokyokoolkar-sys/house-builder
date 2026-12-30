@@ -159,6 +159,20 @@ body {
 .keep-name input {
   flex: 1;
   min-width: 0;
+  padding: 0 8px;
+  border: 1px solid rgb(36 27 19 / 0.14);
+  border-radius: 8px;
+  background: rgb(255 255 255 / 0.5);
+  color: var(--ink);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.keep-name input:focus {
+  outline: none;
+  border-color: var(--pop);
+  background: var(--cream);
 }
 
 .level-card {
