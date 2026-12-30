@@ -69,6 +69,13 @@ describe('what counts as used', () => {
     expect(useUI.getState().roofDrawSmooth).toBe(false)
   })
 
+  it('not a mirror, which only changes the places of the slopes and overhangs that a roof has', () => {
+    edit({ pitchDeg: 50, pitchDegB: 20, overhangs: [0.3, 0.9, 0.3, 0.5] })
+    const before = next('gable')
+    edit({ pitchDeg: 20, pitchDegB: 50, overhangs: [0.5, 0.3, 0.9, 0.3] })
+    expect(next('gable')).toEqual(before)
+  })
+
   it('neither a style given to one that stands nor what comes with it, nor the slopes of a mansard', () => {
     setRoofStyle('r', 'mansard')
     expect(useHouse.getState().doc.roofs.r.style).toBe('mansard')

@@ -4,7 +4,7 @@ import { WALL_THICKNESS } from '../../core/constants'
 import { wallThickness } from '../../core/wallFaces'
 import { bottomOf, wallTop } from '../../core/levels'
 import { shapeStep } from '../../core/snap'
-import type { FreeShape, HouseDoc, Id, ShapeMode, Vec2 } from '../../core/types'
+import type { FreeShape, HouseDoc, Id, ShapeMode, Vec2, Wall } from '../../core/types'
 import { arcLength } from '../walls/arc'
 import type { WallHit } from '../walls/wallMath'
 import { followWall } from './attach'
@@ -24,6 +24,12 @@ export const snapTo = (metres: number, step: number): number => Math.round(Math.
 
 const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value))
 
+/** How high something `tall` stands in or on a wall: at `lift`, or as near to it as the wall's bottom and top allow. */
+function liftWithin(doc: HouseDoc, wall: Wall, lift: number, tall: number): number {
+  const bottom = bottomOf(wall)
+  return clamp(lift, bottom, Math.max(bottom, wallTop(doc, wall) - tall))
+}
+
 /**
  * The attached cut box a click at `hit` on a wall (`y` from its floor) places: 1 m wide and high or as `used` last, its centre under
  * the pointer along the wall and in height, both snapped to `step` (along from the wall's a end), the box kept
@@ -36,12 +42,10 @@ export function wallSnapBox(doc: HouseDoc, hit: WallHit, id: Id, step: number, u
   const length = arcLength(wall)
   // A wall shorter than the box holds it in its middle.
   const offset = length <= size.x ? length / 2 : clamp(snapTo(hit.along, step), size.x / 2, length - size.x / 2)
-  const bottom = bottomOf(wall)
-  const lift = clamp(snapTo(hit.y - size.y / 2, step), bottom, Math.max(bottom, wallTop(doc, wall) - size.y))
   return followWall(doc, {
     ...newShape(id, wall.levelId, 'box', 'cut', { x: 0, z: 0 }),
     ...(used.finish ? { finish: used.finish } : {}),
-    lift,
+    lift: liftWithin(doc, wall, snapTo(hit.y - size.y / 2, step), size.y),
     size,
     attach: { wallId: wall.id, offset, side: hit.side },
   })
@@ -50,7 +54,8 @@ export function wallSnapBox(doc: HouseDoc, hit: WallHit, id: Id, step: number, u
 /**
  * v17 rule 7: the shape tool's presets. A Niche is a cut prism on a wall's face, 0.6 m wide and 0.8 m tall with its sill
  * at 0.9 m, and no deeper than NICHE.depth or the wall's thickness less NICHE.clearance. A Shelf is a solid prism on
- * the face, 0.8 m wide and 0.04 m thick, 0.25 m out, at 1.2 m. Both are attached to the face clicked.
+ * the face, 0.8 m wide and 0.04 m thick, 0.25 m out, at 1.2 m. Both are attached to the face clicked. v57: in a wall too low for that, or
+ * made taller by hand (SPEC v57 rule 9), they stand as much lower as they must.
  */
 export const NICHE = { width: 0.6, height: 0.8, sill: 0.9, depth: 0.2, clearance: 0.05 } as const
 export const SHELF = { width: 0.8, thickness: 0.05, depth: 0.25, height: 1.2 } as const
@@ -82,7 +87,7 @@ export function wallPresetShape(doc: HouseDoc, hit: WallHit, id: Id, preset: Sha
   return followWall(doc, {
     ...newShape(id, wall.levelId, 'prism', PRESET_MODES[preset], { x: 0, z: 0 }),
     ...(used.finish ? { finish: used.finish } : {}),
-    lift: niche ? NICHE.sill : SHELF.height,
+    lift: liftWithin(doc, wall, niche ? NICHE.sill : SHELF.height, height),
     size: { x: width, y: height, z: niche ? nicheDepth(wallThickness(wall), used.size?.z) : (used.size?.z ?? SHELF.depth) },
     outline,
     attach: { wallId: wall.id, offset, side: hit.side },

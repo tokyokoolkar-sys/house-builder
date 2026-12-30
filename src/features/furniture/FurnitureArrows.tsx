@@ -3,7 +3,7 @@
 // changes all by as much. Only the sizes its kind may change (SPEC v18 rule 4).
 import { useMemo } from 'react'
 import { isLocked, isHidden } from '../../core/lockFlags'
-import { levelBase } from '../../core/levels'
+import { levelBase, levelRelation } from '../../core/levels'
 import { useHouse } from '../../core/store'
 import type { Furniture } from '../../core/types'
 import { useUI } from '../../core/ui'
@@ -80,7 +80,7 @@ function Arrows({ pieces }: { pieces: readonly Furniture[] }) {
   })
 }
 
-/** Mounted under the select tool only: for one piece of the active level, or several pieces and nothing else. */
+/** Mounted under the select tool only: for one piece, or several and nothing else; what stands over the active level is not drawn. */
 export function FurnitureArrows() {
   const selected = useUI((s) => s.selected)
   const doc = useHouse((s) => s.doc)
@@ -89,7 +89,7 @@ export function FurnitureArrows() {
     if (selected.length === 0 || selected.some(({ kind }) => kind !== 'furniture')) return null
     const all = selected.map(({ id }) => doc.furniture[id])
     const last = all[all.length - 1]
-    if (!last || last.levelId !== activeId) return null
+    if (!last || levelRelation(doc, last.levelId, activeId) === 'above') return null
     const free = all.filter((piece): piece is Furniture => piece !== undefined && !isHidden(doc, 'furniture', piece) && !isLocked(doc, 'furniture', piece) && !isFollowing(piece))
     return free.includes(last) ? free : null
   }, [selected, doc, activeId])

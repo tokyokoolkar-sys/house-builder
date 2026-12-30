@@ -20,6 +20,7 @@ import { SizeBox } from '../sizes/SizeBox'
 import { clearTypedSize, currentTypedSize, sizeKey, useTypedSize } from '../sizes/sizeStore'
 import { pointAlong, shortenToLot } from '../sizes/typedSize'
 import { useBar } from '../bar/barState'
+import { useOtherInHand } from '../bar/otherInHand'
 import { openAt } from '../follow/roomTargets'
 import { useFloorDraft } from './floorDraft'
 import { floorPlaces, floorTake, floorTakeAt, layTake, type FloorReach, type FloorTake } from './floorReach'
@@ -227,6 +228,11 @@ export function FloorTool() {
     setNodes([])
     clearSnapMark()
     return true
+  })
+  useOtherInHand(() => {
+    rect.drop()
+    setNodes([])
+    clearSnapMark()
   })
   useToolKey('Enter', () => {
     const size = currentTypedSize()

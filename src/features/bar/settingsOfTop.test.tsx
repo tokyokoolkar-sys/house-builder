@@ -43,7 +43,7 @@ vi.mock('react/jsx-dev-runtime', async (real) => (await import('./settingsHooks'
 vi.mock('../../scene/renderer', () => ({ rendererChoice: () => 'webgpu' }))
 vi.mock('../../core/save', async (real) => {
   const all = await real<typeof save>()
-  return { ...all, exportDoc: vi.fn(), importFile: vi.fn(async () => {}), newProject: vi.fn(() => true), newChallenge: vi.fn(() => true), openProject: vi.fn(() => true), renameOne: vi.fn(() => true), duplicateOne: vi.fn(), deleteOne: vi.fn() }
+  return { ...all, exportDoc: vi.fn(), importFile: vi.fn(async () => true), newProject: vi.fn(() => true), newChallenge: vi.fn(() => true), openProject: vi.fn(() => true), renameOne: vi.fn(() => true), duplicateOne: vi.fn(), deleteOne: vi.fn() }
 })
 
 const WALL: Selection = { kind: 'wall', id: 'w' }

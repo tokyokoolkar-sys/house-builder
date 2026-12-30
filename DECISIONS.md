@@ -2052,3 +2052,21 @@ What was agreed on 2026-12-27 (v55 round 1, Q5 to Q8 and Q11 to Q13) and on 2026
 - **Letting go: a measure that misled.** Repeating the same drag finds the answers of the last one still kept, so later releases looked better than they are. Timed with another drag each time (the 40-room house, middle and highest, ms): a wall's end first after loading 67 and 76.5, later 42 and 59; a column 25.3 and 33, later 17.5 and 27.7. The wall's end is still over the 33.3 and is worked on; END-LIST names the way (work the new house out while the end is held).
 - **A white line on a white wall:** the Knife's outline and the edge that Railing lights have a dark rim now, as the handles have. The Knife's arrow says nothing until it is pulled (it said "Depth Nothing"), and a corner just set has no "0 m" beside it.
 - **An arrow that points nearly at the eye ran off,** in the live version too: pulled where the pointer is over its line, it goes to its far end within a few pixels there. Seen with the Knife's arrow on a wall looked at from the front, at Orbit's lowest: 10 pixels down gave 1.77 m, and pulled up it first went in and then out to 2 m. The same holds for an upright arrow seen from high above. Such an arrow, nearer than 30 degrees to the line of sight, now goes by the pointer's own way on the screen, the way it points there, at the pace it has at 30 degrees (`gripOn`, scene/arrowMath.ts). It then no longer stays under the pointer; any other arrow is pulled as before. In the game after it: 6 cm for every 10 pixels at that place, down is out and up is in; the thickness and the height of a wall go as evenly.
+
+## v57 part 1: what a review by two others found (2026-12-30; the user can turn any of it round when trying it)
+- **Repaired, all new in v57:**
+    - What was half drawn went on under another part that the same tool draws: three corners of lawn became a wooden floor, a begun fence a railing. It is dropped now when the hand takes another part or another of the small buttons. Not at "By corners": that goes on with the corners that were begun beside the rooms.
+    - A piece made larger by hand: the next one was put against the wall as if it had its first size, and stood in the wall.
+    - Of a piece on a storey below the one in view no size arrows showed; walls, floors and columns had theirs there.
+    - A niche or a shelf made taller stood out over the top of its wall. It stands as much lower as it must, also in a wall too low for a niche at 0.9 m.
+    - The same spot upstairs refused a piece or a shape where one had just been placed downstairs.
+    - A pool taken in the hand upstairs stayed flat once the ground was in view.
+    - A roof that can only be flat wore what the last pitched one wore, when the house had no room for another texture; it wears the last flat one's now, and the message about the left-out texture comes only when a roof really went without.
+    - A mirrored roof counted as one whose slopes and overhangs were given by hand.
+    - A file that could not be imported changed what was in the hand.
+    - A typed floor height was rounded to 5 cm for one floor and to 1 cm for several; it is 1 cm for both.
+    - In a storey's card "Custom…" was 28 px high; it is 40. The keyboard's place goes back to the storey's button when the card closes.
+- **Railing's picture is the one that was picked** (v57 rule 9, instead of v55 rule 49 for the look): a railing given another look, or a fence pulled higher, no longer puts that look in the hand. The height is remembered, for railings, fences and screens each by itself.
+- **A stair stays as v55 rule 35 has it:** the next one takes after the last one placed or changed, its shape too. That shape is made by hand with the arrows, and no picture gives it.
+- **Left on purpose:** of several floors of which one follows a room, none has a height arrow, for all stop where the first can go no further (rule 26). And an arrow that points nearly at the eye, under 6 degrees, is drawn as a dot and pulled by up and down alone.
+- **Tried by them and found right:** 420 random steps with streets, 613 random changes to test houses against freshly loaded ones, 5,202 grids of the bounced light, 14 keys pressed while a height is pulled, and the sizes as text.

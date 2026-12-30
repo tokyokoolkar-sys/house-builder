@@ -2211,31 +2211,32 @@ export function exportDoc(): void {
  * Import (SPEC v22 P5): the file opens as a NEW project named from the file name, and the open project is left as it
  * is. Without persistence (?ref= mode, tests) it replaces the house on screen, as before v22.
  */
-export async function importFile(file: Blob): Promise<void> {
+export async function importFile(file: Blob): Promise<boolean> {
   const { toast } = useUI.getState()
   let text: string
   try {
     text = await file.text()
   } catch {
     toast('The file could not be read')
-    return
+    return false
   }
   const read = parseFile(text)
   if (read instanceof Error) {
     toast(`Import failed: ${read.message}`)
-    return
+    return false
   }
   if (!persistence) {
     useHouse.getState().load(read.doc)
     toast('House imported')
-    return
+    return true
   }
-  if (!createAndOpen(() => importName(file), read.doc)) return
+  if (!createAndOpen(() => importName(file), read.doc)) return false
   toast('House imported')
   // v42 (SPEC v42 O2): an import is stored as it opens, so its move is too, now rather than at the autosave's delay
   // (the old points were stored a moment ago; a tab closed before the autosave would keep them, never moved again).
   settleOlder(read.version)
   persistence?.flush()
+  return true
 }
 
 /** "porch.json" gives "porch"; a file with no name, "Imported house". */

@@ -88,7 +88,7 @@ const WEDGES = ['wedge:0', 'wedge:1', 'wedge:2', 'wedge:3']
 
 beforeEach(() => {
   vi.stubGlobal('window', new EventTarget())
-  useRoofDraft.setState({ edit: null, selectedEdge: null })
+  useRoofDraft.setState({ edit: null })
 })
 afterEach(async () => {
   await rig.unmount()
@@ -214,12 +214,6 @@ describe('pulling a side arrow', () => {
     expect(history()).toEqual(['Resize roof'])
   })
 
-  it("remembers the edge for the card's Overhang field, as the overhang arrow did", async () => {
-    await open(roof())
-    await pull('side:2', [[0, 0, 3], [0, 0, 1]])
-    expect(useRoofDraft.getState().selectedEdge).toEqual({ roofId: 'r', index: 2 })
-  })
-
   it('shows the roof as pulled while held, how far it is across in its number, and commits nothing yet', async () => {
     await open(roof())
     const from = arrowCentre(rig, 'side:0')!
@@ -282,14 +276,13 @@ describe('pulling a side arrow', () => {
 })
 
 describe('pulling a wedge', () => {
-  it("changes that edge's overhang and no other, in one undo step, and remembers the edge for the card", async () => {
+  it("changes that edge's overhang and no other, in one undo step", async () => {
     await open(roof())
     // Pull past the wedge's own limit.
     await pull('wedge:0', [[0, 0, -3]])
     expect(stored().overhangs).toEqual([ROOF_OVERHANG_MAX, 0.3, 0.3, 0.3])
     expect(stored().nodes).toEqual(rect(-3, -2, 3, 2))
     expect(history()).toEqual(['Change roof overhang'])
-    expect(useRoofDraft.getState().selectedEdge).toEqual({ roofId: 'r', index: 0 })
     useHouse.getState().undo()
     expect(stored().overhangs).toEqual([0.3, 0.3, 0.3, 0.3])
   })

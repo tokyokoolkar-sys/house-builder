@@ -74,7 +74,7 @@ export const STAYS_SCREEN = 'It follows another part, so it stays a Screen'
 /** (v36 E2 review) a screen with no length to it is one nobody could pick */
 export const TOO_SHORT = 'It is too short to be a Screen'
 
-/** Commits each changed railing, and the tool's next takes after the last (rememberRailing); none when it is the same. */
+/** Commits each changed railing, and the tool's next is as high as the last (rememberRailing); none when it is the same. */
 function edit(label: string, ids: Ids, to: (railing: Railing, doc: HouseDoc) => Railing | string): void {
   const last = editEach(label, 'railing', ids, (railing, doc) => {
     const next = to(railing, doc)

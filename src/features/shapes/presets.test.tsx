@@ -5,6 +5,7 @@ import { act } from 'react'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { loadManifold } from '../../core/csg'
 import { emptyDoc } from '../../core/doc'
+import { wallTop } from '../../core/levels'
 import { pickOf } from '../../core/pick'
 import { useHouse } from '../../core/store'
 import type { FreeShape, HouseDoc, Vec2 } from '../../core/types'
@@ -148,6 +149,15 @@ describe('the presets (SPEC v17 rule 7)', () => {
     expect(shape.lift).toBe(SHELF.height)
     expect(shape.size.z).toBe(SHELF.depth)
     expect(shape.outline!.map((p) => p.z)).toEqual([0, 0, SHELF.thickness, SHELF.thickness])
+  })
+
+  it('made taller by hand, the next is moved down as far as it must to stay in its wall (SPEC v57 rule 9)', () => {
+    const doc = docWith({ w: [-3, 0, 3, 0] })
+    const top = wallTop(doc, doc.walls.w)
+    const tall = (y: number) => wallPresetShape(doc, hitOn('left'), 'n', 'niche', { size: { y } })!
+    expect(tall(top - NICHE.sill).lift).toBeCloseTo(NICHE.sill, 9)
+    expect(tall(top - 0.4).lift).toBeCloseTo(0.4, 9)
+    expect(tall(top + 1).lift).toBe(0)
   })
 
   it('a preset keeps its place off the wall ends', () => {

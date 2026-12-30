@@ -17,7 +17,6 @@ import { snapPlanPoint } from '../snapping'
 import { columnSnapTargets } from './columnSnap'
 
 const COLUMN_WIDTH_STEP = 0.05
-const COLUMN_HEIGHT_STEP = 0.1
 
 /**
  * Rounds to a step and drops the float noise that stepping leaves behind
@@ -44,10 +43,6 @@ export function columnHeightMax(doc: HouseDoc, column: Pick<Column, 'levelId' | 
 /** One card step up (+1) or down (-1); a step past a limit stays on the limit. */
 export function stepColumnWidth(width: number, direction: 1 | -1): number {
   return clampColumnWidth(roundTo(width + direction * COLUMN_WIDTH_STEP, COLUMN_WIDTH_STEP))
-}
-
-export function stepColumnHeight(height: number, direction: 1 | -1, max = COLUMN_HEIGHT_MAX): number {
-  return clampColumnHeight(roundTo(height + direction * COLUMN_HEIGHT_STEP, COLUMN_HEIGHT_STEP), max)
 }
 
 /** What a column's snap needs from the pointer (SPEC v11 Q2f). */

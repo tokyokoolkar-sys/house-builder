@@ -54,11 +54,11 @@ interface Ghost {
 }
 
 /** Whether a shape there would stand in the one just placed; once it would not, that one is as any other. */
-function atPlaced({ at, lift, size }: FreeShape): boolean {
+function atPlaced({ at, lift, size, levelId }: FreeShape): boolean {
   const { shapes } = useHouse.getState().doc
   const placed = justPlaced !== null && Object.hasOwn(shapes, justPlaced) ? shapes[justPlaced] : undefined
   const near = Math.max(AT_LEAST, Math.min(AT_MOST, size.x / 2))
-  if (placed && Math.hypot(at.x - placed.at.x, lift - placed.lift, at.z - placed.at.z) < near) return true
+  if (placed && placed.levelId === levelId && Math.hypot(at.x - placed.at.x, lift - placed.lift, at.z - placed.at.z) < near) return true
   justPlaced = null
   return false
 }

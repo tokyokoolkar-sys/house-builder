@@ -1,6 +1,6 @@
 // "Roof this room", and the shape of a new roof however it was made.
 import { signedArea } from '../../core/geometry'
-import type { Id, RoofShape, Vec2 } from '../../core/types'
+import type { Id, RoofShape, RoofStyle, Vec2 } from '../../core/types'
 // The arc helpers and the room type from their own modules, not the walls index: the settle reads this (v49).
 import { arcLength as curveLength, pointAt as curvePointAt } from '../walls/arc'
 import type { Room } from '../walls/rooms'
@@ -47,6 +47,8 @@ export function roofOutlineOfRoom({ nodes, bulges }: Room['outline']): Room['out
 
 /** What a roof wears; a flat one's are its top and its edge. */
 export type RoofFinishes = Pick<RoofShape, 'slopes' | 'ends'>
+/** What it wears goes by whether it is flat. */
+export const classOf = (style: RoofStyle) => (style === 'flat' ? 'flat' : 'pitched')
 /**
  * The tool has one overhang, which every edge of the new roof starts with. v57: `finishes` are those used last, of a flat and of a pitched
  * roof; left out, the default ones.
@@ -55,7 +57,7 @@ export type NewRoofChoices = Omit<RoofShape, 'id' | 'nodes' | 'bulges' | 'slopes
 
 export function newRoof(id: Id, outline: { nodes: readonly Vec2[]; bulges: readonly number[] }, choices: NewRoofChoices): RoofShape {
   const { levelId, style, pitchDeg, pitchDegB, ridgeAlongFirstEdge, overhang, baseOffset, slabThickness } = choices
-  const { slopes, ends } = choices.finishes?.[style === 'flat' ? 'flat' : 'pitched'] ?? { slopes: DEFAULT_FINISH.slopes(style === 'flat'), ends: DEFAULT_FINISH.ends(style === 'flat') }
+  const { slopes, ends } = choices.finishes?.[classOf(style)] ?? { slopes: DEFAULT_FINISH.slopes(style === 'flat'), ends: DEFAULT_FINISH.ends(style === 'flat') }
   const roof: RoofShape = {
     id,
     levelId,

@@ -22,6 +22,7 @@ import type { HouseDoc, Id } from '../core/types'
 import { useUI } from '../core/ui'
 import { isLocked, type VisKind } from '../core/visibility'
 import { measured } from '../features/bar/barLayout'
+import { useLeaving } from '../features/bar/leaving'
 import { SlabEdgeRow } from '../features/floors/SlabEdgeRow'
 import { METRE_STEPS } from '../scene/arrowMath'
 import { NumberField, OptionGroup } from './controls'
@@ -84,14 +85,20 @@ function levelLockedCount(doc: HouseDoc, id: Id): number {
 /** Why the button over it is grey: a tooltip does not open on one. */
 const Why = ({ children }: { children: ReactNode }) => <p className="level-why">{children}</p>
 
+/** The button of the storey in view. One just added has none yet: then the one that was lit. */
+const levelButton = () =>
+  document.querySelector<HTMLElement>(`.level-stack [data-level="${useUI.getState().activeLevelId}"]`) ?? document.querySelector<HTMLElement>('.level-stack [aria-pressed="true"]')
+
 function LevelCard({ id, onDeleted }: { id: Id; onDeleted: () => void }) {
+  const card = useRef<HTMLElement>(null)
+  useLeaving(card, levelButton)
   const name = useHouse((s) => levelName(s.doc, id))
   const { index, height } = useActiveLevel()
   // Why "Add storey above" is refused here, or null when it can be used (SPEC v14 rule 18).
   const addProblem = useHouse((s) => addLevelAboveProblem(s.doc, id))
   const locked = useHouse((s) => levelLockedCount(s.doc, id))
   return (
-    <section className="level-card" aria-label={`${name} options`}>
+    <section className="level-card" ref={card} aria-label={`${name} options`}>
       <h2>{name}</h2>
       <OptionGroup label="Wall height">
         <NumberField
@@ -198,6 +205,7 @@ export function LevelPicker() {
                 key={id}
                 type="button"
                 className="level-button"
+                data-level={id}
                 aria-pressed={isActive}
                 aria-expanded={isActive ? panel === 'card' : undefined}
                 title={isActive ? `${name}${where}: press for height, start and delete` : `${name}${where} (PageUp / PageDown)`}

@@ -1008,13 +1008,13 @@ describe('persistence', () => {
 
   it('keeps the document and toasts the reason when an imported file is bad', async () => {
     const before = useHouse.getState().doc
-    await importFile(new Blob(['{"version":37}']))
+    expect(await importFile(new Blob(['{"version":37}']))).toBe(false)
     expect(useHouse.getState().doc).toBe(before)
     expect(messages()[0]).toMatch(/version/)
   })
 
   it('loads a good imported file', async () => {
-    await importFile(new Blob([JSON.stringify(valid())]))
+    expect(await importFile(new Blob([JSON.stringify(valid())]))).toBe(true)
     expect(useHouse.getState().doc).toEqual({ ...valid(), version: 36 })
   })
 })
