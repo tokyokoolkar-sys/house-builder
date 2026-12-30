@@ -43,14 +43,14 @@ beforeEach(() => {
 })
 
 describe('what opens and closes the strip', () => {
-  it('the two tools open it, another tool closes it', () => {
+  it('a tool opens it, one without pictures closes it', () => {
     expect(shown()).toBe('')
     ui().setTool('stair')
     expect(strip()).toEqual({ mode: 'new', kind: 'stair' })
     expect(shown()).toContain('New stair')
     ui().setTool('railing')
     expect(shown()).toContain('New railing')
-    ui().setTool('shape')
+    ui().setTool('measure')
     expect(strip()).toBeNull()
   })
 

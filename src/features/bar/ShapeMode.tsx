@@ -2,11 +2,9 @@
 import { SHAPE_MODES } from '../../core/constants'
 import { shared } from '../../core/editEach'
 import { useHouse } from '../../core/store'
-import type { ShapeMode as Mode } from '../../core/types'
 import { setShapeMode } from '../shapes/shapeRules'
 import { everyOf, type Which } from './kinds/record'
-
-const MODE_NAMES: Record<Mode, string> = { solid: 'Adds', cut: 'Cuts' }
+import { MODE_NAMES } from './shapeModeNames'
 
 /** Side by side, none of them lit where several differ. */
 export function ShapeMode(which: Which) {

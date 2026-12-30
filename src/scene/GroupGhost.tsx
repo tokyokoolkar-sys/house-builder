@@ -16,7 +16,7 @@ import { freeShapePose, shapeLocalGeometry } from '../features/shapes/geometry'
 import { polyline } from '../features/walls/arc'
 import { drawnHeight, furnitureLift, furniturePoint } from '../features/furniture/furniturePose'
 import { HeldBodies } from './group/HeldBodies'
-import { heldShape } from './group/heldLook'
+import { WaitingSolid } from '../features/shapes/WaitingShape'
 import { HeldParts } from './group/HeldParts'
 import { endLanding, landedFor } from './groupLanding'
 
@@ -131,15 +131,13 @@ export function GroupGhost({ clip, placement, levels, invalid, landed: house, re
         )
       })}
       {solids.map((solid, i) => (
-        <mesh
-          key={`shape:${i}`}
-          geometry={solid}
-          material={itself ? heldShape(clipShapes(clip)[i].finish, invalid) : invalid ? materials.invalid : materials.valid}
-          matrix={poses[i]}
-          matrixAutoUpdate={false}
-          raycast={noRaycast}
-          renderOrder={5}
-        />
+        <group key={`shape:${i}`} matrix={poses[i]} matrixAutoUpdate={false}>
+          {itself ? (
+            <WaitingSolid shape={clipShapes(clip)[i]} solid={solid} invalid={invalid} />
+          ) : (
+            <mesh geometry={solid} material={invalid ? materials.invalid : materials.valid} raycast={noRaycast} renderOrder={5} />
+          )}
+        </group>
       ))}
     </group>
   )

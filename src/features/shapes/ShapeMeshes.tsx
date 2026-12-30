@@ -5,7 +5,7 @@
 // the select tool and the brush, as columns do.
 import type { ThreeEvent } from '@react-three/fiber'
 import { memo, useEffect, useMemo } from 'react'
-import { EdgesGeometry, LineBasicMaterial, Mesh, MeshBasicMaterial, Plane, Vector3 } from 'three'
+import { EdgesGeometry, Mesh, Plane, Vector3 } from 'three'
 import { useLevelPlace } from '../../core/levels'
 import { pickData } from '../../core/pick'
 import { useIsHidden } from '../../core/visibility'
@@ -15,6 +15,7 @@ import type { FreeShape } from '../../core/types'
 import { isEditing, useUI } from '../../core/ui'
 import { refParams } from '../../scene/refMode'
 import { wallMaterial } from '../walls/materials'
+import { CUT_BODY, CUT_EDGE_ANGLE_DEG, CUT_EDGES } from './cutLook'
 import { useCutFailed } from './cut/cutStore'
 import { shapeCutKey } from './cut/targets'
 import { CUT_FAILED_EDGE, useCutGeometry } from './cut/useCut'
@@ -27,10 +28,6 @@ import { keyOf, unionGroups } from './join/joins'
 import { clickSlop } from '../../core/pointer'
 
 const noRaycast = () => null
-/** a cut's ghost outlines only its real edges, not a curve's facets */
-const GHOST_EDGE_ANGLE_DEG = 20
-const ghostMaterial = new MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.15, depthWrite: false })
-const ghostEdgeMaterial = new LineBasicMaterial({ color: '#ffffff' })
 
 /** Re-levelled to the press's height on every move, so the grip stays where it was taken. */
 const gripPlane = new Plane(new Vector3(0, 1, 0), 0)
@@ -63,7 +60,7 @@ function ShapeMesh({ shape, joined }: { shape: FreeShape; joined: boolean }) {
   const key = solidKey(live)
   const solid = useMemo(() => shapeLocalGeometry(JSON.parse(key) as ShapeSolid), [key])
   const drawn = useMemo(() => displayGeometry(solid), [solid])
-  const edges = useMemo(() => (live.mode === 'cut' || apart ? new EdgesGeometry(solid, GHOST_EDGE_ANGLE_DEG) : null), [solid, live.mode, apart])
+  const edges = useMemo(() => (live.mode === 'cut' || apart ? new EdgesGeometry(solid, CUT_EDGE_ANGLE_DEG) : null), [solid, live.mode, apart])
   useEffect(() => () => solid.dispose(), [solid])
   useEffect(() => () => drawn.dispose(), [drawn])
   useEffect(() => () => edges?.dispose(), [edges])
@@ -108,7 +105,7 @@ function ShapeMesh({ shape, joined }: { shape: FreeShape; joined: boolean }) {
     <group matrix={pose} matrixAutoUpdate={false}>
       <mesh
         geometry={carved}
-        material={cut ? ghostMaterial : wallMaterial(live.finish)}
+        material={cut ? CUT_BODY : wallMaterial(live.finish)}
         castShadow={!cut}
         receiveShadow={!cut}
         // Mesh.prototype.raycast is the default; the no-op keeps the shape out of other tools' picks.
@@ -119,7 +116,7 @@ function ShapeMesh({ shape, joined }: { shape: FreeShape; joined: boolean }) {
         onPointerDown={selecting ? press : undefined}
         onPointerMove={selecting ? move : undefined}
       />
-      {edges ? <lineSegments geometry={edges} material={failed || apart ? CUT_FAILED_EDGE : ghostEdgeMaterial} raycast={noRaycast} /> : null}
+      {edges ? <lineSegments geometry={edges} material={failed || apart ? CUT_FAILED_EDGE : CUT_EDGES} raycast={noRaycast} /> : null}
     </group>
   )
 }
