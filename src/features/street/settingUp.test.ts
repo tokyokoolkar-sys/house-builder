@@ -1,5 +1,5 @@
 // v57: what is drawn of a street that is still hidden is set up some at a time, and not to be seen meanwhile.
-import { BoxGeometry, BufferGeometry, Group, LineSegments, Mesh } from 'three'
+import { BoxGeometry, BufferAttribute, BufferGeometry, Group, LineSegments, Mesh } from 'three'
 import { expect, it } from 'vitest'
 import { setUp } from './settingUp'
 
@@ -45,4 +45,21 @@ it('shows everything when it is ended before all are set up', () => {
   setting.step()
   setting.done()
   expect(met(root).seen).toHaveLength(90)
+})
+
+it('sends no more of their shapes to the card in one picture than it has room for, a shape of many meshes once', () => {
+  /** a mesh with a shape of so many megabytes */
+  const heavy = (megabytes: number) => {
+    const shape = new BufferGeometry()
+    shape.setAttribute('position', new BufferAttribute(new Float32Array(megabytes * 250_000), 1))
+    return new Mesh(shape)
+  }
+  const big = heavy(5)
+  const [first, second, third] = [heavy(1.2), heavy(1.2), heavy(1.2)]
+  const again = new Mesh(big.geometry)
+  const setting = setUp(new Group().add(big, first, second, again, third))
+  const pictures: Mesh[][] = []
+  const all = [big, first, second, again, third]
+  while (!setting.step()) pictures.push(all.filter(({ visible }) => visible))
+  expect(pictures).toEqual([[big], [big, first, second, again], all])
 })
