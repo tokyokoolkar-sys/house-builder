@@ -2,7 +2,8 @@
 // They are built once, where they were when they were copied, and the whole of them is moved and turned: a slide builds nothing. Only the
 // pieces of furniture are put down one by one, for each stands on what is under it, and a floor that grows together with the floors it
 // lands beside.
-import { useEffect, useMemo } from 'react'
+import { useFrame } from '@react-three/fiber'
+import { useEffect, useLayoutEffect, useMemo, useState } from 'react'
 import type { BufferGeometry, Material } from 'three'
 import { placePoint, type Clip, type Placement } from '../../core/group'
 import { bottomOf, levelBase, levelIndex, wallTop } from '../../core/levels'
@@ -109,7 +110,12 @@ interface HeldBodiesProps {
   invalid: boolean
   /** the floors that take another shape where they land (groupLanding), as they are there */
   landed: ReadonlyMap<Id, readonly Vec2[]>
+  /** given, it is drawn up some pieces a frame, and this says when all of it is there: until then the caller shows none of it */
+  onWhole?: () => void
 }
+
+/** Walls, openings and columns drawn up in one frame, so that a house of forty rooms holds none of them up. */
+const BITE = 40
 
 /** where a storey of the house the group is held over stands */
 type At = (levelId: Id) => { base: number; height: number; upstairs: boolean }
@@ -123,7 +129,7 @@ function HeldPlate({ floor, outline, at, invalid }: { floor: FloorShape; outline
   )
 }
 
-export function HeldBodies({ clip, placement, levels, invalid, landed }: HeldBodiesProps) {
+export function HeldBodies({ clip, placement, levels, invalid, landed, onWhole }: HeldBodiesProps) {
   const doc = useHouse((s) => s.doc)
   const storeys = doc.levels
   // The storey of that id here, and that of an object of the clip.
@@ -138,40 +144,50 @@ export function HeldBodies({ clip, placement, levels, invalid, landed }: HeldBod
   // Read as it is then: only its storeys say how the group is drawn, so nothing else that changes builds it anew.
   const own = useMemo(() => heldHouse({ ...useHouse.getState().doc, levels: storeys }, clip, levels), [clip, levels, storeys])
   // In their own finishes: HeldStill turns them red.
-  const still = useMemo(() => {
+  const pieces = useMemo(() => {
     const top = own.levels.at(-1)!.id
     const [bands, open, holes, cuts] = [wallBands(own, top), openCornerEnds(own), holesOn(own), cornerCuts(own)]
     const clear = clearances(own, bands)
-    return (
-      <>
-        {Object.values(own.walls).map((wall) => (
-          <group key={wall.id} name="held-wall" position-y={here(wall.levelId).base + bottomOf(wall)}>
-            <BandedWallBody
-              wall={wall}
-              openings={holes.get(wall.id) ?? NO_OPENINGS}
-              bands={bands.get(wall.id) ?? []}
-              cutHeight={wallTop(own, wall) - bottomOf(wall)}
-              materialFor={heldWall.seen}
-              raised={wall.toRoof ? raisedTop(own, wall) : null}
-              open={open.get(wall.id)}
-              clear={clear.get(wall.id)}
-              outside={skinSide(own, wall)}
-              raycast={noRaycast}
-            />
-          </group>
-        ))}
-        {Object.values(own.openings).map((opening) => {
-          const wall = own.walls[opening.wallId]
-          return wall && <HeldOpening key={opening.id} opening={opening} wall={wall} own={own} base={here(wall.levelId).base + bottomOf(wall)} corners={cuts.get(opening.id)} />
-        })}
-        {clip.columns.map((column) => (
-          <mesh key={column.id} name="held-column" position={[column.at.x, at(column.levelId).base + bottomOf(column) + column.height / 2, column.at.z]} material={trimLook(column.finish, false)} raycast={noRaycast}>
-            <ColumnGeometry section={column.section} width={column.width} height={column.height} />
-          </mesh>
-        ))}
-      </>
-    )
+    return [
+      ...Object.values(own.walls).map((wall) => (
+        <group key={`wall:${wall.id}`} name="held-wall" position-y={here(wall.levelId).base + bottomOf(wall)}>
+          <BandedWallBody
+            wall={wall}
+            openings={holes.get(wall.id) ?? NO_OPENINGS}
+            bands={bands.get(wall.id) ?? []}
+            cutHeight={wallTop(own, wall) - bottomOf(wall)}
+            materialFor={heldWall.seen}
+            raised={wall.toRoof ? raisedTop(own, wall) : null}
+            open={open.get(wall.id)}
+            clear={clear.get(wall.id)}
+            outside={skinSide(own, wall)}
+            raycast={noRaycast}
+          />
+        </group>
+      )),
+      ...Object.values(own.openings).map((opening) => {
+        const wall = own.walls[opening.wallId]
+        return wall && <HeldOpening key={`opening:${opening.id}`} opening={opening} wall={wall} own={own} base={here(wall.levelId).base + bottomOf(wall)} corners={cuts.get(opening.id)} />
+      }),
+      ...clip.columns.map((column) => (
+        <mesh key={`column:${column.id}`} name="held-column" position={[column.at.x, at(column.levelId).base + bottomOf(column) + column.height / 2, column.at.z]} material={trimLook(column.finish, false)} raycast={noRaycast}>
+          <ColumnGeometry section={column.section} width={column.width} height={column.height} />
+        </mesh>
+      )),
+    ]
   }, [clip, own, at, here])
+  const [built, setBuilt] = useState(onWhole ? 0 : Infinity)
+  const whole = built === Infinity
+  useFrame(({ invalidate }) => {
+    if (whole) return
+    // The last frame puts them together (HeldStill), when all of them are there.
+    setBuilt(built < pieces.length ? built + BITE : Infinity)
+    invalidate()
+  })
+  useLayoutEffect(() => {
+    if (whole) onWhole?.()
+  }, [whole, onWhole])
+  const still = useMemo(() => (whole ? pieces : pieces.slice(0, built)), [pieces, built, whole])
   const roofs = useMemo(
     () => Object.values(own.roofs).map((roof) => <HeldRoof key={roof.id} roof={roof} top={here(roof.levelId).base + here(roof.levelId).height} house={own} invalid={invalid} />),
     [own, here, invalid],
@@ -192,7 +208,7 @@ export function HeldBodies({ clip, placement, levels, invalid, landed }: HeldBod
   return (
     <>
       <group position={[foot.x, 0, foot.z]} rotation-y={-angle}>
-        <HeldStill invalid={invalid} roofs={roofs}>
+        <HeldStill invalid={invalid} roofs={roofs} whole={whole}>
           {still}
         </HeldStill>
         {voids}

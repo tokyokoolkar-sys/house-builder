@@ -17,17 +17,20 @@ interface HeldStillProps {
   invalid: boolean
   /** in their own finishes (heldLook): the same element for as long as nothing of it is built anew. Never drawn themselves (asOne) */
   children: ReactNode
+  /** false while some of the children are still to come: they are put together once */
+  whole: boolean
   /** what turns red by itself, and keeps its geometry as it does; built anew only with the children */
   roofs: ReactNode
 }
 
-export function HeldStill({ invalid, children, roofs }: HeldStillProps) {
+export function HeldStill({ invalid, whole, children, roofs }: HeldStillProps) {
   const pieces = useRef<Group>(null)
   const above = useRef<Group>(null)
   const drawn = useRef<Group>(null)
   const depth = useRef<Mesh>(null)
   // Before the frame is drawn: all of the children are there by then.
   useLayoutEffect(() => {
+    if (!whole) return
     const [group, mesh] = [drawn.current!, depth.current!]
     const made = byMaterial(solidsUnder(pieces.current!.children))
     const solid = oneSolid([...made.values()], solidsUnder(above.current!.children))
@@ -46,13 +49,13 @@ export function HeldStill({ invalid, children, roofs }: HeldStillProps) {
       for (const { geometry } of [mesh, ...meshes]) geometry.dispose()
       mesh.geometry = NOTHING
     }
-  }, [children])
+  }, [children, whole])
   useLayoutEffect(() => {
     const group = drawn.current!
     group.traverse((object) => {
       if (object instanceof Mesh) object.material = inLook(object.material as Material, invalid)
     })
-  }, [children, invalid])
+  }, [children, whole, invalid])
   return (
     <>
       <mesh ref={depth} name="still-depth" geometry={NOTHING} material={DEPTH} raycast={noRaycast} renderOrder={DEPTH_ORDER} />

@@ -3,7 +3,7 @@
 // Both listen to the DOM, not to meshes: walls and openings stop their own events, and a click that
 // places a group must never reach them.
 import { useFrame, useThree } from '@react-three/fiber'
-import { useEffect, useMemo, useRef, useState, type RefObject } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import { insertClip, type Placement } from '../core/group'
 import { cancelPlacing, clipCentre, commitClip, usePlacing, type Placing } from '../core/groupActions'
 import { levelBase, useActiveLevel } from '../core/levels'
@@ -85,8 +85,11 @@ function PlacingGhost({ placing, last }: { placing: Placing; last: RefObject<Poi
   }, [get, clip, verb, levels, turns, centre, last])
 
   const placement = useMemo<Placement | null>(() => offset && placedBy(centre, turns, offset), [centre, turns, offset])
-  // Whether it may land there and what it looks like are each some 30 ms of a storey of forty rooms, so the first time each has a frame.
+  // Whether it may land there takes a frame of its own the first time, and what it looks like some more, for as large a thing as a house of
+  // forty rooms. It is shown when all of it is there.
   const [asked, setAsked] = useState(false)
+  const [whole, setWhole] = useState(false)
+  const onWhole = useCallback(() => setWhole(true), [])
   useFrame(() => {
     if (placement && !asked) setAsked(true)
   })
@@ -96,7 +99,11 @@ function PlacingGhost({ placing, last }: { placing: Placing; last: RefObject<Poi
   const landed = 'doc' in landing ? landing : undefined
   return (
     <>
-      {asked ? <GroupGhost clip={clip} placement={placement} levels={levels} invalid={!landed} landed={landed} itself /> : null}
+      {asked ? (
+        <group visible={whole}>
+          <GroupGhost clip={clip} placement={placement} levels={levels} invalid={!landed} landed={landed} itself onWhole={onWhole} />
+        </group>
+      ) : null}
       {/* Red says that it cannot go there, and this why. */}
       {'error' in landing ? (
         <SceneLabel at={[centre.x + offset!.x, levelBase(doc, active.id) + active.height + LABEL_LIFT, centre.z + offset!.z]}>{landing.error}</SceneLabel>

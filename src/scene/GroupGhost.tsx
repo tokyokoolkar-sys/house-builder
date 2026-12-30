@@ -49,9 +49,11 @@ interface GroupGhostProps {
   replaces?: boolean
   /** v57: it waits to be placed, and is drawn as itself; else it is a trace of what one holds, which is still seen where it stands */
   itself?: boolean
+  /** see HeldBodies */
+  onWhole?: () => void
 }
 
-export function GroupGhost({ clip, placement, levels, invalid, landed: house, replaces = false, itself = false }: GroupGhostProps) {
+export function GroupGhost({ clip, placement, levels, invalid, landed: house, replaces = false, itself = false, onWhole }: GroupGhostProps) {
   const doc = useHouse((s) => s.doc)
   const landed = useMemo(() => landedFor(clip, doc, placement, levels, replaces), [doc, clip, placement, levels, replaces])
   useEffect(() => () => endLanding(clip), [clip])
@@ -114,7 +116,7 @@ export function GroupGhost({ clip, placement, levels, invalid, landed: house, re
   return (
     <group>
       <HeldParts clip={clip} placement={placement} levels={levels} invalid={invalid} landed={house} />
-      {itself ? <HeldBodies clip={clip} placement={placement} levels={levels} invalid={invalid} landed={landed} /> : null}
+      {itself ? <HeldBodies clip={clip} placement={placement} levels={levels} invalid={invalid} landed={landed} onWhole={onWhole} /> : null}
       {slabs.map(({ from, to, bottom, height, thickness }, i) => {
         const length = Math.hypot(to.x - from.x, to.z - from.z)
         return (
