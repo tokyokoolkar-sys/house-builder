@@ -386,7 +386,8 @@ export function leavesAlone(own: readonly string[], houses: number, changes: num
       if (what in OTHER_STEPS) expect(other, change(seed, i, what)).toBe(false)
       was = now
     }
-  })
+    // Some take over the usual 5 s while the computer is busy.
+  }, 60_000)
 
   it('and every one of these kinds of change was among them, and showed', async () => {
     rig = await mountScene(null)

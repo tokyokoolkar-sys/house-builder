@@ -36,9 +36,13 @@ export function compileTarget(): RenderTarget {
 /** the compile that runs, whoever's it is: two at once would share the renderer's compile state */
 let running: Promise<void> | null = null
 
-/** One compile of `root` through `proxy` as `scene` is drawn, with `lights` after any found under root. */
-export async function compileThrough(renderer: CompilingRenderer, scene: Scene, target: RenderTarget, root: Object3D, view: Camera, proxy: Scene, lights: Light[]): Promise<void> {
+/**
+ * One compile of `root` through `proxy` as `scene` is drawn, with `lights` after any found under root. `wanted` is asked once its turn has
+ * come: whoever asked for it may be gone by then, and `target` with them.
+ */
+export async function compileThrough(renderer: CompilingRenderer, scene: Scene, target: RenderTarget, root: Object3D, view: Camera, proxy: Scene, lights: Light[], wanted: () => boolean): Promise<void> {
   while (running) await running
+  if (!wanted()) return
   const run = compile(renderer, scene, target, root, view, proxy, lights)
   const ended = run.then(
     () => undefined,

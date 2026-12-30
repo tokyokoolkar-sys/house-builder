@@ -22,6 +22,8 @@ export class PlainShapes {
   private readonly target = compileTarget()
   private kept: Mesh[] = []
   private disposed = false
+  /** how many compiles run or wait */
+  private busy = 0
 
   constructor(renderer: CompilingRenderer, scene: Scene, camera: () => Camera) {
     this.renderer = renderer
@@ -47,28 +49,31 @@ export class PlainShapes {
       this.kept.push(mesh)
     }
     if (keys.length === 0) return
+    this.busy++
     try {
-      await compileThrough(this.renderer, this.scene, this.target, group, this.camera().clone(), this.proxy, sceneLights(this.renderer, this.scene))
+      await compileThrough(this.renderer, this.scene, this.target, group, this.camera().clone(), this.proxy, sceneLights(this.renderer, this.scene), () => !this.disposed)
     } catch (error) {
       for (const key of keys) this.keys.delete(key)
       throw error
     } finally {
+      this.busy--
       if (this.disposed) this.release()
     }
   }
 
-  /** three lets go of what it made for them. */
+  /** three lets go of what it made for them: once no compile runs, for one goes on making more until its end. */
   private release() {
+    if (this.busy > 0) return
     for (const mesh of this.kept) {
       for (const material of [mesh.material].flat()) material.dispose()
       mesh.geometry.dispose()
     }
     this.kept = []
+    this.target.dispose()
   }
 
   dispose() {
     this.disposed = true
     this.release()
-    this.target.dispose()
   }
 }

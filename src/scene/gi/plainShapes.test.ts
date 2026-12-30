@@ -54,19 +54,29 @@ it('makes one again that failed', async () => {
   expect(compiled).toEqual([['a']])
 })
 
-it('keeps its own of each material until it is let go of, also when that is while it makes one', async () => {
+it('keeps its own of each material until it is let go of, and then lets go of them once the compile has ended', async () => {
   const { renderer } = stub()
   const shapes = make(renderer)
   const group = root('a')
   const mesh = group.children[0] as Mesh
-  const gone: Material[] = []
-  const heard = () => (mesh.material as Material).addEventListener('dispose', ({ target }) => void gone.push(target))
   const making = shapes.compileShapes(group)
   await new Promise((resolve) => setTimeout(resolve, 2))
   expect(mesh.material).not.toBe(material)
-  heard()
+  // three goes on making things for it until the compile ends, and hears of no end that came before.
+  let heard = 0
+  ;(mesh.material as Material).addEventListener('dispose', () => void heard++)
   shapes.dispose()
+  expect(heard).toBe(0)
   await making
-  expect(gone.length).toBeGreaterThan(0)
-  await shapes.compileShapes(root('b'))
+  expect(heard).toBe(1)
+})
+
+it('starts none that waited for its turn once its maker is gone', async () => {
+  const { renderer, compiled } = stub()
+  const [first, second] = [make(renderer), make(renderer)]
+  const makings = [first.compileShapes(root('a')), second.compileShapes(root('b'))]
+  await new Promise((resolve) => setTimeout(resolve, 2))
+  second.dispose()
+  await Promise.all(makings)
+  expect(compiled).toEqual([['a']])
 })

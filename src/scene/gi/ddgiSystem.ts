@@ -1507,7 +1507,7 @@ export class DDGISystem implements GlassHost {
     const renderer = this.renderer as unknown as Partial<CompilingRenderer>
     if (!camera || typeof renderer.compileAsync !== 'function' || this.disposed) return
     this.compileTarget ??= compileTarget()
-    await compileThrough(renderer as CompilingRenderer, this.scene, this.compileTarget, root, framingCamera(camera, this.sources.content()), proxy, sceneLights(this.renderer, this.scene))
+    await compileThrough(renderer as CompilingRenderer, this.scene, this.compileTarget, root, framingCamera(camera, this.sources.content()), proxy, sceneLights(this.renderer, this.scene), () => this.enabled && !this.disposed)
   }
 
   /**
@@ -2163,9 +2163,9 @@ export class DDGISystem implements GlassHost {
     this.copies = { meshes: [...v28.children, ...probes.children], materials: [...marked.values()] }
     const lights = sceneLights(this.renderer, this.scene)
     // The proxy adds the scene's lights, in the order three drew them, after the copies (which have none).
-    await compileThrough(renderer, this.scene, this.compileTarget, v28, view, this.proxies.v28, lights)
+    await compileThrough(renderer, this.scene, this.compileTarget, v28, view, this.proxies.v28, lights, current)
     if (!current()) return
-    await compileThrough(renderer, this.scene, this.compileTarget, probes, view, this.proxies.probes, lights)
+    await compileThrough(renderer, this.scene, this.compileTarget, probes, view, this.proxies.probes, lights, current)
   }
 
   /** The compile's copies: freeing them lets three free what it made for them. */
