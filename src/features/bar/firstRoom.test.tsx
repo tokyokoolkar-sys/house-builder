@@ -43,10 +43,17 @@ it('the first press on Room keeps it in the hand, whoever begins presses it; the
   expect(inHand()).toBeNull()
 })
 
-it('once something stands there, or another name was pressed, a press on Room is as anywhere else', () => {
+it('once something stands there, the hand was emptied or another name was pressed, a press on Room is as anywhere else', () => {
   open(emptyDoc())
   startOnEmptyLot()
   useHouse.getState().commit('Draw wall', (draft) => void Object.assign(draft, docWith({ w: [0, 0, 4, 0] })))
+  pressName('room', 1)
+  expect(inHand()).toBeNull()
+  open(emptyDoc())
+  startOnEmptyLot()
+  // Esc, then its key
+  emptyHand()
+  takePart('room')
   pressName('room', 1)
   expect(inHand()).toBeNull()
   open(emptyDoc())
