@@ -1,5 +1,6 @@
 // v53 (SPEC v53 rule 10): what the neighbours are painted with. A house names its paints; the Site card's Neighbours switch
 // chooses which colours the names stand for, so it changes no shape.
+import type { Clay } from '../../../core/clay'
 export const PAINTS = [
   'wall0', 'wall1', 'wall2', 'wall3', 'wall4',
   'accent0', 'accent1', 'accent2',
@@ -35,3 +36,6 @@ const COLOUR: Palette = {
 }
 
 export const PALETTES = { clay: CLAY, colour: COLOUR } as const
+
+/** What the neighbours are painted in: plain clay, or with the two quiet tones let in (SPEC v53 rule 20). */
+export const paletteFor = (clay: Clay): Palette => (clay === 'on' ? PALETTES.clay : PALETTES.colour)

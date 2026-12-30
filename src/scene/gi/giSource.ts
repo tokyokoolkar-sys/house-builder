@@ -81,7 +81,9 @@ export function giMeshes(root: Object3D, plants?: Mesh[]): Mesh[] {
       (mesh.castShadow || mesh.receiveShadow) &&
       mesh.userData[UNTRACED] !== true &&
       !isLineMesh(mesh) &&
-      solidMaterials(mesh)
+      solidMaterials(mesh) &&
+      // v57: with a count of nought it is only being set up, and drawn nowhere yet (features/street/settingUp.ts)
+      mesh.count !== 0
     if (take) {
       const simpler = mesh.geometry.userData[TRACED_AS] as BufferGeometry | undefined
       if (simpler) plants?.push(standInOf(mesh, simpler))

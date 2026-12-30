@@ -44,7 +44,7 @@ export interface StreetPlant {
 }
 
 /** The plant of a kind that stands at a place: the same one there every time; a piece of hedge goes along the front of a lot that is `facing` so. */
-function plantAt(kind: Kind, x: number, z: number, y = 0, facing: StreetLot['facing'] = 0): StreetPlant {
+function* plantAt(kind: Kind, x: number, z: number, y = 0, facing: StreetLot['facing'] = 0): Steps<StreetPlant> {
   const { shapes, high: most, across: widest, deep, many } = KINDS[kind]
   const pick = mixSeed(Math.round(x * 100), Math.round(z * 100))
   const form = shapes[pick % shapes.length]
@@ -57,7 +57,9 @@ function plantAt(kind: Kind, x: number, z: number, y = 0, facing: StreetLot['fac
     const width = Math.min(widest, (across / high) * most)
     const size = deep ? { width: widest, depth: deep, height: most } : { width, depth: width, height: (width / across) * high }
     const spec = { form, seed: mixSeed(which, shapes.indexOf(form)), ...size, weight: many ? 'light' as const : STREET_WEIGHT }
-    geometry = plantGeometry(plantBody(spec))
+    const body = plantBody(spec)
+    yield
+    geometry = plantGeometry(body)
     grown.set(key, geometry)
   }
   // of a hedge the way along, or back
@@ -73,11 +75,11 @@ export function* gardenSteps(street: Pick<Street, 'lots' | 'trees'>): Steps<Stre
   const plants: StreetPlant[] = []
   for (const { neighbour, facing } of street.lots)
     for (const plant of neighbour.house.plants) {
-      plants.push(plantAt(plant.kind, ...placed({ ...neighbour, facing }, plant.x, plant.z), plant.y, facing))
+      plants.push(yield* plantAt(plant.kind, ...placed({ ...neighbour, facing }, plant.x, plant.z), plant.y, facing))
       yield
     }
   for (const { x, z } of street.trees) {
-    plants.push(plantAt('street-tree', x, z))
+    plants.push(yield* plantAt('street-tree', x, z))
     yield
   }
   return plants

@@ -38,6 +38,14 @@ describe('giMeshes', () => {
     expect(giMeshes(root)).toEqual([ground, band, ceiling])
   })
 
+  it('v57: leaves out what is only being set up, which is drawn nowhere yet', () => {
+    const root = new Group()
+    const [coming, wall] = [mesh(), mesh()]
+    coming.count = 0
+    root.add(coming, wall)
+    expect(giMeshes(root)).toEqual([wall])
+  })
+
   it('skips fat lines and blended pictures (soft shadows, decals)', () => {
     const root = new Group()
     const line = mesh() as Mesh & { isLine2?: boolean }

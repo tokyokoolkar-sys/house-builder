@@ -1,6 +1,7 @@
 // The street in a real R3F scene (SPEC v23 S1, S2, v53): drawn only with a context, as a few meshes and its plants,
 // scenery, never picked.
 import { Color, CustomBlending, Mesh, OneFactor, Raycaster, Vector3, ZeroFactor, type MeshBasicMaterial, type MeshStandardMaterial, type Object3D } from 'three'
+import { useFrame } from '@react-three/fiber'
 import { act } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { emptyDoc } from '../../core/doc'
@@ -49,11 +50,11 @@ async function open(withContext: boolean, style?: StreetStyle) {
 
 /** Runs frames until the street that was asked for is there. One that never comes is a failure. */
 async function untilThere(eachFrame?: () => void) {
-  for (let i = 0; i < 2000 && (isMaking() || useStanding.getState().coming); i += 1) {
+  for (let i = 0; i < 2000 && (isMaking() || useStanding.getState().coming || useStanding.getState().next); i += 1) {
     await rig!.frame()
     eachFrame?.()
   }
-  expect([isMaking(), useStanding.getState().coming]).toEqual([false, false])
+  expect([isMaking(), useStanding.getState().coming, useStanding.getState().next]).toEqual([false, false, null])
 }
 
 beforeEach(() => {
@@ -188,7 +189,9 @@ describe('StreetLayer', () => {
       await rig!.frame()
       expect(isMaking()).toBe(true)
     }
+    /** A mesh that is only being set up has a count of nought: three draws nothing of it. */
     const isShown = (object: Object3D) => {
+      if ((object as Mesh).count === 0) return false
       for (let at: Object3D | null = object; at; at = at.parent) if (!at.visible) return false
       return true
     }
@@ -328,14 +331,107 @@ describe('StreetLayer', () => {
         await press('village')
         await act(async () => late())
         expect([drawn(), haze]).toEqual([[], 0])
+        // its shaders made, all else it is drawn with is, and then it is there with all of that
         await act(async () => ready())
+        const seen: unknown[][] = []
+        await untilThere(() => seen.push([drawn().length, haze]))
         expect(drawn().length).toBeGreaterThan(11)
         expect(haze).toBeGreaterThan(0)
+        expect(new Set(seen.map(String))).toEqual(new Set(['0,0', `${drawn().length},${haze}`]))
         await change(null)
         expect([drawn(), haze]).toEqual([[], 0])
       } finally {
         setAheadCompiler(null)
       }
+    })
+
+    describe('where its meshes are set up ahead', () => {
+      beforeEach(() => {
+        useLookStore.setState({ look: 'new' })
+        setAheadCompiler({ compileShapes: () => Promise.resolve() })
+      })
+      afterEach(() => setAheadCompiler(null))
+
+      /** What three meets in a picture: all it has to have the buffers of. */
+      const met = () => new Set(rig!.find(isDrawn).filter((object) => {
+        for (let at: Object3D | null = object; at; at = at.parent) if (!at.visible) return false
+        return true
+      }))
+      const bare = async () => {
+        useHouse.getState().load(emptyDoc())
+        rig = await mountScene(<StreetLayer />)
+      }
+
+      it('has a first one met by three a few in each picture, all of it before the picture in which it shows', async () => {
+        await bare()
+        await begin({ style: 'japanese' })
+        const pictures: Set<Mesh>[] = []
+        await untilThere(() => pictures.push(met()))
+        const more = pictures.map((now, i) => [...now].filter((object) => !pictures[i - 1]?.has(object)).length)
+        expect(Math.max(...more)).toBeLessThanOrEqual(40)
+        expect(more.at(-1)).toBe(0)
+        // the lines of its wires among it, which have no count of their own
+        expect([...pictures.at(-1)!].filter((object) => !isMesh(object))).toHaveLength(1)
+        const made = looks()
+        expect(made).toHaveLength(pictures.at(-1)!.size)
+        expect(await opened()).toEqual(made)
+      })
+
+      it('has them there before anything else looks at what is in the picture, for the light marks what is new in it', async () => {
+        const looked: number[] = []
+        function Light() {
+          useFrame(() => void looked.push(met().size))
+          return null
+        }
+        useHouse.getState().load(emptyDoc())
+        rig = await mountScene(<><Light /><StreetLayer /></>)
+        await begin({})
+        const pictures: number[] = []
+        looked.length = 0
+        await untilThere(() => pictures.push(met().size))
+        // the last picture shows it, which a press brings about: nothing new comes with it
+        expect(looked).toEqual(pictures)
+        expect(Math.max(...pictures)).toBeGreaterThan(40)
+      })
+
+      it('has the plants another one brings met before it takes the place of the one before, which stands until then', async () => {
+        await open(true, 'dutch')
+        const old = drawn()
+        const before = new Set(old)
+        await begin({ style: 'village', seed: 4 })
+        const shapes = new Set<unknown>()
+        let waited = 0
+        await untilThere(() => {
+          const { next } = useStanding.getState()
+          if (!next) return
+          waited += 1
+          // painted on the way: that is much of the work of a picture too
+          expect(next.made.houses.solid.getAttribute('color')).toBeDefined()
+          expect(drawn()).toEqual(old)
+          met().forEach(({ geometry }) => shapes.add(geometry))
+        })
+        expect(waited).toBeGreaterThan(0)
+        const plants = rig!.find(isDrawn).filter((o): o is Mesh => isMesh(o) && isTree(o)).map(({ geometry }) => geometry)
+        expect(plants.filter((geometry) => !before.has(geometry)).length).toBeGreaterThan(5)
+        expect(plants.filter((geometry) => !shapes.has(geometry))).toEqual([])
+        const made = looks()
+        expect(await opened()).toEqual(made)
+      })
+
+      it.each<[string, () => Promise<void>, boolean]>([
+        ['None', () => change(null), false],
+        ['Undo', () => act(async () => useHouse.getState().undo()), true],
+      ])('drops the next one for %s while its plants are set up', async (_, press, stays) => {
+        await open(true, 'dutch')
+        const old = drawn()
+        await begin({ style: 'village', seed: 4 })
+        for (let i = 0; i < 2000 && !useStanding.getState().next; i += 1) await rig!.frame()
+        expect(useStanding.getState().next).not.toBeNull()
+        await press()
+        for (let i = 0; i < 20; i += 1) await rig!.frame()
+        expect(drawn()).toEqual(stays ? old : [])
+        expect(useStanding.getState().next).toBeNull()
+      })
     })
   })
 

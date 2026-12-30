@@ -2,7 +2,7 @@
 // It is scenery: never picked, never snapped to, not in the doc, and left out of the New sun's shadow fit. Without a
 // context it draws nothing, so a house standing alone looks exactly as before.
 import { useFrame, type ThreeElements } from '@react-three/fiber'
-import { useEffect, useLayoutEffect, useMemo, useRef } from 'react'
+import { type RefObject, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Color, CustomBlending, DstColorFactor, DoubleSide, FrontSide, type Group, Mesh, MeshStandardMaterial, OneFactor } from 'three'
 import { useClay } from '../../core/clay'
 import { useSkyNow } from '../../core/sunSettings'
@@ -19,11 +19,12 @@ import { lampShare } from '../../scene/sky/nightLight'
 import { BANDS } from '../../scene/groundBands'
 import { groundPieces, holedGeometry, type Pit, pitsOf } from '../floors/groundPits'
 import { PLANT_MATERIAL } from '../plants/plantGeometry'
-import { haveStreet, isMaking, letGoOfStreet, makeOn, showStreet, useStanding } from './standing'
+import { setUp, type SettingUp } from './settingUp'
+import { haveStreet, isMaking, letGoOfStreet, makeOn, showNext, showStreet, useStanding } from './standing'
 import { litGround } from './streetNight'
 import { disposeStreet, groundMap, type MadeStreet, nightOf } from './streetMade'
 import { paint } from './neighbours/neighbourGeometry'
-import { PALETTES } from './neighbours/paints'
+import { paletteFor } from './neighbours/paints'
 import { StreetHull, StreetMesh } from './StreetMesh'
 import { requestStreetTextures, STREET_MAPS, streetMapColour, useStreetTextures, type StreetMapKind } from './streetTextures'
 import { catalogNodes, HEX_MARK, initNodeSlots } from '../catalog/nodeSlots'
@@ -122,7 +123,7 @@ function useSurfaceMaterials(isNew: boolean, hex: boolean) {
  * one by one (v52: each is grown, and one behind the camera is not drawn). Bounced light meets the houses' hull alone.
  */
 function Neighbours({ made: { houses, wires, plants }, isNew }: { made: MadeStreet; isNew: boolean }) {
-  const palette = useClay() === 'on' ? PALETTES.clay : PALETTES.colour
+  const palette = paletteFor(useClay())
   useMemo(() => Object.values(houses).forEach((g) => paint(g, palette)), [houses, palette])
   return (
     <>
@@ -254,7 +255,7 @@ function Street({ made }: { made: MadeStreet }) {
 
 /** What a picture gives to a street that is being made, in ms: less after one that was slow, more after one that was not. */
 const ROOM = { least: 2, most: 8, slow: 0.028 }
-/** no first street waits longer than this for its pictures and its shaders (ms) */
+/** no first street waits longer than this for its pictures, its shaders and all else it is drawn with (ms) */
 const SHADERS_IN = 3000
 
 /** Goes on with a street that is being made, in every picture. */
@@ -263,16 +264,55 @@ function useMaking() {
   useFrame((_, delta) => {
     if (!isMaking()) return
     stir()
-    // Their maps come meanwhile: a first street waits for them (useShadersFirst).
+    // Their maps come meanwhile: a first street waits for them (useAllFirst).
     if (makesAhead()) requestStreetTextures()
     room.current = delta > ROOM.slow ? Math.max(ROOM.least, room.current / 2) : Math.min(ROOM.most, room.current + 1)
     makeOn(room.current, makesAhead())
   })
 }
 
-/** three lets go of a shader with the last mesh drawn with it, so a street where none stood needs new ones: they are made before it shows. */
-function useShadersFirst(hidden: MadeStreet | null) {
+/** While `on`, sets up what is drawn under `root`, some of it in every picture, and calls `then` when all of it is. */
+function useSetUp(root: RefObject<Group | null>, on: boolean, then: () => void) {
+  const setting = useRef<SettingUp | null>(null)
+  // Its end comes with the picture in which the street shows, whatever has brought that about: no mesh stays as it is set up.
+  useLayoutEffect(() => {
+    if (!on || !root.current) return
+    const now = (setting.current = setUp(root.current))
+    return () => {
+      setting.current = null
+      now.done()
+    }
+  }, [root, on])
+  // Before Bounced light looks for what is new in the picture, for that has to be marked before it is first drawn (ddgiSystem's markNew).
+  useFrame(() => {
+    if (!setting.current) return
+    stir()
+    if (setting.current.step()) then()
+  }, -1)
+}
+
+/** The shapes that the next street brings: its plants, all else of it is little. The rest of it goes on in the meshes of the one before. */
+function NextShapes({ made, before }: { made: MadeStreet; before: MadeStreet }) {
   const inside = useRef<Group>(null)
+  const shapes = useMemo(() => {
+    const there = new Set(before.plants.map(({ geometry }) => geometry))
+    return [...new Set(made.plants.map(({ geometry }) => geometry))].filter((geometry) => !there.has(geometry))
+  }, [made, before])
+  useSetUp(inside, true, () => showNext(made))
+  return (
+    <group ref={inside} visible={false}>
+      {shapes.map((geometry) => (
+        <mesh key={geometry.uuid} geometry={geometry} material={PLANT_MATERIAL} receiveShadow frustumCulled={false} raycast={noRaycast} userData={{ [UNTRACED]: true }} />
+      ))}
+    </group>
+  )
+}
+
+/** three lets go of a shader with the last mesh drawn with it, so a street where none stood needs new ones: they and all else it is drawn with are made before it shows. */
+function useAllFirst(hidden: MadeStreet | null) {
+  const inside = useRef<Group>(null)
+  const [withShaders, setWithShaders] = useState<MadeStreet | null>(null)
+  useSetUp(inside, hidden !== null && withShaders === hidden, () => hidden && showStreet(hidden))
   // The photos of its road bring shaders of their own, and are on their way since it was mounted (useSurfaceMaterials).
   const loading = useStreetTextures((s) => s.status === 'loading')
   useEffect(() => {
@@ -289,7 +329,7 @@ function useShadersFirst(hidden: MadeStreet | null) {
     })
     shadersFor(...drawn)
       .catch((error: unknown) => console.warn('Making the shaders of a street ahead failed', error))
-      .finally(() => showStreet(hidden))
+      .finally(() => setWithShaders(hidden))
   }, [hidden, loading])
   return inside
 }
@@ -314,12 +354,14 @@ export function StreetLayer() {
   useLayoutEffect(() => () => letGoOfStreet(), [])
   useMaking()
   const standing = useStanding((s) => s.standing)
-  const inside = useShadersFirst(standing && !standing.shown ? standing.made : null)
+  const next = useStanding((s) => s.next)
+  const inside = useAllFirst(standing && !standing.shown ? standing.made : null)
   if (!standing) return null
   return (
     // Scenery: the shadow box and houseBounds leave the street out (scene/sky/sunLight).
     <group ref={inside} userData={{ scenery: true }} visible={standing.shown}>
       <Street made={standing.made} />
+      {next ? <NextShapes key={next.of} made={next.made} before={standing.made} /> : null}
     </group>
   )
 }

@@ -61,6 +61,8 @@ function addMaterial(trace: Trace, material: Material): void {
 
 function addCaster(trace: Trace, mesh: Mesh): void {
   trace.add(mesh.id)
+  // v57: nought while it is only being set up (features/street/settingUp.ts): then it casts nothing yet.
+  trace.add(mesh.count)
   // The last row of a placed mesh's matrix never changes.
   const at = mesh.matrixWorld.elements
   for (let i = 0; i < 16; i += 1) if (i % 4 !== 3) trace.add(at[i])
@@ -68,10 +70,7 @@ function addCaster(trace: Trace, mesh: Mesh): void {
   if (Array.isArray(mesh.material)) for (const material of mesh.material) addMaterial(trace, material)
   else addMaterial(trace, mesh.material)
   const many = mesh as InstancedMesh
-  if (many.isInstancedMesh) {
-    trace.add(many.count)
-    trace.add(many.instanceMatrix.version)
-  }
+  if (many.isInstancedMesh) trace.add(many.instanceMatrix.version)
 }
 
 function eachCaster(object: Object3D, take: (mesh: Mesh) => void): void {
