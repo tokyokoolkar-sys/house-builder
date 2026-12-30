@@ -101,4 +101,6 @@
 }
 
 /* Under a card's other controls. */
-.options-card > * + .finish-picker,
+.options-card > * + .finish-picker {
+  margin-top: 12px;
+}
