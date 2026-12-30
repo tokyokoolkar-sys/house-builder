@@ -2,7 +2,7 @@
 // ghost and lands on a click. Also adding a point by double-click (Q19).
 // Both listen to the DOM, not to meshes: walls and openings stop their own events, and a click that
 // places a group must never reach them.
-import { useThree } from '@react-three/fiber'
+import { useFrame, useThree } from '@react-three/fiber'
 import { useEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import { insertClip, type Placement } from '../core/group'
 import { cancelPlacing, clipCentre, commitClip, usePlacing, type Placing } from '../core/groupActions'
@@ -85,12 +85,24 @@ function PlacingGhost({ placing, last }: { placing: Placing; last: RefObject<Poi
   }, [get, clip, verb, levels, turns, centre, last])
 
   const placement = useMemo<Placement | null>(() => offset && placedBy(centre, turns, offset), [centre, turns, offset])
+  // Whether it may land there takes a frame of its own the first time, and what it looks like some more, for as large a thing as a house of
+  // forty rooms. It is shown when all of it is there.
+  const [asked, setAsked] = useState(false)
+  const [whole, setWhole] = useState(false)
+  useFrame(() => {
+    if (placement && !asked) setAsked(true)
+  })
+  useEffect(() => get().invalidate(), [get, placement])
   const landing = useMemo(() => placement && insertClip(doc, clip, placement, { freshIds: true, levels }), [doc, clip, placement, levels])
   if (!placement || !landing) return null
   const landed = 'doc' in landing ? landing : undefined
   return (
     <>
-      <GroupGhost clip={clip} placement={placement} levels={levels} invalid={!landed} landed={landed} itself />
+      {asked ? (
+        <group visible={whole}>
+          <GroupGhost clip={clip} placement={placement} levels={levels} invalid={!landed} landed={landed} itself onWhole={setWhole} />
+        </group>
+      ) : null}
       {/* Red says that it cannot go there, and this why. */}
       {'error' in landing ? (
         <SceneLabel at={[centre.x + offset!.x, levelBase(doc, active.id) + active.height + LABEL_LIFT, centre.z + offset!.z]}>{landing.error}</SceneLabel>

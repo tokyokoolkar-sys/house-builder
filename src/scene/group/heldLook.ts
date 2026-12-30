@@ -1,22 +1,43 @@
 // v57 (SPEC v57 rule 8): what a group wears while it waits to be placed: its own finishes, seen through a little, or red.
-import { MeshBasicMaterial } from 'three'
+import { MeshBasicMaterial, type Material } from 'three'
 import { COLOR_INVALID, INVALID_OPACITY } from '../../core/constants'
 import type { FloorFinish, TrimFinish, WallFinish } from '../../core/types'
+import type { FinishFamily } from '../../core/finishes'
 import { surfaceMaterial } from '../../features/finishes/materials'
 import { floorMaterial, isGlassFloor } from '../../features/floors/materials'
 
 const seen = { opacity: 0.7 }
-const refused = { opacity: INVALID_OPACITY, tint: COLOR_INVALID }
+/** As deep a red over a bright sky as over the grass, now that only the front of it is coloured (HeldStill). */
+const refused = { opacity: 0.7, tint: COLOR_INVALID }
+
+/** What waits is drawn over the floor that waits under it, and over the house. */
+export const HELD_ORDER = 2
 
 /** A plant's colours are in its leaves (plantGeometry), so its red is a material of its own. */
 export const REFUSED_PLANT = new MeshBasicMaterial({ color: COLOR_INVALID, transparent: true, opacity: INVALID_OPACITY, depthWrite: false })
 
-/** Kept as they are, for a wall's body is built anew when they change. */
-export const heldWall = {
-  seen: (finish: WallFinish) => surfaceMaterial('wall', finish, { ...seen, inDepth: true }),
-  refused: (finish: WallFinish) => surfaceMaterial('wall', finish, { ...refused, inDepth: true }),
+/** Each material seen through a little and the red one in its place, and the way back. */
+const reds = new WeakMap<Material, Material>()
+const owns = new WeakMap<Material, Material>()
+function paired(family: FinishFamily, finish: WallFinish | TrimFinish, invalid: boolean, inDepth = false): Material {
+  const own = surfaceMaterial(family, finish, { ...seen, inDepth })
+  let red = reds.get(own)
+  if (!red) {
+    red = surfaceMaterial(family, finish, { ...refused, inDepth })
+    reds.set(own, red)
+    owns.set(red, own)
+  }
+  return invalid ? red : own
 }
-export const trimLook = (finish: TrimFinish, invalid: boolean) => surfaceMaterial('trim', finish, invalid ? refused : seen)
+/** What a mesh of these wears in the other look: it turns red without being built or drawn up again (HeldStill). */
+export const inLook = (material: Material, invalid: boolean): Material => (invalid ? reds : owns).get(material) ?? material
+
+/** Kept as they are, for a wall's body is drawn up anew when they change. */
+export const heldWall = {
+  seen: (finish: WallFinish) => paired('wall', finish, false, true),
+  refused: (finish: WallFinish) => paired('wall', finish, true, true),
+}
+export const trimLook = (finish: TrimFinish, invalid: boolean) => paired('trim', finish, invalid)
 /** Glass has a look of its own, which is seen through already. The red has no pattern: a floor's is seen from close by. */
 export const heldFloor = (finish: FloorFinish, invalid: boolean) =>
   invalid ? surfaceMaterial('floor', finish, { ...refused, plain: true }) : isGlassFloor(finish) ? floorMaterial(finish) : surfaceMaterial('floor', finish, seen)

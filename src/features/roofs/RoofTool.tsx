@@ -1,7 +1,6 @@
 // The roof tool (SPEC v57 rule 11): a click over the house roofs all the rooms that belong together there, or the one room, or a drawn floor
 // no room holds: what it takes is lit first, as the roof itself. Beside them, with Ctrl held or By corners a click sets a corner at the roof's
 // base height, closed on the first or with Enter; a drag is a rectangle, wherever it begins.
-import { Html } from '@react-three/drei'
 import { Line } from '../../scene/lines/Line'
 import { useFrame } from '@react-three/fiber'
 import { useEffect, useMemo, useRef, useState } from 'react'
@@ -13,10 +12,11 @@ import { distance } from '../../core/geometry'
 import { SizeBox } from '../sizes/SizeBox'
 import { clearTypedSize, currentTypedSize, sizeKey, useTypedSize } from '../sizes/sizeStore'
 import { pointAlong, shortenToLot } from '../sizes/typedSize'
-import { formatMetres, LABEL_LIFT, labelStyle } from '../walls/label'
+import { formatMetres, LABEL_LIFT } from '../walls/label'
 import type { HouseDoc, RoofShape, Vec2 } from '../../core/types'
 import { useUI } from '../../core/ui'
 import { useGroundPointer } from '../../scene/groundPointer'
+import { SceneLabel } from '../../scene/SceneLabel'
 import { clearSnapMark, useClosingReach, useSnapRadius } from '../snapping'
 import { useBar } from '../bar/barState'
 import { sayCapOnce } from '../catalog/capSaid'
@@ -269,9 +269,9 @@ export function RoofTool() {
       {(pulled ? points.slice(1, 3) : points.slice(1)).map((to, i) => {
         const from = points[i]
         return (
-          <Html key={i} position={[(from.x + to.x) / 2, height + LABEL_LIFT, (from.z + to.z) / 2]} center zIndexRange={[0, 0]} style={labelStyle}>
+          <SceneLabel key={i} at={[(from.x + to.x) / 2, height + LABEL_LIFT, (from.z + to.z) / 2]}>
             {formatMetres(distance(from, to))}
-          </Html>
+          </SceneLabel>
         )
       })}
       {tip ? <SizeBox at={tip} y={height} /> : null}
