@@ -2,7 +2,6 @@
 // follows it, and with "Whole storey" all of them at once: what it takes is lit first. Beside the house, with Ctrl held or By corners a
 // click sets a corner, closed on the first or with Enter; a drag is a rectangle, wherever it begins.
 // Mounted only while the tool is active, and per level, so leaving either drops a half-drawn shape.
-import { Html } from '@react-three/drei'
 import { Line } from '../../scene/lines/Line'
 import { useFrame } from '@react-three/fiber'
 import { useEffect, useMemo, useRef, useState } from 'react'
@@ -15,11 +14,12 @@ import { distance, pointInPolygon } from '../../core/geometry'
 import type { HouseDoc, Id, Vec2 } from '../../core/types'
 import { useUI } from '../../core/ui'
 import { useGroundPointer } from '../../scene/groundPointer'
+import { SceneLabel } from '../../scene/SceneLabel'
 import { clearSnapMark, useClosingReach, useSnapRadius } from '../snapping'
 import { SizeBox } from '../sizes/SizeBox'
 import { clearTypedSize, currentTypedSize, sizeKey, useTypedSize } from '../sizes/sizeStore'
 import { pointAlong, shortenToLot } from '../sizes/typedSize'
-import { formatMetres, LABEL_LIFT, labelStyle } from '../walls/label'
+import { formatMetres, LABEL_LIFT } from '../walls/label'
 import { useBar } from '../bar/barState'
 import { openAt } from '../follow/roomTargets'
 import { useFloorDraft } from './floorDraft'
@@ -274,9 +274,9 @@ export function FloorTool() {
       {(pulled ? pulled.slice(1, 3) : outline.slice(1)).map((to, i) => {
         const from = outline[i]
         return (
-          <Html key={i} position={[(from.x + to.x) / 2, FLOOR_Y + LABEL_LIFT, (from.z + to.z) / 2]} center zIndexRange={[0, 0]} style={labelStyle}>
+          <SceneLabel key={i} at={[(from.x + to.x) / 2, FLOOR_Y + LABEL_LIFT, (from.z + to.z) / 2]}>
             {formatMetres(distance(from, to))}
-          </Html>
+          </SceneLabel>
         )
       })}
       {tip ? <SizeBox at={tip} y={FLOOR_Y} /> : null}
