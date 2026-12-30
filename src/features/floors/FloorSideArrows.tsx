@@ -9,6 +9,7 @@ import { useUI } from '../../core/ui'
 import { endLatch, useBlendDrag } from './blendDrag'
 import { storedBulges } from './floorOutline'
 import { platformTop } from './platformGeometry'
+import { useWaits } from '../../scene/handled'
 import { PullArrows } from './PullArrows'
 
 /** One commit, unless the floor is gone or is no longer the outline the pull began on. */
@@ -66,5 +67,6 @@ export function FloorSideArrows() {
   const id = useUI((s) => (s.tool === 'select' && !s.editing && s.selection?.kind === 'floor' ? s.selection.id : null))
   const floor = useHouse((s) => (id === null ? undefined : s.doc.floors[id]))
   const unhandled = useIsUnhandled('floor', floor)
-  return floor && !unhandled ? <Arrows key={floor.id} floor={floor} /> : null
+  const waits = useWaits()
+  return floor && !unhandled && !waits ? <Arrows key={floor.id} floor={floor} /> : null
 }

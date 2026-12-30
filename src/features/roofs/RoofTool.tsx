@@ -79,22 +79,29 @@ function closeDraft(): void {
   if (addRoof('Add roof', { nodes, bulges: straight(nodes) }, drawsSmooth())) setNodes([])
 }
 
-/** The colours that fit in the house with those it has; the message says once that one did not. */
-function choicesThatFit(): NewRoofChoices {
-  const choices = toolChoices()
+/** The choices with the finishes a new roof can have: a texture the house has no room for is left out. The same ones where all fit. */
+function fitting(doc: HouseDoc, choices: NewRoofChoices): NewRoofChoices {
   const worn = choices.finishes?.[choices.style === 'flat' ? 'flat' : 'pitched']
   if (!worn) return choices
-  const fits = finishesThatFit(useHouse.getState().doc, worn)
-  if (fits.slopes === worn.slopes && fits.ends === worn.ends) return choices
-  sayCapOnce()
-  return { ...choices, finishes: { flat: fits, pitched: fits } }
+  const fits = finishesThatFit(doc, worn)
+  return fits.slopes === worn.slopes && fits.ends === worn.ends ? choices : { ...choices, finishes: { flat: fits, pitched: fits } }
+}
+
+/** What is placed now; that a texture was left out is said once. */
+function choicesThatFit(): NewRoofChoices {
+  const wanted = toolChoices()
+  const choices = fitting(useHouse.getState().doc, wanted)
+  if (choices !== wanted) sayCapOnce()
+  return choices
 }
 
 /** Mounted only while the roof tool is active, so a tool change drops the draft. */
 export function RoofTool() {
   const nodes = useRoofDraft((s) => s.nodes)
   const cursor = useRoofDraft((s) => s.cursor)
-  const choices = useToolChoices()
+  const doc = useHouse((s) => s.doc)
+  const wanted = useToolChoices()
+  const choices = useMemo(() => fitting(doc, wanted), [doc, wanted])
   const smooth = useUI((s) => s.roofDrawSmooth) && choices.style === 'flat'
   const active = useActiveLevel()
   const top = active.base + active.height
@@ -110,7 +117,6 @@ export function RoofTool() {
     })
 
   const { id: levelId } = active
-  const doc = useHouse((s) => s.doc)
   const reach = useBar((s) => (s.part === 'roof' ? ((s.choice as RoofReach | null) ?? 'corners') : 'corners'))
   const places = useMemo(() => roofPlaces(doc, levelId), [doc, levelId])
   // Rooms are picked on the plane of the storey's top, whatever the roof's own height over it (inside their walls' tops);

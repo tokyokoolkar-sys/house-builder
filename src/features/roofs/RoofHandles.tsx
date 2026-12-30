@@ -26,6 +26,7 @@ import { clearSnapMark, eventSnapRadius, objectSnapAllowed, useSnapMark } from '
 import { curveLength, curvePointAt } from '../walls'
 import { snapInHouse, snapRoofBend } from './draft'
 import { commitRoof, commitRoofs, editRoofs } from './edit'
+import { useDormerPlacing } from './dormerEdit'
 import { useHeldDormer } from './heldDormer'
 import { eaveSupports, roofFacesOf } from './roofEdges'
 import {
@@ -609,7 +610,9 @@ export function RoofHandles() {
   const above = useUI((s) => roofs.some(({ levelId }) => levelRelation(doc, levelId, s.activeLevelId) === 'above'))
   // v57 (SPEC v57 rule 18): the roof's own wait while one of its dormers is held.
   const dormer = useHeldDormer((s) => s.held !== null)
+  // And while a new one waits to be placed on it: the pointer is for that.
+  const armed = useDormerPlacing((s) => s.roofId !== null)
   const roof = roofs.at(-1)
-  if (!roof || shut || above || dormer || roofs.some((one) => linkedTo(doc, one) === 'none')) return null
+  if (!roof || shut || above || dormer || armed || roofs.some((one) => linkedTo(doc, one) === 'none')) return null
   return <Handles key={roof.id} roof={roof} linked={linkedTo(doc, roof) as Linked} others={roofs.slice(0, -1)} />
 }

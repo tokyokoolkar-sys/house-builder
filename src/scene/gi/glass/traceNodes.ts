@@ -55,9 +55,9 @@ import type { Node, NodeBuilder, UniformNode } from 'three/webgpu'
 import { volumeIrradiance, volumeReach } from '../DDGIVolume'
 import { MAX_LAMPS } from '../ddgiKernels'
 import { glassUniforms, type GlassHost, type GlassOutput, type GlassViews, type TextureLayers } from './contract'
-import { CONE_COS_FLOOR, GLASS_F0, OUTER_TOLERANCE, REFLECTION_BLUR } from './glassMath'
+import { CONE_COS_FLOOR, EDGE_COS, GLASS_F0, OUTER_TOLERANCE, REFLECTION_BLUR } from './glassMath'
 import { LAYER_SIZE } from './textureLayers'
-import { glassCasts, PATH, STEP, type GlassCasts } from './traceCasts'
+import { glassCasts, HAIR, PATH, STEP, type GlassCasts } from './traceCasts'
 import { PANE_TRACED } from './unitData'
 
 /** glassUniforms.mode's views (design E): the debug hook sets them */
@@ -75,6 +75,8 @@ export const GLASS_MODE = {
 /** first hits a path may take: the reflection, and the view through (glass it crosses costs one each) */
 export const REFLECTION_CASTS = 2
 export const REFRACTION_CASTS = 4
+/** v57: from the near face it first crosses its own unit, of a Triple the five faces behind that one, and then meets the frame */
+const AGAIN_CASTS = 6
 /** the reflection ray starts this far off the pane (m) */
 const REFLECTION_LIFT = 0.003
 /** a shadow or visibility ray starts this far off its hit (m) */
@@ -235,19 +237,32 @@ export function makeGlassOutput(host: GlassHost, layers: TextureLayers): TracedG
           const spread = float(2).div(column(cameraProjectionMatrix, 1).y.mul(screenSize.y)).toVar()
           const margin = vec2(SCREEN_MARGIN).div(screenSize)
           const colour = vec3(0).toVar()
-          // Two paths, one loop, so the shading is in the shader once: 0 the reflection, 1 the view through the unit.
-          Loop(2, ({ i }: { i: Node<'int'> }) => {
+          // Two paths, one loop, so the shading is in the shader once: 0 the reflection, 1 the view through the unit. v57: 2 is that view
+          // again from the near face, for the few pixels along the frame where the far one lies inside it (glassMath.glassStart).
+          const again = float(0).toVar()
+          Loop(3, ({ i }: { i: Node<'int'> }) => {
+            If(i.equal(2).and(again.equal(0)), () => {
+              Continue()
+            })
             const reflected = i.equal(0)
             If(reflected.and(mode.equal(GLASS_MODE.refraction)), () => {
               colour.addAssign(sky(reflect(d, n), roughness).mul(envIntensity).mul(fresnel))
               Continue()
             })
             const direction = select(reflected, reflect(d, n), d).toVar()
-            const origin = select(reflected, positionWorld.add(n.mul(REFLECTION_LIFT)), exit.add(d.mul(STEP)))
-            const maxCasts = select(reflected, uint(REFLECTION_CASTS), uint(REFRACTION_CASTS))
+            const back = shape.z.div(max(abs(dot(d, n)), EDGE_COS))
+            const ahead = select(i.equal(2), float(HAIR).sub(back), float(STEP))
+            const origin = select(reflected, positionWorld.add(n.mul(REFLECTION_LIFT)), exit.add(d.mul(ahead)))
+            const maxCasts = select(reflected, uint(REFLECTION_CASTS), select(i.equal(2), uint(AGAIN_CASTS), uint(REFRACTION_CASTS)))
             const weight = select(reflected, fresnel, float(1).sub(fresnel).mul(float(1).sub(shape.x)))
             const found = c.castPath({ origin, direction, maxCasts, skipUnit: unit }).toVar()
             const p = c.path
+            If(found.equal(PATH.black), () => {
+              If(i.equal(1), () => {
+                again.assign(1)
+                Continue()
+              })
+            })
             const light = vec3(0).toVar()
             // the sky off the traced units it crossed, and their veils
             If(luminance(p.skyWeight).greaterThan(0), () => {

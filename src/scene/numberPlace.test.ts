@@ -18,7 +18,7 @@ const spot = (x: number, y: number, change: Partial<NumberSpot> = {}): NumberSpo
   last: null,
   ...change,
 })
-const rect = (at: Placed): ScreenRect => ({ left: at.x, top: at.y, right: at.x + SIZE.width, bottom: at.y + SIZE.height })
+const rect = (at: Placed, { size }: Pick<NumberSpot, 'size'> = { size: SIZE }): ScreenRect => ({ left: at.x, top: at.y, right: at.x + size.width, bottom: at.y + size.height })
 const place = (spots: NumberSpot[], blocks: ScreenRect[] = [], others: HandleSpot[] = []) => placeNumbers(spots, [...spots.map(({ handle }) => handle), ...others], blocks, VIEW)
 const gapTo = ({ left, top, right, bottom }: ScreenRect, { x, y }: HandleSpot) => Math.hypot(x - Math.max(left, Math.min(x, right)), y - Math.max(top, Math.min(y, bottom)))
 const overlap = (a: ScreenRect, b: ScreenRect) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom
@@ -77,10 +77,23 @@ describe('one number', () => {
 })
 
 describe('several', () => {
-  it('of two that would overlap the farther from the eye is left out, until it is pointed at', () => {
-    const near = spot(800, 450, { far: 5 })
-    const far = spot(800, 470, { far: 8, handle: { x: 800, y: 470, reach: 1 } })
-    const shown = (...spots: NumberSpot[]) => placeNumbers(spots, [], [], VIEW).map((at) => at !== null)
+  it('of two that would overlap the farther from the eye goes to another side of its handle', () => {
+    // A wall seen from its side: the number over the arrow at its foot met the one of its thickness, and was gone with every other side free.
+    const near = spot(650, 450, { far: 5, out: { x: -1, y: 0 } })
+    const far = spot(600, 510, { far: 8, out: { x: 0, y: -1 }, size: { width: 140, height: 30 } })
+    expect(overlap(rect(place([near])[0]!), rect(place([far])[0]!, far))).toBe(true)
+    const [first, second] = place([near, far])
+    expect([first!.turn, second!.turn > 0]).toEqual([0, true])
+    expect(overlap(rect(first!), rect(second!, far))).toBe(false)
+  })
+
+  it('where every side is taken the farther is left out, until it is pointed at', () => {
+    // Room for one: a slot as high as a number.
+    const slot: ScreenRect[] = [{ left: 0, top: 0, right: 1600, bottom: 400 }, { left: 0, top: 500, right: 1600, bottom: 900 }, { left: 0, top: 0, right: 760, bottom: 900 }, { left: 900, top: 0, right: 1600, bottom: 900 }]
+    const near = spot(780, 450, { far: 5, handle: { x: 780, y: 450, reach: 1 } })
+    const far = spot(785, 450, { far: 8, handle: { x: 785, y: 450, reach: 1 } })
+    const shown = (...spots: NumberSpot[]) => placeNumbers(spots, [], slot, VIEW).map((at) => at !== null)
+    expect(shown(far)).toEqual([true])
     expect(shown(near, far)).toEqual([true, false])
     expect(shown(far, near)).toEqual([false, true])
     expect(shown(near, { ...far, pointed: true })).toEqual([false, true])
@@ -162,6 +175,18 @@ describe('a camera that trembles', () => {
       if (i > 0) seen.add(JSON.stringify(last))
     }
     expect(seen.size).toBe(1)
+  })
+
+  it('nor where one of them has gone to another side', () => {
+    // Both are shown now, so which of them is asked first must not change with a hair of distance.
+    let last: (number | null)[] = [null, null]
+    const seen = new Set<string>()
+    for (let i = 0; i < 50; i++) {
+      const spots = [spot(650, 450, { far: 10 + (i % 2) * 0.1, out: { x: -1, y: 0 } }), spot(600, 510, { far: 10.05, out: { x: 0, y: -1 } })].map((one, k) => ({ ...one, last: last[k] }))
+      last = place(spots).map((at) => at?.turn ?? null)
+      if (i > 0) seen.add(JSON.stringify(last))
+    }
+    expect([seen.size, last.includes(null)]).toEqual([1, false])
   })
 })
 

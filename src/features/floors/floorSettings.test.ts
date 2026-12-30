@@ -5,7 +5,9 @@ import { DEFAULT_FINISH } from '../../core/finishes'
 import { useHouse } from '../../core/store'
 import { useUI } from '../../core/ui'
 import { FLOOR_PICTURES } from '../bar/partPictures'
+import { CAP_TOAST, CATALOG_CAP } from '../catalog/catalogRules'
 import { FLOOR_KEY, floorLookOf, pickFloor, readFloorSettings } from './floorSettings'
+import { floorChoices } from './roomFloors'
 
 const settings = () => useUI.getState().floorSettings
 const FIRST = useUI.getInitialState().floorSettings
@@ -73,5 +75,19 @@ describe('what the browser keeps', () => {
     expect(readFloorSettings(JSON.stringify(kept))).toEqual(kept)
     expect(readFloorSettings(JSON.stringify({ look: 'lawn', height: 99, sideFinish: { kind: 'gold' }, smooth: 1 }))).toEqual(AT_FIRST)
     for (const bad of [null, '', '{', '[]', '"oak"', '7']) expect(readFloorSettings(bad)).toEqual(AT_FIRST)
+  })
+})
+
+describe('the texture of the sides', () => {
+  const texture = (id: string) => ({ id, scale: 1, turn: 0 as const })
+  it.each([[CATALOG_CAP, undefined, [CAP_TOAST]], [CATALOG_CAP - 1, 'one_more', []]] as const)('comes where the house has room for it (%i in use), and is left out once with a word where not', (uses, id, said) => {
+    const doc = emptyDoc()
+    for (let i = 0; i < uses; i++) doc.columns[i] = { id: `${i}`, levelId: doc.levels[0].id, at: { x: i - 8, z: -8 }, section: 'round', width: 0.2, height: 2, finish: { kind: 'wood', color: '#336655', texture: texture(`full_${i}`) } }
+    useHouse.getState().load(doc)
+    useUI.getState().setTool('select')
+    useUI.getState().setTool('floor')
+    useUI.setState((s) => ({ toasts: [], floorSettings: { ...s.floorSettings, sideFinish: { kind: 'plaster', color: 'chalk', texture: texture('one_more') } } }))
+    expect([floorChoices(), floorChoices()].map(({ settings }) => settings.sideFinish.texture?.id)).toEqual([id, id])
+    expect(useUI.getState().toasts.map(({ message }) => message)).toEqual(said)
   })
 })

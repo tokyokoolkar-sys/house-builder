@@ -28,7 +28,7 @@ import { pitsInRoom } from './groundPits'
 import { floorLookOf } from './floorSettings'
 import { HeldFloor } from './HeldFloor'
 import { rectangle, useRectDrag } from './rectDrag'
-import { floorChoices } from './roomFloors'
+import { fittingFloor, floorChoices } from './roomFloors'
 import { addNode, canClose, closesShape, landNode, refusal, sameSpot } from './shape'
 import { FLOOR_CROSSES, curvesOnLot, floorOutline, isFloorOutline } from './floorOutline'
 import { OFF_LOT } from '../../core/pullEdge'
@@ -156,7 +156,8 @@ export function FloorTool() {
   /** What a click would take, by its name; null: it sets a corner. */
   const [lit, setLit] = useState<string | null>(null)
   const takeAt = (point: Vec2, ctrlKey: boolean) => (nodes.length > 0 || ctrlKey ? null : floorTakeAt(places, point, reach))
-  const settings = useUI((s) => s.floorSettings)
+  const wanted = useUI((s) => s.floorSettings)
+  const settings = useMemo(() => fittingFloor(doc, wanted), [doc, wanted])
   const take = useMemo(() => (lit && !rect.corners ? floorTake(doc, levelId, places, lit, { material, settings }) : null), [lit, rect.corners, doc, levelId, places, material, settings])
   /** whether the click before this one took something: the second of a double-click is then no corner */
   const took = useRef(false)

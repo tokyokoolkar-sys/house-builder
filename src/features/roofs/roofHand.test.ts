@@ -49,6 +49,11 @@ describe('what counts as used', () => {
     expect(next('mansard').overhangs).toEqual(Array(4).fill(MANSARD_OVERHANG_MAX))
   })
 
+  it('an overhang smaller than a mansard may have, for that one as for every other', () => {
+    edit({ overhangs: [0.3, 0.05, 0.3, 0.3] })
+    for (const style of ['mansard', 'flat', 'gable', 'hip', 'shed', 'butterfly'] as const) expect(next(style).overhangs, style).toEqual([0.05, 0.05, 0.05, 0.05])
+  })
+
   it('what it wears, a flat roof apart from a pitched one', () => {
     edit({ slopes: RED })
     expect([next('hip').slopes, next('flat').slopes]).toEqual([RED, DEFAULT_FINISH.slopes(true)])

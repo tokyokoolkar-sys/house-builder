@@ -106,12 +106,18 @@ export function wholeLevelFloors(doc: HouseDoc, levelId: Id, choices: NewFloorCh
   return made.floors.length === 0 ? ALL_FLOORED : settledFloors(doc, made)
 }
 
-/** The tool's choices as they stand. */
+/** The settings with the sides a new floor can have: a texture the house has no room for is left out. The same ones where it fits. */
+export function fittingFloor(doc: HouseDoc, settings: FloorSettings): FloorSettings {
+  const { sides } = finishesThatFit(doc, { sides: settings.sideFinish })
+  return sides === settings.sideFinish ? settings : { ...settings, sideFinish: sides }
+}
+
+/** What is placed now; that a texture was left out is said once. */
 export const floorChoices = (): NewFloorChoices => {
   const { floorMaterial, floorSettings } = useUI.getState()
-  const { sides } = finishesThatFit(useHouse.getState().doc, { sides: floorSettings.sideFinish })
-  if (sides !== floorSettings.sideFinish) sayCapOnce()
-  return { material: floorMaterial, settings: { ...floorSettings, sideFinish: sides } }
+  const settings = fittingFloor(useHouse.getState().doc, floorSettings)
+  if (settings !== floorSettings) sayCapOnce()
+  return { material: floorMaterial, settings }
 }
 
 /** One commit adding what a press made. */

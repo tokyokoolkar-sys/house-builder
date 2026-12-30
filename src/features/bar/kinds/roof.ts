@@ -32,7 +32,7 @@ function useRefused() {
   return useMemo(() => {
     const boxed = nodes.length < 4 || (nodes.length === 4 && isRectangle(nodes))
     return refusals(ROOF_PICTURES, (style) =>
-      style === 'cone' ? (byCorners || nodes.length > 0 ? 'needs a round room' : null) : !boxed && RECTANGLES.includes(style) ? 'needs 4 points in a rectangle' : null,
+      style === 'cone' ? (byCorners || nodes.length > 0 ? 'A cone needs a round room' : null) : !boxed && RECTANGLES.includes(style) ? 'A gable, a shed and a butterfly need 4 points in a rectangle' : null,
     )
   }, [nodes, byCorners])
 }

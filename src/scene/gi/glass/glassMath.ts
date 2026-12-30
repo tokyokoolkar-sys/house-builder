@@ -51,6 +51,14 @@ export function glassExit(p: Vector3, d: Vector3, n: Vector3, glass: number, dep
     .addScaledVector(d, Math.max(depth - glass, 0) / cosD)
 }
 
+/**
+ * v57: back at the near face, on the line the ray leaves by (glassExit). Close to the frame a ray meets it within the glass's depth, so from
+ * the far face it would start inside the frame, and see nothing.
+ */
+export function glassStart(p: Vector3, d: Vector3, n: Vector3, glass: number, depth: number, target = new Vector3()): Vector3 {
+  return glassExit(p, d, n, glass, depth, target).addScaledVector(d, -depth / Math.max(Math.abs(d.dot(n)), EDGE_COS))
+}
+
 /** A pane as the outer-pane test reads it from its record (m): its z in the unit, half its depth, the unit's depth. */
 export interface PaneSlot {
   z: number

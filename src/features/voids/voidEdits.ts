@@ -7,6 +7,8 @@ import type { Id, StairStyle, Vec2, Void } from '../../core/types'
 import { DEFAULT_FINISH } from '../../core/finishes'
 import { isStyle } from '../railings/railingLook'
 import { useRailingSettings } from '../railings/railingSettings'
+import { tidied } from '../../scene/handled'
+import type { Circle } from '../walls/arc'
 
 export const GROUND_REFUSAL = 'An opening is cut in the floor of a storey over the ground'
 
@@ -18,6 +20,15 @@ export const SMALL_CIRCLE = 'A round opening needs a radius of at least 0.25 m'
 export function circleVoid(centre: Vec2, edge: Vec2): { nodes: Vec2[]; bulges: number[]; radius: number } {
   const radius = distance(centre, edge)
   return { nodes: [{ x: 2 * centre.x - edge.x, z: 2 * centre.z - edge.z }, { x: edge.x, z: edge.z }], bulges: [radius, radius], radius }
+}
+
+/** A round void of another diameter: its middle stays, and so does which way its two points lie. */
+export function resizedCircle({ nodes, bulges }: { nodes: readonly Vec2[]; bulges: readonly number[] }, { center, radius }: Circle, diameter: number): { nodes: Vec2[]; bulges: number[] } {
+  const by = diameter / 2 / radius
+  return {
+    nodes: nodes.map(({ x, z }) => ({ x: tidied(center.x + (x - center.x) * by), z: tidied(center.z + (z - center.z) * by) })),
+    bulges: bulges.map((bulge) => tidied(bulge * by)),
+  }
 }
 
 /**

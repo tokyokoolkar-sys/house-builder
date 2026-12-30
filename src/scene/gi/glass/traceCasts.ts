@@ -25,6 +25,8 @@ const wgsl = wgslTagFn as unknown as (tokens: TemplateStringsArray, ...args: unk
 export const PATH = { sky: 0, hit: 1, black: 2 } as const
 /** a ray leaves a surface it was moved to this far past it (m) */
 export const STEP = 0.001
+/** v57: past a pane of the unit it starts in (m): the frame may be nearer than STEP, and a longer one would end inside it */
+export const HAIR = 5e-5
 
 /** a record word as WGSL reads it from the vec4s of one record (p0, p1, ... or h0, h1, ...): "p1.w" */
 const field = (prefix: string, word: number) => `${prefix}${Math.floor(word / VEC4)}.${'xyzw'[word % VEC4]}`
@@ -199,8 +201,9 @@ export function glassCasts(views: GlassViews, lamps: Node): GlassCasts {
           let p0 = ${glassData}[ at ];
           let p1 = ${glassData}[ at + 1u ];
           let unit = bitcast<u32>( ${field('p', PANE.unitId)} );
-          o = point + direction * ${STEP};
-          travelled += ${STEP};
+          let ahead = select( ${STEP}, ${HAIR}, unit == skip );
+          o = point + direction * ahead;
+          travelled += ahead;
           if ( unit == skip ) {
             continue;
           }

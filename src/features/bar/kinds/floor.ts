@@ -31,7 +31,7 @@ const HOW: Record<FloorReach, string> = {
 }
 const HOW_OPENING: Partial<Record<FloorLook, string>> = {
   'opening:round': 'Click its middle, then a point on its edge.',
-  'opening:corners': 'Click corner after corner; a click on the first closes it.',
+  'opening:corners': HOW.corners,
 }
 
 function useHow(): string {
