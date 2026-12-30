@@ -7,8 +7,6 @@ import { patternFor } from './patterns'
 import { newSurface } from './newLook'
 import { patternCanvas, repeatFor } from './textures'
 
-const wrap = (i: number, size: number) => ((i % size) + size) % size
-
 /**
  * Turns a height field into a normal map. `lum` is size x size heights from 0 to 1, row 0 at the bottom of the
  * texture (v = 0), so a row index going up is +v. The slope comes from a Sobel filter that wraps at the edges, so
@@ -16,19 +14,24 @@ const wrap = (i: number, size: number) => ((i % size) + size) % size
  */
 export function heightToNormals(lum: Float32Array, size: number, strength: number): Uint8Array {
   const out = new Uint8Array(size * size * 4)
-  const at = (x: number, y: number) => lum[wrap(y, size) * size + wrap(x, size)]
   for (let y = 0; y < size; y++) {
+    // The rows below and above, and the columns to the left and right: past an edge the pattern goes on from the other side.
+    const row = y * size
+    const under = (y === 0 ? size - 1 : y - 1) * size
+    const over = (y === size - 1 ? 0 : y + 1) * size
     for (let x = 0; x < size; x++) {
+      const left = x === 0 ? size - 1 : x - 1
+      const right = x === size - 1 ? 0 : x + 1
       // How the height rises across x and across y, averaged over three rows or columns.
       const slopeX =
-        (at(x + 1, y - 1) + 2 * at(x + 1, y) + at(x + 1, y + 1) - at(x - 1, y - 1) - 2 * at(x - 1, y) - at(x - 1, y + 1)) / 8
+        (lum[under + right] + 2 * lum[row + right] + lum[over + right] - lum[under + left] - 2 * lum[row + left] - lum[over + left]) / 8
       const slopeY =
-        (at(x - 1, y + 1) + 2 * at(x, y + 1) + at(x + 1, y + 1) - at(x - 1, y - 1) - 2 * at(x, y - 1) - at(x + 1, y - 1)) / 8
+        (lum[over + left] + 2 * lum[over + x] + lum[over + right] - lum[under + left] - 2 * lum[under + x] - lum[under + right]) / 8
       // A surface that rises toward +x faces back toward -x, so the normal is (-slope x, -slope y, 1), normalised.
       const nx = -slopeX * strength
       const ny = -slopeY * strength
-      const length = Math.hypot(nx, ny, 1)
-      const i = (y * size + x) * 4
+      const length = Math.sqrt(nx * nx + ny * ny + 1)
+      const i = (row + x) * 4
       out[i] = Math.round(((nx / length) * 0.5 + 0.5) * 255)
       out[i + 1] = Math.round(((ny / length) * 0.5 + 0.5) * 255)
       out[i + 2] = Math.round((0.5 / length + 0.5) * 255)
