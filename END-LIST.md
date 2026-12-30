@@ -157,3 +157,22 @@
 - **Seen while the pictures of every part were made (v57, 2026-12-29), all older than v57, none touched:** the boards of an arched door run across, those of a straight one run up; a double door shows no line between its leaves, only two small handles; beds and sofas are wood all over, mattress, pillows and seats too; the shower is a tray and one white panel. The two doors belong to the version for doors and windows. Furniture has no place in the order yet.
 - The picture at rest is 2 to 3 of 255 lighter than while the camera moves, and by the code more in Classic (not measured); live too. The film grain is drawn weaker at rest, and its way of blending darkens light places a little on average. Cured by a grain whose mean is nought.
 - At night only the eight nearest lamps and lit rooms of a house give light (`LIGHT_POOL`), so in a large one the farther rooms are dark; as before v57 (2026-12-30).
+- **Every change of the tool draws the whole house anew in React** (measured 2026-12-30 in the 40-room house: 11 to 17 ms of script each time, 36 the first after a loading). Each part listens to the tool to know whether it can be picked. In a trial that took the 35 listeners out it cost 2 to 3 ms; whoever does it for good has them read the tool when the pointer meets them, and picking has to be tried for every kind. What the trial changed, all to a fixed value:
+  - `columns/ColumnMeshes.tsx`: three, `selecting`, `painting`, `measuring`
+  - `facade/FacadeLayer.tsx`: two, `picking` (Select or Paint), `selecting`
+  - `floors/AutoFloors.tsx`: four, `selecting`, `painting` twice (once with Measure), `measuring`
+  - `floors/FloorMeshes.tsx`: three, `selecting`, `painting`, `measuring`
+  - `furniture/FurnitureMeshes.tsx`: one, the tool itself
+  - `openings/OpeningMeshes.tsx`: one, the tool itself
+  - `railings/RailingMeshes.tsx`: one, the tool itself
+  - `railings/screen/ScreenView.tsx`: one, `painting`
+  - `roofs/RoofBeams.tsx`: one, `measuring` (Measure or Paint)
+  - `roofs/RoofCeilings.tsx`: one, `painting` (Paint or Measure)
+  - `roofs/RoofMeshes.tsx`: two, `selecting`, `picking` (Select, Paint or Measure)
+  - `shapes/ShapeMeshes.tsx`: one, the tool itself
+  - `shapes/join/JoinCopies.tsx`: one, the tool itself
+  - `shapes/join/JoinMeshes.tsx`: one, the tool itself
+  - `shapes/skylight/Skylights.tsx`: two, `selecting`, `measuring`
+  - `stairs/StairMeshes.tsx`: five, `selecting` twice, `painting`, `measuring`, `reading` (Paint or Measure)
+  - `voids/VoidMeshes.tsx`: two, `selecting`, `painting`
+  - `walls/WallMeshes.tsx`: three, `selecting`, `picking` (Select or Paint), `pointing` (an opening, or a shape on the storey in hand)
