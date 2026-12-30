@@ -1,5 +1,6 @@
 // SPEC v57 rule 9: the next shape takes after the last of its picture that was changed by hand, and the browser keeps it.
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { SHAPE_PICTURES } from '../bar/partPictures'
 import { emptyDoc } from '../../core/doc'
 import { useHouse } from '../../core/store'
 import type { FreeShape } from '../../core/types'
@@ -8,7 +9,7 @@ import { docWith } from '../walls/testDocs'
 import type { WallHit } from '../walls/wallMath'
 import { pickShape, readShape, rememberPreset, SHAPE_KEY, shapeCameWithout, shapeLookOf, shapeToPlace, usedOf } from './shapeHand'
 import { addShape, newShape } from './shapeRules'
-import { useShapeTool } from './shapeToolStore'
+import { SHAPE_TOOL_KINDS, useShapeTool } from './shapeToolStore'
 import { NICHE, wallPresetShape, wallSnapBox } from './wallSnap'
 
 const doc = () => useHouse.getState().doc
@@ -99,6 +100,11 @@ describe('what the browser keeps', () => {
       [SHAPE_KEY, { look: 'knife:circle', mode: 'cut', used: {} }],
     ])
     vi.unstubAllGlobals()
+  })
+
+  it('whatever the tool has, one of the pictures says so', () => {
+    const looks = new Set<string>(SHAPE_PICTURES.map(({ look }) => look))
+    for (const kind of SHAPE_TOOL_KINDS) for (const preset of [null, 'niche', 'shelf'] as const) for (const draw of ['points', 'rectangle', 'circle'] as const) expect(looks).toContain(shapeLookOf({ kind, preset, draw }))
   })
 
   it('every picture is read back as it was taken', () => {
