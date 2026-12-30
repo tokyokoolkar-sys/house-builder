@@ -6,7 +6,7 @@ import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Group, Matrix4, Mesh, Quaternion, Shape, Vector2, Vector3 } from 'three'
 import { fineHeld } from '../core/noSnap'
 import { useUI } from '../core/ui'
-import { alongLine, snapValue, type Point3, type ValueRule } from './arrowMath'
+import { gripOn, snapValue, type Point3, type ValueRule } from './arrowMath'
 import { handleColor, HANDLE_RIM, pixelsPerMetre } from './handleLook'
 import { useInCrowd, type HandleCrowd } from './handleCrowd'
 import { HandleNumber } from './HandleNumber'
@@ -148,10 +148,8 @@ const PLAIN: ArrowNumber = {}
 
 /** What a press on the arrow holds until it ends. */
 interface Held {
-  /** the line as it was when pressed: the object may move under the arrow while it is dragged */
-  line: { at: Point3; direction: Point3 }
-  /** where along that line the press was */
-  pressed: number
+  /** how far a ray pulls it, along its line as it was when pressed: the object may move under the arrow while it is dragged */
+  pull: NonNullable<ReturnType<typeof gripOn>>
   start: number
   accepted: number
   toasted: boolean
@@ -187,16 +185,14 @@ export function ArrowHandle(props: ArrowHandleProps) {
 
   const events = useHandleSession<Held>({
     begin: (event) => {
-      const line = { at: { ...at }, direction: { x: unit.x, y: unit.y, z: unit.z } }
-      const pressed = alongLine(event.ray.origin, event.ray.direction, line.at, line.direction)
-      if (pressed === null) return null
+      const pull = gripOn(event.ray, { ...at }, { x: unit.x, y: unit.y, z: unit.z }, new Vector3().setFromMatrixColumn(event.camera.matrixWorld, 1))
+      if (!pull) return null
       setHeld(true)
-      return { line, pressed, start: value, accepted: value, toasted: false }
+      return { pull, start: value, accepted: value, toasted: false }
     },
     move: (current, event) => {
-      const t = alongLine(event.ray.origin, event.ray.direction, current.line.at, current.line.direction)
-      if (t === null) return
-      const along = t - current.pressed
+      const along = current.pull(event.ray)
+      if (along === null) return
       const raw = valueAt ? valueAt(along, current.start) : current.start + along
       // v56 (SPEC v56 rule 12): the fine step with Shift or Alt.
       const fine = fineHeld(event)

@@ -89,10 +89,11 @@ export class NumberEntry {
     return size === null || !format ? null : format(size)
   }
 
-  /** The same as it stands on the page. */
+  /** The same as it stands on the page. Words of its own, "Out 0.5 m", say what it is without the handle's. */
   reads(): string | null {
     const text = this.read()
-    return text !== null && (this.aside || this.props.named) ? `${this.props.word} ${text}` : text
+    const { word, named, text: own } = this.props
+    return text !== null && (named || (this.aside && !own?.())) ? `${word} ${text}` : text
   }
 
   sized(width: number, height: number): void {
