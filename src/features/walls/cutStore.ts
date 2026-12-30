@@ -5,6 +5,7 @@ import { activeLevel, bottomOf, hangsOver, wallRisesInto, wallTop } from '../../
 import { useHouse } from '../../core/store'
 import type { Id } from '../../core/types'
 import { useUI } from '../../core/ui'
+import { houseView } from '../../core/view'
 
 /** The walls the camera is cutting away; only meaningful in the 'cutaway' mode (active level only). */
 export const useCutStore = create<{ cut: ReadonlySet<Id> }>()(() => ({ cut: new Set<Id>() }))
@@ -16,9 +17,12 @@ export function setCutWalls(next: ReadonlySet<Id>): void {
   useCutStore.setState({ cut: next })
 }
 
+/** The house as it is drawn: a copy of a repeat is as high as the wall it is made of, and stands where that does. */
+const shown = () => houseView(useHouse.getState().doc)
+
 /** The wall's full drawn height from its bottom, and whether it stands on the active level (a wall not in the doc does). */
 function wallPlace(wallId: Id): { full: number; onActive: boolean } {
-  const { doc } = useHouse.getState()
+  const doc = shown()
   const active = activeLevel(doc, useUI.getState().activeLevelId)
   const wall = doc.walls[wallId]
   const bottom = wall ? bottomOf(wall) : 0
@@ -51,7 +55,7 @@ export function cutHeight(wallId: Id): number {
 export function planHangs(wallId: Id): boolean {
   const { cameraMode, activeLevelId } = useUI.getState()
   if (cameraMode !== 'plan') return false
-  const { doc } = useHouse.getState()
+  const doc = shown()
   const wall = doc.walls[wallId]
   const { id } = activeLevel(doc, activeLevelId)
   // Only a wall of the active level, or one rising into it, can hang over it; the levels above are not drawn.
