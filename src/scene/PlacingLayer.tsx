@@ -3,7 +3,7 @@
 // Both listen to the DOM, not to meshes: walls and openings stop their own events, and a click that
 // places a group must never reach them.
 import { useFrame, useThree } from '@react-three/fiber'
-import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react'
+import { useEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import { insertClip, type Placement } from '../core/group'
 import { cancelPlacing, clipCentre, commitClip, usePlacing, type Placing } from '../core/groupActions'
 import { levelBase, useActiveLevel } from '../core/levels'
@@ -89,7 +89,6 @@ function PlacingGhost({ placing, last }: { placing: Placing; last: RefObject<Poi
   // forty rooms. It is shown when all of it is there.
   const [asked, setAsked] = useState(false)
   const [whole, setWhole] = useState(false)
-  const onWhole = useCallback(() => setWhole(true), [])
   useFrame(() => {
     if (placement && !asked) setAsked(true)
   })
@@ -101,7 +100,7 @@ function PlacingGhost({ placing, last }: { placing: Placing; last: RefObject<Poi
     <>
       {asked ? (
         <group visible={whole}>
-          <GroupGhost clip={clip} placement={placement} levels={levels} invalid={!landed} landed={landed} itself onWhole={onWhole} />
+          <GroupGhost clip={clip} placement={placement} levels={levels} invalid={!landed} landed={landed} itself onWhole={setWhole} />
         </group>
       ) : null}
       {/* Red says that it cannot go there, and this why. */}

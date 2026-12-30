@@ -110,8 +110,8 @@ interface HeldBodiesProps {
   invalid: boolean
   /** the floors that take another shape where they land (groupLanding), as they are there */
   landed: ReadonlyMap<Id, readonly Vec2[]>
-  /** given, it is drawn up some pieces a frame, and this says when all of it is there: until then the caller shows none of it */
-  onWhole?: () => void
+  /** given, it is drawn up some pieces a frame, and this says whether all of it is there: until then the caller shows none of it */
+  onWhole?: (whole: boolean) => void
 }
 
 /** Walls, openings and columns drawn up in one frame, so that a house of forty rooms holds none of them up. */
@@ -185,7 +185,7 @@ export function HeldBodies({ clip, placement, levels, invalid, landed, onWhole }
     invalidate()
   })
   useLayoutEffect(() => {
-    if (whole) onWhole?.()
+    onWhole?.(whole)
   }, [whole, onWhole])
   const still = useMemo(() => (whole ? pieces : pieces.slice(0, built)), [pieces, built, whole])
   const roofs = useMemo(

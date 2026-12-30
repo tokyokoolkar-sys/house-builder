@@ -50,7 +50,7 @@ interface GroupGhostProps {
   /** v57: it waits to be placed, and is drawn as itself; else it is a trace of what one holds, which is still seen where it stands */
   itself?: boolean
   /** see HeldBodies */
-  onWhole?: () => void
+  onWhole?: (whole: boolean) => void
 }
 
 export function GroupGhost({ clip, placement, levels, invalid, landed: house, replaces = false, itself = false, onWhole }: GroupGhostProps) {

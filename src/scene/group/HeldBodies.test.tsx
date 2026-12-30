@@ -119,17 +119,22 @@ describe('what waits turns red, and hides its own far sides', () => {
     useHouse.getState().load(house())
     const { clip } = extractGroup(useHouse.getState().doc, ALL)
     const placement = placedBy(clipCentre(clip), 0, { x: 0, z: 5 })
-    let whole = 0
-    const onWhole = () => void whole++
+    let whole: boolean[] = []
+    const onWhole = (now: boolean) => void whole.push(now)
     const built = () => rig.find(isMesh).filter(({ name }) => name === 'held-still').length
     rig = await mountScene(<GroupGhost clip={clip} placement={placement} invalid={false} itself onWhole={onWhole} />)
-    expect([built(), whole]).toEqual([0, 0])
+    expect([built(), whole]).toEqual([0, [false]])
     // It slides meanwhile, which holds nothing up.
     await rig.render(<GroupGhost clip={clip} placement={placedBy(clipCentre(clip), 0, { x: 1, z: 5 })} invalid={false} itself onWhole={onWhole} />)
     for (let i = 0; i < 3; i++) await rig.frame()
     expect(built()).toBeGreaterThan(0)
-    expect(whole).toBe(1)
+    expect(whole).toEqual([false, true])
     const [inBites, corners] = [box(), depth().geometry.getAttribute('position').count]
+    // A finger that lifts takes it away, and its next press starts again: none of it shows until it is whole again.
+    await rig.unmount()
+    whole = []
+    rig = await mountScene(<GroupGhost clip={clip} placement={placement} invalid={false} itself onWhole={onWhole} />)
+    expect(whole).toEqual([false])
     await rig.unmount()
     rig = await mountScene(<GroupGhost clip={clip} placement={placedBy(clipCentre(clip), 0, { x: 1, z: 5 })} invalid={false} itself />)
     expect([inBites, corners]).toEqual([box(), depth().geometry.getAttribute('position').count])
