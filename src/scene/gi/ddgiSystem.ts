@@ -1541,7 +1541,8 @@ export class DDGISystem implements GlassHost {
         const key = String(mesh.userData.shapeKey)
         if (this.shapeKeys.has(key) || keys.has(key)) continue
         keys.add(key)
-        mesh.material = Array.isArray(mesh.material) ? mesh.material.map(mark) : mark(mesh.material)
+        // A line is never lit by the probes (giMeshes).
+        if (mesh.isMesh) mesh.material = Array.isArray(mesh.material) ? mesh.material.map(mark) : mark(mesh.material)
         group.children.push(mesh)
         this.shapeCopies.meshes.push(mesh)
       }
