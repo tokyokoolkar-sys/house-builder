@@ -27,7 +27,7 @@ export const railingColours = (styled: boolean, frame: FinishPart, rail: FinishP
 
 const HOW: Record<RailingReach, string> = {
   edge: 'Click an edge for all of it, drag one straight piece, or click point after point; Done finishes.',
-  round: 'Click an edge of a floor or a flat roof: every free edge of it gets a railing, in one piece round the corners.',
+  round: 'Click an edge of a floor or a flat roof: every free edge of it gets its railing.',
   corners: 'Click point after point, or drag one straight piece; Done finishes.',
 }
 const useHow = () => HOW[(useBar((s) => s.choice) as RailingReach | null) ?? 'edge']
