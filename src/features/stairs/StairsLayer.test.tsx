@@ -129,6 +129,11 @@ async function drag(from: Ground, to: Ground = from, keys = {}) {
 }
 /** One frame, after which the ghost is where the pointer is. */
 const frame = () => act(async () => store.getState().advance(1))
+/** The picture with the placed stair in it, and the next one's beginning, which empties the hand. */
+async function pictures() {
+  await frame()
+  await frame()
+}
 /** Hovers there; whether the ghost is red, and what it says. */
 async function hover(at: Ground) {
   said.last = null
@@ -171,6 +176,7 @@ afterEach(async () => {
 describe('the stair tool (SPEC v55 rules 21 to 24)', () => {
   it('a press and a drag place a whole stair climbing the way dragged, as one step; the hand is empty and the stair selected', async () => {
     await drag([1.1, -1.9], [1.4, 3])
+    await pictures()
     expect(labels()).toEqual(['Place stair'])
     const [stair] = stairs()
     expect(stair).toMatchObject({ levelId: 'ground', at: { x: 1, z: -2 }, dir: 1, width: 1, style: 'classic', handrail: 'auto', railing: true })
@@ -190,6 +196,7 @@ describe('the stair tool (SPEC v55 rules 21 to 24)', () => {
     await drag([3, 4])
     // On the grid at z 4, and then against the wall's face at 4.925.
     expect(stairs()).toMatchObject([{ at: { x: 3, z: 4.425 }, dir: 2 }])
+    await pictures()
     expect(useUI.getState().selected).toHaveLength(1)
   })
 
@@ -236,6 +243,7 @@ describe('the stair tool (SPEC v55 rules 21 to 24)', () => {
     expect(useUI.getState().selected).toEqual([])
     await act(async () => useUI.getState().setTool('stair'))
     await drag([6, -4], [6, 2])
+    await pictures()
     expect(useUI.getState().selected).toHaveLength(1)
   })
 
@@ -275,6 +283,7 @@ describe('the stair tool (SPEC v55 rules 21 to 24)', () => {
         await send('Move', [0, 0], { off: [x, y] })
         await send('Up', [0, 0], { off: [x, y] })
         await send('Click', [0, 0], { off: [x, y] })
+        await pictures()
         const { tool, selected } = useUI.getState()
         if (tool !== 'select' || stairs().length !== 1 || selected.length !== 1 || selected[0].id !== stairs()[0].id) amiss.push(`${x},${y}: ${stairs().length} placed, ${selected.length} selected`)
       }
@@ -297,6 +306,72 @@ describe('the stair tool (SPEC v55 rules 21 to 24)', () => {
     expect(stairs().map((stair) => stair.dir)).toEqual([1, 1, 2])
   })
 
+  describe('between the placing and the hand being empty', () => {
+    const hand = () => [useUI.getState().tool, useUI.getState().selected.length]
+    const meshCount = () => {
+      let count = 0
+      store.getState().scene.traverse((object) => void (count += (object as THREE.Mesh).isMesh ? 1 : 0))
+      return count
+    }
+
+    it('the stair is there at once, with no other over it, and the hand is empty when it has been drawn', async () => {
+      await hover([0, 0])
+      await drag([0, 0])
+      expect(stairs()).toHaveLength(1)
+      await frame()
+      expect(hand()).toEqual(['stair', 0])
+      const drawn = meshCount()
+      await frame()
+      expect(hand()).toEqual(['select', 1])
+      // Without its arrows: the stair alone.
+      await act(async () => useUI.getState().setSelected([]))
+      expect(drawn).toBe(meshCount())
+    })
+
+    it.each(['pointerdown', 'keydown', 'visibilitychange'])('a %s empties the hand at once, before anything else hears it', async (type) => {
+      await drag([0, 0], [5, 0])
+      let heard: unknown
+      window.addEventListener(type, () => void (heard = hand()[0]))
+      await act(async () => void window.dispatchEvent(new Event(type)))
+      expect(heard).toBe('select')
+      expect(hand()).toEqual(['select', 1])
+    })
+
+    it('a click places no second stair', async () => {
+      await drag([0, 0], [5, 0])
+      await drag([0, 6])
+      expect(stairs()).toHaveLength(1)
+      await pictures()
+      expect(hand()).toEqual(['select', 1])
+    })
+
+    it('a tool taken meanwhile stays, the stair too when it is taken again', async () => {
+      await drag([0, 0], [5, 0])
+      await act(async () => useUI.getState().setTool('wall'))
+      await pictures()
+      expect(hand()).toEqual(['wall', 0])
+      await act(async () => useUI.getState().setTool('stair'))
+      await pictures()
+      expect(hand()).toEqual(['stair', 0])
+    })
+
+    it('undone meanwhile, nothing is selected', async () => {
+      await drag([0, 0], [5, 0])
+      await act(async () => useHouse.getState().undo())
+      await pictures()
+      expect(hand()).toEqual(['select', 0])
+    })
+
+    it('on another storey the hand is empty too', async () => {
+      const doc = emptyDoc()
+      doc.levels.push({ id: 'up', height: 3 })
+      await open(doc)
+      await drag([0, 0], [5, 0])
+      await act(async () => useUI.getState().setActiveLevel('up'))
+      expect(hand()[0]).toBe('select')
+    })
+  })
+
   it('left while pressed it places nothing', async () => {
     await send('Down', [0, 0])
     await act(async () => useUI.getState().setTool('select'))
@@ -308,6 +383,7 @@ describe('the stair tool (SPEC v55 rules 21 to 24)', () => {
     const finger = { pointerType: 'touch' }
     await drag([-4, -4], [-4, 2], finger)
     expect(stairs()).toMatchObject([{ dir: 1 }])
+    await pictures()
     await act(async () => useUI.getState().setTool('stair'))
     await drag([4, -4], undefined, finger)
     expect(stairs()).toHaveLength(2)

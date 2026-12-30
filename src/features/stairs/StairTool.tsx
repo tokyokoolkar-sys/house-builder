@@ -1,6 +1,6 @@
 // The stair tool (SPEC v55 rules 21 to 24): a whole stair stands under the pointer as a click would leave it. Press where it
-// starts and drag the way it climbs, or only press: letting go places it, and the hand is empty again. With Shift held the
-// tool stays for the next one. Mounted only while the tool is active, and afresh on every level.
+// starts and drag the way it climbs, or only press: letting go places it, and once it is drawn the hand is empty again. With
+// Shift held the tool stays for the next one. Mounted only while the tool is active, and afresh on every level.
 import { useFrame } from '@react-three/fiber'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { bottomOf, stairRise, useActiveLevel } from '../../core/levels'
@@ -74,6 +74,11 @@ export function StairTool() {
   // Ctrl is read from the last pointer move, for the hover, which runs per frame with no event of its own.
   const ctrlKey = useRef(false)
   const seen = useRef<readonly unknown[]>([])
+  /**
+   * The pictures begun since the stair was placed that empties the hand; null while none has. Leaving the tool draws the whole
+   * house anew, so that it can be picked, which in one picture with the stair held the first after a loading up for 60 ms.
+   */
+  const leaving = useRef<number | null>(null)
   const radiusAt = useSnapRadius()
 
   /** The way a stair at the pointer climbs before any drag: as R chose, else along the wall near it. */
@@ -93,8 +98,17 @@ export function StairTool() {
     if (!id) return
     lastWay = held.way
     placed.push(id)
-    if (!shiftKey) useUI.getState().setTool('select')
+    if (shiftKey) return
+    leaving.current = 0
+    // It would stand in the stair just placed.
+    setGhost(null)
   }
+  const leave = useCallback(() => {
+    if (leaving.current === null) return
+    leaving.current = null
+    // Another that was taken meanwhile stays.
+    if (useUI.getState().tool === 'stair') useUI.getState().setTool('select')
+  }, [])
   const latest = useRef(letGo)
   useEffect(() => {
     latest.current = letGo
@@ -111,18 +125,23 @@ export function StairTool() {
   // v20 rule 2: a second finger landing gives the press up.
   const cancelled = useCallback(() => void (press.current = null), [])
   useEffect(() => {
+    // A press or a key that comes before the next picture finds the hand empty; a hidden page draws none.
+    const early = ['pointerdown', 'keydown', 'visibilitychange'] as const
+    for (const type of early) window.addEventListener(type, leave, true)
     window.addEventListener('pointerup', released)
     window.addEventListener('pointercancel', cancelled)
     return () => {
       window.removeEventListener('pointerup', released)
       window.removeEventListener('pointercancel', cancelled)
+      for (const type of early) window.removeEventListener(type, leave, true)
+      leave()
       putDown()
     }
-  }, [released, cancelled])
+  }, [released, cancelled, leave])
 
   const pointer = useGroundPointer(base, {
     onDown: (point, event) => {
-      if (!tapAllowed(event)) return
+      if (!tapAllowed(event) || leaving.current !== null) return
       lifted.current = false
       ctrlKey.current = event.nativeEvent.ctrlKey
       press.current = { from: point, to: point, client: { x: event.clientX, y: event.clientY }, dragged: false, way: wayAt(point) }
@@ -158,6 +177,11 @@ export function StairTool() {
   // Read per frame rather than from a move handler: moves stop at the HUD and off the lot,
   // and a handler would leave the ghost where the pointer was last seen.
   useFrame(() => {
+    if (leaving.current !== null) {
+      // The first picture has the stair in it; as the second begins, that one is drawn.
+      if (leaving.current++ > 0) leave()
+      return
+    }
     const held = press.current
     const point = held?.to ?? (lifted.current || useUI.getState().pointerWorld === null ? null : pointer.current)
     const inputs = [point?.x, point?.z, held?.from, held?.way, chosenWay, ctrlKey.current, snapsOff(), useHouse.getState().doc, useStairSettings.getState()]
