@@ -332,3 +332,56 @@ describe('the compile ahead', () => {
     system.dispose()
   })
 })
+
+describe('what comes into the scene while the light waits', () => {
+  // three keeps the shader a mesh was first drawn with until its material changes, so a mark that comes later is not seen.
+  const arrives = (scene: Scene) => {
+    const material = new MeshStandardMaterial()
+    scene.add(new Mesh(new BoxGeometry(), material))
+    return material as unknown as Record<string, unknown>
+  }
+
+  it('takes the probes from its first frame, though nothing is traced in it (the trace made again for a grown buffer)', () => {
+    const { make, scene } = setup(1)
+    const system = make()
+    engage(system)
+    const traced = system.hook().frames
+    const come = arrives(scene)
+    system.frame()
+    expect(system.hook().frames).toBe(traced)
+    expect(come[PROBE_MARK]).toBe(system.volume.uuid)
+    system.dispose()
+  })
+
+  it('takes them too when it comes in the middle of the switch, or while the page rests', () => {
+    const { make, scene } = setup(1)
+    const system = make()
+    engage(system)
+    inside(system).phase = 'switching'
+    const switching = arrives(scene)
+    system.frame()
+    expect(switching[PROBE_MARK]).toBe(system.volume.uuid)
+    inside(system).phase = 'on'
+    const resting = arrives(scene)
+    system.pause()
+    expect(resting[PROBE_MARK]).toBe(system.volume.uuid)
+    system.dispose()
+  })
+
+  it('is left as it is before the switch and once the light is off', () => {
+    const { make, scene } = setup(1)
+    const system = make()
+    system.setEnabled(true)
+    const warming = arrives(scene)
+    system.frame()
+    system.pause()
+    expect(PROBE_MARK in warming).toBe(false)
+    engage(system)
+    system.setEnabled(false)
+    const off = arrives(scene)
+    system.frame()
+    system.pause()
+    expect(PROBE_MARK in off).toBe(false)
+    system.dispose()
+  })
+})
