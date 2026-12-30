@@ -2019,7 +2019,22 @@ What was agreed on 2026-12-27 (v55 round 1, Q5 to Q8 and Q11 to Q13) and on 2026
     - The number of panels is the number of panes across: a setting there already, and saved glass doors have two or three of them.
     - At most two panels move, and always such that their handle is free on both faces.
     - Glass blocks stay a wall of blocks, also when set to sliding: blocks never slide (v25), and a wall of them would change its whole look.
-    - Low or narrow glass on the floor stays a window: under 1.6 m nobody goes through it.
+    - Low or narrow glass on the floor stays a window: under 1.8 m nobody goes through it (first 1.6 m; the walker needs 1.8).
     - An arch of glass and a window round a corner stay as they are: neither can slide.
     - Levers stay brass as the small cube was; the bar and the rails of a sliding door are steel.
     - Frame, leaf and handles are each drawn as one mesh from now on instead of one for every box, so that the new parts cost less than the old ones did.
+
+## v57: found while trying all of it together (2026-12-30)
+- **Brown spots in the grass of an empty lot, five in a line, only with Bounced light on; the live version had them too.** The light's lowest probes stand at the lawn's own height, and round an empty lot some stood exactly on the edge between the lawn's two triangles. There a ray may count as beside both, so it slips through and brings the soil's colour back. A grid with a probe on that edge now stands 2 mm aside (`gi/probeLayout.ts`); every other grid stays where it was. Seen before and after at 2560×1440.
+- **Traced glass (off by default) had fine dark dashes where the far side of a pane meets a pale frame,** also in v56. The view through starts behind the glass, and close to the frame that is inside the frame. Such a pixel is now looked through again from the near face; and a ray that crosses its own pane goes on 0.05 mm further, not 1 mm, which had put it into the frame too.
+- **Left as it is, live too:** where a wall meets the one a storey up, the line between their light is wavy by one or two pixels, in steps of a probe's distance. For the version of the looks.
+- **Empty pictures of parts:** the picture script loaded parts of the game before the renderer was settled, so tool lines took WebGL's material, which WebGPU cannot draw, and the page drew nothing. It waits now. The game itself always did (`main.tsx`).
+- **The doors in the 40-room house** (12 of its windows made sliding doors, 2560×1440, New look, Bounced light, two rounds in turn): a picture takes 11.1 ms with the walls up and 16.5 ms cut away, as in v56 (11.1 and 16.3 to 16.5), the longest 28 ms in both.
+- **What a review of the doors by somebody else found, repaired:**
+    - Mirrored with its wall, a sliding door of one or two panels had its bar on the wrong side. A mirror now changes its hand; the panel that moves then runs on the other track, for the hand and the face are one setting.
+    - The rails were exactly as high as a drawn floor that comes in under the door (2 cm). The sill is 2.4 cm high now, 3 cm with its rails.
+    - Glass between 1.6 and 1.8 m high was drawn as a sliding door nobody can walk through; it is a window again.
+    - A door leaf wider than it is high had its grain across; it runs up now. The frames of round and arched windows had changed theirs by mistake; they are as in v56 again.
+    - A light grid that had moved aside could still have a probe on the lawn's edge; it is looked at again after each step.
+    - The preview of a door in a whole wall has its handles on both faces, so that R moves them to the other side.
+- **Left for the version of the doors:** a hinged door mirrored with its wall keeps its face but not its hand, as before v57: both are one setting. A setting for the hinge side solves it, and the player can choose it then too.

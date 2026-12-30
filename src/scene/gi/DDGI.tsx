@@ -10,6 +10,7 @@ import type { Camera, Group, Scene } from 'three'
 import type { WebGPURenderer } from 'three/webgpu'
 import { useBounceStore } from '../../core/bounce'
 import { currentLook, onLookChange } from '../../core/look'
+import { lotOf } from '../../core/lot'
 import { useHouse } from '../../core/store'
 import { tracedGlassActs, useTracedGlassStore } from '../../core/tracedGlass'
 import { houseView } from '../../core/view'
@@ -103,6 +104,7 @@ export function DDGI({ content }: { content: RefObject<Group | null> }) {
       handMoving: input.moving,
       changedAt: castersChangedAt,
       rooms: (layout, into) => probesInRooms(houseView(useHouse.getState().doc), layout, into),
+      lot: () => lotOf(houseView(useHouse.getState().doc)),
     })
     // The system follows the stores, both ways, whatever React does. Leaving New (Plan, Elevation, Classic) or turning
     // the setting off turns the probes off in the same moment, before the next frame draws: React unmounts this view a

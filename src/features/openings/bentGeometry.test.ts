@@ -44,7 +44,13 @@ const runsOf = (geometry: BufferGeometry) => {
 }
 
 describe('the grain', () => {
-  const doors: [string, OpeningSpec][] = [['a door', spec('door')], ['a door under an arch', spec('door', { shape: 'arch', height: 2.3 })], ['a double door', spec('doubleDoor')]]
+  const doors: [string, OpeningSpec][] = [
+    ['a door', spec('door')],
+    ['a door under an arch', spec('door', { shape: 'arch', height: 2.3 })],
+    ['a double door', spec('doubleDoor')],
+    ['a door wider than it is high', spec('door', { width: 2.6 })],
+    ['such a door under an arch', spec('door', { shape: 'arch', width: 2.8, height: 2.3 })],
+  ]
   const curved = wallLine({ ...wallOf('w', [0, 0, 6, 0]), bulge: 0.45 })
   for (const [name, door] of doors) {
     const leaves = openingParts(door, false, site).filter((part) => part.material === 'leaf')
@@ -54,6 +60,18 @@ describe('the grain', () => {
       for (const leaf of bentParts(curved, leaves, 3)) expect(runsOf(bentGeometry(leaf))).toEqual(['up'])
     })
   }
+
+  it('lies as it did on the frame of a round or an arched window, all of it one way', () => {
+    for (const shape of ['round', 'arch'] as const) {
+      const ring = openingParts(spec('windowSmall', { shape, width: 1, height: 1 }), false, site).filter((part) => part.material === 'frame' && part.outline)
+      expect(ring.length).toBeGreaterThan(4)
+      for (const part of ring) {
+        const { position, normal, uv } = partGeometry(part).attributes
+        // On its faces: across along the texture's grain, up along its height.
+        for (let i = 0; i < position.count; i++) if (Math.abs(normal.getZ(i)) > 0.9) expect([uv.getX(i), uv.getY(i)]).toEqual([expect.closeTo(position.getX(i), 5), expect.closeTo(position.getY(i), 5)])
+      }
+    }
+  })
 
   it('runs along the frame over a door on a curved wall, and glass keeps its pattern upright', () => {
     const [head] = openingParts(spec('door'), false, site).filter((part) => part.material === 'frame' && part.size[0] > part.size[1])

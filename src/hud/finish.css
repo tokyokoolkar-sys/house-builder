@@ -11,6 +11,11 @@
   width: 100%;
 }
 
+/* Five in rows of four leave the last one alone. */
+.finish-tiles:has(> :nth-child(5):last-child) {
+  grid-template-columns: repeat(3, 1fr);
+}
+
 .hud .finish-tile {
   display: flex;
   flex-direction: column;

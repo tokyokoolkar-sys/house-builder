@@ -3,6 +3,7 @@ import { Line } from '../lines/Line'
 import { useMemo } from 'react'
 import { useHouse } from '../../core/store'
 import type { ElevationSide } from '../../core/ui'
+import { PLAN_TEXT } from '../../features/rooms/planText'
 import { elevationMarks, type HouseBox } from './framing'
 
 const MARK_COLOR = '#3a3632'
@@ -10,13 +11,9 @@ const noRaycast = () => null
 // Over the house, as an elevation drawing's level lines are.
 const ON_TOP = 10
 const LABEL_STYLE = {
+  ...PLAN_TEXT,
   // Right-aligned to the house's left face, a little above the line.
   transform: 'translate(calc(-100% - 4px), calc(-100% - 2px))',
-  color: MARK_COLOR,
-  font: '600 12px/1 system-ui, sans-serif',
-  whiteSpace: 'nowrap',
-  pointerEvents: 'none',
-  userSelect: 'none',
 } as const
 
 /**

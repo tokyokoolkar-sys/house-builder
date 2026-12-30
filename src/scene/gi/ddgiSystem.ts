@@ -61,6 +61,8 @@ import {
   rayStruct,
   wgslTagFn,
 } from 'three-mesh-bvh/webgpu'
+import { DEFAULT_LOT } from '../../core/lot'
+import type { Lot } from '../../core/types'
 import { surfaceAlbedo } from './albedo'
 import { ClusterTree } from './clusterTree'
 import { isWithin, sweepAfter } from '../afterCompile'
@@ -1128,16 +1130,19 @@ export interface DDGISources {
   changedAt?: () => number
   /** v54: writes which probes of this layout stand in a room (1) and which out of doors (0); absent = none does */
   rooms?: (layout: ProbeLayout, into: Float32Array) => void
+  /** v57: how large the lawn is that the lowest probes stand on; absent = as a new project's */
+  lot?: () => Lot
 }
 
 const noCamera = () => null
 const notHeld = () => false
 const neverChanged = () => -Infinity
 const noRooms = () => {}
+const newLot = () => DEFAULT_LOT
 /** no signature of a scene: what the rays trace was read while a mesh stood elsewhere than the rebuild began with (seeMoved) */
 const MOVED = 'moved'
 const NO_BUILD = { signature: '', changedAt: 0 }
-const NO_SOURCES = { camera: noCamera, inputHeld: notHeld, handMoving: notHeld, changedAt: neverChanged, rooms: noRooms }
+const NO_SOURCES = { camera: noCamera, inputHeld: notHeld, handMoving: notHeld, changedAt: neverChanged, rooms: noRooms, lot: newLot }
 
 /** A material the probes light: three's standard and physical materials, unless it has an environment of its own. */
 function takesProbes(material: Material): boolean {
@@ -2543,7 +2548,7 @@ export class DDGISystem implements GlassHost {
       const root = this.sources.content()
       // The house's bounds (the content, without the scenery); the whole scene would include the sky box. v52: nor its
       // plants, which the probes do not see: a garden spread them thin, and moved them all at the next edit of a wall.
-      const layout = traced ? probeLayout(root ? houseBounds(root, isPlantMesh) : new Box3()) : this.layout
+      const layout = traced ? probeLayout(root ? houseBounds(root, isPlantMesh) : new Box3(), MAX_PROBES, this.sources.lot()) : this.layout
       // v36: a repaint in the same commit as this rebuild, found as refreshSurfaces would have (before the records and
       // the BVH are replaced): a repainted mesh whose key is the same is in no changed region, and would get no reset.
       const repaintStart = performance.now()

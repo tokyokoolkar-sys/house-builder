@@ -13,9 +13,17 @@
   --edge: 16px;
   /* the row of names with its edge, plus a gap */
   --above-toolbar: 84px;
+  /* what is written in the scene: a room's area, a dimension, a storey's height */
+  --scene-text: 14px;
 
   font-family: Inter, system-ui, sans-serif;
   color: var(--ink);
+}
+
+@media (min-width: 1600px) {
+  :root {
+    --scene-text: 16px;
+  }
 }
 
 * {
@@ -181,7 +189,7 @@ body {
   bottom: var(--edge);
   width: min(264px, calc(100% - 2 * var(--edge)));
   /* it ends under the storeys */
-  max-height: calc(100% - var(--edge) - 190px);
+  max-height: calc(100% - var(--edge) - var(--under-levels, 190px));
   overflow: auto;
   padding: 16px;
   border-radius: 20px;
@@ -347,7 +355,7 @@ body {
 
 .toasts {
   position: absolute;
-  /* v55: over the strip, and over the bar where that stands down there (barLayout) */
+  /* v55: over the strip, and over the bar where that stands down there; v57: barLayout moves it where a panel is there */
   bottom: var(--above-bar, var(--above-toolbar));
   left: 50%;
   translate: -50% 0;
@@ -366,7 +374,7 @@ body {
 .toast {
   margin: 0;
   padding: 10px 16px;
-  border-radius: 999px;
+  border-radius: 21px;
   background: var(--ink);
   color: var(--cream);
   box-shadow: var(--shadow);
@@ -412,7 +420,7 @@ body {
 @media (max-width: 1599.98px) {
   .options-card {
     bottom: var(--above-toolbar);
-    max-height: calc(100% - var(--above-toolbar) - 190px);
+    max-height: calc(100% - var(--above-toolbar) - var(--under-levels, 190px));
   }
 }
 

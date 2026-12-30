@@ -51,7 +51,6 @@ function FileRow({ onClose }: { onClose: () => void }) {
         type="button"
         className="option-button"
         disabled={lotEmpty}
-        title={lotEmpty ? 'The lot is empty' : undefined}
         onClick={() => {
           if (!window.confirm(CLEAR_QUESTION) || !useHouse.getState().clearLot()) return
           startOnEmptyLot()
@@ -60,6 +59,7 @@ function FileRow({ onClose }: { onClose: () => void }) {
       >
         Clear the lot
       </button>
+      {lotEmpty ? <p className="top-why">The lot is empty</p> : null}
       <input ref={picker} type="file" accept=".json,application/json" onChange={onPick} hidden />
     </div>
   )
@@ -138,7 +138,6 @@ export function ProjectsPanel({ onClose }: { onClose: () => void }) {
                 type="button"
                 className="option-button"
                 aria-label={`Delete ${row.name}`}
-                title={projects.length <= 1 ? 'The last project cannot be deleted' : undefined}
                 disabled={projects.length <= 1}
                 onClick={() => {
                   // Deleting the open one opens another.
@@ -148,6 +147,7 @@ export function ProjectsPanel({ onClose }: { onClose: () => void }) {
                 Delete
               </button>
             </div>
+            {projects.length <= 1 ? <p className="top-why">The last project cannot be deleted</p> : null}
           </div>
         )
       })}

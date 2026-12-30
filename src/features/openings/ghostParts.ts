@@ -48,18 +48,21 @@ function throughWall(part: OpeningPart, wall: GhostOf['wall']): OpeningPart {
 }
 
 /**
- * v57 (SPEC v57 rule 43): the parts of a ghost in a wall that is whole. Of the handles only those on the face the door hangs on stay,
- * each out on the leaf or panel it stands on: its back at the wall's face and out by what that part stands out by. A pull bar is
- * out of its panel's outer face; the rails are in the floor and are left out. Parts that come out the same box are kept once.
+ * v57 (SPEC v57 rule 46): the parts of a ghost in a wall that is whole. Each handle is out on the leaf or panel it stands on: its back at
+ * the wall's face and out by what that part stands out by. A pull bar is out of its panel's outer face; the rails are in the floor and
+ * are left out. Parts that come out the same box are kept once.
  */
 function throughWalls(parts: readonly OpeningPart[], wall: GhostOf['wall'], flip: boolean): OpeningPart[] {
   const face = flip ? 1 : -1
   const { left, right } = wallSides(wall)
+  // Two leaves, or panels that part in the middle, look the same turned round: there only the handles on the face the door hangs on show it.
+  const handles = parts.filter(({ side }) => side !== undefined)
+  const even = handles.every((a) => handles.some((b) => b.side === a.side && Math.abs(a.position[0] + b.position[0]) < 1e-6))
   const out: OpeningPart[] = []
   for (const part of parts) {
     let next: OpeningPart
     if (part.side !== undefined) {
-      if (part.side !== face) continue
+      if (even && part.side !== face) continue
       const proud = part.material === 'brass' ? PROUD.leaf : PROUD.frame
       const z = (part.side === 1 ? right : -left) + part.side * proud
       next = { ...part, position: [part.position[0], part.position[1], z] }

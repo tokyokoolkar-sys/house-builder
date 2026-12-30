@@ -59,7 +59,7 @@
   width: max-content;
   max-width: calc(100vw - 2 * var(--edge));
   /* down to the row of names, and no further */
-  max-height: calc(100vh - 2 * var(--edge) - 66px - var(--above-toolbar));
+  max-height: min(100vh - 2 * var(--edge) - 66px - var(--above-toolbar), var(--menu-end, 100vh) - var(--edge) - 66px);
   overflow: hidden auto;
   overscroll-behavior: contain;
   padding: 16px;
@@ -69,6 +69,11 @@
   font-size: 16px;
   transform-origin: 100% 0;
   animation: bar-fade-in var(--bar-in);
+}
+
+/* A strip behind it would look out at its sides; it is there again when the panel closes. */
+.hud[data-strip-under] :is(.strip, .hand-line) {
+  visibility: hidden;
 }
 
 .top-panel[data-wide] {
@@ -82,6 +87,12 @@
   margin: 0;
   line-height: 1.4;
   color: var(--ink-soft);
+}
+
+/* Why a button over it is grey. */
+.top-panel .top-why {
+  width: 100%;
+  font-size: 14px;
 }
 
 .top-panel h2 {
@@ -237,6 +248,25 @@
   font-weight: 600;
   text-align: left;
   white-space: nowrap;
+}
+
+/* Why the button over it is grey. */
+.level-why {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.3;
+  color: var(--ink-soft);
+}
+
+/* It goes on in more lines rather than make the storeys wider. */
+.level-stack .level-why {
+  width: 0;
+  min-width: 100%;
+  padding: 0 8px 6px 14px;
+}
+
+.level-card .option-button + .level-why {
+  margin: 4px 0 8px;
 }
 
 .hud .level-button[aria-pressed='true'] {

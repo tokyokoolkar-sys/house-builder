@@ -61,19 +61,31 @@ describe('v57: a door whose handles and bars stand out of a whole wall', () => {
     ghostLook(of(spec, more)).parts.filter(({ material, side }) => (material === 'brass' || material === 'steel') && side !== undefined)
   const faceOf = (part: OpeningPart) => part.side
 
-  it.each([['door', DOOR_SPECS.door, {}], ['sliding door', sliding, { slides: true }]] as const)('the %s has its handles on one face only when the wall is whole', (_, spec, more) => {
-    const whole = levers(more, spec)
-    expect(whole.length).toBeGreaterThan(0)
-    expect(new Set(whole.map(faceOf))).toEqual(new Set([-1]))
-    const turned = levers({ ...more, flip: true }, spec)
-    expect(new Set(turned.map(faceOf))).toEqual(new Set([1]))
+  const middle = (parts: OpeningPart[]) => parts.reduce((sum, { position }) => sum + position[0], 0) / parts.length
+  it.each([['door', DOOR_SPECS.door, {}], ['sliding door', sliding, { slides: true }]] as const)('the %s has its handles on both faces, and turned round they are on the other side of it', (_, spec, more) => {
+    for (const side of [-1, 1]) {
+      const [as, turned] = [false, true].map((flip) => levers({ ...more, flip }, spec).filter((part) => faceOf(part) === side))
+      expect(as.length).toBeGreaterThan(0)
+      expect(Math.abs(middle(as))).toBeGreaterThan(0.2)
+      expect(middle(turned)).toBeCloseTo(-middle(as), 6)
+    }
+  })
+
+  // Turned round these would look the same, with handles on both faces.
+  it.each([
+    ['double door', DOOR_SPECS.double, {}],
+    ['sliding door of four panels', { ...sliding, width: 4, panes: { across: 4, down: 1 } }, { slides: true }],
+    ['sliding door of three', { ...sliding, width: 3, panes: { across: 3, down: 1 } }, { slides: true }],
+  ] as const)('the %s has them on the face it hangs on only', (_, spec, more) => {
+    expect(new Set(levers(more, spec).map(faceOf))).toEqual(new Set([-1]))
+    expect(new Set(levers({ ...more, flip: true }, spec).map(faceOf))).toEqual(new Set([1]))
   })
 
   it.each([['door', DOOR_SPECS.door, {}, 'leaf'], ['sliding door', sliding, { slides: true }, 'frame']] as const)('the handle of a %s stands on what the ghost draws of it, outside the wall', (_, spec, more, on) => {
     for (const flip of [false, true]) {
       const { parts } = ghostLook(of(spec, { ...more, flip }))
       const face = Math.max(...parts.filter(({ material }) => material === on).map(to))
-      for (const handle of levers({ ...more, flip }, spec)) expect(handle.position[2]).toBeCloseTo(flip ? face : -face, 9)
+      for (const handle of levers({ ...more, flip }, spec)) expect(handle.position[2]).toBeCloseTo(handle.side! * face, 9)
     }
   })
 

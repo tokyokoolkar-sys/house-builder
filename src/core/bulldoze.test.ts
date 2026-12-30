@@ -43,7 +43,8 @@ function built(): HouseDoc {
 
 const house = () => useHouse.getState()
 const clearLot = () => house().clearLot()
-const button = () => renderToStaticMarkup(createElement(ProjectsPanel, { onClose: () => {} })).match(/<button[^>]*>Clear the lot</)?.[0]
+const panel = () => renderToStaticMarkup(createElement(ProjectsPanel, { onClose: () => {} }))
+const button = () => panel().match(/<button[^>]*>Clear the lot</)?.[0]
 
 beforeEach(() => {
   house().load(emptyDoc())
@@ -103,6 +104,7 @@ describe('the Clear the lot button', () => {
   // the enabled state follows isLotEmpty (above) and is checked in the browser.
   it('is in Projects, named, and disabled on an empty lot, which it says', () => {
     expect(button()).toMatch(/disabled/)
-    expect(button()).toMatch(/title="The lot is empty"/)
+    // Under the button: a tooltip does not open on a grey one (v57).
+    expect(panel()).toContain('<p class="top-why">The lot is empty</p>')
   })
 })

@@ -33,8 +33,8 @@ describe('the facade presets (SPEC v36 rule 10)', () => {
   const patterns = PRESETS.filter((preset) => 'make' in preset)
 
   it('lists the four groups in order, the old kinds first', () => {
-    expect(PRESET_GROUPS).toEqual(['Old', 'Brick', 'Shade', 'Relief'])
-    expect(PRESETS.filter((p) => p.group === 'Old').map((p) => p.name)).toEqual(['Louvres ↕', 'Louvres ↔', 'Screen', 'Boards'])
+    expect(PRESET_GROUPS).toEqual(['Simple', 'Brick', 'Shade', 'Relief'])
+    expect(PRESETS.filter((p) => p.group === 'Simple').map((p) => p.name)).toEqual(['Louvres ↕', 'Louvres ↔', 'Screen', 'Boards'])
     expect(PRESETS.filter((p) => p.group === 'Brick').map((p) => p.name)).toEqual(['Sawtooth', 'Wave', 'Hit-and-miss', 'Stack'])
     expect(PRESETS.filter((p) => p.group === 'Shade').map((p) => p.name)).toEqual(['Fins', 'Slats', 'Terracotta rods', 'Perforated', 'Mesh'])
     expect(PRESETS.filter((p) => p.group === 'Relief').map((p) => p.name)).toEqual(['Diamond tiles', 'Sawtooth tiles', 'Glass blocks'])

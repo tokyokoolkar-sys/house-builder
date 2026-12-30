@@ -21,15 +21,20 @@ export function movedTo(doc: HouseDoc, id: Id, offset: number): Opening | null {
   return anchored(doc, cornerSnapped(doc, { ...opening, offset }))
 }
 
-/**
- * The opening a release commits, or null when there is nothing to commit: the press never reached this opening, the
- * spot is unchanged, or the spot is invalid.
- */
-export function releasePlace(doc: HouseDoc, ghost: OpeningGhost | null, id: Id): Opening | null {
+/** The opening as this drag asks for it; null while it asks for nothing: the press never reached it, or it is where it was. */
+function asked(doc: HouseDoc, ghost: OpeningGhost | null, id: Id): Opening | null {
   if (!ghost || ghost.movingId !== id) return null
   const opening = doc.openings[id]
-  if (!opening || opening.offset === ghost.offset) return null
-  const moved = movedTo(doc, id, ghost.offset)
-  if (!moved || specProblem(doc, moved.wallId, moved, moved.offset, id)) return null
-  return moved
+  return !opening || opening.offset === ghost.offset ? null : movedTo(doc, id, ghost.offset)
+}
+
+/** v57: why the opening cannot go where this drag has it; null when it can, or asks for nothing. */
+export function moveProblem(doc: HouseDoc, ghost: OpeningGhost | null, id: Id): string | null {
+  const moved = asked(doc, ghost, id)
+  return moved && specProblem(doc, moved.wallId, moved, moved.offset, id)
+}
+
+/** The opening a release commits, or null when there is nothing to commit, or the spot is invalid. */
+export function releasePlace(doc: HouseDoc, ghost: OpeningGhost | null, id: Id): Opening | null {
+  return moveProblem(doc, ghost, id) === null ? asked(doc, ghost, id) : null
 }

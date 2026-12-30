@@ -49,7 +49,7 @@ beforeEach(() => {
 
 describe('the card on a screen (decision 5)', () => {
   it('offers the patterns only: no None, no old kinds', () => {
-    expect(hostPresetGroups(HOST)).toEqual(PRESET_GROUPS.filter((group) => group !== 'Old'))
+    expect(hostPresetGroups(HOST)).toEqual(PRESET_GROUPS.filter((group) => group !== 'Simple'))
     expect(hostTakesNone(HOST)).toBe(false)
     // A wall's picker is as it was.
     expect(hostPresetGroups(wallHost('w', 'left'))).toEqual(PRESET_GROUPS)

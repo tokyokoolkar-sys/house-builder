@@ -1,6 +1,6 @@
 // SPEC v57 rules 8 to 10: which picture a door or window is, for all a saved house can hold, and what picking another makes of it.
 import { beforeEach, describe, expect, it } from 'vitest'
-import { DOOR_MAX_HEIGHT, GLASS_PATTERNS, OPENING_FILLS, OPENING_PRESETS, OPENING_SHAPES, WINDOW_STYLES } from '../../core/constants'
+import { DOOR_MAX_HEIGHT, GLASS_PATTERNS, OPENING_FILLS, OPENING_PRESETS, OPENING_SHAPES, WALKER_HEIGHT, WINDOW_STYLES } from '../../core/constants'
 import { emptyDoc } from '../../core/doc'
 import { patched } from '../../core/editEach'
 import { DEFAULT_FINISH } from '../../core/finishes'
@@ -108,9 +108,9 @@ describe('v57 (SPEC v57 rule 39): glass that slides is a sliding door, and the r
   const slides = (spec: Partial<Opening>, wallTop?: number) => glass(spec, wallTop) === 'door:glass'
 
   // Each check below fails when its rule is broken: the sizes in lookOf (SLIDES_FROM), glassFixed, the blocks, the sill, or the arch.
-  it('slides from 1.6 m high, and not at 1.59 (the height limit of SLIDES_FROM)', () => {
-    expect(slides({ height: 1.6, width: 0.8 })).toBe(true)
-    expect(slides({ height: 1.59, width: 0.8 })).toBe(false)
+  it('slides from the height one walks through, and not a centimetre lower (the height limit of SLIDES_FROM)', () => {
+    expect(slides({ height: WALKER_HEIGHT, width: 0.8 })).toBe(true)
+    expect(slides({ height: WALKER_HEIGHT - 0.01, width: 0.8 })).toBe(false)
   })
 
   it('slides from 0.6 m wide, and not at 0.59 (the width limit of SLIDES_FROM)', () => {
@@ -133,7 +133,7 @@ describe('v57 (SPEC v57 rule 39): glass that slides is a sliding door, and the r
   it('an arch of glass goes by the same: one that can slide is an Arch door, with no panels, and the rest an arched window', () => {
     const blocks = { pattern: 'blocks', size: 0.2, tint: 'clear', roughness: 0 } as const
     expect(glass({ height: 2.3, shape: 'arch' })).toBe('door:arch')
-    expect(glass({ height: 1.59, shape: 'arch' })).toBe('window:arch')
+    expect(glass({ height: WALKER_HEIGHT - 0.01, shape: 'arch' })).toBe('window:arch')
     expect(glass({ height: 2.3, shape: 'arch', glazing: 'fixed' })).toBe('window:arch')
     expect(glass({ height: 2.3, shape: 'arch', glazing: 'sliding', glass: blocks })).toBe('window:arch')
   })
