@@ -3,9 +3,9 @@
 // pieces of furniture are put down one by one, for each stands on what is under it, and a floor that grows together with the floors it
 // lands beside.
 import { useEffect, useMemo } from 'react'
-import type { BufferGeometry, Material, MeshStandardMaterial } from 'three'
+import type { BufferGeometry, Material } from 'three'
 import { placePoint, type Clip, type Placement } from '../../core/group'
-import { bottomOf, levelBase, levelHeight, levelIndex } from '../../core/levels'
+import { bottomOf, levelBase, levelIndex, wallTop } from '../../core/levels'
 import { useHouse } from '../../core/store'
 import type { FloorShape, Furniture, HouseDoc, Id, Opening, TrimFinish, Vec2, Wall } from '../../core/types'
 import { ColumnGeometry } from '../../features/columns/ColumnMeshes'
@@ -17,18 +17,25 @@ import { drawnHeight, furnitureLift, furnitureYaw } from '../../features/furnitu
 import { isPlant } from '../../features/furniture/plants'
 import { bentGeometry, partGeometry, partPosition } from '../../features/openings/bentGeometry'
 import { bentParts, type BentPart } from '../../features/openings/bentOpening'
+import { cornerCuts, openCornerEnds, type CornerCut } from '../../features/openings/corner'
 import { ghostLook } from '../../features/openings/ghostParts'
 import { METALS } from '../../features/openings/handles'
 import { slidesIn } from '../../features/openings/openingLook'
 import type { OpeningPart, PartMaterial } from '../../features/openings/openingModel'
 import { centreHeight } from '../../features/openings/placement'
 import { openingLine } from '../../features/openings/runLine'
+import { holesOn } from '../../features/openings/runs'
 import { PLANT_MATERIAL } from '../../features/plants/plantGeometry'
 import { HeldRoof } from '../../features/roofs/HeldRoof'
-import { openingPlacement } from '../../features/walls'
-import { WallBody } from '../../features/walls/WallBody'
-import { wallEnds } from '../../features/walls/wallShape'
-import { heldWall, REFUSED_PLANT, trimLook } from './heldLook'
+import { bendsWithWall, openingPlacement } from '../../features/walls'
+import { clearances } from '../../features/walls/clearance'
+import { wallBands } from '../../features/walls/joins'
+import { skinSide } from '../../features/walls/thickness'
+import { raisedTop } from '../../features/walls/toRoof'
+import { BandedWallBody } from '../../features/walls/WallBody'
+import { heldHouse } from './heldHouse'
+import { HELD_ORDER, heldWall, REFUSED_PLANT, trimLook } from './heldLook'
+import { HeldStill } from './HeldStill'
 import { HeldVoid } from './HeldVoid'
 
 const noRaycast = () => null
@@ -36,7 +43,7 @@ const NO_OPENINGS: readonly Opening[] = []
 
 const HERE = [0, 0, 0] as const
 
-function OpeningPiece({ part, material }: { part: OpeningPart | BentPart; material: MeshStandardMaterial }) {
+function OpeningPiece({ part, material }: { part: OpeningPart | BentPart; material: Material }) {
   const geometry = useMemo((): BufferGeometry => ('positions' in part ? bentGeometry(part) : partGeometry(part)), [part])
   useEffect(() => () => geometry.dispose(), [geometry])
   return <mesh position={'positions' in part ? HERE : partPosition(part)} geometry={geometry} material={material} raycast={noRaycast} />
@@ -45,22 +52,32 @@ function OpeningPiece({ part, material }: { part: OpeningPart | BentPart; materi
 const finishOf = ({ leaf, frame }: Opening, material: PartMaterial): TrimFinish =>
   material === 'leaf' ? leaf : material === 'brass' || material === 'steel' ? { kind: 'metal', color: METALS[material] } : frame
 
-/** In its own hole, on the wall as it was copied: `own` is a house of the group alone. */
-function HeldOpening({ opening, wall, own, base, invalid }: { opening: Opening; wall: Wall; own: HouseDoc; base: number; invalid: boolean }) {
+interface HeldOpeningProps {
+  opening: Opening
+  wall: Wall
+  /** the house of the group alone (heldHouse) */
+  own: HouseDoc
+  base: number
+  /** where it goes on round a corner, as half of a corner window */
+  corners?: readonly CornerCut[]
+}
+
+/** In its own hole, as the house draws it once it stands there (OpeningMeshes). */
+function HeldOpening({ opening, wall, own, base, corners }: HeldOpeningProps) {
   const { parts, at, turn } = useMemo(() => {
     const drawn = openingLine(own, opening)
-    const bent = drawn && !drawn.straight ? drawn.line : null
+    const bent = bendsWithWall(opening) && drawn && !drawn.straight ? drawn.line : null
     const { thickness, offset } = wall
-    const look = ghostLook({ spec: opening, flip: opening.flip, depth: opening.depth, wall: { thickness, offset }, unit: bent ? undefined : opening.unit, cut: true, slides: slidesIn(own, wall, opening) })
+    const look = ghostLook({ spec: opening, flip: opening.flip, depth: opening.depth, wall: { thickness, offset }, unit: bent ? undefined : opening.unit, corners, cut: true, slides: slidesIn(own, wall, opening) })
     const { center, rotationY } = openingPlacement(wall, opening.offset, opening.width)
     // Bent ones stand where they are in the world, and flat ones about the middle of the hole.
     const pieces: readonly (OpeningPart | BentPart)[] = bent ? bentParts(bent, look.parts, opening.offset) : look.parts
     return { parts: pieces.map((part, i) => ({ material: look.parts[i].material, part })), at: bent ? { x: 0, z: 0 } : center, turn: bent ? 0 : rotationY }
-  }, [opening, wall, own])
+  }, [opening, wall, own, corners])
   return (
     <group position={[at.x, base + centreHeight(opening), at.z]} rotation-y={turn}>
       {parts.map(({ part, material }, i) => (
-        <OpeningPiece key={i} part={part} material={trimLook(finishOf(opening, material), invalid)} />
+        <OpeningPiece key={i} part={part} material={trimLook(finishOf(opening, material), false)} />
       ))}
     </group>
   )
@@ -78,6 +95,8 @@ function HeldPiece({ piece, placement, house, invalid }: { piece: Furniture; pla
       geometry={furnitureGeometry({ ...piece, height: drawnHeight(house, piece) })}
       material={material}
       raycast={noRaycast}
+      // Over the floor that waits under it.
+      renderOrder={HELD_ORDER}
     />
   )
 }
@@ -92,6 +111,7 @@ interface HeldBodiesProps {
   landed: ReadonlyMap<Id, readonly Vec2[]>
 }
 
+/** where a storey of the house the group is held over stands */
 type At = (levelId: Id) => { base: number; height: number; upstairs: boolean }
 
 function HeldPlate({ floor, outline, at, invalid }: { floor: FloorShape; outline: readonly Vec2[]; at: At; invalid: boolean }) {
@@ -105,51 +125,66 @@ function HeldPlate({ floor, outline, at, invalid }: { floor: FloorShape; outline
 
 export function HeldBodies({ clip, placement, levels, invalid, landed }: HeldBodiesProps) {
   const doc = useHouse((s) => s.doc)
-  const at = useMemo<At>(
+  const storeys = doc.levels
+  // The storey of that id here, and that of an object of the clip.
+  const here = useMemo<At>(
     () => (id) => {
-      const level = levels?.[id] ?? id
-      return levelIndex(doc, level) < 0 ? { base: 0, height: 3, upstairs: false } : { base: levelBase(doc, level), height: levelHeight(doc, level), upstairs: levelIndex(doc, level) > 0 }
+      const index = storeys.findIndex((level) => level.id === id)
+      return index < 0 ? { base: 0, height: 3, upstairs: false } : { base: levelBase({ levels: storeys }, id), height: storeys[index].height, upstairs: index > 0 }
     },
-    [doc, levels],
+    [storeys],
   )
+  const at = useMemo<At>(() => (id) => here(levels?.[id] ?? id), [here, levels])
+  // Read as it is then: only its storeys say how the group is drawn, so nothing else that changes builds it anew.
+  const own = useMemo(() => heldHouse({ ...useHouse.getState().doc, levels: storeys }, clip, levels), [clip, levels, storeys])
+  // In their own finishes: HeldStill turns them red.
   const still = useMemo(() => {
-    const own: HouseDoc = { ...doc, levels: clip.levels, walls: Object.fromEntries(clip.walls.map((wall) => [wall.id, wall])), openings: Object.fromEntries(clip.openings.map((one) => [one.id, one])) }
-    const wallsOf = (id: Id) => clip.walls.filter(({ levelId }) => levelId === id)
-    const ends = new Map(clip.levels.flatMap(({ id }) => [...wallEnds(wallsOf(id))]))
+    const top = own.levels.at(-1)!.id
+    const [bands, open, holes, cuts] = [wallBands(own, top), openCornerEnds(own), holesOn(own), cornerCuts(own)]
+    const clear = clearances(own, bands)
     return (
       <>
-        {clip.walls.map((wall) => {
-          const { base, height } = at(wall.levelId)
-          const top = clip.wallTops[wall.id] ?? height
-          const bottom = Math.min(bottomOf(wall), top)
-          const openings = clip.openings.filter(({ wallId }) => wallId === wall.id)
-          return (
-            <group key={wall.id} name="held-wall">
-              <group position-y={base + bottom}>
-                <WallBody wall={wall} openings={openings.length > 0 ? openings : NO_OPENINGS} cutHeight={top - bottom} ends={ends.get(wall.id)!} materialFor={invalid ? heldWall.refused : heldWall.seen} outside="left" raycast={noRaycast} />
-              </group>
-              {openings.map((opening) => (
-                <HeldOpening key={opening.id} opening={opening} wall={wall} own={own} base={base + bottom} invalid={invalid} />
-              ))}
-            </group>
-          )
+        {Object.values(own.walls).map((wall) => (
+          <group key={wall.id} name="held-wall" position-y={here(wall.levelId).base + bottomOf(wall)}>
+            <BandedWallBody
+              wall={wall}
+              openings={holes.get(wall.id) ?? NO_OPENINGS}
+              bands={bands.get(wall.id) ?? []}
+              cutHeight={wallTop(own, wall) - bottomOf(wall)}
+              materialFor={heldWall.seen}
+              raised={wall.toRoof ? raisedTop(own, wall) : null}
+              open={open.get(wall.id)}
+              clear={clear.get(wall.id)}
+              outside={skinSide(own, wall)}
+              raycast={noRaycast}
+            />
+          </group>
+        ))}
+        {Object.values(own.openings).map((opening) => {
+          const wall = own.walls[opening.wallId]
+          return wall && <HeldOpening key={opening.id} opening={opening} wall={wall} own={own} base={here(wall.levelId).base + bottomOf(wall)} corners={cuts.get(opening.id)} />
         })}
         {clip.columns.map((column) => (
-          <mesh key={column.id} name="held-column" position={[column.at.x, at(column.levelId).base + bottomOf(column) + column.height / 2, column.at.z]} material={trimLook(column.finish, invalid)} raycast={noRaycast}>
+          <mesh key={column.id} name="held-column" position={[column.at.x, at(column.levelId).base + bottomOf(column) + column.height / 2, column.at.z]} material={trimLook(column.finish, false)} raycast={noRaycast}>
             <ColumnGeometry section={column.section} width={column.width} height={column.height} />
           </mesh>
         ))}
-        {clip.roofs.map((roof) => (
-          <HeldRoof key={roof.id} roof={roof} top={at(roof.levelId).base + at(roof.levelId).height} house={own} invalid={invalid} />
-        ))}
-        {clip.voids.map((shape) => (
-          <group key={shape.id} position-y={at(shape.levelId).base}>
-            <HeldVoid shape={shape} walls={wallsOf(shape.levelId)} invalid={invalid} />
-          </group>
-        ))}
       </>
     )
-  }, [clip, doc, at, invalid])
+  }, [clip, own, at, here])
+  const roofs = useMemo(
+    () => Object.values(own.roofs).map((roof) => <HeldRoof key={roof.id} roof={roof} top={here(roof.levelId).base + here(roof.levelId).height} house={own} invalid={invalid} />),
+    [own, here, invalid],
+  )
+  const voids = useMemo(
+    () =>
+      clip.voids.map((shape) => (
+        <group key={shape.id} position-y={at(shape.levelId).base}>
+          <HeldVoid shape={shape} walls={clip.walls.filter(({ levelId }) => levelId === shape.levelId)} invalid={invalid} />
+        </group>
+      )),
+    [clip, at, invalid],
+  )
   const plates = useMemo(() => clip.floors.map((floor) => ({ floor, outline: floorOutline(floor) })), [clip])
   // As placePoint does it: about the centre, then along. A turn there is from +x to +z, which is the other way round here.
   const angle = placement.angle ?? 0
@@ -157,7 +192,10 @@ export function HeldBodies({ clip, placement, levels, invalid, landed }: HeldBod
   return (
     <>
       <group position={[foot.x, 0, foot.z]} rotation-y={-angle}>
-        {still}
+        <HeldStill invalid={invalid} roofs={roofs}>
+          {still}
+        </HeldStill>
+        {voids}
         {plates.map(({ floor, outline }) => (landed.has(floor.id) ? null : <HeldPlate key={floor.id} floor={floor} outline={outline} at={at} invalid={invalid} />))}
       </group>
       {plates.map(({ floor }) => {

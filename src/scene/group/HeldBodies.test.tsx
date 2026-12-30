@@ -1,5 +1,5 @@
 // SPEC v57 rule 8 and 12: what waits to be placed is drawn as itself where the click puts it, turned as it was, red where it cannot go.
-import { Box3, Color, type Material, type Mesh, type MeshStandardMaterial } from 'three'
+import { Box3, Color, type Material, type Mesh, type MeshStandardMaterial, type Object3D } from 'three'
 import { afterEach, describe, expect, it } from 'vitest'
 import { COLOR_INVALID } from '../../core/constants'
 import { DEFAULT_FINISH } from '../../core/finishes'
@@ -34,8 +34,9 @@ const ALL: Selection[] = [{ kind: 'wall', id: 'w' }, { kind: 'wall', id: 'bent' 
 let rig: Rig
 afterEach(() => rig.unmount())
 
+const isDrawn = (object: Object3D): boolean => object.visible && (!object.parent || isDrawn(object.parent))
 /** All that is drawn but the plane the pointer is read on. */
-const meshes = () => rig.find(isMesh).filter(({ material }) => (material as Material).name !== '' || !(material as { isMeshBasicMaterial?: boolean }).isMeshBasicMaterial) as Mesh[]
+const meshes = () => rig.find(isMesh).filter(isDrawn).filter(({ material }) => (material as Material).name !== '' || !(material as { isMeshBasicMaterial?: boolean }).isMeshBasicMaterial) as Mesh[]
 const box = () => {
   const { min, max } = meshes().reduce((all, mesh) => all.union(new Box3().setFromObject(mesh)), new Box3())
   // To the millimetre: a roof's eaves end on half a centimetre, which a hair of the turn's sine rounds either way.
@@ -70,7 +71,8 @@ describe('what waits to be placed', () => {
     const steel = () => meshes().filter(({ material }) => !Array.isArray(material) && (material as MeshStandardMaterial).color.getHexString() === METALS.steel.slice(1)).length
     const draw = () => <GroupGhost clip={clip()} placement={placedBy(clipCentre(clip()), 0, { x: 0, z: 5 })} invalid={false} itself />
     rig = await mountScene(draw())
-    expect(steel()).toBe(4)
+    // One mesh for all of one material (asOne); heldHouse.test.tsx compares its parts with those of the door that stands.
+    expect(steel()).toBe(1)
     await rig.unmount()
     // Fixed glass is no door: it has none of that.
     doc.openings.d.glazing = 'fixed'
@@ -91,6 +93,39 @@ describe('what waits to be placed', () => {
     await rig.unmount()
     rig = await mountScene(draw(true))
     expect([...colours()].map((colour) => colour.toLowerCase())).toEqual([COLOR_INVALID.toLowerCase()])
+  })
+})
+
+describe('what waits turns red, and hides its own far sides', () => {
+  const all = () => rig.find(isMesh).filter(isDrawn) as Mesh[]
+  const depth = () => all().find(({ name }) => name === 'still-depth')!
+
+  it('by its materials alone: a refusal and the way back build nothing, and it is as it was', async () => {
+    useHouse.getState().load(house())
+    const { clip } = extractGroup(useHouse.getState().doc, ALL)
+    const draw = (invalid: boolean) => <GroupGhost clip={clip} placement={placedBy(clipCentre(clip), 0, { x: 0, z: 5 })} invalid={invalid} itself />
+    const now = () => all().map(({ geometry, material }) => [geometry.uuid, ...[material].flat().map(({ uuid }) => uuid)])
+    rig = await mountScene(draw(false))
+    const [before, built] = [now(), all().map(({ geometry }) => geometry.uuid)]
+    await rig.render(draw(true))
+    expect(all().map(({ geometry }) => geometry.uuid)).toEqual(built)
+    const hues = meshes().flatMap(({ material }) => [material].flat()).map((material) => (material as MeshStandardMaterial).color.getHex())
+    expect(new Set(hues)).toEqual(new Set([new Color(COLOR_INVALID).getHex()]))
+    await rig.render(draw(false))
+    expect(now()).toEqual(before)
+  })
+
+  it('its depth is one mesh of all its solids, without a colour, drawn before them', async () => {
+    useHouse.getState().load(house())
+    const { clip } = extractGroup(useHouse.getState().doc, ALL.filter(({ kind }) => kind !== 'floor' && kind !== 'furniture'))
+    rig = await mountScene(<GroupGhost clip={clip} placement={placedBy(clipCentre(clip), 1, { x: 0, z: 5 })} invalid={false} itself />)
+    expect((depth().material as Material).colorWrite).toBe(false)
+    expect(meshes().every(({ renderOrder }) => renderOrder > depth().renderOrder)).toBe(true)
+    const around = new Box3().setFromObject(depth())
+    const { min, max } = around
+    expect([...min.toArray(), ...max.toArray()].map((v) => Number(v.toFixed(3)) + 0)).toEqual(box())
+    const corners = ({ geometry }: Mesh) => (geometry.index ?? geometry.getAttribute('position')).count
+    expect(corners(depth())).toBe(meshes().reduce((sum, mesh) => sum + corners(mesh), 0))
   })
 })
 
