@@ -4,14 +4,13 @@ import { WALL_THICKNESS } from '../../core/constants'
 import { wallThickness } from '../../core/wallFaces'
 import { bottomOf, wallTop } from '../../core/levels'
 import { shapeStep } from '../../core/snap'
-import { useHouse } from '../../core/store'
 import type { FreeShape, HouseDoc, Id, ShapeMode, Vec2 } from '../../core/types'
-import { useUI } from '../../core/ui'
 import { arcLength } from '../walls/arc'
 import type { WallHit } from '../walls/wallMath'
 import { followWall } from './attach'
 import { faceScale } from './bend'
 import { NEW_SHAPE_SIZE, newShape } from './shapeRules'
+import type { UsedShape } from './shapeToolStore'
 
 /** a wall-snapped box reaches this far past each face of the wall, so the hole it opens keeps no skin */
 const FACE_CLEARANCE = 0.01
@@ -26,14 +25,14 @@ export const snapTo = (metres: number, step: number): number => Math.round(Math.
 const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value))
 
 /**
- * The attached cut box a click at `hit` on a wall (`y` from its floor) places: 1 m wide and high, its centre under
+ * The attached cut box a click at `hit` on a wall (`y` from its floor) places: 1 m wide and high or as `used` last, its centre under
  * the pointer along the wall and in height, both snapped to `step` (along from the wall's a end), the box kept
  * within the wall's length and between its bottom (v13: on a platform) and its top. Null when the wall is not in the house.
  */
-export function wallSnapBox(doc: HouseDoc, hit: WallHit, id: Id, step: number): FreeShape | null {
+export function wallSnapBox(doc: HouseDoc, hit: WallHit, id: Id, step: number, used: UsedShape = {}): FreeShape | null {
   const wall = Object.hasOwn(doc.walls, hit.wallId) ? doc.walls[hit.wallId] : undefined
   if (!wall) return null
-  const size = { x: NEW_SHAPE_SIZE, y: NEW_SHAPE_SIZE, z: throughDepth(wallThickness(wall)) }
+  const size = { x: used.size?.x ?? NEW_SHAPE_SIZE, y: used.size?.y ?? NEW_SHAPE_SIZE, z: throughDepth(wallThickness(wall)) }
   const length = arcLength(wall)
   // A wall shorter than the box holds it in its middle.
   const offset = length <= size.x ? length / 2 : clamp(snapTo(hit.along, step), size.x / 2, length - size.x / 2)
@@ -41,23 +40,13 @@ export function wallSnapBox(doc: HouseDoc, hit: WallHit, id: Id, step: number): 
   const lift = clamp(snapTo(hit.y - size.y / 2, step), bottom, Math.max(bottom, wallTop(doc, wall) - size.y))
   return followWall(doc, {
     ...newShape(id, wall.levelId, 'box', 'cut', { x: 0, z: 0 }),
+    ...(used.finish ? { finish: used.finish } : {}),
     lift,
     size,
     attach: { wallId: wall.id, offset, side: hit.side },
   })
 }
 
-/** A click of the shape tool's Cut box on a wall: the box dropped into it, one "Add shape" commit, then selected. */
-export function placeWallBox(hit: WallHit): boolean {
-  const id = crypto.randomUUID()
-  const box = wallSnapBox(useHouse.getState().doc, hit, id, shapeStep())
-  if (!box) return false
-  useHouse.getState().commit('Add shape', (draft) => {
-    draft.shapes[id] = box
-  })
-  useUI.getState().setSelection({ kind: 'shape', id })
-  return true
-}
 /**
  * v17 rule 7: the shape tool's presets. A Niche is a cut prism on a wall's face, 0.6 m wide and 0.8 m tall with its sill
  * at 0.9 m, and no deeper than NICHE.depth or the wall's thickness less NICHE.clearance. A Shelf is a solid prism on
@@ -71,15 +60,15 @@ export type ShapePreset = 'niche' | 'shelf'
 export const PRESET_MODES: Record<ShapePreset, ShapeMode> = { niche: 'cut', shelf: 'solid' }
 
 /** A niche's depth into a wall of this thickness (metres): never past the wall's middle, and always some wall left. */
-export const nicheDepth = (thickness: number): number => Math.max(0.01, Math.min(NICHE.depth, thickness - NICHE.clearance))
+export const nicheDepth = (thickness: number, depth: number = NICHE.depth): number => Math.max(0.01, Math.min(depth, thickness - NICHE.clearance))
 
 /** The preset's prism on the clicked face of a wall, its place along the wall snapped; null when the wall is not in the house. */
-export function wallPresetShape(doc: HouseDoc, hit: WallHit, id: Id, preset: ShapePreset): FreeShape | null {
+export function wallPresetShape(doc: HouseDoc, hit: WallHit, id: Id, preset: ShapePreset, used: UsedShape = {}): FreeShape | null {
   const wall = Object.hasOwn(doc.walls, hit.wallId) ? doc.walls[hit.wallId] : undefined
   if (!wall) return null
   const niche = preset === 'niche'
-  const width = niche ? NICHE.width : SHELF.width
-  const height = niche ? NICHE.height : SHELF.thickness
+  const width = used.size?.x ?? (niche ? NICHE.width : SHELF.width)
+  const height = used.size?.y ?? (niche ? NICHE.height : SHELF.thickness)
   const outline: Vec2[] = [
     { x: -width / 2, z: 0 },
     { x: width / 2, z: 0 },
@@ -92,21 +81,10 @@ export function wallPresetShape(doc: HouseDoc, hit: WallHit, id: Id, preset: Sha
   const offset = length <= 2 * half ? length / 2 : Math.min(length - half, Math.max(half, snapTo(hit.along, shapeStep())))
   return followWall(doc, {
     ...newShape(id, wall.levelId, 'prism', PRESET_MODES[preset], { x: 0, z: 0 }),
+    ...(used.finish ? { finish: used.finish } : {}),
     lift: niche ? NICHE.sill : SHELF.height,
-    size: { x: width, y: height, z: niche ? nicheDepth(wallThickness(wall)) : SHELF.depth },
+    size: { x: width, y: height, z: niche ? nicheDepth(wallThickness(wall), used.size?.z) : (used.size?.z ?? SHELF.depth) },
     outline,
     attach: { wallId: wall.id, offset, side: hit.side },
   })
-}
-
-/** A click of a preset on a wall face: the shape placed, one "Add shape" commit, then selected. */
-export function placeWallPreset(hit: WallHit, preset: ShapePreset): boolean {
-  const id = crypto.randomUUID()
-  const shape = wallPresetShape(useHouse.getState().doc, hit, id, preset)
-  if (!shape) return false
-  useHouse.getState().commit('Add shape', (draft) => {
-    draft.shapes[id] = shape
-  })
-  useUI.getState().setSelection({ kind: 'shape', id })
-  return true
 }

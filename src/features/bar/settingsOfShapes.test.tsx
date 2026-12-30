@@ -1,7 +1,7 @@
 // SPEC v57 rule 36 for shapes: every setting their card of v56 had can still be reached (settingsKit).
 import { act } from 'react'
 import { Ray, Vector3 } from 'three'
-import { afterEach, beforeEach, expect, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { DEFAULT_GLASS, GLASS_UNIT_KINDS } from '../../core/constants'
 import { emptyDoc } from '../../core/doc'
 import { patched } from '../../core/editEach'
@@ -17,16 +17,23 @@ import { circleOutline } from '../shapes/knife/outline'
 import { flatRoof, floor, knifed, lot, on, p, PLATE } from '../shapes/knife/testFloors'
 import { pushed } from '../shapes/push'
 import { newShape } from '../shapes/shapeRules'
+import { useKnife } from '../shapes/knife/knifeStore'
+import { shapeLookOf, shapeToPlace } from '../shapes/shapeHand'
 import { ShapesLayer } from '../shapes/ShapesLayer'
+import { useShapeTool } from '../shapes/shapeToolStore'
 import { wallPresetShape } from '../shapes/wallSnap'
 import { docWith } from '../walls/testDocs'
 import { mountScene, type Rig } from '../walls/testRig'
+import { takePart } from './barStore'
+import { pickNew } from './looks'
 import { SelectionBar } from './SelectionBar'
+import { ShapeHead } from './ShapeHead'
+import { Strip } from './Strip'
 import { press } from './settingsButtons'
 import { pickColour, pickFinish, pickTexture, pressTexture, swatch, textured, typeScale, withColour, withFinish, withTexture } from './settingsColours'
 import { more } from './settingsFollow'
-import { allViewsOf, FIRST_ROWS, pressIn, testCards, typeIn, type Loose, type Setting } from './settingsKit'
-import { open } from './testBar'
+import { allViewsOf, FIRST_ROWS, LISTS, pressIn, testCards, typeIn, type Loose, type Setting } from './settingsKit'
+import { markup, names, open } from './testBar'
 
 vi.mock('@react-three/drei', () => ({ Html: () => null, Line: () => null, Edges: () => null }))
 vi.mock('../../hud/controls', async (real) => (await import('./settingsControls')).watched(await real<typeof import('../../hud/controls')>()))
@@ -252,6 +259,65 @@ afterEach(async () => {
   vi.unstubAllGlobals()
 })
 
-allViewsOf('shapes', Object.keys(HOUSES))
+const IN_THE_HAND = 'in the hand: shape'
+allViewsOf('shapes', [...Object.keys(HOUSES), IN_THE_HAND])
 
 testCards({ houses: HOUSES, of: (house) => house.shapes.k, now: shape, settings: SETTINGS, loose: LOOSE, open: (made) => open(made, { kind: 'shape', id: 'k' }) })
+
+describe('a shape in the hand', () => {
+  beforeEach(() => {
+    open(emptyDoc())
+    useShapeTool.setState({ kind: 'box', mode: 'solid', preset: null, draw: 'points', used: {} })
+    useKnife.setState({ outline: null })
+    takePart('shape')
+  })
+  const list = LISTS[IN_THE_HAND] as Record<string, readonly string[]>
+  const strip = () => names(markup(<Strip />))
+  const pressed = () => [...markup(<ShapeHead />).matchAll(/aria-pressed="true"([^>]*)>([^<]*)</g)].map(([, rest, name]) => [name, rest.includes('disabled')])
+
+  it.each([...list['card: Preset'], ...list['card: Shape'].filter((name) => name !== 'Knife')])('%s, a picture', (option) => {
+    expect(strip()).toContain(option)
+    pickNew('shape', option.toLowerCase())
+    expect(shapeLookOf(useShapeTool.getState())).toBe(option.toLowerCase())
+  })
+
+  it.each([['Points', 'Knife, by corners', 'knife:corners'], ['Rectangle', 'Knife, rectangle', 'knife:rectangle'], ['Circle', 'Knife, circle', 'knife:circle']])('Knife, Draw: %s, a picture', (option, name, look) => {
+    expect(list['card: Draw']).toContain(option)
+    expect(strip()).toContain(name)
+    pickNew('shape', look)
+    expect(useShapeTool.getState()).toMatchObject({ kind: 'knife', preset: null, draw: option.toLowerCase() })
+  })
+
+  it.each(list['card: Makes'])('Makes: %s, in the head', (option) => {
+    useShapeTool.setState({ mode: option === 'Cut' ? 'solid' : 'cut' })
+    press(<ShapeHead />, NAMES[option])
+    expect(pressed()).toEqual([[NAMES[option], false]])
+    expect(shapeToPlace(doc(), 'n', 'ground', 'box', useShapeTool.getState().mode, p(0, 0)).mode).toBe(MODES[option])
+  })
+
+  it('a niche cuts and a shelf adds, whatever the two said before, and they say so again after', () => {
+    pickNew('shape', 'niche')
+    expect(pressed()).toEqual([['Cuts', true]])
+    useShapeTool.setState({ mode: 'cut' })
+    pickNew('shape', 'shelf')
+    expect(pressed()).toEqual([['Adds', true]])
+    pickNew('shape', 'cone')
+    expect(pressed()).toEqual([['Cuts', false]])
+  })
+
+  it('the knife is asked nothing, and has buttons for what a finger has no key for while it draws', () => {
+    const buttons = () => strip().filter((name) => ['Done', 'Back', 'Cancel', 'Adds', 'Cuts'].includes(name))
+    const face = { on: 'room', id: 'r' } as never
+    pickNew('shape', 'knife:corners')
+    expect(buttons()).toEqual([])
+    useKnife.setState({ outline: { face, points: [p(0, 0)], closed: false } })
+    expect(buttons()).toEqual(['Done', 'Back', 'Cancel'])
+    useKnife.setState({ outline: { face, points: RECT, closed: true } })
+    expect(buttons()).toEqual(['Back', 'Cancel'])
+    expect(markup(<Strip />)).toContain('Pull the arrow out to add, in to cut.')
+    // A second click closes a rectangle, so there is no Done.
+    pickNew('shape', 'knife:rectangle')
+    useKnife.setState({ outline: { face, points: [p(0, 0)], closed: false } })
+    expect(buttons()).toEqual(['Back', 'Cancel'])
+  })
+})

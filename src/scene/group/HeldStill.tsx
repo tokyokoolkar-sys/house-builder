@@ -42,7 +42,8 @@ export function HeldStill({ invalid, whole, children, roofs }: HeldStillProps) {
       Object.assign(one, { name: 'held-still', raycast: noRaycast, renderOrder: HELD_ORDER })
       return one
     })
-    group.add(...meshes)
+    // Of none, three.js would say so in the console: a copy of furniture alone has no wall.
+    if (meshes.length > 0) group.add(...meshes)
     above.current!.traverse((object) => void (object.renderOrder = HELD_ORDER))
     return () => {
       group.remove(...meshes)
