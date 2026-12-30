@@ -27,7 +27,7 @@ function Detach({ shapes }: Of) {
   const { value: kind, mixed } = shared(shapes, (shape) => carrierOf(shape)!.kind)
   return (
     <OptionGroup label={mixed ? 'On walls, floors and roofs' : `On ${kind}`}>
-      {/* An action, not a choice: a plain button in the options' look, as the card row's are. */}
+      {/* An action, not a choice: a plain button in the options' look, as Repeat's is. */}
       <button type="button" className="option-button" onClick={() => detachShape(idsOf(shapes))}>
         Detach
       </button>

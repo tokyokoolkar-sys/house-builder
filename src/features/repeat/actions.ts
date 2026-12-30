@@ -1,4 +1,4 @@
-// What the card row's Repeat button and the repeat card do (SPEC v12 rules 1, 3), apart from the buttons.
+// What Repeat in More and a repeat's own numbers do (SPEC v12 rules 1, 3), apart from the buttons.
 import { carrierOf } from '../../core/carrier'
 import { copiedJoins, extractGroup, insertClip, IDENTITY, withJoin, type Clip } from '../../core/group'
 import { clipPoints } from '../../core/groupActions'
