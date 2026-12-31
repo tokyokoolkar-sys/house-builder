@@ -318,7 +318,7 @@ The user built a whole house on the live version (v54) and wrote down what went 
 | W8 | More kinds of roof edge, alike all round the house, still adjustable | Overhang per edge, slab thickness and one finish for the ends. Agreed already: edges with gutters, and chimneys | Roofs |
 | W9 | Windows that follow the roof: pull one side higher for a slanted window or a triangle | Rectangle, arch and round only | Doors and windows |
 | W10 | A garage door | None; it can only be faked with a Niche or a cut | Doors and windows |
-| W11 | More doors: frameless, taller and so on. After trying them (2026-12-29): the glass door needs detail such as a handle, and perhaps sliding doors | Door and double door, one frame, a 5 cm brass cube for a handle; the glass door slides by the rules and is drawn as a window | The sliding door and handles for all doors: now, in v57 (agreed 2026-12-30). A glass door that swings: next. The others: doors and windows, with a setting for the side the hinges are on (a mirrored door needs it too) |
+| W11 | More doors: frameless, taller and so on. After trying them (2026-12-29): the glass door needs detail such as a handle, and perhaps sliding doors | Door and double door, one frame, a 5 cm brass cube for a handle; the glass door slides by the rules and is drawn as a window | The sliding door, handles for all doors (agreed 2026-12-30) and a glass door that swings (agreed 2026-12-31): live since 2026-12-31, in v57. The others: doors and windows, with a setting for the side the hinges are on (a mirrored door needs it too) |
 | W12 | More railings, and much better models | v55 brings four finished styles beside Plain; more kinds after it | v55, then more |
 | W13 | Brick that looks like brick (normal maps or parallax) | Photo textures have normal maps in the New look. Parallax was measured in v33 and left out: cheap, but plain only from close by (DECISIONS "v33 result"). The user asks for it, so it opens again, with pictures of both | Looks |
 | W14 | Facades placed by themselves, with no wall behind | Only as a railing of the kind Screen, up to 6 m; it closes no room | Looks |
@@ -328,7 +328,7 @@ The user built a whole house on the live version (v54) and wrote down what went 
 
 1. **v55, the stairs**: live since 2026-12-28 (main 8236ae8).
 2. **v56, repairs and limits**: live since 2026-12-29 (main 55ea41e); the slit under tall windows the same day (main 6131b22).
-3. **v57, the new screen** (agreed 2026-12-27), with W5 and W6, in three parts. **Part 1, the screen,** with the sliding door and the new handles: live since 2026-12-31 (main b7b930e). Still to come: the glass door that swings, part 2 (building), part 3 (paint).
+3. **v57, the new screen** (agreed 2026-12-27), with W5 and W6, in three parts. **Part 1, the screen,** with the sliding door and the new handles: live since 2026-12-31 (main b7b930e). **The glass door that swings:** live since the same day (main 12dcb60). Still to come: the stop when a part is taken while the house loads on a first visit, part 2 (building), part 3 (paint).
 4. **v58, fusing** (agreed), with F6 and the rest of W4.
 5. **Roofs**: W7, W8, F3, F8 and F9.
 6. **Doors and windows**: W9, W10 and W11.
