@@ -79,13 +79,15 @@ const unchanged = (opening: Opening, next: Asked): boolean =>
  * rather than only in one jump under the limit. In place: the new span holds the old one or lies
  * within it (a side handle moves the centre); a move does not.
  */
-function problemOf(doc: HouseDoc, was: HouseDoc, opening: Opening, next: Placed): string | null {
+function problemOf(doc: HouseDoc, was: HouseDoc, opening: Opening, next: Asked): string | null {
   const span = (offset: number, width: number) => [offset - width / 2, offset + width / 2]
   const [s0, e0] = span(opening.offset, opening.width)
   const [s1, e1] = span(next.offset, next.spec.width)
   const inPlace = (s1 <= s0 + 1e-9 && e1 >= e0 - 1e-9) || (s1 >= s0 - 1e-9 && e1 <= e0 + 1e-9)
   const keptTop = overLimit(was, opening) !== null && inPlace ? opening.sill + opening.height : 0
-  return specProblem(doc, opening.wallId, next.spec, next.offset, opening.id, keptTop)
+  // v57: as it will open, too: glass that swings goes up through no floor.
+  const { glass, glazing } = { ...opening, ...next }
+  return specProblem(doc, opening.wallId, { ...next.spec, glass, glazing }, next.offset, opening.id, keptTop)
 }
 
 const withOpenings = (doc: HouseDoc, changed: readonly Opening[]): HouseDoc => ({

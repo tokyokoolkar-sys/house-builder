@@ -6,8 +6,9 @@ import type { GlassUnit, OpeningSpec } from '../../core/types'
 import { unitPlaceKey } from '../../scene/gi/glass/unitData'
 import { drawnUnit } from '../glass/glassUnit'
 import type { CornerCut } from './corner'
-import { barMesh } from './handles'
-import { barDepthFor, DEFAULT_SITE, FRAME_WIDTH, MULLION_HEIGHT, openingParts, paneUnit, SPACER_WIDTH, STEEL_BAR_WIDTH, STEEL_FRAME_WIDTH, type OpeningPart, type OpeningSite, type Vec3Tuple } from './openingModel'
+import { swingingParts } from './glassDoor'
+import { barMesh, PULL_HEIGHT, PULL_TOP } from './handles'
+import { barDepthFor, DEFAULT_SITE, FRAME_WIDTH, MULLION_HEIGHT, openingParts, paneUnit, SPACER_WIDTH, STEEL_BAR_WIDTH, STEEL_FRAME_WIDTH, type OpeningPart, type OpeningSite, type Slides, type Vec3Tuple } from './openingModel'
 import { panesShown } from './panesShown'
 
 /** the sill, a flat one, and the rails that stand on it: both clear of the drawn floors that come in under the door (FLOOR_Y) */
@@ -26,9 +27,6 @@ const STILE_SHARE = 0.18
 const PANEL_DEPTH_MAX = 0.045
 /** a panel's upright narrower than this has no room for a bar to pull by, which is 1.6 cm thick */
 const PULL_STILE_MIN = 0.02
-/** a pull bar stands this high above the floor, and reaches this far above its middle */
-const PULL_HEIGHT = 1
-const PULL_TOP = 0.168
 
 /** One panel: its place across the opening, whether it moves, and the side its bar is pulled by (0 for none). */
 export interface Panel {
@@ -79,12 +77,12 @@ export function panelsOf(count: number, from: number, to: number, hand: 1 | -1):
 }
 
 /**
- * What an opening is made of: a sliding door's panels where `slides`, else openingParts as it is. Left out, the opening's own parts
- * stay as they were, and so do parts for corners and for shapes that are not rectangles.
+ * What an opening is made of: a sliding door's panels or a glass door's leaves, as `slides` says, else openingParts as it is. Parts for
+ * corners and for shapes that are not rectangles stay as they were.
  */
-export function drawnParts(spec: OpeningSpec, flip: boolean, slides: boolean, site: OpeningSite = DEFAULT_SITE, corners: readonly CornerCut[] = [], unit?: GlassUnit): OpeningPart[] {
+export function drawnParts(spec: OpeningSpec, flip: boolean, slides: Slides, site: OpeningSite = DEFAULT_SITE, corners: readonly CornerCut[] = [], unit?: GlassUnit): OpeningPart[] {
   if (!slides || corners.length || openingShape(spec) !== 'rect') return openingParts(spec, flip, site, corners, unit)
-  return slidingParts(spec, flip, site, unit)
+  return slides === 'swings' ? swingingParts(spec, flip, site, unit) : slidingParts(spec, flip, site, unit)
 }
 
 function slidingParts(spec: OpeningSpec, flip: boolean, site: OpeningSite, unit?: GlassUnit): OpeningPart[] {

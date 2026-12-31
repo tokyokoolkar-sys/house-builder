@@ -61,7 +61,10 @@ function useShown(): readonly Shown[] {
   const placingPreset = useUI((s) => s.openingPreset)
   const placingFlip = useUI((s) => s.openingFlip)
   const placingDepth = useUI((s) => s.openingDepth)
-  // v34: read so the ghost follows the unit a new opening would take (unitToPlace reads them).
+  // v34: read so the ghost follows the unit a new opening would take (unitToPlace reads them); v57: and the glass and how it opens
+  // (openingToPlace).
+  useHeldGlass((s) => s.glass)
+  useHeldGlass((s) => s.glazing)
   useHeldGlass((s) => s.unit)
   useHeldGlass((s) => s.unitFor)
   useLastUnit((s) => s.unit)
@@ -165,7 +168,7 @@ function Ghost({ opening, ignoreId, unit, cut = false, corners }: Shown & { corn
   // walls under it, as the opening will be drawn. Its glass is no unit there (SPEC v34 rule 1).
   const drawn = openingLine(doc, opening)
   const line = bendsWithWall(opening) && drawn && !drawn.straight ? drawn.line : null
-  // v57: a sliding door's panels, as the opening would be placed (SPEC v57 rule 46); in the text, so that the meshes follow it.
+  // v57: a sliding door's panels or a glass door's leaves, as the opening would be placed (SPEC v57 rules 46 and 55); in the text, so that the meshes follow it.
   const of: GhostOf = { spec, flip, depth, wall: { thickness: wall.thickness, offset: wall.offset }, unit: line ? undefined : unit, corners, cut, slides: slidesIn(doc, wall, opening) }
   // v13: the sill counts from the wall's bottom, which may stand on a platform.
   const base = levelBase(doc, wall.levelId) + bottomOf(wall)

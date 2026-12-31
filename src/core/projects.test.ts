@@ -354,7 +354,7 @@ describe('import opens a new project (P5)', () => {
   it('a file that does not parse creates nothing', async () => {
     const local = fakeLocal({ [STORAGE_KEY]: houseText('f1') })
     const one = await tab(local)
-    await one.save.importFile(new File(['{"version":37}'], 'bad.json'))
+    await one.save.importFile(new File(['{"version":38}'], 'bad.json'))
     expect(local.writes).toEqual([])
     expect(one.messages()).toEqual(['Import failed: this house was saved by a newer version'])
     await one.save.importFile(new File(['{"name":"a list"}'], 'list.json'))

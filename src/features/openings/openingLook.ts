@@ -1,12 +1,13 @@
 // v57 (SPEC v57 rules 8 to 10): which picture an opening in a wall is, worked out from what it is, and what a picture makes of it. Pure.
-import { DEFAULT_GLASS, OPENING_MIN_SIZE, WALKER_HEIGHT } from '../../core/constants'
-import { glassFixed, openingShape } from '../../core/openingShape'
+import { OPENING_MIN_SIZE } from '../../core/constants'
+import { GLASS_DOOR_FROM, glassFixed, glazingOf, hasBlocks, openingShape, swingProblem, swings, TOUCHES } from '../../core/openingShape'
 import type { HouseDoc, Id, Opening, OpeningSpec, Wall } from '../../core/types'
-import { DOOR_PICTURES, DOOR_SPECS, WINDOW_PICTURES, WINDOW_SPECS, type DoorLook, type WindowLook } from '../bar/partPictures'
+import { DOOR_PICTURES, DOOR_SPECS, WINDOW_PICTURES, WINDOW_SPECS, type DoorLook, type PictureSpec, type WindowLook } from '../bar/partPictures'
 import type { Picture } from '../bar/pictures'
 import { cornerSides, placedOf, type Asked } from './changed'
 import { endsAtCorners } from './cornerEnd'
-import { openingTopFor } from './limit'
+import { openingTopFor, tooTall } from './limit'
+import type { Slides } from './openingModel'
 import { patchSpec, rounded } from './spec'
 
 /** The two names of the row one tool has. */
@@ -15,7 +16,7 @@ export type OpeningPart = 'door' | 'window'
 export type OpeningLook = `door:${DoorLook}` | `window:${WindowLook}`
 
 export const partOfLook = (look: OpeningLook): OpeningPart => (look.startsWith('door:') ? 'door' : 'window')
-export const specOfLook = (look: OpeningLook): OpeningSpec => {
+export const specOfLook = (look: OpeningLook): PictureSpec => {
   const [part, name] = look.split(':')
   return part === 'door' ? DOOR_SPECS[name as DoorLook] : WINDOW_SPECS[name as WindowLook]
 }
@@ -23,30 +24,26 @@ export const specOfLook = (look: OpeningLook): OpeningSpec => {
 /** What of an opening its picture goes by. */
 export type Seen = OpeningSpec & Pick<Opening, 'glass' | 'glazing'>
 
-/** this near counts as on the floor, and as up to the top, metres */
-const TOUCHES = 0.01
 const ratio = ({ width, height }: OpeningSpec) => Math.log(width / height)
 /** halfway from the one picture to the other */
 const TALL = (ratio(WINDOW_SPECS.tall) + ratio(WINDOW_SPECS.small)) / 2
 const WIDE = Math.sqrt(WINDOW_SPECS.small.width * WINDOW_SPECS.wide.width)
 
-/**
- * The picture of any opening a house can hold. A door is what one goes through: a leaf, a way through from the floor, and glass
- * from the floor that slides and does not reach `top`, its wall's own (a wall up to the roof has more over it, and a glass wall there
- * ends at its own top too). Everything else is a window, by its shape and then
- * by whether it is tall for its width, and how wide.
- */
-/** v57 (SPEC v57 rule 39): glass on the floor slides from this size up: what the walker does not fit through is no door. */
-const SLIDES_FROM = { width: 0.6, height: WALKER_HEIGHT }
-
-/** Glass that can slide: not fixed, not of glass blocks, and at least SLIDES_FROM big. */
+/** v57 (SPEC v57 rule 39): glass that can slide: set to, not of glass blocks, and at least GLASS_DOOR_FROM big. */
 const canSlide = (opening: Seen): boolean =>
-  !glassFixed(opening) && (opening.glass ?? DEFAULT_GLASS).pattern !== 'blocks' && opening.height >= SLIDES_FROM.height - 1e-6 && opening.width >= SLIDES_FROM.width - 1e-6
+  glazingOf(opening) === 'sliding' && !hasBlocks(opening) && opening.height >= GLASS_DOOR_FROM.height - 1e-6 && opening.width >= GLASS_DOOR_FROM.width - 1e-6
 
+/**
+ * The picture of any opening a house can hold. A door is what one goes through: a leaf, of glass too up to `top`, its wall's own; a way
+ * through from the floor; and glass from the floor that slides and does not reach `top` (a wall up to the roof has more over it, and a
+ * glass wall there ends at its own top too). Everything else is a window, by its shape and then by whether it is tall for its width, and
+ * how wide.
+ */
 export function lookOf(opening: Seen, top: number): OpeningLook {
   const { fill, sill, height } = opening
   const shape = openingShape(opening)
   if (shape === 'round') return 'window:round'
+  if (swings(opening) && sill + height <= top + TOUCHES) return 'door:swing'
   const standing = sill <= TOUCHES
   const wholeWall = fill === 'glass' && standing && sill + height >= top - TOUCHES
   const isDoor = fill === 'door' || fill === 'doubleDoor' || (standing && !wholeWall && (fill === 'none' || (fill === 'glass' && canSlide(opening))))
@@ -64,10 +61,11 @@ export function hasPanels(opening: Seen, top: number): boolean {
   return lookOf(opening, top) === 'door:glass'
 }
 
-/** The same of an opening on its wall in the house: glass on the floor, and the answer of hasPanels. */
-export function slidesIn(doc: HouseDoc, wall: Wall, opening: Seen): boolean {
+/** How an opening on its wall in the house is drawn, for all that draws it: as a sliding door, as a glass door, or as its filling says. */
+export function slidesIn(doc: HouseDoc, wall: Wall, opening: Seen): Slides {
   if (opening.fill !== 'glass' || opening.sill > TOUCHES) return false
-  return hasPanels(opening, openingTopFor(doc, wall))
+  const look = lookOf(opening, openingTopFor(doc, wall))
+  return look === 'door:swing' ? 'swings' : look === 'door:glass'
 }
 
 /** The highest an opening of this one's wall may reach, as a new glass wall there does. */
@@ -83,7 +81,28 @@ export function lookOfOpening(doc: HouseDoc, id: Id): OpeningLook | null {
 export const sliding = (glass: Opening['glass']): Opening['glazing'] => (glassFixed({ fill: 'glass', glass }) ? 'sliding' : undefined)
 
 const AT_CORNER = 'A window at a corner is straight glass, or a hole'
+const NOT_ROUND_CORNERS = 'A glass door does not go round a corner'
 const KEEPS_WIDTH = 'From corner to corner it keeps its width'
+
+/** Why glass cut like this one cannot be a glass door that swings where it stands, or null (SPEC v57 rules 50 and 54). */
+function cannotSwing(doc: HouseDoc, opening: Opening): string | null {
+  const corner = cornerSides(doc, opening.id)
+  if (corner.start || corner.end) return NOT_ROUND_CORNERS
+  const top = topAt(doc, opening)
+  return swingProblem(opening) ?? (opening.sill + opening.height > top + TOUCHES ? tooTall(top) : null)
+}
+
+/** What makes glass swing: blocks do not, so a door of them comes in clear glass (SPEC v57 rule 49). */
+const swinging = (opening: Opening): Pick<Asked, 'glazing' | 'glass'> => ({ glazing: 'hinged', ...(hasBlocks(opening) && { glass: undefined }) })
+
+/** The glass of an opening set to swing (SPEC v57 rule 54), its size and its panes down kept, with one pane across each leaf; or why it cannot. */
+export function swung(doc: HouseDoc, opening: Opening): Asked | string {
+  const { spec, offset } = placedOf(opening)
+  const problem = cannotSwing(doc, opening)
+  if (problem) return problem
+  if (glazingOf(opening) === 'hinged') return { spec, offset }
+  return { spec: { ...spec, panes: { across: 1, down: spec.panes.down } }, offset, ...swinging(opening) }
+}
 
 /**
  * The opening as a picture makes it (SPEC v57 rule 9): filling, straight shape, sizes and panes are the picture's, the middle along the wall
@@ -96,19 +115,31 @@ export function pictured(doc: HouseDoc, opening: Opening, look: OpeningLook): As
   const corner = cornerSides(doc, opening.id)
   const atCorner = corner.start || corner.end
   const shape = openingShape(specOfLook(look))
-  if (atCorner && !endsAtCorners(specOfLook(look))) return AT_CORNER
+  if (atCorner && !endsAtCorners(specOfLook(look))) return look === 'door:swing' ? NOT_ROUND_CORNERS : AT_CORNER
   const top = topAt(doc, opening)
-  // v57 (SPEC v57 rule 45): glass blocks never slide, so a door of them comes in clear glass.
-  const blocks = look === 'door:glass' && (opening.glass ?? DEFAULT_GLASS).pattern === 'blocks'
+  // v57 (SPEC v57 rule 49): what swings does so by its picture alone, and every other takes it away.
+  const glazed: Pick<Asked, 'glazing' | 'glass'> =
+    look === 'door:swing'
+      ? swinging(opening)
+      : look === 'door:glass'
+        ? // Rule 45: glass blocks never slide, so a door of them comes in clear glass.
+          hasBlocks(opening)
+          ? { glass: undefined, glazing: undefined }
+          : { glazing: sliding(opening.glass) }
+        : opening.glazing === 'hinged'
+          ? { glazing: undefined }
+          : {}
   if (shape !== 'rect' && partOfLook(lookOf(opening, top)) === partOfLook(look)) {
     // One that has the shape already keeps how high it rises.
     const shaped = openingShape(own) === shape ? own : patchSpec(own, { shape })
     // Not a round window that stands on the floor: arched, one would walk through it.
-    if (lookOf({ ...opening, ...shaped }, top) === look) return { spec: shaped, offset }
+    if (lookOf({ ...opening, ...glazed, ...shaped }, top) === look) return { spec: shaped, offset, ...glazed }
   }
-  const spec = { ...structuredClone(specOfLook(look)), style: own.style }
+  const spec: OpeningSpec = { ...structuredClone(specOfLook(look)), style: own.style }
   if (look === 'window:glassWall' && Number.isFinite(top)) spec.height = rounded(Math.max(OPENING_MIN_SIZE, top - spec.sill))
-  const asked: Asked = { spec, offset, whole: true, ...(look === 'door:glass' && (blocks ? { glass: undefined, glazing: undefined } : { glazing: sliding(opening.glass) })) }
+  // On a wall up to the roof it would have room over the wall's own top, and be a window there.
+  if (look === 'door:swing' && spec.sill + spec.height > top + TOUCHES) return tooTall(top)
+  const asked: Asked = { spec, offset, whole: true, ...glazed }
   if (!atCorner) return asked
   if (corner.start && corner.end) {
     spec.width = own.width
@@ -121,6 +152,7 @@ export function pictured(doc: HouseDoc, opening: Opening, look: OpeningLook): As
 const NAMES: Record<OpeningLook, string> = {
   'door:door': 'Door',
   'door:double': 'Double door',
+  'door:swing': 'Glass door',
   'door:glass': 'Sliding door',
   'door:arch': 'Arch door',
   'door:open': 'Open doorway',

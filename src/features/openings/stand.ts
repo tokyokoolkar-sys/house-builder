@@ -4,7 +4,7 @@ import { OPENING_END_MARGIN } from '../../core/constants'
 import { bottomOf, levelName } from '../../core/levels'
 import type { HouseDoc, Id, Opening } from '../../core/types'
 import { cornerEndAt, endsAtCorners } from './cornerEnd'
-import { shownMetres } from './limit'
+import { isGlassDoor, shownMetres } from './limit'
 import { askingAll, carriersOn, crosses, jointAt, runEnds, standingOf, type Carrier, type Standing, type Stop } from './runs'
 
 export const ONLY_RECT_CROSSES = 'Only a rectangle can cross a joint'
@@ -126,6 +126,7 @@ export function standingProblems(doc: HouseDoc): Set<Id> {
 
 /** How a toast names an opening by what fills it. */
 const OPENING_NAMES: Record<Opening['fill'], string> = { door: 'A door', doubleDoor: 'A double door', glass: 'A window', none: 'An opening' }
+export const nameInToast = (doc: HouseDoc, opening: Opening): string => (isGlassDoor(doc, opening) ? 'A glass door' : OPENING_NAMES[opening.fill])
 
 /**
  * v44 (SPEC v44 F7): an opening that stood in `before` and would not in `after`, and why; null when there is none. An
@@ -175,7 +176,7 @@ export function brokenText(after: HouseDoc, { opening, problem }: { opening: Ope
   // As a split inside an opening always said.
   if (problem === WALL_MEETS || problem === ONLY_RECT_CROSSES) return CROSSES_OPENING
   if (problem.startsWith('Too tall') && after.walls[opening.wallId]) return reachesText(after, opening)
-  return `${OPENING_NAMES[opening.fill]} there would not stand: ${problem.charAt(0).toLowerCase()}${problem.slice(1)}`
+  return `${nameInToast(after, opening)} there would not stand: ${problem.charAt(0).toLowerCase()}${problem.slice(1)}`
 }
 
 /**

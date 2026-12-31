@@ -68,6 +68,7 @@ describe('stairEndWarnings: the foot (V10, V13, V14)', () => {
       return stairEndWarnings(doc, stair)
     }
     expect(glass({})).toEqual([])
+    expect(glass({ glazing: 'hinged' })).toEqual([])
     expect(glass({ glazing: 'fixed' })).toEqual([TIGHT('foot', 0.09)])
     expect(glass({ glass: { pattern: 'blocks', size: 0.03, tint: 'clear', roughness: 0, block: { w: 0.235, h: 0.05, joint: 0.006 } } })).toEqual([TIGHT('foot', 0.09)])
   })

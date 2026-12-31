@@ -13,6 +13,7 @@ import { useUI } from '../../core/ui'
 import { arcOf } from './arc'
 import { edited, raisedWall, raiseWall } from './graph'
 import { holesOf } from '../openings/runs'
+import { nameInToast } from '../openings/stand'
 
 const SAME = 1e-6
 const tidy = (metres: number) => Math.round(metres * 1e6) / 1e6
@@ -73,12 +74,9 @@ export function heightProblem(doc: HouseDoc, wall: Wall, top: number): string | 
   if (!highest || highest.reach <= top + SAME) return null
   const metres = highest.reach.toFixed(1)
   // v17: lowered under its level's top, the toast names the opening in the way (SPEC v17 rule 8).
-  if (top < levelHeight(doc, wall.levelId) - SAME) return `${OPENING_NAMES[highest.opening.fill]} reaches ${metres} m; lower it first`
+  if (top < levelHeight(doc, wall.levelId) - SAME) return `${nameInToast(doc, highest.opening)} reaches ${metres} m; lower it first`
   return `An opening reaches ${metres} m; lower it first`
 }
-
-/** How a toast names an opening by what fills it. */
-const OPENING_NAMES: Record<Opening['fill'], string> = { door: 'A door', doubleDoor: 'A double door', glass: 'A window', none: 'An opening' }
 
 const sameEnd = (p: Vec2, q: Vec2) => Math.abs(p.x - q.x) <= SAME && Math.abs(p.z - q.z) <= SAME
 

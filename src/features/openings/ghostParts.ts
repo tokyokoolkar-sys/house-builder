@@ -5,7 +5,7 @@ import { wallSides } from '../../core/wallFaces'
 import { runOf } from './alongRun'
 import { cornerCuts, type CornerCut } from './corner'
 import { endsAtCorners, SAME } from './cornerEnd'
-import { holePart, openingParts, openingSite, type OpeningPart } from './openingModel'
+import { holePart, openingParts, openingSite, type OpeningPart, type Slides } from './openingModel'
 import { drawnParts } from './slidingDoor'
 
 /** What a ghost's look goes by, and not where it stands. */
@@ -18,8 +18,8 @@ export interface GhostOf {
   corners?: readonly CornerCut[]
   /** the wall has its hole already: a held handle's. Else it is whole, and hides all that does not stand out of its faces */
   cut: boolean
-  /** v57: drawn as a sliding door's panels (slidingDoor.ts) */
-  slides?: boolean
+  /** v57: drawn as a sliding door's panels or a glass door's leaves (slidingDoor.ts) */
+  slides?: Slides
 }
 
 export interface GhostLook {
@@ -58,12 +58,15 @@ function throughWalls(parts: readonly OpeningPart[], wall: GhostOf['wall'], flip
   // Two leaves, or panels that part in the middle, look the same turned round: there only the handles on the face the door hangs on show it.
   const handles = parts.filter(({ side }) => side !== undefined)
   const even = handles.every((a) => handles.some((b) => b.side === a.side && Math.abs(a.position[0] + b.position[0]) < 1e-6))
+  // A lever stands on a leaf, or on the frame of a leaf of glass, which comes out as far as any frame.
+  const under = parts.some(({ material }) => material === 'leaf') ? PROUD.leaf : PROUD.frame
   const out: OpeningPart[] = []
   for (const part of parts) {
+    if (part.over) continue
     let next: OpeningPart
     if (part.side !== undefined) {
       if (even && part.side !== face) continue
-      const proud = part.material === 'brass' ? PROUD.leaf : PROUD.frame
+      const proud = part.material === 'brass' ? under : PROUD.frame
       const z = (part.side === 1 ? right : -left) + part.side * proud
       next = { ...part, position: [part.position[0], part.position[1], z] }
     } else if (part.material === 'steel') {

@@ -2,18 +2,20 @@
 // wall. Their sizes are at their handles, their colours in the bar.
 import { OPENING_FILLS, OPENING_SHAPES, PANES_ACROSS_MAX, PANES_DOWN_MAX, STEP_UP, WINDOW_STYLES } from '../../core/constants'
 import { shared } from '../../core/editEach'
-import { glassFixed, openingShape } from '../../core/openingShape'
+import { glazingOf, openingShape } from '../../core/openingShape'
 import { useHouse } from '../../core/store'
 import type { HouseDoc, Opening, OpeningDepth, OpeningFill, OpeningShape, OpeningSpec, WindowStyle } from '../../core/types'
 import { differing } from '../glass/differing'
 import { GlassControls } from '../glass/GlassControls'
 import { glassOfItem } from '../glass/glassModel'
 import { THIN } from '../glass/glassUnit'
+import { openingsAs } from '../openings/changed'
 import { chainFitDepth, chainOf } from '../openings/corner'
 import { editOpeningGlass, editOpeningGlazing, editOpeningUnit, patchOpenings, setOpeningDepth } from '../openings/edit'
+import { leafOf } from '../openings/glassDoor'
 import { GlassUnitControls } from '../openings/GlassUnitControls'
-import { slidesIn } from '../openings/openingLook'
-import { frameDepth } from '../openings/openingModel'
+import { slidesIn, swung } from '../openings/openingLook'
+import { frameDepth, LEAF_THICKNESS } from '../openings/openingModel'
 import { paneLimits } from '../openings/panesShown'
 import { DOORS_ARE_RECT_OR_ARCH } from '../openings/placement'
 import { panelDepth } from '../openings/slidingDoor'
@@ -32,8 +34,10 @@ const named = <Value extends string>(values: readonly Value[], names: Record<Val
 const isDoor = ({ fill }: Pick<OpeningSpec, 'fill'>) => fill === 'door' || fill === 'doubleDoor'
 
 function Panes({ glass, along, max }: { glass: readonly Opening[]; along: 'across' | 'down'; max: number }) {
-  // What one of them has room for is offered: each draws no more than fit in it (panesShown).
-  const most = Math.max(...glass.map((one) => paneLimits(one)[along]))
+  const doc = useHouse((s) => s.doc)
+  // What one of them has room for is offered: each draws no more than fit in it (panesShown), and a glass door in each leaf.
+  const swings = (one: Opening) => Object.hasOwn(doc.walls, one.wallId) && slidesIn(doc, doc.walls[one.wallId], one) === 'swings'
+  const most = Math.max(...glass.map((one) => paneLimits(swings(one) ? leafOf(one) : one)[along]))
   const ids = glass.map(({ id }) => id)
   return (
     <Choices
@@ -80,16 +84,32 @@ function Thickness({ glass }: { glass: readonly Opening[] }) {
   const wall = doc.walls[last.wallId]
   // v34: the depth it is fitted to: its frame's, or v44 that of the shallowest of a corner window's chain (SPEC v44 F6).
   const deep = chainFitDepth(doc, last.id) ?? frameDepth(wall, last)
-  // v57: in a sliding door its panel's; one that turns a corner is drawn as a corner window (SPEC v57 rule 39).
-  const fitDepth = slidesIn(doc, wall, last) && chainOf(doc, last.id).length === 1 ? panelDepth(deep) : deep
+  // v57: in a sliding door its panel's, and in a glass door its leaf's; one that turns a corner is drawn as a corner window (SPEC v57 rule 39).
+  const slides = chainOf(doc, last.id).length === 1 && slidesIn(doc, wall, last)
+  const fitDepth = slides === 'swings' ? LEAF_THICKNESS : slides ? panelDepth(deep) : deep
   return <GlassUnitControls key={last.id} unit={value} mixed={mixed} frameDepth={fitDepth} onPick={(unit) => editOpeningUnit(flat.map(({ id }) => id), unit)} />
+}
+
+/** v57 (SPEC v57 rule 54): how glass near the floor opens. Swinging is grey where none of them can, with the reason, as a picture is. */
+function Opens({ low }: { low: readonly Opening[] }) {
+  const doc = useHouse((s) => s.doc)
+  const reasons = low.map(({ id }) => openingsAs(doc, [id], (own) => swung(doc, own)).refused.get(id))
+  const never = reasons.every((reason) => reason !== undefined) ? reasons[0] : undefined
+  return (
+    <Choices
+      label="Opens"
+      choices={[{ value: 'sliding', name: 'Sliding' }, { value: 'hinged', name: 'Swinging', ...(never && { never }) }, { value: 'fixed', name: 'Fixed' }]}
+      now={shared(low, glazingOf)}
+      onPick={(glazing) => editOpeningGlazing(low.map(({ id }) => id), glazing)}
+    />
+  )
 }
 
 /** What only glass has. */
 function GlassRest({ glass }: { glass: readonly Opening[] }) {
   const ids = glass.map(({ id }) => id)
   const glasses = glass.map(glassOfItem)
-  // v25 (SPEC V9): low glass either slides or is fixed.
+  // v25 (SPEC V9): low glass slides, swings (v57) or is fixed.
   const low = glass.filter(({ sill }) => sill <= STEP_UP)
   return (
     <>
@@ -98,14 +118,7 @@ function GlassRest({ glass }: { glass: readonly Opening[] }) {
       <Panes glass={glass} along="down" max={PANES_DOWN_MAX} />
       <GlassControls key={ids[ids.length - 1]} glass={glasses[glasses.length - 1]} mixed={differing(glasses)} onChange={(_glass, to) => editOpeningGlass(ids, to)} />
       <Thickness glass={glass} />
-      {low.length > 0 ? (
-        <Choices
-          label="Opens"
-          choices={[{ value: 'sliding', name: 'Sliding' }, { value: 'fixed', name: 'Fixed' }]}
-          now={shared(low, (one) => (glassFixed(one) ? 'fixed' : 'sliding'))}
-          onPick={(glazing) => editOpeningGlazing(low.map(({ id }) => id), glazing)}
-        />
-      ) : null}
+      {low.length > 0 ? <Opens low={low} /> : null}
     </>
   )
 }

@@ -320,9 +320,9 @@ export function placeStair(stair: Stair, placement: Placement): Stair {
 
 /**
  * v57: a mirror changes hands, and which of a sliding door's panels moves goes with its flip: of one or two panels the other one does.
- * Three or more look the same from either hand, and a hinged door's flip says its face too, which it keeps.
+ * Three or more look the same from either hand, and a hinged door's flip says its face too, which it keeps, also of glass (SPEC v57 rule 51).
  */
-const mirroredOpening = (o: Opening): Opening => (o.fill === 'glass' && panesShown(o).across < 3 ? { ...o, flip: !o.flip } : o)
+const mirroredOpening = (o: Opening): Opening => (o.fill === 'glass' && o.glazing !== 'hinged' && panesShown(o).across < 3 ? { ...o, flip: !o.flip } : o)
 
 /**
  * A wall, its openings and its attached shapes in their new place. A mirrored wall is stored the other way round

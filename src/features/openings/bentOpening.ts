@@ -2,7 +2,7 @@
 // opening's own (openingParts), each box swept along the wall instead of laid on its chord, so the two never disagree.
 import type { OpeningSpec, Wall } from '../../core/types'
 import type { CornerCut } from './corner'
-import { DEFAULT_SITE, type OpeningPart, type OpeningSite, type PartMaterial } from './openingModel'
+import { DEFAULT_SITE, type OpeningPart, type OpeningSite, type PartMaterial, type Slides } from './openingModel'
 import { drawnParts } from './slidingDoor'
 import { layGrain, profileMesh } from './profileMesh'
 import { wallLine, type Line } from './runLine'
@@ -163,10 +163,10 @@ export function bentOpeningParts(
   site: OpeningSite = DEFAULT_SITE,
   flip = false,
   corners: readonly CornerCut[] = [],
-  slides = false,
+  slides: Slides = false,
 ): BentPart[] {
   const line = lineOf(along)
-  // v57: a sliding door's panels follow the wall too (SPEC v57 rule 44).
+  // v57: a sliding door's panels and a glass door's leaves follow the wall too (SPEC v57 rules 44 and 55).
   return drawnParts(spec, flip, slides, site, corners).map((part) => {
     const bent = sweep(line, part, offset)
     return part.unit ? { ...bent, unit: { ...part.unit, bent: true } } : bent
