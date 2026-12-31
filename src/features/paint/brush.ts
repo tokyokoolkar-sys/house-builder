@@ -37,6 +37,7 @@ import { hostLayer, screenHost, wallHost, type PatternHost } from '../facade/car
 import { mayPick, sameFinish, untextured } from '../catalog/catalogRules'
 import { floorEdge, interiorPoints, roomEdge } from '../finishes/roomFinishes'
 import type { SlabFace } from '../floors/slabFaces'
+import { isGlassDoor } from '../openings/limit'
 import { roomPart, type RoomPartName } from '../rooms/roomEdit'
 import { DEFAULT_ROOM, roomAt, roomFinishFor, roomSelectionAt } from '../rooms/roomFinish'
 import { keyOf, membersOf } from '../shapes/join/joins'
@@ -330,8 +331,8 @@ function partName(doc: HouseDoc, target: Target): string {
       // A facade layer's part is named by its own label (SPEC v16 rule 14).
       return part.startsWith('facade') ? WALL_LABELS[part]! : `Wall · ${WALL_LABELS[part]}`
     case 'opening': {
-      const fill = doc.openings[selection.id]?.fill
-      return `${fill === 'glass' ? 'Window' : 'Door'} · ${capital(part)}`
+      const opening = doc.openings[selection.id]
+      return `${opening?.fill === 'glass' && !isGlassDoor(doc, opening) ? 'Window' : 'Door'} · ${capital(part)}`
     }
     case 'floor':
       // A flat drawn floor is no platform.

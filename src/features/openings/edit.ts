@@ -1,7 +1,7 @@
 // The commits that change openings already on a wall, one or several at once.
 // The bar and the handles go through here, so every refusal says why in the same words.
 import { editEach, listOf, patched, refusedText, type Given, type Ids } from '../../core/editEach'
-import { glassFixed } from '../../core/openingShape'
+import { glassFixed, glazingOf, leavesOf } from '../../core/openingShape'
 import { useHouse } from '../../core/store'
 import type { Glass, GlassUnit, Id, Opening, OpeningDepth, OpeningSpec } from '../../core/types'
 import { useUI } from '../../core/ui'
@@ -10,8 +10,8 @@ import { isThin, sameUnit } from '../glass/glassUnit'
 import { openingsAs, placedOf, type Ask } from './changed'
 import { chainOf } from './corner'
 import { rememberUnit } from './lastUnit'
-import { pictured, type OpeningLook } from './openingLook'
-import { FILL_LABELS } from './placement'
+import { pictured, swung, type OpeningLook } from './openingLook'
+import { labelOf } from './placement'
 import type { Placed } from './resize'
 import { cardPatch } from './spec'
 
@@ -24,7 +24,7 @@ export function changeOpenings(verb: 'Edit' | 'Resize', ids: Ids, ask: Ask): voi
   const { openings, refused } = openingsAs(doc, all, ask)
   if (openings.length > 0) {
     // By the one it was asked of: the others of its corner window come after it.
-    const what = all.length > 1 ? 'doors and windows' : FILL_LABELS[openings[0].fill].toLowerCase()
+    const what = all.length > 1 ? 'doors and windows' : labelOf(doc, openings[0]).toLowerCase()
     commit(`${verb} ${what}`, (draft) => {
       for (const opening of openings) draft.openings[opening.id] = structuredClone(opening)
     })
@@ -79,14 +79,18 @@ export function editOpeningUnit(ids: Ids, unit: GlassUnit): void {
 }
 
 /**
- * v25 (SPEC V9): the Sliding | Fixed choice of the selected opening. One commit, "Edit opening", never refused:
- * the value the default already gives (glass with no glazing set) leaves the field out, so old text stays the same.
+ * v25 (SPEC V9): how the glass of the selected opening opens. Sliding and Fixed are one commit, "Edit opening", never refused: the
+ * value the default already gives (glass with no glazing set) leaves the field out, so old text stays the same. v57 (SPEC v57 rule 54):
+ * Swinging is refused where it would not come out as a glass door, and from there Sliding has as many panels as its picture has.
  */
-export function editOpeningGlazing(ids: Ids, glazing: 'fixed' | 'sliding'): void {
+export function editOpeningGlazing(ids: Ids, glazing: NonNullable<Opening['glazing']>): void {
+  if (glazing === 'hinged') return changeOpenings('Edit', ids, (own, doc) => swung(doc, own))
   editEach('Edit opening', 'opening', ids, (own) => {
-    if (glassFixed(own) === (glazing === 'fixed')) return own
+    const now = glazingOf(own)
+    if (now === glazing) return own
     const fixedByDefault = glassFixed({ fill: own.fill, glass: own.glass })
-    return patched(own, { glazing: (glazing === 'fixed') === fixedByDefault ? undefined : glazing })
+    const panes = now === 'hinged' && glazing === 'sliding' ? { across: leavesOf(own.width), down: own.panes.down } : own.panes
+    return patched(own, { panes, glazing: (glazing === 'fixed') === fixedByDefault ? undefined : glazing })
   })
 }
 

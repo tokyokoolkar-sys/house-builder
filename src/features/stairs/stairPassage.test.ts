@@ -146,6 +146,11 @@ describe('a wall with an opening the stair goes through (v55 rule 7)', () => {
     expect(problemOf(door(step(1), { offset: 3.2 }))).toBeNull()
   })
 
+  it('v57: glass that swings, as wood does (SPEC v57 rule 55)', () => {
+    expect(problemOf(door(step(1), { fill: 'glass', glazing: 'hinged' }))).toBeNull()
+    expect(walked(door(step(1), { fill: 'glass', glazing: 'hinged' }))).toBe('both ways')
+  })
+
   it('not a round one, not fixed glass, not one with its bottom over the lowest step, not one in a wall that hangs', () => {
     expect(problemOf(door(step(1), { shape: 'round', width: 2.4 }))).toBe(STAIR_THROUGH_WALL)
     expect(problemOf(door(step(1), { fill: 'glass', glazing: 'fixed' }))).toBe(STAIR_THROUGH_WALL)

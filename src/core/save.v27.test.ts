@@ -30,11 +30,11 @@ const REST = { streets: ['top', 'right'], seed: 5, wind: 90 }
 
 describe('save v34: the kind of street (SPEC v53 rule 21)', () => {
   it('a new house is of the newest version, and every kind round-trips, the suburb as no style', () => {
-    expect(emptyDoc().version).toBe(36)
+    expect(emptyDoc().version).toBe(37)
     for (const style of STREET_STYLES) {
       const context = { ...REST, ...(style === 'suburb' ? {} : { style }) } as StreetContext
       const value = raw(house(context))
-      expect(value.version).toBe(36)
+      expect(value.version).toBe(37)
       expect(contextOf(value).style).toBe(style === 'suburb' ? undefined : style)
       expect(read(value).site.context).toEqual(context)
       expect(styleOf(read(value).site.context!)).toBe(style)
@@ -51,7 +51,7 @@ describe('save v34: the kind of street (SPEC v53 rule 21)', () => {
       const kind = (style?: unknown) => {
         const back = read(file(version, style))
         const now = styleOf(back.site.context!)
-        expect([back.version, back.site.context]).toEqual([36, { ...REST, ...(now === 'suburb' ? {} : { style: now }) }])
+        expect([back.version, back.site.context]).toEqual([37, { ...REST, ...(now === 'suburb' ? {} : { style: now }) }])
         return now
       }
       expect(['japanese', 'nordic', 'modern', 'midCentury', 'tropical', 'mixed'].map(kind)).toEqual(['japanese', 'village', 'suburb', 'suburb', 'suburb', 'suburb'])

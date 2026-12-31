@@ -2,7 +2,7 @@
 // without pulling in the opening meshes' model. Pure; read from the walls' geometry afresh every time. v44 (SPEC v44
 // F6): curved walls too, up to just under straight, and an opening may end at both of its wall's ends.
 import { CORNER_ANGLE_MAX, CORNER_ANGLE_MIN, OPENING_END_MARGIN, OPENING_MIN_SIZE } from '../../core/constants'
-import { openingShape } from '../../core/openingShape'
+import { openingShape, swings } from '../../core/openingShape'
 import type { HouseDoc, Id, Opening, OpeningSpec, Vec2, Wall } from '../../core/types'
 import { arcLength, tangentAt } from '../walls/arc'
 
@@ -102,9 +102,9 @@ export function spanEndsAt(wall: Wall, { offset, width }: Pick<Opening, 'offset'
   return end === 0 ? Math.abs(offset - width / 2) <= SAME + SLACK : Math.abs(offset + width / 2 - arcLength(wall)) <= SAME + SLACK
 }
 
-/** Whether an opening may end exactly at a corner end, as rect glass or a bare hole may (SPEC v16 rule 11). */
-export const endsAtCorners = (spec: Pick<OpeningSpec, 'fill' | 'shape'>): boolean =>
-  (spec.fill === 'glass' || spec.fill === 'none') && openingShape(spec as OpeningSpec) === 'rect'
+/** Whether an opening may end exactly at a corner end, as rect glass or a bare hole may (SPEC v16 rule 11). v57: a glass door that swings may not (rule 50). */
+export const endsAtCorners = (spec: OpeningSpec & Pick<Opening, 'glazing' | 'glass'>): boolean =>
+  (spec.fill === 'glass' || spec.fill === 'none') && openingShape(spec) === 'rect' && !swings(spec)
 
 /**
  * The openings of a wall whose length went from `before` to `after` with its ends in new places: one that ended at

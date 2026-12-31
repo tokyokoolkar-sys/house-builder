@@ -12,7 +12,7 @@ import {
   WALL_FINISH_KINDS,
 } from '../../core/constants'
 import type { FinishFamily } from '../../core/finishes'
-import type { ColumnSection, Dormer, FloorFinishKind, FurnitureKind, OpeningSpec, PlantShape, RailingKind, RoofStyle, StreetStyle } from '../../core/types'
+import type { ColumnSection, Dormer, FloorFinishKind, FurnitureKind, Opening, OpeningSpec, PlantShape, RailingKind, RoofStyle, StreetStyle } from '../../core/types'
 import { kindLabel } from '../../hud/finishLabels'
 import { FURNITURE_KIND_IDS, FURNITURE_KINDS, FURNITURE_ROOMS, isPlantKind } from '../furniture/furnitureKinds'
 import { plantShapes, SHAPE_LABELS } from '../furniture/plantShapes'
@@ -40,12 +40,13 @@ export const WALL_PICTURES = pictures<WallLook>('wall', [
   { look: 'curve', name: 'Curve' },
 ])
 
-export type DoorLook = 'door' | 'double' | 'glass' | 'arch' | 'open'
+export type DoorLook = 'door' | 'double' | 'swing' | 'glass' | 'arch' | 'open'
 export type WindowLook = 'small' | 'tall' | 'wide' | 'round' | 'arch' | 'glassWall'
 
 export const DOOR_PICTURES = pictures<DoorLook>('door', [
   { look: 'door', name: 'Door' },
   { look: 'double', name: 'Double' },
+  { look: 'swing', name: 'Glass door' },
   { look: 'glass', name: 'Sliding' },
   { look: 'arch', name: 'Arch' },
   { look: 'open', name: 'Open doorway' },
@@ -62,10 +63,14 @@ export const WINDOW_PICTURES = pictures<WindowLook>('window', [
 
 const { door, doubleDoor, windowSmall, windowTall, glassWall } = OPENING_PRESETS
 
-/** What each picture lays. The glass door slides because glass that says nothing else does (glassFixed). */
-export const DOOR_SPECS: Record<DoorLook, OpeningSpec> = {
+/** What a picture lays, and v57 how its glass opens, where that has to be said (SPEC v57 rule 49). */
+export type PictureSpec = OpeningSpec & Pick<Opening, 'glazing'>
+
+/** What each picture lays. Sliding slides because glass that says nothing else does (glassFixed). */
+export const DOOR_SPECS: Record<DoorLook, PictureSpec> = {
   door,
   double: doubleDoor,
+  swing: { ...glassWall, width: 0.9, height: 2.1, style: 'classic', panes: { across: 1, down: 1 }, glazing: 'hinged' },
   glass: { ...glassWall, width: 1.8, height: 2.1, panes: { across: 2, down: 1 } },
   arch: { ...door, width: 1, height: 2.3, shape: 'arch' },
   open: { ...door, width: 1, fill: 'none' },

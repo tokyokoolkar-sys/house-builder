@@ -1,6 +1,7 @@
 // v18: what reads red in a room (SPEC v18 rule 10).
 import { describe, expect, it } from 'vitest'
-import type { Furniture, FurnitureKind, HouseDoc, Vec2 } from '../../core/types'
+import type { Furniture, FurnitureKind, HouseDoc, Opening, Vec2 } from '../../core/types'
+import { DOOR_SPECS } from '../bar/partPictures'
 import { addOpening, docWith } from '../walls/testDocs'
 import { clashesOf } from './clashes'
 import { newFurniture } from './furnitureKinds'
@@ -46,6 +47,18 @@ describe('clashesOf', () => {
     const doc = addOpening(room(), 'door', 'n', 2)
     put(doc, 'wc', 'wc', { x: 2, z: 2.925 - 0.95 - 0.35 })
     expect(red(doc)).toEqual(clear)
+  })
+
+  it('v57: a glass door that swings keeps its way clear as a door does, one that slides and one too low to be a door do not (SPEC v57 rule 55)', () => {
+    const bodies = (change: Partial<Opening>) => {
+      const doc = addOpening(room(), 'door', 'n', 2)
+      Object.assign(doc.openings.door, DOOR_SPECS.swing, change)
+      put(doc, 'wardrobe', 'wardrobe', { x: 2, z: 2.925 - 0.3 }, { rotationDeg: 180 })
+      return red(doc).bodies
+    }
+    expect(bodies({})).toEqual(['wardrobe'])
+    expect(bodies({ glazing: 'sliding' })).toEqual([])
+    expect(bodies({ height: 1.7 })).toEqual([])
   })
 
   it('reds a wardrobe standing in a doorway passage, tuck pieces too, but not by a window', () => {

@@ -4,6 +4,7 @@
 import { useView } from './view'
 import { useHouse } from './store'
 import { bucket, isHidden, isLocked, KINDS, levelOf, repeatOf, selectableIn, selectionFlag, things, type Flag, type Flagged, type VisKind } from './lockFlags'
+import { isGlassDoor } from '../features/openings/limit'
 import { storeyName } from './levels'
 import type { FreeShape, HouseDoc, Id, Opening, Selection } from './types'
 import { setSelectableFilter, useUI } from './ui'
@@ -98,10 +99,10 @@ export interface Listed {
 }
 
 /** What a stored object is called in the list: a window or a door, a solid or a cut, else its kind. */
-function nameOf(kind: VisKind, thing: Flagged): string {
+function nameOf(doc: HouseDoc, kind: VisKind, thing: Flagged): string {
   if (kind === 'opening') {
     const fill = (thing as Opening).fill
-    return fill === 'glass' ? 'Window' : fill === 'none' ? 'Opening' : 'Door'
+    return fill === 'glass' && !isGlassDoor(doc, thing as Opening) ? 'Window' : fill === 'none' ? 'Opening' : 'Door'
   }
   if (kind === 'shape') return (thing as FreeShape).mode === 'solid' ? 'Solid' : 'Cut'
   return { wall: 'Wall', floor: 'Floor', void: 'Hole', roof: 'Roof', column: 'Column', stair: 'Stair', railing: 'Railing', furniture: 'Furniture' }[kind]
@@ -123,7 +124,7 @@ export function listFlagged(doc: HouseDoc): Listed[] {
     found.push({ row: { selection, label, hidden, locked }, level: index < 0 ? Infinity : index, kind })
   }
   KINDS.forEach((kind, order) => {
-    for (const thing of Object.values(things(doc, kind))) add({ kind, id: thing.id }, thing, nameOf(kind, thing), levelOf(doc, kind, thing), order)
+    for (const thing of Object.values(things(doc, kind))) add({ kind, id: thing.id }, thing, nameOf(doc, kind, thing), levelOf(doc, kind, thing), order)
   })
   for (const repeat of Object.values(doc.repeats)) {
     let levelId: Id | undefined

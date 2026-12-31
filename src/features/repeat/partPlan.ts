@@ -3,6 +3,7 @@
 import type { LoneOpening } from '../../core/clipboard'
 import { resolveColor } from '../../core/finishes'
 import { clipShapes, type Clip } from '../../core/group'
+import { leavesOf, swings } from '../../core/openingShape'
 import { stairFootprint } from '../../core/stairs'
 import type { ColorRef, Opening, Vec2, Wall } from '../../core/types'
 import { floorOutline } from '../floors/floorOutline'
@@ -97,19 +98,22 @@ export function clipOutlines(clip: Clip): Outline[] {
   })
 }
 
-/** A door or window alone, in a piece of wall: how far a door swings tells it from a window. */
-export function openingOutlines({ width, fill, leaf }: Pick<LoneOpening, 'width' | 'fill' | 'leaf'>): Outline[] {
+/** A door or window alone, in a piece of wall: how far a door swings tells it from a window; one of glass has its frame's colour (SPEC v57 rule 55). */
+export function openingOutlines(lone: Pick<LoneOpening, 'width' | 'fill' | 'leaf'> & Partial<LoneOpening>): Outline[] {
+  const { width, fill, leaf, frame } = lone
+  const glassDoor = swings({ sill: 0, height: 0, ...lone })
   const [half, deep, beside] = [width / 2, 0.1, 0.5]
   const box = (from: number, to: number): Vec2[] => [{ x: from, z: -deep }, { x: to, z: -deep }, { x: to, z: deep }, { x: from, z: deep }]
   const wall = resolveColor('chalk')
-  const swings = fill === 'door' ? [{ hinge: -half, reach: width }] : fill === 'doubleDoor' ? [{ hinge: -half, reach: half }, { hinge: half, reach: -half }] : []
+  const leaves = fill === 'door' ? 1 : fill === 'doubleDoor' ? 2 : glassDoor ? leavesOf(width) : 0
+  const swinging = leaves === 1 ? [{ hinge: -half, reach: width }] : leaves === 2 ? [{ hinge: -half, reach: half }, { hinge: half, reach: -half }] : []
   return [
     { points: box(-half - beside, -half), fill: wall },
     { points: box(half, half + beside), fill: wall },
     { points: box(-half, half), fill: openingFill({ fill, leaf }) },
-    ...swings.map(({ hinge, reach }) => ({
+    ...swinging.map(({ hinge, reach }) => ({
       points: [{ x: hinge, z: 0 }, ...around({ x: hinge, z: deep }, Math.abs(reach), Math.PI / 2, reach > 0 ? 0 : Math.PI, 8)],
-      fill: colour(leaf),
+      fill: colour(glassDoor && frame ? frame : leaf),
       open: true,
     })),
   ]

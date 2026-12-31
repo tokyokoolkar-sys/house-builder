@@ -203,7 +203,7 @@ import { fittedLot } from './minLot'
 type Fields = Record<string, unknown>
 
 /** The newest file this build reads, and the one it writes. */
-const SAVE_VERSION = 36
+const SAVE_VERSION = 37
 
 function fail(path: string, expected: string): never {
   throw new Error(`${path} must be ${expected}`)
@@ -276,6 +276,8 @@ function standing(value: unknown, path: string, max = PLATFORM_HEIGHT_MAX): numb
 const OPENING_DEPTHS = ['left', 'middle', 'right'] as const
 // v25 (save v20, SPEC V5): an opening's glazing, when it is set.
 const GLAZINGS = ['fixed', 'sliding'] as const
+// v57 (save v37, SPEC v57 rule 49): or hinged.
+const GLAZINGS_V37 = [...GLAZINGS, 'hinged'] as const
 const STAIR_KINDS = ['straight', 'l', 'u', 'spiral'] as const
 // v36 (save v22): a pattern's fit, what it does at openings, and a perforated panel's holes.
 const PATTERN_FITS = ['fixed', 'stretch', 'count'] as const
@@ -1633,8 +1635,8 @@ function readDocFields(doc: Fields): HouseDoc {
       leaf: version >= 5 ? finish(f.leaf, TRIM_FINISH_KINDS, `${path}.leaf`) : DEFAULT_FINISH.leaf(),
       ...(version >= 8 ? defined({ depth: optional(f.depth, (v) => oneOf(v, OPENING_DEPTHS, `${path}.depth`)) }) : {}),
       ...(version >= 16 ? defined({ glass: glassOf(f.glass, `${path}.glass`, version) }) : {}),
-      // v25 (save v20, SPEC V5): fixed or sliding glass; read from v20 only.
-      ...(version >= 20 ? defined({ glazing: optional(f.glazing, (v) => oneOf(v, GLAZINGS, `${path}.glazing`)) }) : {}),
+      // v25 (save v20, SPEC V5): fixed or sliding glass; read from v20 only. v57: hinged from v37 only.
+      ...(version >= 20 ? defined({ glazing: optional(f.glazing, (v) => oneOf(v, version >= 37 ? GLAZINGS_V37 : GLAZINGS, `${path}.glazing`)) }) : {}),
       // v34 (save v21, SPEC v34 rule 2): the glass unit; read from v21 only.
       ...(version >= 21 ? defined({ unit: glassUnitOf(f.unit, `${path}.unit`) }) : {}),
       ...shownFlags(f, path, version),
@@ -1656,7 +1658,7 @@ function readDocFields(doc: Fields): HouseDoc {
     // v47 (save v29): hex tiling; v48 (save v30): followers; v49 (save v31): roofs and floors that follow a room;
     // v50 (save v32): shapes the knife made on a drawn floor or a roof; v52 (save v33): plants' shapes and seeds, hedges.
     // v53 (save v34): the four kinds of street; v55 (save v35): stairs of any number of landings, and finished styles; v56
-    // (save v36): the edges of single slabs and the rims of single holes.
+    // (save v36): the edges of single slabs and the rims of single holes; v57 (save v37): glass doors that swing.
     version: SAVE_VERSION,
     levels: docLevels,
     site: savedSite,

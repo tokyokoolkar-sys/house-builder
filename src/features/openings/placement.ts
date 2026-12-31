@@ -15,7 +15,7 @@ import { FREE_STEP, snapsOff } from '../../core/noSnap'
 import type { HouseDoc, Id, Opening, OpeningFill, OpeningSpec, Vec2, Wall } from '../../core/types'
 import { openingShape } from '../../core/openingShape'
 import { wallClosestAlong, wallLength } from '../walls'
-import { shownMetres } from './limit'
+import { isGlassDoor, tooTall } from './limit'
 import { placeProblem, topLimitOf } from './stand'
 
 /** Float noise allowed at the edges, so a size or span that lands exactly on a limit counts as inside. */
@@ -34,6 +34,9 @@ export const FILL_LABELS: Record<OpeningFill, string> = {
   doubleDoor: 'Double door',
   glass: 'Window',
 }
+
+/** v57: the same of one opening where it stands: glass that swings is a door (SPEC v57 rules 48 and 50). */
+export const labelOf = (doc: HouseDoc, opening: Opening): string => (isGlassDoor(doc, opening) ? 'Glass door' : FILL_LABELS[opening.fill])
 
 /** Metres along a wall on the snap step; v56 (SPEC v56 rule 11): to the centimetre with Alt held. Kept to the nanometre. */
 export function snapAlong(along: number): number {
@@ -89,9 +92,12 @@ export function sizeProblem(spec: OpeningSpec, topLimit: number, keptTop = 0): s
     }
   }
   if (sill < -EPSILON) return "Can't go below the floor"
-  if (sill + height > Math.max(topLimit, keptTop) + EPSILON) return `Too tall: the top may reach ${shownMetres(topLimit)} m here`
+  if (sill + height > Math.max(topLimit, keptTop) + EPSILON) return tooTall(topLimit)
   return null
 }
+
+/** v57: with its glass and how that opens, where they are not the ones it has: they say whether it is a door (SPEC v57 rule 50). */
+type AskedSpec = OpeningSpec & Pick<Opening, 'glass' | 'glazing'>
 
 /**
  * The one rule for placing, resizing, dragging and card edits: the toast text
@@ -102,7 +108,7 @@ export function sizeProblem(spec: OpeningSpec, topLimit: number, keptTop = 0): s
 export function specProblem(
   doc: HouseDoc,
   wallId: Id,
-  spec: OpeningSpec,
+  spec: AskedSpec,
   offset: number,
   ignoreId?: Id,
   /** a top that may stand even above the limit: an opening already past it may be edited without rising */
@@ -116,7 +122,7 @@ export function specProblem(
 }
 
 /** The opening a placement, drag or edit asks for: the one being changed (its look kept) with this spec and place. */
-export function askedOpening(doc: HouseDoc, wallId: Id, spec: OpeningSpec, offset: number, ignoreId?: Id): Opening {
+export function askedOpening(doc: HouseDoc, wallId: Id, spec: AskedSpec, offset: number, ignoreId?: Id): Opening {
   const own = ignoreId ? doc.openings[ignoreId] : undefined
   const base = own ?? { id: '', flip: false, frame: { kind: 'painted', color: '#ffffff' }, leaf: { kind: 'wood', color: '#b98a5e' } }
   return { ...base, ...spec, id: own?.id ?? '', wallId, offset } as Opening

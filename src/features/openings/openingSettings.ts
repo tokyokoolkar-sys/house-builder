@@ -110,9 +110,11 @@ function put(part: OpeningPart): void {
   // First, so that whoever hears of the tool's new spec finds whose it is.
   useOpeningSettings.setState({ hand: { part, spec } })
   rememberUnit(unit ?? FIRST_UNIT)
-  // Of Door's glass what slides is the picture's to say. Glass blocks never slide, so a Sliding door of them is in clear glass (SPEC v57 rule 45).
-  const blocks = look === 'door:glass' && glass?.pattern === 'blocks'
-  holdGlass(blocks ? null : (glass ?? null), blocks ? null : ((look === 'door:glass' ? sliding(glass) : glazing) ?? null))
+  // How Door's glass opens is the picture's to say. Glass blocks neither slide nor swing, so a door of them is in clear glass (SPEC v57
+  // rules 45 and 49).
+  const glassDoor = look === 'door:glass' || look === 'door:swing'
+  const own = glassDoor && glass?.pattern === 'blocks' ? undefined : glass
+  holdGlass(own ?? null, (look === 'door:swing' ? 'hinged' : look === 'door:glass' ? sliding(own) : glazing) ?? null)
   useUI.setState({ openingSpec: spec, openingPreset: presetOfLook(look), openingDepth: undefined })
 }
 
@@ -158,6 +160,8 @@ const same = (a: unknown, b: unknown) => a === b || JSON.stringify(a) === JSON.s
 /** What a field says of the next one: a frame that is only its style's own says nothing, nor does Thin that is no field at all. */
 function usedOf(opening: Opening, field: keyof UsedLast): UsedLast {
   if (field === 'frame' && same(opening.frame, DEFAULT_FINISH.frame(opening.style))) return { frame: undefined }
+  // What swings does so by its picture (SPEC v57 rule 49): kept, it would come with the next window.
+  if (field === 'glazing' && opening.glazing === 'hinged') return {}
   if (field === 'unit') return { unit: opening.unit ?? { kind: 'thin' } }
   return { [field]: opening[field] }
 }

@@ -19,7 +19,7 @@ import { paneCount, paneOpacity } from '../glass/glassUnit'
 import { bentOpeningParts, type BentPart } from './bentOpening'
 import { bentGeometry, mergedBentGeometry, mergedGeometry, partGeometry, partPosition } from './bentGeometry'
 import { METALS } from './handles'
-import { openingSite, type OpeningPart, type PartMaterial } from './openingModel'
+import { openingSite, type OpeningPart, type PartMaterial, type Slides } from './openingModel'
 import { slidesIn } from './openingLook'
 import { drawnParts } from './slidingDoor'
 import { cornerCuts, type CornerCut } from './corner'
@@ -29,7 +29,7 @@ import { isResized, useResizePreview } from './resizeStore'
 import { isDragging, moveProblem, releasePlace } from './drag'
 import { alongRunAt, alongUnderRay, runOf, snapAlongRun, wallAt } from './alongRun'
 import { standingProblems } from './stand'
-import { centreHeight, FILL_LABELS, hiddenByCut } from './placement'
+import { centreHeight, hiddenByCut, labelOf } from './placement'
 import { useOpeningCut, useOpeningClip } from './openingCut'
 import {
   hoverOpeningAt,
@@ -246,7 +246,7 @@ function finishMove(id: Id, pressedOn: HouseDoc | null): void {
   if (moved === null) return
   const { commit } = useHouse.getState()
   // v44 (SPEC v44 E2, E3): along its run, on the wall under its centre, joined at a corner it was snapped onto.
-  commit(`Move ${FILL_LABELS[moved.fill].toLowerCase()}`, (draft) => {
+  commit(`Move ${labelOf(doc, moved).toLowerCase()}`, (draft) => {
     draft.openings[id] = structuredClone(moved)
   })
 }
@@ -267,8 +267,8 @@ interface OpeningMeshProps {
   /** v44 (SPEC v44 D2): the line it is drawn along, its run's, and whether that is straight (one line, any walls) */
   line?: Line
   straight?: boolean
-  /** v57: drawn as a sliding door's panels (slidesIn, from the stored opening) */
-  slides: boolean
+  /** v57: drawn as a sliding door's panels or a glass door's leaves (slidesIn, from the stored opening) */
+  slides: Slides
 }
 
 export function OpeningMesh({ opening: stored, wall, tool, selected, corners, line = wallLine(wall), straight = !arcOf(wall), slides }: OpeningMeshProps) {

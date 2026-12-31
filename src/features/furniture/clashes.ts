@@ -10,6 +10,7 @@ import { isHidden } from '../../core/lockFlags'
 import { stairFootprint } from '../../core/stairs'
 import type { Furniture, HouseDoc, Id, Opening, Vec2, Wall } from '../../core/types'
 import { wallSides } from '../../core/wallFaces'
+import { isGlassDoor } from '../openings/limit'
 import { arcLength, leftNormalAt, pointAt, sampleCount } from '../walls/arc'
 import { isMounted, kindInfo } from './furnitureKinds'
 import { furnitureCorners, furnitureLift } from './furniturePose'
@@ -174,7 +175,7 @@ function buildingOf(doc: HouseDoc, levelId: Id): { solids: Obstacle[]; passages:
   for (const wall of walls) for (const outline of wallOutlines(wall)) solids.push(obstacle('wall', outline))
   for (const opening of Object.values(doc.openings)) {
     const wall = byId.get(opening.wallId)
-    if (!wall || isHidden(doc, 'opening', opening) || !isPassage(opening)) continue
+    if (!wall || isHidden(doc, 'opening', opening) || !(isPassage(opening) || isGlassDoor(doc, opening))) continue
     passages.push(obstacle('passage', doorPassage(wall, opening)))
   }
   for (const column of Object.values(doc.columns)) {

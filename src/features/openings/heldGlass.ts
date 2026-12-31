@@ -5,7 +5,7 @@ import { create } from 'zustand'
 import type { Glass, GlassUnit, Opening, OpeningSpec } from '../../core/types'
 import { useUI } from '../../core/ui'
 
-/** A window's glazing as an opening keeps it: fixed or sliding. */
+/** A window's glazing as an opening keeps it: fixed, sliding or v57 hinged. */
 export type HeldGlazing = NonNullable<Opening['glazing']>
 
 /**

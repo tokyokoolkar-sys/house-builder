@@ -3,7 +3,7 @@
 // reach. Pure, and memoized per document: the walls, levels and openings records are never changed in place.
 import { CARRY_ON_TURN, OPENING_END_MARGIN, SLAB_THICKNESS } from '../../core/constants'
 import { bottomOf, levelBase, levelHeight, wallRisesInto, wallTop } from '../../core/levels'
-import { openingShape } from '../../core/openingShape'
+import { openingShape, swings } from '../../core/openingShape'
 import type { HouseDoc, Id, Level, Opening, OpeningDepth, Vec2, Wall } from '../../core/types'
 import { isPublished } from '../../core/untouched'
 import { wallSides } from '../../core/wallFaces'
@@ -196,7 +196,8 @@ const passesUp = (doc: HouseDoc, wall: Wall) => !wall.toRoof && sameNumber(wallT
 
 /** Whether an opening may cross a joint or a floor line at all (SPEC v44 rule 3b: rectangles only). */
 export const crosses = (opening: Pick<Opening, 'shape'>): boolean => openingShape(opening as Opening) === 'rect'
-const isDoor = (opening: Pick<Opening, 'fill'>) => opening.fill === 'door' || opening.fill === 'doubleDoor'
+/** v57 (SPEC v57 rule 55): a glass door that swings too, which goes up through a floor no more than any door does. */
+const isDoor = (opening: Opening) => opening.fill === 'door' || opening.fill === 'doubleDoor' || swings(opening)
 
 /**
  * The run of the storey above lying on `below` over `from`..`to`: walls of the next level on the same line, the same

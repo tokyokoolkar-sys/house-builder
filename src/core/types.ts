@@ -260,8 +260,11 @@ export interface Opening extends OpeningSpec {
   flip: boolean
   /** v21 (save v16): the glass in the opening (used only when fill is 'glass'); absent = DEFAULT_GLASS */
   glass?: Glass
-  /** v25 (save v20, SPEC V5): fixed or sliding glass; absent = sliding, except block glass, which is fixed (glassFixed) */
-  glazing?: 'fixed' | 'sliding'
+  /**
+   * v25 (save v20, SPEC V5): fixed or sliding glass; absent = sliding, except block glass, which is fixed (glassFixed). v57 (save v37,
+   * SPEC v57 rules 49 and 50): or hinged, a glass door that swings (swings)
+   */
+  glazing?: 'fixed' | 'sliding' | 'hinged'
   /** v34 (save v21, SPEC v34 rule 2): the glass unit's thickness and layers; absent = Thin, one 1 cm pane as before */
   unit?: GlassUnit
   /** the frame (glass and doors); a bare hole shows none */
@@ -905,7 +908,7 @@ export interface Lot {
 }
 
 export interface HouseDoc {
-  version: 36 // v18: furniture; v19: the lot; v21: glass, the site; v22: room names; v23: the street context; v24: glass blocks, glass floors, hanging walls; v25: fixed glass, stair going; v34: glass thickness; v36: pattern facades, screens; v38: wraps round corners; v39: curved voids; v40: catalog textures; v42 (save v26): railings linked to an edge; v45 (save v27): the street's style; v46 (save v28): Smooth points, Smooth blend, Roundness; v47 (save v29): hex tiling; v48 (save v30): followers; v49 (save v31): roofs and floors that follow a room; v50 (save v32): shapes on floors and roofs; v52 (save v33): plants' shapes and seeds; v53 (save v34): the four kinds of street; v55 (save v35): landings and styles of stairs and railings; v56 (save v36): the edges of single slabs and the rims of single holes
+  version: 37 // v18: furniture; v19: the lot; v21: glass, the site; v22: room names; v23: the street context; v24: glass blocks, glass floors, hanging walls; v25: fixed glass, stair going; v34: glass thickness; v36: pattern facades, screens; v38: wraps round corners; v39: curved voids; v40: catalog textures; v42 (save v26): railings linked to an edge; v45 (save v27): the street's style; v46 (save v28): Smooth points, Smooth blend, Roundness; v47 (save v29): hex tiling; v48 (save v30): followers; v49 (save v31): roofs and floors that follow a room; v50 (save v32): shapes on floors and roofs; v52 (save v33): plants' shapes and seeds; v53 (save v34): the four kinds of street; v55 (save v35): landings and styles of stairs and railings; v56 (save v36): the edges of single slabs and the rims of single holes; v57 (save v37): glass doors that swing
   /** ground first; never empty, and levels[0].id is GROUND_LEVEL_ID */
   levels: Level[]
   walls: Record<Id, Wall>

@@ -44,7 +44,7 @@ function anySpec(seed: number): Seen {
   const shape = one([undefined, ...OPENING_SHAPES])
   if (shape) spec.shape = shape
   if (shape === 'arch' && next() < 0.5) spec.rise = size(0, 5)
-  if (next() < 0.4) spec.glazing = one(['fixed', 'sliding'])
+  if (next() < 0.4) spec.glazing = one(['fixed', 'sliding', 'hinged'])
   if (next() < 0.4) spec.glass = { pattern: one(GLASS_PATTERNS), size: 0.1, tint: 'clear', roughness: 0 }
   return spec
 }
@@ -183,7 +183,7 @@ describe('v57 (SPEC v57 rule 39): glass that slides is a sliding door, and the r
 
 describe('the pictures', () => {
   it('stand under "New ..." with their own sort alone, and under "Change this ..." with their own sort first', () => {
-    expect(picturesOf('window').map(({ look }) => look)).toEqual(LOOKS.slice(5))
+    expect(picturesOf('window').map(({ look }) => look)).toEqual(LOOKS.slice(6))
     expect([...new Set(picturesFor('door').map(({ group }) => group))]).toEqual(['Doors', 'Windows'])
     expect([...new Set(picturesFor('window').map(({ group }) => group))]).toEqual(['Windows', 'Doors'])
   })

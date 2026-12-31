@@ -41,7 +41,7 @@ const raw = (): Raw & Record<'floors' | 'voids' | 'stairs' | 'rooms' | 'shapes',
 
 describe('save v36', () => {
   it('a new house is v36, and every paint reads back as written', () => {
-    expect(emptyDoc().version).toBe(36)
+    expect(emptyDoc().version).toBe(37)
     expect(read(raw())).toEqual(house())
   })
 

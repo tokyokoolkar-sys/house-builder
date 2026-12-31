@@ -61,6 +61,8 @@ export interface OpeningPart {
    * unit's spacer (SPEC v34 rule 5). Missing, the box is solid.
    */
   ring?: number
+  /** v57: it lies on parts of its own material (the strip where two leaves meet): seen through, as in a ghost, the two would show as one darker strip */
+  over?: true
   /**
    * v35 (SPEC v35 rule 4): on every glass part, the unit it is a pane of (unitData.ts). Its key is the unit's place in
    * the opening (its centre across the wall); the site puts the opening's id in front (ownedUnit). The part's local +Z
@@ -68,6 +70,12 @@ export interface OpeningPart {
    */
   unit?: GlassUnitData
 }
+
+/**
+ * v57: how glass from the floor is drawn, as it is handed down to all that draws an opening (openingLook.ts, slidesIn): true for a sliding
+ * door's panels, 'swings' for a glass door's leaves, false for everything that is drawn by its filling alone.
+ */
+export type Slides = boolean | 'swings'
 
 /** Width of the frame members (jambs, head, sill rail). */
 export const FRAME_WIDTH = 0.05
@@ -80,14 +88,14 @@ const FRAME_PROUD = 0.02
 /** A recessed frame's inner edge lies this far inside its face. */
 const RECESS_IN = RECESSED_FRAME_DEPTH - FRAME_PROUD
 /** Gap between a leaf and the frame or floor, so the leaf never touches them. */
-const LEAF_GAP = 0.005
-const LEAF_THICKNESS = 0.04
+export const LEAF_GAP = 0.005
+export const LEAF_THICKNESS = 0.04
 /** A leaf's centre sits this far inside the face it hangs on, so it stays inside the frame. */
 const LEAF_FROM_FACE = LEAF_THICKNESS / 2 + 0.01
 /** v57 (SPEC v57 rule 43): a lever's axis stands this high above the sill, at most 1 m */
-const handleHeight = (h: number) => Math.min(1, 0.6 * h)
+export const handleHeight = (h: number) => Math.min(1, 0.6 * h)
 /** v57: a lever's size is the leaf's, up to this: 0.4 m wide and 0.8 m high */
-const leverSize = (leafWidth: number, leafHeight: number) => Math.min(1, leafWidth / 0.4, leafHeight / 0.8)
+export const leverSize = (leafWidth: number, leafHeight: number) => Math.min(1, leafWidth / 0.4, leafHeight / 0.8)
 /** v57: a lever's axis is this far in from the leaf's free edge */
 const LEVER_INSET = 0.065
 /** v57: a double door's levers sit this far from the centre line */
@@ -275,7 +283,7 @@ export const barDepthFor = (drawn: DrawnUnit) => Math.max(MULLION_DEPTH, drawn.d
  * v57 (SPEC v57 rule 43): a brass lever on each face of a leaf, the one on `face` first, each standing on its own face with its
  * back on the leaf. Both point to `towards`, the hinges.
  */
-function leversOf(x: number, y: number, leafZ: number, face: 1 | -1, towards: 1 | -1, size: number): OpeningPart[] {
+export function leversOf(x: number, y: number, leafZ: number, face: 1 | -1, towards: 1 | -1, size: number): OpeningPart[] {
   const sides: (1 | -1)[] = [face, face === 1 ? -1 : 1]
   return sides.map((side): OpeningPart => {
     const mesh = leverMesh(towards, side, size)
