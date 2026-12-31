@@ -2865,9 +2865,9 @@ Right when: the user says it looks right from up close and from afar, in white, 
     - **Bounced light** that is being turned on lets them go first, 3 seconds at most, and marks what is in the hand only once its shaders with the probes are made too. A part put away holds nothing up.
     - **A compile that is lost:** one that has finished nothing for 8 seconds, of which only time with the page shown counts, holds up nothing that waits for it: the light comes on, and what is missing is made as it is drawn. If it comes back after all, it changes nothing, and what it was given stays until then.
     - **What could not be made** is asked for again and never counted as made.
-    - Nothing is drawn later than before, and nothing that is drawn looks different.
+    - **What it costs:** on a second opening, when the browser has the shaders on its disk, Bounced light comes on up to about half a second later than without this rule if a part is taken at once. With nothing in the hand nothing waits. Nothing that is drawn looks different.
 
-Right when: on a first visit, with the 40-room house in the New look at 2560 x 1440 and Bounced light on or off, no picture is held up by the shaders of the part in the hand, neither as it waits under the pointer nor as it is placed a moment later; the light comes on no later than before; a second visit is no slower.
+Right when: on a first visit, with the 40-room house in the New look at 2560 x 1440 and Bounced light on or off, no picture is held up by the shaders that this rule names, neither as the part waits under the pointer nor as it is placed a moment later (a roof's shadow has shaders of its own, which are not among them: DECISIONS); the light comes on no later than before on a first visit, nor on a second one with nothing in the hand.
 
 ### Not in part 1
 

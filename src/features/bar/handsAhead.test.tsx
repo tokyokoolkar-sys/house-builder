@@ -33,7 +33,7 @@ import { mountScene, type Rig } from '../walls/testRig'
 import { WallMeshes } from '../walls/WallMeshes'
 import { useBar } from './barStore'
 import { HandsAhead } from './HandsAhead'
-import { nextPiece, PARTS } from './handsParts'
+import { nextPieces, PARTS } from './handsParts'
 import { KINDS, partRecord } from './kinds'
 import type { Piece } from './kinds/record'
 import type { PartId } from './kinds/row'
@@ -153,7 +153,7 @@ it('every part of the row that has pictures makes its own ahead, or has a finish
 /** The whole line, with this in the hand all the time. */
 function line(part: PartId | null, framed: string | null): Piece[] {
   const done = new Set<Piece>()
-  for (let piece = nextPiece(done, part, framed); piece; piece = nextPiece(done, part, framed)) done.add(piece)
+  for (let next = nextPieces(done, part, framed); next.length > 0; next = nextPieces(done, part, framed)) next.forEach((piece) => done.add(piece))
   return [...done]
 }
 
@@ -166,6 +166,18 @@ it('what the part in the hand has goes first, the framed picture of it before th
     if (part === 'railing' || part === 'stair') expect(all[0].look, part).toBe(framed)
     expect(all.slice(own.length), part).toEqual(PARTS.filter((piece) => !own.includes(piece)))
   }
+})
+
+it('all that the framed picture needs is made at once, and everything else one at a time', () => {
+  for (const [part, framed] of [['roof', 'gable'], ['door', 'door:swing']] as const) {
+    const own = partRecord(part)!.ahead!
+    const pictured = own.filter(({ look }) => look === framed)
+    expect(pictured.length, part).toBeGreaterThan(1)
+    expect(nextPieces(new Set(), part, framed), part).toEqual(pictured)
+    expect(nextPieces(new Set(pictured), part, framed), part).toEqual([own.find((piece) => !pictured.includes(piece))])
+  }
+  expect(nextPieces(new Set(), null, null)).toEqual([PARTS[0]])
+  expect(nextPieces(new Set(PARTS), 'roof', 'gable')).toEqual([])
 })
 
 /** Pictures one after the other, 5 ms each. */
