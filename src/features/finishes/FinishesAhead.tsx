@@ -3,12 +3,15 @@
 // sort of finish: with a pattern or without, and of metal or not.
 import { useState } from 'react'
 import { DataTexture, LinearFilter, LinearMipmapLinearFilter, NoColorSpace, RepeatWrapping, SRGBColorSpace, type Material } from 'three'
-import { DEFAULT_FINISH } from '../../core/finishes'
+import { DEFAULT_FINISH, type FinishFamily } from '../../core/finishes'
 import { currentLook } from '../../core/look'
+import type { Finish } from '../../core/types'
 import { heldFloor, heldWall, trimLook } from '../../scene/group/heldLook'
+import { untextured } from '../catalog/catalogRules'
 import { copyNodeSlots } from '../catalog/nodeSlots'
 import { floorMaterial } from '../floors/materials'
-import { surfaceMaterial } from './materials'
+import { surfaceMaterial, type Look } from './materials'
+import { patternFor } from './patterns'
 
 const COLOUR = '#cccccc'
 
@@ -48,13 +51,30 @@ function worn(): { stands: Material[]; waits: Material[] } {
   }
 }
 
-/** v57: the see-through one with a pattern alone, for a part that needs it before all of these are made (roofs/RoofsAhead). */
-export function HeldPattern() {
-  const [material] = useState(() => patterned('wall', { kind: 'brick', color: COLOUR }, { opacity: 0.7, inDepth: true }))
+interface WornProps extends Look {
+  family: FinishFamily
+  finish: Finish<string>
+  /** by what stands in the house; left out, by what waits in the hand */
+  stands?: boolean
+}
+
+/** v57: one finish, for a part that needs it before all of these are made. In its kind alone: a texture has a warming of its own (catalogWarm). */
+export function Worn({ family, finish, stands = false, ...look }: WornProps) {
+  const [material] = useState(() => (look.plain || !patternFor(family, finish.kind) ? surfaceMaterial : patterned)(family, untextured(finish), look))
   return (
-    <mesh material={material}>
+    <mesh material={material} receiveShadow={stands}>
       <boxGeometry />
     </mesh>
+  )
+}
+
+/** v57: the same as a thing wears it in the hand, seen through as `waits` says, and as it wears it once it stands. */
+export function WornBoth({ waits, ...worn }: Omit<WornProps, 'stands'> & { waits: Look }) {
+  return (
+    <>
+      <Worn {...worn} {...waits} />
+      <Worn {...worn} stands />
+    </>
   )
 }
 

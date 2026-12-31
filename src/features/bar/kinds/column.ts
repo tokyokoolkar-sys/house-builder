@@ -2,6 +2,7 @@
 import { columnPart } from '../../../core/finishEdit'
 import type { ColumnSection } from '../../../core/types'
 import { useUI } from '../../../core/ui'
+import { ColumnAhead } from '../../columns/ColumnAhead'
 import { setColumnSection } from '../../columns/columnEdit'
 import { pickColumn } from '../../columns/columnSettings'
 import { ColumnMore } from '../ColumnMore'
@@ -24,6 +25,7 @@ export const column: KindFile = {
     {
       id: 'column',
       places: ['column'],
+      First: ColumnAhead,
       strip: {
         noun: 'column',
         how: 'Click where it goes. It catches the ends and the faces of walls.',

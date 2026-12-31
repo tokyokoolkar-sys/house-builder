@@ -2,7 +2,7 @@
 // material classes when no system is on and the live system's when one is (a system still leaving must not write its
 // "before" over the next one's), a compile ahead left over from an earlier turning on must not start a switch, what a
 // compile draws with is freed only after it, and meshes queued to be made again are never dropped.
-import { BoxGeometry, DirectionalLight, Group, Mesh, MeshBasicMaterial, MeshStandardMaterial, PerspectiveCamera, Scene, type Material } from 'three'
+import { BoxGeometry, DirectionalLight, Group, Mesh, MeshBasicMaterial, MeshStandardMaterial, PerspectiveCamera, Scene, type Material, type RenderTarget } from 'three'
 import { float } from 'three/tsl'
 import type { NodeBuilder } from 'three/webgpu'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -390,6 +390,104 @@ describe('what is in the hand goes before the light that is being turned on (SPE
     system.dispose()
   })
 
+  it('of two that hold it, one that lets go twice lets go for itself alone', async () => {
+    const { system, compiled, picture, finishAll } = hand()
+    system.setEnabled(true)
+    const [one, other] = [system.holdForHand(), system.holdForHand()]
+    one()
+    one()
+    await picture(1)
+    expect(compiled()).toEqual([])
+    other()
+    await picture(1)
+    await finishAll()
+    expect(compiled()).toEqual(['house', 'house'])
+    system.dispose()
+  })
+
+  it('never begins a compile in the task it is asked in, which may be in the middle of a picture', async () => {
+    const { system, compileAsync, finishAll } = hand()
+    system.setEnabled(true)
+    void system.compileShapes(standIns({ a: lit() }), true)
+    for (let i = 0; i < 50; i++) await Promise.resolve()
+    expect(compileAsync).not.toHaveBeenCalled()
+    await rest()
+    expect(compileAsync).toHaveBeenCalledTimes(1)
+    await finishAll()
+    system.dispose()
+  })
+
+  it.each(['with the house', 'by itself'])('what it made with the probes %s is not made again once the light is on', async (how) => {
+    const { system, compiled, picture, finishAll } = hand()
+    system.setEnabled(true)
+    if (how === 'by itself') {
+      await picture(1)
+      await finishAll()
+    }
+    const letGo = system.holdForHand()
+    const asked = system.compileShapes(standIns({ a: lit() }), true)
+    await picture(1)
+    await finishAll()
+    await asked
+    letGo()
+    await picture(1)
+    await picture(1)
+    await finishAll()
+    inside(system).phase = 'on'
+    const before = compiled().length
+    expect(await system.compileShapes(standIns({ a: lit() }))).toBe(true)
+    expect(compiled().slice(before)).toEqual([])
+    const more = system.compileShapes(standIns({ a: lit(), b: lit() }))
+    await rest()
+    await finishAll()
+    expect(await more).toBe(true)
+    expect(compiled().slice(before)).toEqual(['b lit'])
+    system.dispose()
+  })
+
+  it('what fails with the probes is made once more, and then the light waits for it no longer', async () => {
+    const { system, compiled, compileAsync, picture, finishAll } = hand()
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    system.setEnabled(true)
+    const letGo = system.holdForHand()
+    const asked = system.compileShapes(standIns({ a: lit() }), true)
+    await picture(1)
+    await finishAll()
+    await asked
+    letGo()
+    await picture(1)
+    // The house itself is made; the hand's, along with what of the house the probes light, is not, twice.
+    compileAsync.mockImplementationOnce(() => Promise.reject(new Error('no'))).mockImplementationOnce(() => Promise.reject(new Error('no')))
+    for (let i = 0; i < 4 && inside(system).phase === 'warming'; i++) {
+      await picture(1)
+      await finishAll()
+    }
+    expect(compiled()).toEqual(['plain a', 'house', 'house, a lit', 'a lit'])
+    expect(inside(system).phase).toBe('switching')
+    system.dispose()
+  })
+
+  it('the light turned off and on again in one task while it is made: what did not run does not count as made', async () => {
+    const { system, compiled, picture, finishAll } = hand()
+    system.setEnabled(true)
+    const letGo = system.holdForHand()
+    const asked = system.compileShapes(standIns({ a: lit() }), true)
+    await rest()
+    system.setEnabled(false)
+    system.setEnabled(true)
+    await finishAll()
+    expect(await asked).toBe(false)
+    const again = system.compileShapes(standIns({ a: lit() }), true)
+    await rest()
+    await finishAll()
+    expect(await again).toBe(true)
+    letGo()
+    await picture(1)
+    await finishAll()
+    expect(compiled()).toEqual(['plain a', 'plain a', 'house', 'house, a lit'])
+    system.dispose()
+  })
+
   it('the switch waits too, where the part was taken while the house was made', async () => {
     const { system, compiled, picture, finishAll } = hand()
     system.setEnabled(true)
@@ -515,16 +613,17 @@ describe('what is in the hand goes before the light that is being turned on (SPE
       }
     }
     expect(inside(system).phase).toBe('switching')
-    // Turned off while it is still away: what it was given stays, and it turns nothing on as it comes.
-    const freed = vi.spyOn(given, 'dispose')
+    // Turned off while it is still away: what it was given stays, what it draws into and the light's maps too, and it turns nothing on as it comes.
+    const freed = [given, system.maps, (system as unknown as { compileTarget: RenderTarget }).compileTarget].map((one) => vi.spyOn(one as { dispose(): void }, 'dispose'))
+    const times = () => freed.map((dispose) => dispose.mock.calls.length)
     system.setEnabled(false)
     system.dispose()
     await pass(100)
     expect(inside(system).phase).toBe('off')
-    expect(freed).not.toHaveBeenCalled()
+    expect(times()).toEqual([0, 0, 0])
     late()
     await pass(1)
-    expect(freed).toHaveBeenCalledTimes(1)
+    expect(times()).toEqual([1, 1, 1])
     expect(inside(system).phase).toBe('off')
   })
 })

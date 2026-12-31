@@ -117,3 +117,17 @@ it('one that comes back late leaves the page its target, the next its turn, and 
   expect(next.state).toBe('made')
   expect(wrapped()).toBe(false)
 })
+
+it('tells whether it ran: not for whoever is gone once its turn comes', async () => {
+  const { renderer, compiles, start } = stub()
+  const run = (wanted: boolean) => compileThrough(renderer, new Scene(), new RenderTarget(1, 1), new Group(), new PerspectiveCamera(), new Scene(), [], () => wanted)
+  start()
+  const [gone, here] = [run(false), run(true)]
+  await pass(0)
+  compiles[0].end()
+  await pass(0)
+  expect(await gone).toBe(false)
+  expect(compiles).toHaveLength(2)
+  compiles[1].end()
+  expect(await here).toBe(true)
+})

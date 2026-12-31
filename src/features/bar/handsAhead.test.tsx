@@ -1,7 +1,7 @@
 // v57: whatever a picture of the row leaves in the house, and what it has in the hand, is drawn with shaders that were made ahead.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Mesh, RepeatWrapping, type LineSegments, type Object3D, type Texture } from 'three'
-import { act, Suspense, type ReactNode } from 'react'
+import { act, Suspense, type FC, type ReactNode } from 'react'
 import { emptyDoc } from '../../core/doc'
 import { DEFAULT_FINISH } from '../../core/finishes'
 import { useLookStore } from '../../core/look'
@@ -33,10 +33,10 @@ import { mountScene, type Rig } from '../walls/testRig'
 import { WallMeshes } from '../walls/WallMeshes'
 import { useBar } from './barStore'
 import { HandsAhead } from './HandsAhead'
-import { nextPieces, PARTS } from './handsParts'
+import { nextStep, PARTS } from './handsParts'
 import { KINDS, partRecord } from './kinds'
-import type { Piece } from './kinds/record'
 import type { PartId } from './kinds/row'
+import { pickNew } from './looks'
 import { DOOR_SPECS, FLOOR_FINISH_PICTURES, ROOF_PICTURES, WINDOW_SPECS } from './partPictures'
 import { STAIR_PICTURES } from './pictures'
 
@@ -151,34 +151,37 @@ it('every part of the row that has pictures makes its own ahead, or has a finish
 })
 
 /** The whole line, with this in the hand all the time. */
-function line(part: PartId | null, framed: string | null): Piece[] {
-  const done = new Set<Piece>()
-  for (let next = nextPieces(done, part, framed); next.length > 0; next = nextPieces(done, part, framed)) next.forEach((piece) => done.add(piece))
-  return [...done]
+function line(part: PartId | null, framed: string | null): { name: string; held: boolean; first: boolean }[] {
+  const steps: ReturnType<typeof line> = []
+  const done = new Set<string>()
+  for (let next = nextStep(done, part, framed); next; next = nextStep(done, part, framed)) {
+    steps.push(next)
+    done.add(next.name)
+  }
+  return steps
 }
+const nameOf = (Piece: FC) => String(PARTS.indexOf(Piece))
+const ALL = PARTS.map(nameOf)
 
-it('what the part in the hand has goes first, the framed picture of it before the others, and nothing is left out', () => {
-  expect(line(null, null)).toEqual(PARTS)
-  for (const [part, framed] of [['railing', 'glass'], ['stair', 'steelWood'], ['roof', 'gable'], ['wall', 'wall']] as const) {
-    const own = partRecord(part)?.ahead ?? []
-    const all = line(part, framed)
-    expect(new Set(all.slice(0, own.length)), part).toEqual(new Set(own))
-    if (part === 'railing' || part === 'stair') expect(all[0].look, part).toBe(framed)
-    expect(all.slice(own.length), part).toEqual(PARTS.filter((piece) => !own.includes(piece)))
+it('what the part in the hand has goes first, all of the framed picture of it before the others, and nothing is left out', () => {
+  expect(line(null, null)).toMatchObject(ALL.map((name) => ({ name, held: false, first: false })))
+  for (const [part, framed] of [['railing', 'glass'], ['stair', 'steelWood'], ['roof', 'gable'], ['roof', 'cone'], ['wall', 'wall'], ['room', null], ['measure', null]] as const) {
+    const own = (partRecord(part)?.ahead ?? []).map(nameOf)
+    const [first, ...rest] = line(part, framed)
+    expect(first, part).toMatchObject({ name: `${part}:${framed}`, held: true, first: true })
+    expect(rest.slice(0, own.length), part).toMatchObject(own.map((name) => ({ name, held: true, first: false })))
+    expect(rest.slice(own.length), part).toMatchObject(ALL.filter((name) => !own.includes(name)).map((name) => ({ name, held: false, first: false })))
   }
 })
 
-it('all that the framed picture needs is made at once, and everything else one at a time', () => {
-  for (const [part, framed] of [['roof', 'gable'], ['door', 'door:swing']] as const) {
-    const own = partRecord(part)!.ahead!
-    const pictured = own.filter(({ look }) => look === framed)
-    expect(pictured.length, part).toBeGreaterThan(1)
-    expect(nextPieces(new Set(), part, framed), part).toEqual(pictured)
-    expect(nextPieces(new Set(pictured), part, framed), part).toEqual([own.find((piece) => !pictured.includes(piece))])
-  }
-  expect(nextPieces(new Set(), null, null)).toEqual([PARTS[0]])
-  expect(nextPieces(new Set(PARTS), 'roof', 'gable')).toEqual([])
+it('every picture has a first turn of its own, and none has it twice', () => {
+  const [glass, bars] = ['glass', 'plain-bars'].map((look) => nextStep(new Set(), 'railing', look)!.name)
+  expect(nextStep(new Set([glass]), 'railing', 'plain-bars')).toMatchObject({ name: bars, first: true })
+  expect(nextStep(new Set([glass, bars]), 'railing', 'glass')).toMatchObject({ first: false })
+  expect(nextStep(new Set([glass, ...ALL]), 'railing', 'glass')).toBeNull()
 })
+
+const firstOf = (part: PartId, look: string) => nextStep(new Set(), part, look)!.drawn
 
 /** Pictures one after the other, 5 ms each. */
 function clock() {
@@ -203,8 +206,7 @@ it('a part taken while others are made goes first and does not wait for a still 
   const made: string[] = []
   setAheadCompiler({ compileShapes: async (group) => void made.push(...sortsIn(group)) })
   try {
-    const Glass = partRecord('railing')!.ahead!.find(({ look }) => look === 'glass')!
-    const glass = standInsFor(await shown(<Glass />)).map((one) => one.userData.shapeKey as string)
+    const glass = standInsFor(await shown(firstOf('railing', 'glass'))).map((one) => one.userData.shapeKey as string)
     await rig?.unmount()
     rig = await mountScene(<HandsAhead />)
     for (let i = 0; i < 70; i++) await rig.frame()
@@ -232,8 +234,8 @@ it('a part taken while others are made goes first and does not wait for a still 
 }, 30_000)
 
 describe('the framed picture goes before Bounced light (SPEC v57 rule 56)', () => {
-  /** The page once it draws, with a maker of shaders that waits for the test, and the railing in the hand. */
-  async function taken(look: 'glass' | 'plain-bars') {
+  /** The page once it draws, with a maker of shaders that waits for the test, and the railing or a stair in the hand. */
+  async function taken(look: 'glass' | 'plain-bars', part: 'railing' | 'stair' = 'railing') {
     const { pictures } = clock()
     const asked: { sorts: string[]; inHand: boolean; end: (made: boolean) => void; fail: () => void }[] = []
     let holds = 0
@@ -241,8 +243,9 @@ describe('the framed picture goes before Bounced light (SPEC v57 rule 56)', () =
       compileShapes: (group, inHand = false) => new Promise((resolve, reject) => void asked.push({ sorts: sortsIn(group), inHand, end: resolve, fail: () => reject(new Error('no')) })),
       holdForHand: () => (holds++, () => void holds--),
     })
-    useRailingSettings.setState({ look })
-    useBar.setState({ part: 'railing' })
+    if (part === 'railing') useRailingSettings.setState({ look })
+    else pickNew(part, look)
+    useBar.setState({ part })
     rig = await mountScene(<HandsAhead />)
     for (let i = 0; i < 70; i++) await rig.frame()
     await pictures(10)
@@ -271,9 +274,38 @@ describe('the framed picture goes before Bounced light (SPEC v57 rule 56)', () =
     expect(holds()).toBe(0)
     // The next in line goes on, for the light to be on.
     expect(asked).toHaveLength(count + 1)
-    const Glass = partRecord('railing')!.ahead!.find((piece) => piece.look === 'glass')!
     await rig?.unmount()
-    expect(sorts.sort()).toEqual(sortsIn({ children: standInsFor(await shown(<Glass />)) } as unknown as Object3D).sort())
+    expect(sorts.sort()).toEqual(sortsIn({ children: standInsFor(await shown(firstOf('railing', 'glass'))) } as unknown as Object3D).sort())
+  })
+
+  it('no compile has more than eight of them, and once the part is put away no more are asked for', async () => {
+    const all = standInsFor(await shown(firstOf('stair', 'glass'))).length
+    await rig?.unmount()
+    expect(all).toBeGreaterThan(16)
+    const { pictures, asked } = await taken('glass', 'stair')
+    asked[0].end(true)
+    await pictures(10)
+    expect(asked.map(({ sorts }) => sorts.length)).toEqual([8, 8])
+    await act(async () => useBar.setState({ part: null }))
+    asked[1].end(true)
+    await pictures(10)
+    expect(asked.filter(({ inHand }) => inHand)).toHaveLength(2)
+  })
+
+  it('a few that fail do not keep the rest from being made; they are asked for once more after them, and then no more', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const { pictures, asked, holds } = await taken('glass', 'stair')
+    let count = 0
+    for (; asked[count]?.inHand; count++) {
+      if (asked[count].sorts[0] === asked[0].sorts[0]) asked[count].fail()
+      else asked[count].end(true)
+      await pictures(10)
+    }
+    const groups = asked.slice(0, count).map(({ sorts }) => sorts)
+    expect(count).toBeGreaterThan(3)
+    expect(groups.at(-1)).toEqual(groups[0])
+    expect(new Set(groups.slice(0, -1).flat()).size).toBe(groups.slice(0, -1).flat().length)
+    expect(holds()).toBe(0)
   })
 
   it('begins as soon as the house is drawn for a part that is in the hand by then, and for nothing else', async () => {
@@ -307,13 +339,12 @@ describe('the framed picture goes before Bounced light (SPEC v57 rule 56)', () =
     const { pictures, asked, holds } = await taken('plain-bars')
     useRailingSettings.setState({ look: 'glass' })
     await pictures(10)
-    const Glass = partRecord('railing')!.ahead!.find((piece) => piece.look === 'glass')!
     asked[0].end(true)
     await pictures(10)
     const next = asked.at(-1)!
     expect([next.inHand, holds()]).toEqual([true, 1])
     await rig?.unmount()
-    const glass = standInsFor(await shown(<Glass />)).map((one) => one.userData.shapeKey as string)
+    const glass = standInsFor(await shown(firstOf('railing', 'glass'))).map((one) => one.userData.shapeKey as string)
     expect(next.sorts.every((sort) => glass.includes(sort))).toBe(true)
   })
 

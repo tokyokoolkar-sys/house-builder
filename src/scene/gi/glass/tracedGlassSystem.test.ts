@@ -2,10 +2,11 @@
 // hand. Off -> preparing -> switching -> on -> leaving -> off; only clear glass on traced panes is marked; a quick Off then
 // On keeps the marks consistent; a compile overtaken by Off then On does nothing; Bounced light's leave takes today's
 // glass back before the probes' light goes.
-import { BoxGeometry, Group, Mesh, MeshStandardMaterial, Scene, type Material, type Object3D } from 'three'
+import { BoxGeometry, Group, Mesh, MeshStandardMaterial, PerspectiveCamera, RenderTarget, Scene, type Material, type Object3D } from 'three'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { DEFAULT_GLASS } from '../../../core/constants'
 import { glassMaterial } from '../../../features/glass/glassMaterial'
+import { compileThrough, LOST_MS, type CompilingRenderer } from '../compileThrough'
 import { PROBE_MARK } from '../ddgiEnvironment'
 import { DDGISystem } from '../ddgiSystem'
 import { GLASS_MARK, GLASS_REFRESH, glassOutput, glassUniforms, noLayers, type GlassHost, type GlassViews, type TextureLayers } from './contract'
@@ -70,6 +71,7 @@ function stub(hold = false): Stub {
     async compileInto(root) {
       host.compiles.push([...root.children])
       if (hold) await new Promise<void>((resolve) => (host.finishCompile = resolve))
+      return true
     },
   }
   return { host, views, outputs: [], layers: [], attached: [], clock: { now: 0 } }
@@ -104,6 +106,16 @@ async function framesUntil(traced: TracedGlassSystem, phase: string) {
     await settle()
   }
   expect(traced.hook().phase).toBe(phase)
+}
+
+/** Under fake timers: a compile, whoever's, that is given up as lost; what is handed back has it come back after all. */
+async function loseOne(): Promise<() => void> {
+  let comeBack = () => {}
+  const renderer = { compileAsync: () => new Promise<void>((resolve) => (comeBack = resolve)), getRenderTarget: () => null, setRenderTarget() {}, _finishPreCompile() {} } as unknown as CompilingRenderer
+  const run = compileThrough(renderer, new Scene(), new RenderTarget(1, 1), new Group(), new PerspectiveCamera(), new Scene(), [], () => true).then(() => 'made', () => 'lost')
+  await vi.advanceTimersByTimeAsync(LOST_MS)
+  expect(await run).toBe('lost')
+  return comeBack
 }
 
 function house() {
@@ -380,6 +392,65 @@ describe('the traced glass switch', () => {
     traced.setWanted(true)
     expect(s.layers).toHaveLength(2)
     expect(s.attached.at(-1)).toBe(s.layers[1])
+  })
+
+  it('frees nothing that a compile given up as lost was given, until that comes back', async () => {
+    vi.useFakeTimers()
+    const comeBack = await loseOne()
+    vi.useRealTimers()
+
+    const s = stub()
+    const traced = system(s, house().scene)
+    s.host.engaged = true
+    s.views.current = someViews()
+    traced.setWanted(true)
+    await framesUntil(traced, 'on')
+    const copy = (s.host.compiles[0][0] as Mesh).material as Material
+    const freed = vi.spyOn(copy, 'dispose')
+    s.views.current = someViews()
+    traced.frame()
+    traced.dispose()
+    await settle()
+    const gone = () => [freed.mock.calls.length > 0, ...s.outputs.map(({ disposed }) => disposed), s.layers[0].disposed]
+    expect(gone()).toEqual([false, false, false, false])
+    comeBack()
+    await settle()
+    expect(gone()).toEqual([true, true, true, true])
+  })
+
+  it('nor as it makes its own anew, after Bounced light was off for a moment', async () => {
+    const s = stub()
+    const traced = system(s, house().scene)
+    s.host.engaged = true
+    s.views.current = someViews()
+    traced.setWanted(true)
+    await framesUntil(traced, 'on')
+    const freed = vi.spyOn((s.host.compiles[0][0] as Mesh).material as Material, 'dispose')
+    vi.useFakeTimers()
+    const comeBack = await loseOne()
+    vi.useRealTimers()
+    traced.beforeLeave()
+    await framesUntil(traced, 'on')
+    expect(s.host.compiles).toHaveLength(2)
+    expect(freed).not.toHaveBeenCalled()
+    comeBack()
+    await settle()
+    expect(freed).toHaveBeenCalledTimes(1)
+    traced.dispose()
+  })
+
+  it('and its layers neither, FREE_MS after Off', async () => {
+    vi.useFakeTimers()
+    const comeBack = await loseOne()
+    const s = stub()
+    const traced = system(s, house().scene)
+    traced.setWanted(true)
+    traced.setWanted(false)
+    await vi.advanceTimersByTimeAsync(FREE_MS)
+    expect(s.layers[0].disposed).toBe(false)
+    comeBack()
+    await vi.advanceTimersByTimeAsync(1)
+    expect(s.layers[0].disposed).toBe(true)
   })
 
   it("Bounced light's leave: today's glass and no marks in that call; still wanted, it switches again once engaged", async () => {

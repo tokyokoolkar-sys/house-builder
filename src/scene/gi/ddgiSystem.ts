@@ -1360,6 +1360,8 @@ export class DDGISystem implements GlassHost {
   private shapeKeys = new Set<string>()
   /** v57: what is in the hand as the probes will light it, to be made before the switch marks it */
   private handLater: Mesh[] = []
+  /** v57: those of them that failed once: each waits for one more turn, and no more (makeLater) */
+  private readonly askedAgain = new WeakSet<Mesh>()
   /** v57: how many hold the light's turning on back for what is in the hand (holdForHand) */
   private handHolds = 0
   /** v57: whether this turning on's compile ahead has ended, however it did (`compiled` says that it went well) */
@@ -1515,14 +1517,14 @@ export class DDGISystem implements GlassHost {
   /**
    * GlassHost: one compile of `root` through `proxy` as the compile ahead does it (the scene's environment, fog and
    * lights in three's order, the effects' target, a camera framing the house). Nothing without a camera or three's
-   * compile. Run it inside runCompile.
+   * compile. Run it inside runCompile. Tells whether it ran.
    */
-  async compileInto(root: Object3D, proxy: Scene): Promise<void> {
+  async compileInto(root: Object3D, proxy: Scene): Promise<boolean> {
     const camera = this.sources.camera()
     const renderer = this.renderer as unknown as Partial<CompilingRenderer>
-    if (!camera || typeof renderer.compileAsync !== 'function' || this.disposed) return
+    if (!camera || typeof renderer.compileAsync !== 'function' || this.disposed) return false
     this.compileTarget ??= compileTarget()
-    await compileThrough(renderer as CompilingRenderer, this.scene, this.compileTarget, root, framingCamera(camera, this.sources.content()), proxy, sceneLights(this.renderer, this.scene), () => this.enabled && !this.disposed)
+    return compileThrough(renderer as CompilingRenderer, this.scene, this.compileTarget, root, framingCamera(camera, this.sources.content()), proxy, sceneLights(this.renderer, this.scene), () => this.enabled && !this.disposed)
   }
 
   /**
@@ -1596,33 +1598,41 @@ export class DDGISystem implements GlassHost {
         if (before) add(now, mesh.clone(false) as Mesh, `plain ${key}`, ownCopy)
         add(before ? this.handLater : now, mesh, key, (material) => (lit(material) ? probeMarkedCopy(material, this.volume.uuid) : ownCopy(material)))
       }
-      await this.compileSorts(now)
-      made = this.enabled && !this.disposed
+      made = await this.compileSorts(now)
     })
     return made
   }
 
-  private async compileSorts(meshes: readonly Mesh[]): Promise<void> {
-    if (meshes.length === 0) return
+  /** Whether they are made and still here. */
+  private async compileSorts(meshes: readonly Mesh[]): Promise<boolean> {
+    if (meshes.length === 0) return true
+    const turn = this.compileGeneration
     const group = new Group()
     group.matrixWorldAutoUpdate = false
     group.children.push(...meshes)
     this.proxies ??= { v28: new Scene(), probes: new Scene() }
     this.proxies.shapes ??= new Scene()
-    await this.compileInto(group, this.proxies.shapes)
-    this.keep(meshes)
+    // Turned off meanwhile, and maybe on again: they went with the other copies (releaseCopies).
+    if (!(await this.compileInto(group, this.proxies.shapes)) || turn !== this.compileGeneration) return false
+    for (const mesh of meshes) this.shapeKeys.add(shapeKeyOf(mesh))
+    return true
   }
 
-  /** Turned off or disposed meanwhile: the keys went with the copies (releaseCopies), and stay gone. */
-  private keep(made: readonly Mesh[]) {
-    if (this.enabled && !this.disposed) for (const mesh of made) this.shapeKeys.add(shapeKeyOf(mesh))
-  }
-
-  /** What the hand needs once the switch marks it, for the caller to make. */
-  private takeLater(): Mesh[] {
+  /**
+   * What the hand needs once the switch marks it, made by `make`, which tells whether it did. What fails waits for one more turn, unless
+   * the light has waited for the hand long enough: it is made as it is drawn then.
+   */
+  private async makeLater(make: (later: readonly Mesh[]) => Promise<boolean>): Promise<void> {
+    const turn = this.compileGeneration
     const later = this.handLater
     this.handLater = []
-    return later
+    try {
+      if ((await make(later)) && turn === this.compileGeneration) for (const mesh of later) this.shapeKeys.add(shapeKeyOf(mesh))
+    } catch (error) {
+      if (turn === this.compileGeneration && this.handsTurn()) this.handLater.push(...later.filter((mesh) => !this.askedAgain.has(mesh)))
+      for (const mesh of later) this.askedAgain.add(mesh)
+      throw error
+    }
   }
 
   /** The house, the camera and the input state to follow from now on (a remount hands its own). */
@@ -1879,7 +1889,7 @@ export class DDGISystem implements GlassHost {
     if (this.handGoesFirst() || this.compiling) return
     if (this.handLater.length === 0) return this.startSwitch()
     // Never inside a frame (see advanceSwitch). One that fails is made as it is drawn.
-    void this.runCompile(() => nextTask().then(() => this.compileSorts(this.takeLater()))).catch((error: unknown) => this.fail(error))
+    void this.runCompile(() => nextTask().then(() => this.makeLater((later) => this.compileSorts(later)))).catch((error: unknown) => this.fail(error))
   }
 
   /** Marks every lit material in the scene and lines up the meshes drawn with them (see advanceSwitch). */
@@ -2251,10 +2261,12 @@ export class DDGISystem implements GlassHost {
     // The proxy adds the scene's lights, in the order three drew them, after the copies (which have none).
     await compileThrough(renderer, this.scene, this.compileTarget, v28, view, this.proxies.v28, lights, current)
     if (!current()) return
-    const later = this.takeLater()
-    probes.children.push(...later)
-    await compileThrough(renderer, this.scene, this.compileTarget, probes, view, this.proxies.probes, lights, current)
-    this.keep(later)
+    const target = this.compileTarget
+    const proxy = this.proxies.probes
+    await this.makeLater((later) => {
+      probes.children.push(...later)
+      return compileThrough(renderer, this.scene, target, probes, view, proxy, lights, current)
+    })
   }
 
   /** All the copies: freeing them lets three free what it made for them. */

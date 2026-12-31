@@ -2,6 +2,7 @@
 import { floorSidesPart, floorTopPart } from '../../../core/finishEdit'
 import type { FloorFinishKind } from '../../../core/types'
 import { followerOfSelection } from '../../follow/group'
+import { FloorAhead } from '../../floors/FloorAhead'
 import { setFloorFinish } from '../../floors/floorEdit'
 import { SELECTED_FLOOR_KINDS } from '../../floors/selectedFloorKinds'
 import { FloorMore } from '../FloorMore'
@@ -69,6 +70,7 @@ export const floor: KindFile = {
       places: ['floor', 'void'],
       // A ground on the same tool is Garden's.
       holds: () => gardenLook() === null,
+      First: FloorAhead,
       strip: {
         noun: 'floor',
         how: HOW.room,

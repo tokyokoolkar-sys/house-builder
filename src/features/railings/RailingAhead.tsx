@@ -1,8 +1,11 @@
 // v57: a railing in each look, in the hand and placed, for its shaders to be made before the first one shows (bar/HandsAhead).
 import { use, useMemo, useState } from 'react'
+import { emptyDoc } from '../../core/doc'
+import { DEFAULT_FINISH } from '../../core/finishes'
 import { useLook, type Look } from '../../core/look'
 import { useHouse } from '../../core/store'
-import type { Railing } from '../../core/types'
+import type { Railing, Wall } from '../../core/types'
+import { railingWallsNear } from '../stairStyles/layout'
 import { newRailing } from './railingEdit'
 import { solidOutlines } from './railingBody'
 import type { RailingLook } from './railingLook'
@@ -13,6 +16,9 @@ import { screenPictures, screenSorts } from './screen/screenAhead'
 /** Off the lot, where nothing of the house meets it. */
 const AWAY = 1000
 const NODES = [{ x: AWAY, z: AWAY }, { x: AWAY + 3, z: AWAY }]
+/** It begins at a wall, where it has a plate: a few of a sort are drawn otherwise than many (partMeshes). */
+const WALL: Wall = { id: 'ahead', levelId: 'ground', a: { x: AWAY - 0.05, z: AWAY - 1 }, b: { x: AWAY - 0.05, z: AWAY + 1 }, bulge: 0, finish: { left: DEFAULT_FINISH.wall(), right: DEFAULT_FINISH.wall() } }
+const HOUSE = { ...emptyDoc(), walls: { ahead: WALL } }
 
 /** what its pattern wears, drawn a little at a time, once for each look */
 const drawn = new Map<Look, Promise<void>>()
@@ -34,7 +40,7 @@ export function RailingAhead({ look }: { look: RailingLook }) {
   const [railing] = useState<Railing | null>(() => newRailing('ahead', { levelId: doc.levels[0].id, base: 0 }, NODES, { look, height: useRailingSettings.getState().height }))
   const body = useMemo(() => (railing?.kind === 'solid' ? solidOutlines(doc, railing) : undefined), [doc, railing])
   if (!railing) return null
-  const common = { railing, body, walls: '[]', pickable: false, selecting: false }
+  const common = { railing, body, walls: JSON.stringify(railingWallsNear(HOUSE, railing)), pickable: false, selecting: false }
   return (
     <>
       <RailingView {...common} drawn="ghost" />

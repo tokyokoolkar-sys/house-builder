@@ -74,8 +74,9 @@ export const railing: KindFile = {
     {
       id: 'railing',
       places: ['railing'],
+      First: ({ look }) => (look === null ? null : <RailingAhead look={look as RailingLook} />),
       // Garden's fences with them.
-      ahead: RAILING_LOOKS.map((look) => Object.assign(() => <RailingAhead look={look} />, { look })),
+      ahead: RAILING_LOOKS.map((look) => () => <RailingAhead look={look} />),
       strip: {
         noun: 'railing',
         how: HOW.edge,

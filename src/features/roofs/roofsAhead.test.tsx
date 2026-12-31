@@ -28,7 +28,7 @@ const drawn = async (Piece: FC) => {
 }
 
 describe('the roofs made ahead', () => {
-  const [held, , stands, , , , heldDormer, standsDormer] = ROOFS_AHEAD
+  const [held, stands, , , heldDormer, standsDormer] = ROOFS_AHEAD
 
   // What the tool is set to is the user's: a dormer that no longer fits its roof is not drawn, and has no shaders ahead.
   it.each([

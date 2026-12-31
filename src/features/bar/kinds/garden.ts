@@ -2,6 +2,7 @@
 import { DRAFT_BUTTONS, TURN_BUTTON } from '../../../hud/draftKeys'
 import { useFloorDraft } from '../../floors/floorDraft'
 import { useRailingDraft } from '../../railings/railingDraft'
+import { GardenAhead } from '../../site/GardenAhead'
 import { armGarden, gardenLook, gardenTool, readyGarden, streetInHand, useGarden } from '../../site/gardenHand'
 import { useTakesAway } from '../../site/streetHand'
 import { WiresAhead } from '../../street/WiresAhead'
@@ -42,6 +43,7 @@ export const garden: KindFile = {
       ready: readyGarden,
       tool: gardenTool,
       holds: () => gardenLook() !== null,
+      First: GardenAhead,
       ahead: [WiresAhead],
       strip: {
         noun: 'garden',

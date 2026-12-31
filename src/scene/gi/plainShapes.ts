@@ -17,7 +17,8 @@ export class PlainShapes {
   private readonly renderer: CompilingRenderer
   private readonly scene: Scene
   private readonly camera: () => Camera
-  private readonly keys = new Set<string>()
+  /** by sort: whether it is made, once that is known; one that fails goes, to be asked for again */
+  private readonly made = new Map<string, Promise<boolean>>()
   private readonly proxy = new Scene()
   private readonly target = compileTarget()
   private kept: Mesh[] = []
@@ -42,23 +43,33 @@ export class PlainShapes {
     const group = new Group()
     group.matrixWorldAutoUpdate = false
     const keys: string[] = []
+    const others = new Set<Promise<boolean>>()
     for (const mesh of [...root.children] as Mesh[]) {
       const key = String(mesh.userData.shapeKey)
-      if (this.keys.has(key)) continue
-      this.keys.add(key)
+      if (keys.includes(key)) continue
+      const other = this.made.get(key)
+      if (other) {
+        others.add(other)
+        continue
+      }
       keys.push(key)
       mesh.material = Array.isArray(mesh.material) ? mesh.material.map(ownCopy) : ownCopy(mesh.material)
       group.children.push(mesh)
       this.kept.push(mesh)
     }
-    if (keys.length === 0) return true
+    if (keys.length > 0) {
+      const own = this.compile(group)
+      for (const key of keys) this.made.set(key, own)
+      own.catch(() => keys.forEach((key) => this.made.delete(key)))
+      others.add(own)
+    }
+    return (await Promise.all(others)).every(Boolean)
+  }
+
+  private async compile(group: Group): Promise<boolean> {
     this.busy++
     try {
-      await compileThrough(this.renderer, this.scene, this.target, group, this.camera().clone(), this.proxy, sceneLights(this.renderer, this.scene), () => !this.disposed)
-      return !this.disposed
-    } catch (error) {
-      for (const key of keys) this.keys.delete(key)
-      throw error
+      return (await compileThrough(this.renderer, this.scene, this.target, group, this.camera().clone(), this.proxy, sceneLights(this.renderer, this.scene), () => !this.disposed)) && !this.disposed
     } finally {
       this.busy--
       if (this.disposed) this.release()

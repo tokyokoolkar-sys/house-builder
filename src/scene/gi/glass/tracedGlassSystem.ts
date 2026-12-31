@@ -8,6 +8,7 @@
 import type { Material, Mesh, Object3D } from 'three'
 import { Group, Scene } from 'three'
 import { paneKind } from '../../../features/glass/glassMaterial'
+import { onceNoneIsLost } from '../compileThrough'
 import { PROBE_MARK } from '../ddgiEnvironment'
 import {
   glassOutput,
@@ -308,7 +309,7 @@ export class TracedGlassSystem implements GlassClient {
     this.outputViews = views
     glassOutput.current = output
     for (const material of this.marked) markGlass(material, output.token)
-    old?.dispose()
+    if (old) this.afterCompile(() => old.dispose())
     return output
   }
 
@@ -400,18 +401,24 @@ export class TracedGlassSystem implements GlassClient {
     await this.host.compileInto(root, this.proxy)
   }
 
-  /** The compile's copies freed: three frees what it made for them (the real panes keep the shaders they use). */
+  /**
+   * The compile's copies freed: three frees what it made for them (the real panes keep the shaders they use). Not while a compile that was
+   * given up may still come back and go on with them (SPEC v57 rule 56).
+   */
   private releaseCopies() {
-    if (!this.copies) return
-    for (const mesh of this.copies.meshes) mesh.dispatchEvent({ type: 'dispose' })
-    for (const material of this.copies.materials) material.dispose()
+    const { copies } = this
+    if (!copies) return
     this.copies = null
+    onceNoneIsLost(() => {
+      for (const mesh of copies.meshes) mesh.dispatchEvent({ type: 'dispose' })
+      for (const material of copies.materials) material.dispose()
+    })
   }
 
-  /** Runs once the compile ahead running now has settled (at once if none is). */
+  /** Runs once no compile ahead can use what it was given: the one running now has settled (at once if none is), and none is lost. */
   private afterCompile(callback: () => void) {
-    if (this.compileRun) void this.compileRun.then(callback)
-    else callback()
+    if (this.compileRun) void this.compileRun.then(() => onceNoneIsLost(callback))
+    else onceNoneIsLost(callback)
   }
 
   /**
@@ -542,7 +549,8 @@ export class TracedGlassSystem implements GlassClient {
       if (this.wanted || this.disposed || this.phase !== 'off') return
       this.host.setGlassWanted(false)
       this.options.attach(noLayers)
-      this.layers?.dispose()
+      const { layers } = this
+      this.afterCompile(() => layers?.dispose())
       this.layers = null
       this.proxy = null
     }, FREE_MS)

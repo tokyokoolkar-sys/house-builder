@@ -128,11 +128,11 @@ let running: Promise<void> | null = null
 
 /**
  * One compile of `root` through `proxy` as `scene` is drawn, with `lights` after any found under root. `wanted` is asked once its turn has
- * come: whoever asked for it may be gone by then, and `target` with them.
+ * come: whoever asked for it may be gone by then, and `target` with them. Tells whether it ran.
  */
-export async function compileThrough(renderer: CompilingRenderer, scene: Scene, target: RenderTarget, root: Object3D, view: Camera, proxy: Scene, lights: Light[], wanted: () => boolean): Promise<void> {
+export async function compileThrough(renderer: CompilingRenderer, scene: Scene, target: RenderTarget, root: Object3D, view: Camera, proxy: Scene, lights: Light[], wanted: () => boolean): Promise<boolean> {
   while (running) await running
-  if (!wanted()) return
+  if (!wanted()) return false
   const run = unlessLost((beat) => compile(renderer, scene, target, root, view, proxy, lights, beat))
   const ended = run.then(
     () => undefined,
@@ -141,6 +141,7 @@ export async function compileThrough(renderer: CompilingRenderer, scene: Scene, 
   running = ended
   try {
     await run
+    return true
   } finally {
     if (running === ended) running = null
   }

@@ -155,8 +155,8 @@ export interface GlassHost {
   queueRefresh(meshes: Iterable<Mesh>): void
   /** runs `task` when no other compile ahead (DDGI's own included) is running: two at once share the renderer's state */
   runCompile(task: () => Promise<void>): Promise<void>
-  /** one compile of `root` through `proxy` with the scene's lights, environment and the effects' target (DDGI's compileInto) */
-  compileInto(root: Object3D, proxy: Scene): Promise<void>
+  /** one compile of `root` through `proxy` with the scene's lights, environment and the effects' target (DDGI's compileInto); whether it ran */
+  compileInto(root: Object3D, proxy: Scene): Promise<boolean>
 }
 
 /** The traced system as DDGISystem calls it (P4 implements it; attached with DDGISystem.attachGlass). */
