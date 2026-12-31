@@ -2104,3 +2104,10 @@ What was agreed on 2026-12-27 (v55 round 1, Q5 to Q8 and Q11 to Q13) and on 2026
     - It may reach its wall's top. Sliding becomes a glass wall there, since only its size says what it is; this one is told what it is.
     - Panes are counted in each leaf, so a door made wider keeps one big pane in each. A sliding door's panes across are its panels, so they are no count of bars for this one, and changing from one to the other starts the count anew.
     - A new save format, v37, for the one new word: a browser that still has the old page open says that the house was saved by a newer version, and does not lose the door.
+- **Built 2026-12-31 (93508684).** Settled while building:
+    - Glass blocks set to `'hinged'` stand as Fixed: drawn as a window, a wall to the walker, Fixed lit in More. With several selected, Swinging is grey only where none of them can swing.
+    - Changing the filling away and back keeps `'hinged'`; the settings a new window starts from never remember it.
+    - The strip where two leaves meet is 3 cm wide (2 cm on the thin frame) and 6 mm deep; on the other face the gap is closed 12 mm in, dark.
+    - The bar calls it "Door", as it calls Sliding; the pictures, undo and the refusals say "Glass door". Plan draws no swing for any door; the small outlines of Saved and of repeats do, for this one too.
+- **Grain:** a photographed wood lies as its own picture does. Oak Veneer 01 has its grain up the picture, so it runs across every piece of a frame until it is turned a quarter; the drawn Wood runs along them. So it was on every door and window before.
+- **Measured** (built game, 2560 x 1440, New look, Bounced light on, WebGPU, the 40-room house, the camera going once round it in 5 s, three times each): with all 62 doors as glass doors of three panes down the median frame is 14.3 to 14.9 ms and the longest 23.1; as the house is, 14.1 to 14.7 and 23.4. No frame over 33.3 ms in either.
