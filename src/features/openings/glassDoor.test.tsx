@@ -430,7 +430,7 @@ describe('what it is made of (rules 51 to 53)', () => {
     for (const kind of ['thin', 'single', 'laminated', 'double', 'triple', 'block'] as const) {
       const list = parts({ width: 1.8, panes: { across: 2, down: 2 } }, false, site, { kind })
       const [front, back] = span(uprights(list)[0], 2)
-      for (const part of list.filter((one) => !one.mesh && !one.over && one.size[2] < 0.1)) {
+      for (const part of list.filter((one) => !one.mesh && one.size[2] < 0.1)) {
         expect(span(part, 2)[0]).toBeGreaterThanOrEqual(front - 1e-9)
         expect(span(part, 2)[1]).toBeLessThanOrEqual(back + 1e-9)
       }
@@ -480,33 +480,26 @@ describe('what it is made of (rules 51 to 53)', () => {
     expect(of(parts({ height: 1.1, style: 'modern' }), 'steel')).toEqual([])
   })
 
-  it('where two leaves meet a strip covers the gap on the face they hang on, clear of the handles, and behind it is no light', () => {
+  it('where two leaves meet one dark line shows on both faces, and no light through it', () => {
     for (const style of ['classic', 'modern'] as const)
       for (const flip of [false, true])
         for (const width of [1.21, 1.8, 3]) {
           const list = parts({ width, style }, flip)
-          const strips = list.filter(({ over }) => over)
-          expect(strips).toHaveLength(1)
-          const [strip] = strips
-          const face = flip ? 1 : -1
           const leaf = uprights(list)[0]
-          // On the leaf's own face, over both edges of the gap.
-          expect(strip.position[2] - (face * strip.size[2]) / 2).toBeCloseTo(leaf.position[2] + face * 0.02, 9)
-          expect(strip.size[0]).toBeGreaterThan(0.015)
-          for (const handle of list.filter(({ mesh, side }) => mesh && side === face)) {
-            const xs = handle.mesh!.positions.filter((_, i) => i % 3 === 0).map((x) => x + handle.position[0])
-            const nearest = Math.min(...xs.map(Math.abs))
-            expect(nearest).toBeGreaterThan(strip.size[0] / 2)
-          }
-          // The gap is filled from side to side, up to a hair from the other face: deeper, a leaf's lit edge shows beside the dark line.
+          // The gap is filled from side to side and from top to bottom...
           const fill = of(list, 'spacer').find(({ size }) => size[1] > 1.9 && Math.abs(size[0] - 0.005) < 1e-9)!
+          expect(fill.position[0]).toBeCloseTo(0, 9)
           expect(span(fill, 1)).toEqual(span(leaf, 1))
-          const other = leaf.position[2] - face * 0.02
-          const depth = Math.min(...span(fill, 2).map((z) => Math.abs(z - other)))
-          expect(depth).toBeGreaterThan(0)
-          expect(depth).toBeLessThan(0.005)
+          // ...up to a hair from either face: deeper, a leaf's lit edge shows beside the dark line.
+          const [front, back] = [0, 1].map((end) => Math.abs(span(fill, 2)[end] - span(leaf, 2)[end]))
+          for (const deep of [front, back]) {
+            expect(deep).toBeGreaterThan(0)
+            expect(deep).toBeLessThan(0.005)
+          }
+          // Nothing lies over it: white on white, the two leaves would look like one wide post.
+          const over = of(list, 'frame').filter((part) => span(part, 0)[0] < -1e-9 && span(part, 0)[1] > 1e-9 && span(part, 1)[0] < 0)
+          expect(over).toEqual([])
         }
-    expect(parts({}).some(({ over }) => over)).toBe(false)
   })
 
   it('is made of parts with a size at every height it can be cut to', () => {
@@ -525,10 +518,9 @@ describe('what it is made of (rules 51 to 53)', () => {
 })
 
 describe('all else as a Door (rule 55)', () => {
-  it('the preview has its leaves and its handles outside the wall, of two leaves on the face they hang on alone, as Double, and no strip that would show twice', () => {
+  it('the preview has its leaves and its handles outside the wall, of two leaves on the face they hang on alone, as Double', () => {
     for (const spec of [SWING, { ...SWING, width: 1.8 }, { ...SWING, width: 1.8, style: 'modern' as const }]) {
       const list = ghostLook({ spec, flip: false, depth: undefined, wall: { thickness: 0.15, offset: 0 }, cut: false, slides: 'swings' }).parts
-      expect(list.some(({ over }) => over)).toBe(false)
       const handles = list.filter(({ mesh }) => mesh)
       expect(handles.map(({ side }) => side).sort()).toEqual(spec.width > 1.2 ? [-1, -1] : [-1, 1])
       const out = Math.max(...list.filter(({ material }) => material === 'frame').map(({ position, size }) => position[2] + size[2] / 2))

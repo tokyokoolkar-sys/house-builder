@@ -302,6 +302,7 @@ The user built a whole house on the live version (v54) and wrote down what went 
 | F7 | The railing of an opening in a floor cannot be changed | Live: on or off, and its finish. v55: click it and pick a style and handrail from the pictures | Done, live with v55 |
 | F8 | (found) The lower edges of a gable roof get thicker as soon as the first dormer stands on it, on both sides | Seen on the live version and on v57 alike (2026-12-30). A plain gable's slopes end square to themselves; with a dormer both are built the way the other roofs' are, whose lower edges are always upright, so more of them shows (`roofGeometry.ts`: in `gableSolids`, `gablePieces` against `holedSolids`) | Roofs, with W8 |
 | F9 | (found) The edge boards at the front of a dormer's roof are speckled and flicker as the view turns | Seen on the live version and on v57 alike (2026-12-30). The dormer's front wall goes up to the very top of its roof, and the roof's own front edge lies in the same plane, so the two are drawn through each other; the tops of its side walls lie in its roof in the same way (`dormers.ts`: `dormerParts`) | Roofs |
+| F10 | (found) A door whose Depth is set to the face its leaf does not hang on stands with the leaf apart from its frame, and the garden is seen between | Seen 2026-12-31 on the wooden Door and the glass door alike; Door did so before v57. Plan also shows no swing for any door | Doors and windows |
 
 ## Wishes
 

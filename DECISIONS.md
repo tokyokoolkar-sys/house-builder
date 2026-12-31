@@ -2107,10 +2107,10 @@ What was agreed on 2026-12-27 (v55 round 1, Q5 to Q8 and Q11 to Q13) and on 2026
 - **Built 2026-12-31 (93508684).** Settled while building:
     - Glass blocks set to `'hinged'` stand as Fixed: drawn as a window, a wall to the walker, Fixed lit in More. With several selected, Swinging is grey only where none of them can swing.
     - Changing the filling away and back keeps `'hinged'`; the settings a new window starts from never remember it.
-    - The strip where two leaves meet is 3 cm wide (2 cm on the thin frame) and 6 mm deep. On the other face the gap is closed 2 mm in: at 12 mm the sun lit a leaf's edge beside the dark line.
-- **Open, for the user:**
-    - The name: the bar says "Door", as it does of Sliding; the pictures, undo and the refusals say "Glass door" (rule 48).
-    - Plan: it draws an empty gap for every door, wooden ones too; only the small outlines of Saved and of repeats show a swing (rule 55).
-    - Depth set to the face the leaf does not hang on leaves the leaf standing apart from its frame, with the garden seen between. Door does the same, and did before.
-    - The grain of a photographed wood (rule 52): Oak Veneer 01 has its grain up the picture, so it runs across every piece until it is turned a quarter; the drawn Wood runs along them. Seen side by side on a glass door, a wooden Door and a window: all three alike.
+    - **Where two leaves meet** there is one dark line on both faces, the gap closed 2 mm in from each: at 12 mm the sun lit a leaf's edge beside the line. First a strip in the frame's colour covered the gap on the face they hang on; beside the photo two white leaves then looked like one wide post, so the strip went.
+- **Asked by the builder and settled (the user can turn any of it round):**
+    - The name: the bar says "Door", as it does of Sliding and of the other four; the pictures, undo and the refusals say "Glass door" (rule 48).
+    - Plan draws an empty gap for every door, wooden ones too, and stays so; rule 55 means the small outlines of Saved and of repeats, which show a swing. A swing in Plan is for the doors and windows version.
+    - Depth set to the face the leaf does not hang on leaves the leaf standing apart from its frame, with the garden seen between. Door does the same, and did before v57: for the doors and windows version (ROADMAP).
+    - For the version of the looks: the grain of a photographed wood (rule 52): Oak Veneer 01 has its grain up the picture, so it runs across every piece until it is turned a quarter; the drawn Wood runs along them. Seen side by side on a glass door, a wooden Door and a window: all three alike.
 - **Measured** (built game, 2560 x 1440, New look, Bounced light on, WebGPU, the 40-room house, the camera going once round it in 5 s, three times each): with all 62 doors as glass doors of three panes down the median frame is 14.3 to 14.9 ms and the longest 23.1; as the house is, 14.1 to 14.7 and 23.4. No frame over 33.3 ms in either.

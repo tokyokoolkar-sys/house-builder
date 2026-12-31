@@ -62,7 +62,6 @@ function throughWalls(parts: readonly OpeningPart[], wall: GhostOf['wall'], flip
   const under = parts.some(({ material }) => material === 'leaf') ? PROUD.leaf : PROUD.frame
   const out: OpeningPart[] = []
   for (const part of parts) {
-    if (part.over) continue
     let next: OpeningPart
     if (part.side !== undefined) {
       if (even && part.side !== face) continue

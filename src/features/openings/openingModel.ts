@@ -61,8 +61,6 @@ export interface OpeningPart {
    * unit's spacer (SPEC v34 rule 5). Missing, the box is solid.
    */
   ring?: number
-  /** v57: it lies on parts of its own material (the strip where two leaves meet): seen through, as in a ghost, the two would show as one darker strip */
-  over?: true
   /**
    * v35 (SPEC v35 rule 4): on every glass part, the unit it is a pane of (unitData.ts). Its key is the unit's place in
    * the opening (its centre across the wall); the site puts the opening's id in front (ownedUnit). The part's local +Z

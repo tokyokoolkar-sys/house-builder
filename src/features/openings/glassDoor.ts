@@ -32,9 +32,7 @@ const FOOT = 0.2
 const FOOT_SHARE = 0.12
 /** with the thin frame all four */
 const THIN = 0.04
-/** the strip over the gap where two leaves meet: clear of the levers' plates, and of the bars on the thin frame */
-const STRIP = { classic: 0.03, thin: 0.02, deep: 0.006 }
-/** how far in from the other face the gap is closed: deeper, the leaf's lit edge stands beside the dark line as a light one */
+/** how far in from either face the gap between two leaves is closed: deeper, a leaf's lit edge stands beside the dark line as a light one */
 const GAP_IN = 0.002
 
 /** A leaf's own frame, metres. */
@@ -55,7 +53,7 @@ export function swingingParts(spec: OpeningSpec, flip: boolean, site: OpeningSit
   const kind = unit?.kind ?? 'thin'
   const drawn = drawnUnit(unit, LEAF_THICKNESS)
   const parts: OpeningPart[] = []
-  const frame = (size: Vec3Tuple, position: Vec3Tuple, more: Partial<OpeningPart> = {}) => parts.push({ material: 'frame', size, position, castShadow: true, ...more })
+  const frame = (size: Vec3Tuple, position: Vec3Tuple) => parts.push({ material: 'frame', size, position, castShadow: true })
 
   // The jambs and the head, and no sill, as a door has them.
   frame([f, h, site.frameDepth], [-(w / 2 - f / 2), 0, site.frameZ])
@@ -103,11 +101,8 @@ export function swingingParts(spec: OpeningSpec, flip: boolean, site: OpeningSit
       }
   })
 
-  if (count === 2) {
-    frame([thin ? STRIP.thin : STRIP.classic, top - bottom, STRIP.deep], [0, middle, z + (face * (LEAF_THICKNESS + STRIP.deep)) / 2], { over: true })
-    // Dark, and closed: without it the back of the strip would be a light line in the gap.
-    parts.push({ material: 'spacer', size: [LEAF_GAP, top - bottom, LEAF_THICKNESS - GAP_IN], position: [0, middle, z + (face * GAP_IN) / 2], castShadow: false })
-  }
+  // Where two meet, one dark line on both faces, and no light through it. A strip over it hid the line: two white leaves looked like one wide post.
+  if (count === 2) parts.push({ material: 'spacer', size: [LEAF_GAP, top - bottom, LEAF_THICKNESS - 2 * GAP_IN], position: [0, middle, z], castShadow: false })
   // What is cut lower than it is drawn leaves out the parts that have no size.
   return parts.filter(({ size }) => size.every((v) => v > 0))
 }
