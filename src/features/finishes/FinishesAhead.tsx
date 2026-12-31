@@ -48,6 +48,16 @@ function worn(): { stands: Material[]; waits: Material[] } {
   }
 }
 
+/** v57: the see-through one with a pattern alone, for a part that needs it before all of these are made (roofs/RoofsAhead). */
+export function HeldPattern() {
+  const [material] = useState(() => patterned('wall', { kind: 'brick', color: COLOUR }, { opacity: 0.7, inDepth: true }))
+  return (
+    <mesh material={material}>
+      <boxGeometry />
+    </mesh>
+  )
+}
+
 export function FinishesAhead() {
   const [{ stands, waits }] = useState(worn)
   return [...stands, ...waits].map((material, i) => (

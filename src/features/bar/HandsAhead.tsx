@@ -4,8 +4,8 @@
 // components in a group that is in no scene; its shaders are made one after the other, each while the page has nothing to do.
 import { createPortal, useFrame } from '@react-three/fiber'
 import { Suspense, useCallback, useEffect, useRef, useState, type FC } from 'react'
-import { Group } from 'three'
-import { shadersOf, standInsFor, whenAhead } from '../../scene/gi/shapesAhead'
+import { Group, type Mesh } from 'three'
+import { holdForHand, shadersOf, standInsFor, whenAhead } from '../../scene/gi/shapesAhead'
 import { useBar } from './barStore'
 import { nextPiece, PARTS } from './handsParts'
 import { partRecord } from './kinds'
@@ -14,12 +14,16 @@ import type { PartId } from './kinds/row'
 
 /** the house is on the screen, and the browser is done with what loading left it */
 const PICTURES = 60
+/** as soon as the house is drawn in the light it will have, for what somebody has in the hand already (as PlainAhead waits) */
+const PICTURES_HELD = 20
 
 /** how long the hand has to be still, and how long is waited for that at most, ms: a button that is held is always waited for */
 const STILL = 400
 const PATIENCE = 6000
 /** a picture that takes longer than this has no time to give, ms */
 const BUSY = 24
+/** how many sorts of the framed picture go in one compile: side by side they take less time, and one picked meanwhile waits for no more */
+const TOGETHER = 8
 
 /** The hand: whether a button of the mouse, a finger or a pen is down, and when it moved or pressed last. */
 const hand = { down: false, at: 0 }
@@ -51,22 +55,27 @@ interface MakeProps {
   had: Set<string>
   /** of what is in the hand: whoever took it is about to need it, so it does not wait for the hand to be still */
   held: boolean
+  /** the framed picture itself: it goes before Bounced light, where that is being turned on (SPEC v57 rule 56) */
+  first: boolean
   onDone: () => void
 }
 
+const sortOf = (standIn: Mesh) => standIn.userData.shapeKey as string
+
 /** Makes what is in `group`. */
-function Make({ group, had, held, onDone }: MakeProps) {
+function Make({ group, had, held, first, onDone }: MakeProps) {
   useEffect(() => {
     let live = true
     const make = async () => {
-      for (const one of standInsFor(group)) {
-        const sort = one.userData.shapeKey as string
-        if (had.has(sort)) continue
+      const all = standInsFor(group)
+      const size = first ? TOGETHER : 1
+      for (let i = 0; i < all.length; i += size) {
+        const some = all.slice(i, i + size).filter((one) => !had.has(sortOf(one)))
+        if (some.length === 0) continue
         await quiet(held)
         if (!live) return
-        await shadersOf([one])
-        // Also when another piece went before this one meanwhile: it comes back for the rest.
-        had.add(sort)
+        // Also when another piece went before this one meanwhile: it comes back for the rest. Not what could not be made.
+        if (await shadersOf(some, first)) for (const one of some) had.add(sortOf(one))
       }
     }
     make()
@@ -75,7 +84,7 @@ function Make({ group, had, held, onDone }: MakeProps) {
     return () => {
       live = false
     }
-  }, [group, had, held, onDone])
+  }, [group, had, held, first, onDone])
   return null
 }
 
@@ -111,17 +120,25 @@ const newTurn = (n: number) => ({ n, had: new Set<string>(), done: new Set<Piece
 
 export function HandsAhead() {
   const drawn = useRef(0)
-  const [ready, setReady] = useState(false)
+  /** for what is in the hand, and for everything */
+  const [ready, setReady] = useState<'no' | 'hand' | 'all'>('no')
   const [turn, setTurn] = useState(() => newTurn(0))
   // Whoever opens a house and goes straight for one thing waits for that thing alone.
   const part = useBar((s) => s.part)
   const [inHand, setInHand] = useState<InHand>({ part: null, framed: null })
   useFrame(() => {
-    if (!ready && ++drawn.current > PICTURES) setReady(true)
+    if (ready === 'all') return
+    drawn.current++
+    if (drawn.current > PICTURES) setReady('all')
+    else if (ready === 'no' && drawn.current > PICTURES_HELD) setReady('hand')
   })
   useEffect(() => whenAhead(() => setTurn(({ n }) => newTurn(n + 1))), [])
-  const piece = ready && turn.n > 0 ? nextPiece(turn.done, inHand.part, inHand.framed) : undefined
-  const held = piece !== undefined && partRecord(inHand.part)?.ahead?.includes(piece) === true
+  const next = ready !== 'no' && turn.n > 0 ? nextPiece(turn.done, inHand.part, inHand.framed) : undefined
+  const held = next !== undefined && partRecord(inHand.part)?.ahead?.includes(next) === true
+  const piece = held || ready === 'all' ? next : undefined
+  const first = held && inHand.framed !== null && next.look === inHand.framed
+  // From one piece to the next too: the light would begin in between.
+  useEffect(() => (first ? holdForHand() : undefined), [first, turn.n])
   const onDone = useCallback(() => {
     // Told a moment later, when another turn may have begun: that has all of it to make again.
     if (piece) void quiet(held).then(() => setTurn((now) => (now.n === turn.n ? { ...now, done: new Set(now.done).add(piece) } : now)))
@@ -129,7 +146,7 @@ export function HandsAhead() {
   return (
     <>
       <Hand key={part ?? ''} part={part} onHand={setInHand} />
-      {piece ? <Part key={`${turn.n}:${PARTS.indexOf(piece)}`} Drawn={piece} had={turn.had} held={held} onDone={onDone} /> : null}
+      {piece ? <Part key={`${turn.n}:${PARTS.indexOf(piece)}`} Drawn={piece} had={turn.had} held={held} first={first} onDone={onDone} /> : null}
     </>
   )
 }

@@ -1,5 +1,5 @@
 // v57: whatever a picture of the row leaves in the house, and what it has in the hand, is drawn with shaders that were made ahead.
-import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Mesh, RepeatWrapping, type LineSegments, type Object3D, type Texture } from 'three'
 import { act, Suspense, type ReactNode } from 'react'
 import { emptyDoc } from '../../core/doc'
@@ -168,12 +168,10 @@ it('what the part in the hand has goes first, the framed picture of it before th
   }
 })
 
-it('a part taken while others are made goes first and does not wait for a still hand, and nothing is made twice', async () => {
+/** Pictures one after the other, 5 ms each. */
+function clock() {
   const frames: FrameRequestCallback[] = []
   vi.stubGlobal('requestAnimationFrame', (call: FrameRequestCallback) => frames.push(call))
-  const made: string[] = []
-  setAheadCompiler({ compileShapes: async (group) => void made.push(...group.children.map((one) => one.userData.shapeKey as string)) })
-  // Pictures one after the other, 5 ms each.
   let now = 10_000
   const pictures = async (count: number) => {
     for (let i = 0; i < count; i++) {
@@ -184,6 +182,14 @@ it('a part taken while others are made goes first and does not wait for a still 
       })
     }
   }
+  return { pictures, from: (at: number) => void (now = at) }
+}
+const sortsIn = (group: Object3D) => group.children.map((one) => one.userData.shapeKey as string)
+
+it('a part taken while others are made goes first and does not wait for a still hand, and nothing is made twice', async () => {
+  const { pictures, from } = clock()
+  const made: string[] = []
+  setAheadCompiler({ compileShapes: async (group) => void made.push(...sortsIn(group)) })
   try {
     const Glass = partRecord('railing')!.ahead!.find(({ look }) => look === 'glass')!
     const glass = standInsFor(await shown(<Glass />)).map((one) => one.userData.shapeKey as string)
@@ -193,12 +199,12 @@ it('a part taken while others are made goes first and does not wait for a still 
     for (let i = 0; i < 40 && made.length === 0; i++) await pictures(1)
     expect(made.length).toBeGreaterThan(0)
     // The hand, which moved last at 0, has not been still for long: the line waits.
-    now = 0
+    from(0)
     await pictures(5)
     const waiting = made.length
     await pictures(20)
     expect(made.length).toBe(waiting)
-    now = 0
+    from(0)
     useRailingSettings.setState({ look: 'glass' })
     await act(async () => useBar.setState({ part: 'railing' }))
     const wanted = glass.filter((sort) => !made.includes(sort))
@@ -212,3 +218,102 @@ it('a part taken while others are made goes first and does not wait for a still 
     vi.unstubAllGlobals()
   }
 }, 30_000)
+
+describe('the framed picture goes before Bounced light (SPEC v57 rule 56)', () => {
+  /** The page once it draws, with a maker of shaders that waits for the test, and the railing in the hand. */
+  async function taken(look: 'glass' | 'plain-bars') {
+    const { pictures } = clock()
+    const asked: { sorts: string[]; inHand: boolean; end: (made: boolean) => void; fail: () => void }[] = []
+    let holds = 0
+    setAheadCompiler({
+      compileShapes: (group, inHand = false) => new Promise((resolve, reject) => void asked.push({ sorts: sortsIn(group), inHand, end: resolve, fail: () => reject(new Error('no')) })),
+      holdForHand: () => (holds++, () => void holds--),
+    })
+    useRailingSettings.setState({ look })
+    useBar.setState({ part: 'railing' })
+    rig = await mountScene(<HandsAhead />)
+    for (let i = 0; i < 70; i++) await rig.frame()
+    await pictures(10)
+    return { pictures, asked, holds: () => holds }
+  }
+  afterEach(async () => {
+    await rig?.unmount()
+    rig = null
+    setAheadCompiler(null)
+    useBar.setState({ part: null })
+    vi.restoreAllMocks()
+    vi.unstubAllGlobals()
+  })
+
+  it('the light waits over all its sorts, a few at a time, and no longer', async () => {
+    const { pictures, asked, holds } = await taken('glass')
+    let count = 0
+    const sorts: string[] = []
+    for (; asked[count]?.inHand; count++) {
+      sorts.push(...asked[count].sorts)
+      expect(asked[count].sorts.length).toBeLessThanOrEqual(8)
+      expect(holds()).toBe(1)
+      asked[count].end(true)
+      await pictures(10)
+    }
+    expect(holds()).toBe(0)
+    // The next in line goes on, for the light to be on.
+    expect(asked).toHaveLength(count + 1)
+    const Glass = partRecord('railing')!.ahead!.find((piece) => piece.look === 'glass')!
+    await rig?.unmount()
+    expect(sorts.sort()).toEqual(sortsIn({ children: standInsFor(await shown(<Glass />)) } as unknown as Object3D).sort())
+  })
+
+  it('begins as soon as the house is drawn for a part that is in the hand by then, and for nothing else', async () => {
+    const early = async (part: PartId | null) => {
+      const asked: string[] = []
+      const { pictures } = clock()
+      setAheadCompiler({ compileShapes: async (group) => void asked.push(...sortsIn(group)) })
+      useBar.setState({ part })
+      rig = await mountScene(<HandsAhead />)
+      for (let i = 0; i < 30; i++) await rig.frame()
+      await pictures(10)
+      await rig.unmount()
+      rig = null
+      return asked.length > 0
+    }
+    expect([await early('railing'), await early(null)]).toEqual([true, false])
+  })
+
+  it('a part put away while its shaders are made: the light waits no more, and the rest of it is not asked for', async () => {
+    const { pictures, asked, holds } = await taken('glass')
+    expect([asked.length, holds()]).toEqual([1, 1])
+    await act(async () => useBar.setState({ part: null }))
+    await pictures(10)
+    expect(holds()).toBe(0)
+    asked[0].end(true)
+    await pictures(10)
+    expect(asked.slice(1).every(({ inHand }) => !inHand)).toBe(true)
+  })
+
+  it('another picture picked meanwhile waits for no more than those that are being made', async () => {
+    const { pictures, asked, holds } = await taken('plain-bars')
+    useRailingSettings.setState({ look: 'glass' })
+    await pictures(10)
+    const Glass = partRecord('railing')!.ahead!.find((piece) => piece.look === 'glass')!
+    asked[0].end(true)
+    await pictures(10)
+    const next = asked.at(-1)!
+    expect([next.inHand, holds()]).toEqual([true, 1])
+    await rig?.unmount()
+    const glass = standInsFor(await shown(<Glass />)).map((one) => one.userData.shapeKey as string)
+    expect(next.sorts.every((sort) => glass.includes(sort))).toBe(true)
+  })
+
+  it.each(['is told no', 'fails'])('what was not made, as the maker %s, is asked for again by the next that needs it', async (how) => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const { pictures, asked } = await taken('glass')
+    const again = () => asked.slice(1).some(({ sorts }) => sorts.some((sort) => asked[0].sorts.includes(sort)))
+    for (let i = 0; i < 200 && asked[i] && !again(); i++) {
+      if (how === 'fails') asked[i].fail()
+      else asked[i].end(false)
+      await pictures(8)
+    }
+    expect(again()).toBe(true)
+  }, 30_000)
+})

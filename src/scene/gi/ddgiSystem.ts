@@ -81,11 +81,10 @@ import {
   type VolumeUniforms,
 } from './ddgiKernels'
 import { DDGIVolume } from './DDGIVolume'
-import { copyLens } from '../../features/glass/lens'
 import { ddgiMaterialClasses, PROBE_MARK } from './ddgiEnvironment'
-import { copyNodeSlots } from '../../features/catalog/nodeSlots'
 import { giMeshes, glassPanes, instanceContent, isPlantMesh, meshKinds, meshSignature, paneSignature, surfaceSignature } from './giSource'
-import { compileTarget, compileThrough, sceneLights, type CompilingRenderer } from './compileThrough'
+import { compileTarget, compileThrough, onceNoneIsLost, sceneLights, type CompilingRenderer } from './compileThrough'
+import { ownCopy } from './plainShapes'
 import { probeLayout, sameLayout, type ProbeLayout } from './probeLayout'
 import { noLayers, unitDataOf, type BVHView, type GlassClient, type GlassHost, type GlassViews, type TextureLayers } from './glass/contract'
 import { HIT_VEC4S, HIT_WORDS, OBJECT_VISIBLE_WORD, PANE_VEC4S, PANE_WORDS, paneBaseOf, SHADING_WORDS, VEC4 } from './glass/layout'
@@ -393,6 +392,8 @@ const SUPERSEDED = Symbol('superseded')
 const nextTask = () => new Promise<void>((resolve) => setTimeout(resolve, 0))
 /** a page hidden while it waited draws no picture, and nobody sees one held up */
 const NO_PICTURE_MS = 100
+/** v57 (SPEC v57 rule 56): how long the light being turned on lets what is in the hand go first at most, seconds of its own pictures */
+const HANDS_TURN_S = 3
 /**
  * v55: once the coming picture is drawn (at once where none are), so that two pieces of a rebuild never stand in one picture.
  * Gives when that picture began, or null where none was drawn.
@@ -1155,10 +1156,8 @@ const materialsOf = (mesh: Mesh): Material[] => (Array.isArray(mesh.material) ? 
  * glass's copy compiled a shader the glass never used (review of the glass lens, 2026-12-17).
  */
 export function probeMarkedCopy(material: Material, volume: string): Material {
-  const copy = material.clone()
-  copyLens(material, copy)
   // v40: a catalog texture's node slots, which clone() leaves out (nodeSlots.ts), before the probe mark too.
-  copyNodeSlots(material, copy)
+  const copy = ownCopy(material)
   ;(copy as unknown as Record<string, unknown>)[PROBE_MARK] = volume
   return copy
 }
@@ -1207,6 +1206,16 @@ function spreadByShadowKey(meshes: Mesh[], batch: number): Mesh[] {
  */
 function refreshMesh(mesh: Object3D) {
   ;(mesh as unknown as { dispatchEvent(event: { type: string }): void }).dispatchEvent({ type: 'dispose' })
+}
+
+const shapeKeyOf = (mesh: Object3D) => String(mesh.userData.shapeKey)
+
+/** three frees what it made for them; not while a compile that is lost may still come back and go on with it. */
+function letGoOf({ meshes, materials }: { meshes: readonly Object3D[]; materials: readonly Material[] }) {
+  onceNoneIsLost(() => {
+    for (const mesh of meshes) refreshMesh(mesh)
+    for (const material of materials) material.dispose()
+  })
 }
 
 /** How far the first and the last probe of each axis stand from where they stood: every other's way lies between. */
@@ -1349,6 +1358,12 @@ export class DDGISystem implements GlassHost {
   /** v40: compileShapes' copies, freed with the compile ahead's; and the shapes they were made for since turning on */
   private shapeCopies: { meshes: Object3D[]; materials: Material[] } = { meshes: [], materials: [] }
   private shapeKeys = new Set<string>()
+  /** v57: what is in the hand as the probes will light it, to be made before the switch marks it */
+  private handLater: Mesh[] = []
+  /** v57: how many hold the light's turning on back for what is in the hand (holdForHand) */
+  private handHolds = 0
+  /** v57: whether this turning on's compile ahead has ended, however it did (`compiled` says that it went well) */
+  private aheadEnded = false
   /** v35: the traced glass, called at fixed points (GlassClient in glass/contract.ts) */
   private glass: GlassClient | null = null
   /** v35: traced glass wanted: rebuilds include the glass proxy, the shading buffer and the glass records */
@@ -1516,43 +1531,98 @@ export class DDGISystem implements GlassHost {
    * each material is probe-marked as followMaterials will mark it, and the whole goes through the compile ahead's path.
    * A key already compiled since turning on is skipped; a key counts as compiled once its compile has ended. The copies
    * stay until turned off, as the compile ahead's do.
+   * v57 (SPEC v57 rule 56): what is in the hand (`inHand`) is made while the light is being turned on too, and the switch
+   * waits for it (holdForHand). Hands back whether they are made: false once turned off.
    */
-  async compileShapes(root: Group): Promise<void> {
+  async compileShapes(root: Group, inHand = false): Promise<boolean> {
+    // Never inside a frame (see advanceSwitch).
+    if (inHand) await nextTask()
     // Turning on, the compile ahead copies the scene as it is and the switch marks what it copied: a material let go
     // meanwhile would build its probes' shader in a frame. It waits, a frame at a time, until the probes are on (and
     // compiles) or off.
-    while ((this.phase === 'warming' || this.phase === 'switching') && !this.disposed) {
-      await new Promise((resolve) => requestAnimationFrame(resolve))
+    while (this.enabled && !this.disposed && !this.makesNow(inHand)) await new Promise((resolve) => requestAnimationFrame(resolve))
+    return this.enabled && !this.disposed && (await this.makeShapes(root))
+  }
+
+  /**
+   * v57: what is in the hand has more to make: the light being turned on begins nothing of its own until the way out
+   * handed back is called, or its turn is over (handsTurn). Held over all of its asks, or the compile ahead would slip
+   * in between two of them and the rest would wait for the whole of it.
+   */
+  holdForHand(): () => void {
+    let held = true
+    this.handHolds++
+    return () => {
+      if (held) this.handHolds--
+      held = false
     }
-    if (this.phase !== 'on' || this.disposed) return
+  }
+
+  private makesNow(inHand: boolean): boolean {
+    return this.phase === 'on' || (inHand && (this.phase === 'switching' || (this.phase === 'warming' && this.handsTurn())))
+  }
+
+  /** v57: whether the light still waits for what is in the hand: not without end, however much there is of it. */
+  private handsTurn(): boolean {
+    return this.warm < this.fastWindowMs / 1000 + HANDS_TURN_S
+  }
+
+  private async makeShapes(root: Group): Promise<boolean> {
+    let made = false
     await this.runCompile(async () => {
-      if (this.phase !== 'on' || this.disposed) return
-      const group = new Group()
-      group.matrixWorldAutoUpdate = false
-      const mark = (material: Material) => {
-        if (!takesProbes(material)) return material
-        const copy = probeMarkedCopy(material, this.volume.uuid)
-        this.shapeCopies.materials.push(copy)
-        return copy
-      }
-      const keys = new Set<string>()
-      for (const child of [...root.children]) {
-        const mesh = child as Mesh
-        const key = String(mesh.userData.shapeKey)
-        if (this.shapeKeys.has(key) || keys.has(key)) continue
-        keys.add(key)
-        // A line is never lit by the probes (giMeshes).
-        if (mesh.isMesh) mesh.material = Array.isArray(mesh.material) ? mesh.material.map(mark) : mark(mesh.material)
-        group.children.push(mesh)
+      if (!this.enabled || this.disposed) return
+      const known = new Set([...this.shapeKeys, ...this.handLater.map(shapeKeyOf)])
+      const now: Mesh[] = []
+      const add = (to: Mesh[], mesh: Mesh, key: string, dressed: (material: Material) => Material) => {
+        if (known.has(key)) return
+        known.add(key)
+        const own = (material: Material) => {
+          const copy = dressed(material)
+          this.shapeCopies.materials.push(copy)
+          return copy
+        }
+        mesh.material = Array.isArray(mesh.material) ? mesh.material.map(own) : own(mesh.material)
+        mesh.userData = { shapeKey: key }
+        to.push(mesh)
         this.shapeCopies.meshes.push(mesh)
       }
-      if (group.children.length === 0) return
-      this.proxies ??= { v28: new Scene(), probes: new Scene() }
-      this.proxies.shapes ??= new Scene()
-      await this.compileInto(group, this.proxies.shapes)
-      // Turned off or disposed meanwhile: the keys went with the copies (releaseCopies), and stay gone.
-      if (this.phase === 'on' && !this.disposed) for (const key of keys) this.shapeKeys.add(key)
+      for (const child of [...root.children]) {
+        const mesh = child as Mesh
+        const key = shapeKeyOf(mesh)
+        // A line is never lit by the probes (giMeshes).
+        const lit = (material: Material) => mesh.isMesh && takesProbes(material)
+        // Until the switch marks it, it is drawn as without the probes: that first, or a click at once comes before both are made.
+        const before = this.phase === 'warming' && materialsOf(mesh).some(lit)
+        if (before) add(now, mesh.clone(false) as Mesh, `plain ${key}`, ownCopy)
+        add(before ? this.handLater : now, mesh, key, (material) => (lit(material) ? probeMarkedCopy(material, this.volume.uuid) : ownCopy(material)))
+      }
+      await this.compileSorts(now)
+      made = this.enabled && !this.disposed
     })
+    return made
+  }
+
+  private async compileSorts(meshes: readonly Mesh[]): Promise<void> {
+    if (meshes.length === 0) return
+    const group = new Group()
+    group.matrixWorldAutoUpdate = false
+    group.children.push(...meshes)
+    this.proxies ??= { v28: new Scene(), probes: new Scene() }
+    this.proxies.shapes ??= new Scene()
+    await this.compileInto(group, this.proxies.shapes)
+    this.keep(meshes)
+  }
+
+  /** Turned off or disposed meanwhile: the keys went with the copies (releaseCopies), and stay gone. */
+  private keep(made: readonly Mesh[]) {
+    if (this.enabled && !this.disposed) for (const mesh of made) this.shapeKeys.add(shapeKeyOf(mesh))
+  }
+
+  /** What the hand needs once the switch marks it, for the caller to make. */
+  private takeLater(): Mesh[] {
+    const later = this.handLater
+    this.handLater = []
+    return later
   }
 
   /** The house, the camera and the input state to follow from now on (a remount hands its own). */
@@ -1692,6 +1762,7 @@ export class DDGISystem implements GlassHost {
       this.sunDragAt = null
       this.lastFrameAt = null
       this.compiled = false
+      this.aheadEnded = false
       this.phase = 'warming'
       this.reset()
       this.installClasses()
@@ -1750,12 +1821,13 @@ export class DDGISystem implements GlassHost {
   private advanceSwitch() {
     if (this.phase === 'warming') {
       if (this.warm < this.fastWindowMs / 1000) return
+      if (this.aheadEnded) return this.switchAfterHand()
       const camera = this.sources.camera()
       const renderer = this.renderer as unknown as Partial<CompilingRenderer>
       // Without a camera or three's compile (a test's stub renderer) there is nothing to compile ahead.
       if (!camera || typeof renderer.compileAsync !== 'function') {
         this.startSwitch()
-      } else if (!this.compiling) {
+      } else if (!this.compiling && !this.handGoesFirst()) {
         // A compile from an earlier turning on that is still running holds this one back (`compiling`) until it ends:
         // two at once would share the renderer's compile state.
         this.compiling = true
@@ -1781,7 +1853,9 @@ export class DDGISystem implements GlassHost {
             this.compileRun = null
             // A stale compile (turned off, and maybe on again, since it began) starts nothing: the turning on now has
             // its own warm-up, and its own compile at the next frame after it.
-            if (current() && this.phase === 'warming') this.startSwitch()
+            if (!current()) return
+            this.aheadEnded = true
+            if (this.phase === 'warming') this.switchAfterHand()
           })
       }
       return
@@ -1794,6 +1868,18 @@ export class DDGISystem implements GlassHost {
     this.uniforms.probeShare.value = 1
     this.quietFills()
     this.glass?.afterEngage()
+  }
+
+  private handGoesFirst(): boolean {
+    return this.handHolds > 0 && this.handsTurn()
+  }
+
+  /** v57: the switch marks what is in the hand with the rest: only once its shaders with the probes are made too. */
+  private switchAfterHand() {
+    if (this.handGoesFirst() || this.compiling) return
+    if (this.handLater.length === 0) return this.startSwitch()
+    // Never inside a frame (see advanceSwitch). One that fails is made as it is drawn.
+    void this.runCompile(() => nextTask().then(() => this.compileSorts(this.takeLater()))).catch((error: unknown) => this.fail(error))
   }
 
   /** Marks every lit material in the scene and lines up the meshes drawn with them (see advanceSwitch). */
@@ -2129,7 +2215,7 @@ export class DDGISystem implements GlassHost {
     this.proxies ??= { v28: new Scene(), probes: new Scene() }
     this.compileTarget ??= compileTarget()
     const view = framingCamera(camera, this.sources.content())
-    this.releaseCopies()
+    this.releaseSceneCopies()
     const marked = new Map<Material, Material>()
     const markedCopy = (material: Material) => {
       if (!takesProbes(material)) return material
@@ -2165,18 +2251,24 @@ export class DDGISystem implements GlassHost {
     // The proxy adds the scene's lights, in the order three drew them, after the copies (which have none).
     await compileThrough(renderer, this.scene, this.compileTarget, v28, view, this.proxies.v28, lights, current)
     if (!current()) return
+    const later = this.takeLater()
+    probes.children.push(...later)
     await compileThrough(renderer, this.scene, this.compileTarget, probes, view, this.proxies.probes, lights, current)
+    this.keep(later)
   }
 
-  /** The compile's copies: freeing them lets three free what it made for them. */
+  /** All the copies: freeing them lets three free what it made for them. */
   private releaseCopies() {
-    for (const mesh of this.shapeCopies.meshes) refreshMesh(mesh)
-    for (const material of this.shapeCopies.materials) material.dispose()
+    letGoOf(this.shapeCopies)
     this.shapeCopies = { meshes: [], materials: [] }
     this.shapeKeys.clear()
-    if (!this.copies) return
-    for (const mesh of this.copies.meshes) refreshMesh(mesh)
-    for (const material of this.copies.materials) material.dispose()
+    this.handLater = []
+    this.releaseSceneCopies()
+  }
+
+  /** The compile ahead's own: what was made for the hand before it began stays. */
+  private releaseSceneCopies() {
+    if (this.copies) letGoOf(this.copies)
     this.copies = null
   }
 
@@ -2198,9 +2290,11 @@ export class DDGISystem implements GlassHost {
     // freeing them now would leave pipelines built for dead objects and could make the maps' textures again.
     this.afterCompile(() => {
       this.releaseCopies()
-      this.maps.dispose()
-      this.compileTarget?.dispose()
-      this.compileTarget = null
+      onceNoneIsLost(() => {
+        this.maps.dispose()
+        this.compileTarget?.dispose()
+        this.compileTarget = null
+      })
     })
     this.disposeKernels()
     this.bvh?.dispose()

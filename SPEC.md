@@ -2858,6 +2858,17 @@ Not in it: a solid panel at the bottom, hinges to be seen, a door that stands op
 
 Right when: the user says it looks right from up close and from afar, in white, oak and black; every older house opens unchanged and is drawn unchanged, to the last box; all tests pass; a picture of the 40-room house takes no longer than before.
 
+### What is in the hand on a first visit (part of the same yes, 2026-12-31)
+
+56. **What is in the hand goes first.** A part taken while the house still loads, on a first visit, has its shaders made before the light's:
+    - **Which:** those that the framed picture needs, waiting under the pointer and placed. They are begun once the house has been drawn for a moment, a few sorts at a time, so that a picture picked meanwhile waits for no more than those. Pictures that are not framed, and sorts that no picture lays, wait until Bounced light is on.
+    - **Bounced light** that is being turned on lets them go first, 3 seconds at most, and marks what is in the hand only once its shaders with the probes are made too. A part put away holds nothing up.
+    - **A compile that is lost:** one that has finished nothing for 8 seconds, of which only time with the page shown counts, holds up nothing that waits for it: the light comes on, and what is missing is made as it is drawn. If it comes back after all, it changes nothing, and what it was given stays until then.
+    - **What could not be made** is asked for again and never counted as made.
+    - Nothing is drawn later than before, and nothing that is drawn looks different.
+
+Right when: on a first visit, with the 40-room house in the New look at 2560 x 1440 and Bounced light on or off, no picture is held up by the shaders of the part in the hand, neither as it waits under the pointer nor as it is placed a moment later; the light comes on no later than before; a second visit is no slower.
+
 ### Not in part 1
 
 The hand that empties by itself, things placed on another storey, the storey above, roofs that move up, soft light (part 2); Both sides, Whole room, Whole outside, a front in one click, patterns with the brush (part 3): until then Paint paints what it paints today. New furniture and windows, a glass door that swings and the other new doors, doors that open; a round room; a phone layout; fusing.
