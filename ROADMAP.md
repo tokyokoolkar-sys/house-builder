@@ -326,8 +326,8 @@ The user built a whole house on the live version (v54) and wrote down what went 
 ## Order (agreed 2026-12-28)
 
 1. **v55, the stairs**: live since 2026-12-28 (main 8236ae8).
-2. **v56, repairs and limits**: F1, F2, F4, F5, W1, W2, W3 and the key of W4. Its questions are answered (DECISIONS "Repairs and limits, round 1").
-3. **v57, the new screen** (agreed 2026-12-27), with W5 and W6.
+2. **v56, repairs and limits**: live since 2026-12-29 (main 55ea41e); the slit under tall windows the same day (main 6131b22).
+3. **v57, the new screen** (agreed 2026-12-27), with W5 and W6, in three parts. **Part 1, the screen,** with the sliding door and the new handles: live since 2026-12-31 (main b7b930e). Still to come: the glass door that swings, part 2 (building), part 3 (paint).
 4. **v58, fusing** (agreed), with F6 and the rest of W4.
 5. **Roofs**: W7, W8, F3, F8 and F9.
 6. **Doors and windows**: W9, W10 and W11.
