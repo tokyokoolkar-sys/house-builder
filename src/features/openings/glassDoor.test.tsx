@@ -498,13 +498,13 @@ describe('what it is made of (rules 51 to 53)', () => {
             const nearest = Math.min(...xs.map(Math.abs))
             expect(nearest).toBeGreaterThan(strip.size[0] / 2)
           }
-          // The gap is filled from side to side, up to a little in from the other face.
+          // The gap is filled from side to side, up to a hair from the other face: deeper, a leaf's lit edge shows beside the dark line.
           const fill = of(list, 'spacer').find(({ size }) => size[1] > 1.9 && Math.abs(size[0] - 0.005) < 1e-9)!
           expect(span(fill, 1)).toEqual(span(leaf, 1))
           const other = leaf.position[2] - face * 0.02
           const depth = Math.min(...span(fill, 2).map((z) => Math.abs(z - other)))
-          expect(depth).toBeGreaterThan(0.005)
-          expect(depth).toBeLessThan(0.02)
+          expect(depth).toBeGreaterThan(0)
+          expect(depth).toBeLessThan(0.005)
         }
     expect(parts({}).some(({ over }) => over)).toBe(false)
   })

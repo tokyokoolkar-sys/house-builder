@@ -34,8 +34,8 @@ const FOOT_SHARE = 0.12
 const THIN = 0.04
 /** the strip over the gap where two leaves meet: clear of the levers' plates, and of the bars on the thin frame */
 const STRIP = { classic: 0.03, thin: 0.02, deep: 0.006 }
-/** how far in from the other face the gap is closed, so that it is seen as a dark line */
-const GAP_IN = 0.012
+/** how far in from the other face the gap is closed: deeper, the leaf's lit edge stands beside the dark line as a light one */
+const GAP_IN = 0.002
 
 /** A leaf's own frame, metres. */
 export function leafFrame(leafWidth: number, leafHeight: number, thin: boolean): { stile: number; foot: number } {
