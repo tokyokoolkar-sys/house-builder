@@ -2104,6 +2104,7 @@ What was agreed on 2026-12-27 (v55 round 1, Q5 to Q8 and Q11 to Q13) and on 2026
     - It may reach its wall's top. Sliding becomes a glass wall there, since only its size says what it is; this one is told what it is.
     - Panes are counted in each leaf, so a door made wider keeps one big pane in each. A sliding door's panes across are its panels, so they are no count of bars for this one, and changing from one to the other starts the count anew.
     - A new save format, v37, for the one new word: a browser that still has the old page open says that the house was saved by a newer version, and does not lose the door.
+- **"Looks right"** (the user, 2026-12-31, shown a picture of the glass door beside the photos, with the finished page to try it on).
 - **Built 2026-12-31 (93508684).** Settled while building:
     - Glass blocks set to `'hinged'` stand as Fixed: drawn as a window, a wall to the walker, Fixed lit in More. With several selected, Swinging is grey only where none of them can swing.
     - Changing the filling away and back keeps `'hinged'`; the settings a new window starts from never remember it.
