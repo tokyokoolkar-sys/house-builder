@@ -1,17 +1,17 @@
 // The commits that change openings already on a wall, one or several at once.
 // The bar and the handles go through here, so every refusal says why in the same words.
 import { editEach, listOf, patched, refusedText, type Given, type Ids } from '../../core/editEach'
-import { glassFixed, glazingOf, leavesOf } from '../../core/openingShape'
+import { glassFixed, glazingOf, leavesOf, swings } from '../../core/openingShape'
 import { useHouse } from '../../core/store'
-import type { Glass, GlassUnit, Id, Opening, OpeningDepth, OpeningSpec } from '../../core/types'
+import type { Glass, GlassUnit, HouseDoc, Id, Opening, OpeningDepth, OpeningSpec } from '../../core/types'
 import { useUI } from '../../core/ui'
 import { glassOfItem, sameGlass } from '../glass/glassModel'
 import { isThin, sameUnit } from '../glass/glassUnit'
 import { openingsAs, placedOf, type Ask } from './changed'
 import { chainOf } from './corner'
 import { rememberUnit } from './lastUnit'
-import { pictured, swung, type OpeningLook } from './openingLook'
-import { labelOf } from './placement'
+import { pictured, swung as swungAs, type OpeningLook } from './openingLook'
+import { labelOf, specProblem } from './placement'
 import type { Placed } from './resize'
 import { cardPatch } from './spec'
 
@@ -57,12 +57,18 @@ export function pictureOpenings(ids: Ids, look: OpeningLook): void {
   changeOpenings('Edit', ids, (own, doc) => pictured(doc, own, look))
 }
 
-/** The glass of a selected opening (SPEC v21 rule U1): one commit, "Glass", or none when it is the same. Of several, each that has glass. */
+/**
+ * The glass of a selected opening (SPEC v21 rule U1): one commit, "Glass", or none when it is the same. Of several, each that has glass.
+ * v57 (SPEC v57 rule 49): blocks set to swing that are made clear again where no glass door may stand stay the fixed window they were.
+ */
 export function editOpeningGlass(ids: Ids, glass: Given<Glass>): void {
-  editEach('Glass', 'opening', ids, (own) => {
+  const problem = (doc: HouseDoc, one: Opening) => specProblem(doc, one.wallId, one, one.offset, one.id)
+  editEach('Glass', 'opening', ids, (own, doc) => {
     const now = glassOfItem(own)
     const next = typeof glass === 'function' ? glass(now) : glass
-    return sameGlass(now, next) ? own : { ...own, glass: { ...next } }
+    if (sameGlass(now, next)) return own
+    const asked: Opening = { ...own, glass: { ...next } }
+    return swings(asked) && !swings(own) && problem(doc, asked) && !problem(doc, own) ? { ...asked, glazing: 'fixed' } : asked
   })
 }
 
@@ -81,16 +87,18 @@ export function editOpeningUnit(ids: Ids, unit: GlassUnit): void {
 /**
  * v25 (SPEC V9): how the glass of the selected opening opens. Sliding and Fixed are one commit, "Edit opening", never refused: the
  * value the default already gives (glass with no glazing set) leaves the field out, so old text stays the same. v57 (SPEC v57 rule 54):
- * Swinging is refused where it would not come out as a glass door, and from there Sliding has as many panels as its picture has.
+ * Swinging is refused where it would not come out as a glass door, and from there Sliding has as many panels as its picture has. Fixed
+ * is said of blocks that were set to swing, so that they are no door again in clear glass.
  */
 export function editOpeningGlazing(ids: Ids, glazing: NonNullable<Opening['glazing']>): void {
-  if (glazing === 'hinged') return changeOpenings('Edit', ids, (own, doc) => swung(doc, own))
+  if (glazing === 'hinged') return changeOpenings('Edit', ids, (own, doc) => swungAs(doc, own))
   editEach('Edit opening', 'opening', ids, (own) => {
-    const now = glazingOf(own)
-    if (now === glazing) return own
+    const swung = own.glazing === 'hinged'
+    if (glazingOf(own) === glazing && !swung) return own
     const fixedByDefault = glassFixed({ fill: own.fill, glass: own.glass })
-    const panes = now === 'hinged' && glazing === 'sliding' ? { across: leavesOf(own.width), down: own.panes.down } : own.panes
-    return patched(own, { panes, glazing: (glazing === 'fixed') === fixedByDefault ? undefined : glazing })
+    const panes = swung && glazing === 'sliding' ? { across: leavesOf(own.width), down: own.panes.down } : own.panes
+    const unsaid = glazing === 'fixed' ? fixedByDefault && !swung : !fixedByDefault
+    return patched(own, { panes, glazing: unsaid ? undefined : glazing })
   })
 }
 

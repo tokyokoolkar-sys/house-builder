@@ -21,15 +21,17 @@ import { openingsAs, placedOf } from './changed'
 import { cornerSnapped } from './cornerSnap'
 import { changeOpenings, editOpeningGlass, editOpeningGlazing, patchOpenings, pictureOpenings } from './edit'
 import { ghostLook } from './ghostParts'
+import { leafOf } from './glassDoor'
 import { meshSize } from './handles'
 import { lookOfOpening, pictured, picturesOf, slidesIn, type OpeningLook } from './openingLook'
 import { openingSite, type OpeningPart } from './openingModel'
 import { DOORS_AHEAD } from './OpeningsAhead'
 import { FIRST_OPENINGS, useOpeningSettings } from './openingSettings'
 import { openingToPlace, placeOpeningAt } from './placeOpening'
+import { paneLimits } from './panesShown'
 import { drawnParts } from './slidingDoor'
 import { standingOf } from './runs'
-import { brokenText, reachOf } from './stand'
+import { brokenText, overLimitText, placeProblem, reachOf } from './stand'
 import { bentOpeningParts } from './bentOpening'
 import { wallLine } from './runLine'
 
@@ -51,6 +53,7 @@ const load = (doc: HouseDoc) => {
 }
 const now = () => useHouse.getState().doc
 const own = () => now().openings.o
+const problemNow = () => overLimitText(now(), own()) ?? placeProblem(now(), own(), 'o')
 const messages = () => useUI.getState().toasts.map(({ message }) => message)
 const labels = () => useHouse.getState().past.map(({ label }) => label)
 
@@ -349,6 +352,40 @@ describe('changed in More (rule 54)', () => {
     editOpeningGlass('o', { ...BLOCKS, pattern: 'none' })
     expect(lookOfOpening(now(), 'o')).toBe('door:swing')
   })
+
+  it('without them again where it could not stand as a glass door, it stays the fixed window it was', () => {
+    const clear = { ...BLOCKS, pattern: 'none' } as const
+    // Up through the floor above, as a window may and a door may not.
+    const tall = house({ height: 5, glass: BLOCKS })
+    tall.levels.push({ id: 'l1', height: 3 })
+    tall.walls.u = { ...structuredClone(tall.walls.w), id: 'u', levelId: 'l1' }
+    // Its end at a corner.
+    const atCorner = docWith({ w: [0, 0, 4, 0], s: [4, 0, 4, 4] })
+    atCorner.openings.o = opening({ offset: 3.55, glass: BLOCKS })
+    for (const doc of [tall, atCorner]) {
+      load(doc)
+      const on = () => standingOf(now(), own()).carriers.map(({ wall }) => wall.id)
+      const before = on()
+      expect(problemNow()).toBeNull()
+      editOpeningGlass('o', clear)
+      expect(own()).toMatchObject({ glass: clear, glazing: 'fixed' })
+      expect(problemNow()).toBeNull()
+      expect(on()).toEqual(before)
+      expect(messages()).toEqual([])
+      expect(labels()).toEqual(['Glass'])
+    }
+  })
+
+  it('with blocks, Fixed in More is kept when the glass is clear again, and Sliding has two panels over 1.2 m', () => {
+    load(house({ width: 1.8, glass: BLOCKS }))
+    editOpeningGlazing('o', 'fixed')
+    expect(own().glazing).toBe('fixed')
+    editOpeningGlass('o', { ...BLOCKS, pattern: 'none' })
+    expect(own().glazing).toBe('fixed')
+    load(house({ width: 1.8, glass: BLOCKS }))
+    editOpeningGlazing('o', 'sliding')
+    expect(own()).toMatchObject({ glazing: 'sliding', panes: { across: 2, down: 1 } })
+  })
 })
 
 describe('what it is made of (rules 51 to 53)', () => {
@@ -423,7 +460,22 @@ describe('what it is made of (rules 51 to 53)', () => {
   it('a leaf has no more bars than fit in it, and More offers as many', () => {
     const across = (width: number) => of(parts({ width, panes: { across: 12, down: 1 } }), 'frame').length - of(parts({ width }), 'frame').length
     expect(across(0.9)).toBeGreaterThan(0)
-    expect(across(1.8)).toBe(2 * across(0.9))
+    for (const width of [0.6, 0.9, 1.2]) expect(across(width)).toBe(paneLimits(leafOf({ ...SWING, width })).across - 1)
+    for (const width of [1.21, 1.8, 3]) expect(across(width)).toBe(2 * (paneLimits(leafOf({ ...SWING, width })).across - 1))
+  })
+
+  it('between its bars is always glass, however many are asked for, as in a window with that much of it', () => {
+    for (const style of ['classic', 'modern'] as const) {
+      const bar = style === 'modern' ? 0.02 : 0.04
+      for (let width = 0.6; width < 4; width += 0.05) {
+        const list = parts({ width, style, panes: { across: 12, down: 6 } })
+        const [left, right] = uprights(list).map((part) => span(part, 0))
+        const standing = of(list, 'frame').filter((part) => Math.abs(part.size[0] - bar) < 1e-9 && part.size[1] > 1 && part.position[0] < right[0]).sort((a, b) => a.position[0] - b.position[0])
+        const edges = [left[1], ...standing.flatMap((part) => span(part, 0)), right[0]]
+        for (let i = 0; i < edges.length; i += 2) expect(edges[i + 1] - edges[i], `${style} ${width.toFixed(2)}`).toBeGreaterThan(0.01)
+        for (const part of list) expect(Math.min(...part.size)).toBeGreaterThan(1e-4)
+      }
+    }
   })
 
   it('the glass fits the leaf whatever its thickness, each pane with a key of its own', () => {
@@ -480,24 +532,31 @@ describe('what it is made of (rules 51 to 53)', () => {
     expect(of(parts({ height: 1.1, style: 'modern' }), 'steel')).toEqual([])
   })
 
-  it('where two leaves meet one dark line shows on both faces, and no light through it', () => {
+  it('no light comes past a leaf: beside each jamb and where two meet the gap is one dark line on both faces', () => {
     for (const style of ['classic', 'modern'] as const)
       for (const flip of [false, true])
-        for (const width of [1.21, 1.8, 3]) {
+        for (const width of [0.6, 0.9, 1.21, 1.8, 3]) {
           const list = parts({ width, style }, flip)
-          const leaf = uprights(list)[0]
-          // The gap is filled from side to side and from top to bottom...
-          const fill = of(list, 'spacer').find(({ size }) => size[1] > 1.9 && Math.abs(size[0] - 0.005) < 1e-9)!
-          expect(fill.position[0]).toBeCloseTo(0, 9)
-          expect(span(fill, 1)).toEqual(span(leaf, 1))
-          // ...up to a hair from either face: deeper, a leaf's lit edge shows beside the dark line.
-          const [front, back] = [0, 1].map((end) => Math.abs(span(fill, 2)[end] - span(leaf, 2)[end]))
-          for (const deep of [front, back]) {
-            expect(deep).toBeGreaterThan(0)
-            expect(deep).toBeLessThan(0.005)
+          const posts = uprights(list)
+          const leaf = posts[0]
+          const jamb = width / 2 - (style === 'modern' ? 0.03 : 0.05)
+          const middles = [-jamb + 0.0025, ...(width > 1.2 ? [0] : []), jamb - 0.0025]
+          const fills = of(list, 'spacer').filter(({ size }) => size[1] > 1.9 && Math.abs(size[0] - 0.005) < 1e-9)
+          const at = fills.map(({ position }) => position[0]).sort((p, q) => p - q)
+          expect(at).toHaveLength(middles.length)
+          at.forEach((x, i) => expect(x).toBeCloseTo(middles[i], 9))
+          for (const fill of fills) {
+            // From side to side and from top to bottom...
+            expect(span(fill, 1)).toEqual(span(leaf, 1))
+            // ...up to a hair from either face: deeper, a leaf's lit edge shows beside the dark line.
+            for (const end of [0, 1]) {
+              const deep = Math.abs(span(fill, 2)[end] - span(leaf, 2)[end])
+              expect(deep).toBeGreaterThan(0)
+              expect(deep).toBeLessThan(0.005)
+            }
           }
-          // Nothing lies over it: white on white, the two leaves would look like one wide post.
-          const over = of(list, 'frame').filter((part) => span(part, 0)[0] < -1e-9 && span(part, 0)[1] > 1e-9 && span(part, 1)[0] < 0)
+          // Nothing lies over the middle one: white on white, the two leaves would look like one wide post.
+          const over = of(list, 'frame').filter((part) => width > 1.2 && span(part, 0)[0] < -1e-9 && span(part, 0)[1] > 1e-9 && span(part, 1)[0] < 0)
           expect(over).toEqual([])
         }
   })

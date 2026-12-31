@@ -4,6 +4,7 @@ import { DOOR_MAX_HEIGHT, GLASS_PATTERNS, OPENING_FILLS, OPENING_PRESETS, OPENIN
 import { emptyDoc } from '../../core/doc'
 import { patched } from '../../core/editEach'
 import { DEFAULT_FINISH } from '../../core/finishes'
+import { glassFixed } from '../../core/openingShape'
 import { parseDoc } from '../../core/save'
 import { useHouse } from '../../core/store'
 import type { HouseDoc, Opening, OpeningSpec } from '../../core/types'
@@ -342,6 +343,38 @@ describe('a window round a corner is two, and stays one', () => {
     expect(a).toMatchObject({ width: 0.8, offset: 3.6, height: 1.6, sill: 0.6, panes: { across: 1, down: 2 } })
     expect(b).toMatchObject({ width: 1.2, offset: 0.6, height: 1.6, sill: 0.6, panes: { across: 1, down: 2 } })
     expect(useHouse.getState().past).toHaveLength(1)
+  })
+
+  it('how each half opens is the picture\'s to say of that half by its own glass', () => {
+    const blocks = { pattern: 'blocks', size: 0.2, tint: 'clear', roughness: 0 } as const
+    // Set to swing and pulled up from the floor it is a window, and may be half of a corner one: any other picture takes that away (rule 49).
+    for (const look of ['window:small', 'window:tall', 'window:glassWall', 'door:glass', 'door:open'] as const)
+      for (const picked of ['a', 'b']) {
+        const doc = corner()
+        doc.openings.b.glazing = 'hinged'
+        load(doc)
+        pictureOpenings(picked, look)
+        const { a, b } = useHouse.getState().doc.openings
+        expect([look, picked, a.fill, a.glazing, b.glazing]).toEqual([look, picked, look === 'door:open' ? 'none' : 'glass', undefined, undefined])
+        expect(useUI.getState().toasts).toEqual([])
+      }
+    // What the other half was set to stays, where the picture says nothing of it.
+    const doc = corner()
+    doc.openings.a.glazing = 'hinged'
+    doc.openings.b.glazing = 'fixed'
+    load(doc)
+    pictureOpenings('a', 'window:tall')
+    expect(useHouse.getState().doc.openings.a.glazing).toBeUndefined()
+    expect(useHouse.getState().doc.openings.b.glazing).toBe('fixed')
+    // Sliding: the half of glass blocks comes in clear glass, whichever was picked.
+    for (const picked of ['a', 'b']) {
+      const doc = corner()
+      doc.openings.b.glass = blocks
+      load(doc)
+      pictureOpenings(picked, 'door:glass')
+      expect(useHouse.getState().doc.openings.b.glass).toBeUndefined()
+      expect(glassFixed(useHouse.getState().doc.openings.b)).toBe(false)
+    }
   })
 
   it('a half that is locked is not made another by a picture of the one beside it, which is grey and says why; its height follows', () => {

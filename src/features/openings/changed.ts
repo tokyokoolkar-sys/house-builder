@@ -99,6 +99,10 @@ type Change = { opening: Opening; next: Asked }
 
 const LOCKED_HALF = 'The rest of its corner window is locked'
 
+/** v57 (SPEC v57 rule 49): how it opens and its glass alone, where the change speaks of them: a picture says that of each by its own glass. */
+const opensAs = (next: Asked | string): Pick<Asked, 'glazing' | 'glass'> =>
+  typeof next === 'string' ? {} : { ...('glazing' in next && { glazing: next.glazing }), ...('glass' in next && { glass: next.glass }) }
+
 /**
  * What the change asks of all the openings of one corner window (v44, SPEC v44 F6: the whole chain round a room), or of one that is in
  * none: they keep one sill and one head, so those not asked move by as much as the first that was.
@@ -119,11 +123,11 @@ function chainAsked(doc: HouseDoc, members: readonly Id[], ask: Ask): Change[] |
     const asked = changes.find((change) => change.opening.id === id)
     if (asked === changes[0]) continue
     if (led.whole && !asked && lockedIn(doc, { kind: 'opening', id })) return LOCKED_HALF
-    const own = asked?.next ?? placedOf(opening)
+    const own = asked?.next ?? { ...placedOf(opening), ...(led.whole && opensAs(ask(opening, doc))) }
     const level = { sill: rounded(opening.sill + shift), height: led.spec.height }
     const { fill, panes } = led.spec
     const next: Asked = led.whole
-      ? { ...own, spec: { ...own.spec, ...level, fill, panes }, ...('glazing' in led && { glazing: led.glazing }), ...('glass' in led && { glass: led.glass }) }
+      ? { ...own, spec: { ...own.spec, ...level, fill, panes } }
       : { ...own, spec: { ...own.spec, ...level } }
     if (asked) asked.next = next
     else changes.push({ opening, next })

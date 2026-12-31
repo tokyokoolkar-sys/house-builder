@@ -32,7 +32,7 @@ const FOOT = 0.2
 const FOOT_SHARE = 0.12
 /** with the thin frame all four */
 const THIN = 0.04
-/** how far in from either face the gap between two leaves is closed: deeper, a leaf's lit edge stands beside the dark line as a light one */
+/** how far in from either face the gap beside a leaf is closed: deeper, the leaf's lit edge stands beside the dark line as a light one */
 const GAP_IN = 0.002
 
 /** A leaf's own frame, metres. */
@@ -41,13 +41,23 @@ export function leafFrame(leafWidth: number, leafHeight: number, thin: boolean):
   return { stile: Math.min(STILE, STILE_SHARE * leafWidth), foot: Math.min(FOOT, FOOT_SHARE * leafHeight) }
 }
 
-/** What of the opening one leaf is: its panes are as many as fit in that. */
-export const leafOf = <Sized extends { width: number }>(spec: Sized): Sized => ({ ...spec, width: spec.width / leavesOf(spec.width) })
+/** How wide its jambs are, and each of its leaves. */
+function across({ width, style }: Pick<OpeningSpec, 'width' | 'style'>): { jamb: number; count: 1 | 2; leafWidth: number } {
+  const jamb = style === 'modern' ? STEEL_FRAME_WIDTH : FRAME_WIDTH
+  const count = leavesOf(width)
+  return { jamb, count, leafWidth: (width - 2 * jamb - (count + 1) * LEAF_GAP) / count }
+}
+
+/** The window with as much glass across as one leaf has: as many panes as fit in that fit in the leaf (panesShown.ts). */
+export function leafOf<Sized extends Pick<OpeningSpec, 'width' | 'height' | 'style'>>(spec: Sized): Sized {
+  const { jamb, leafWidth } = across(spec)
+  return { ...spec, width: leafWidth - 2 * leafFrame(leafWidth, spec.height, spec.style === 'modern').stile + 2 * jamb }
+}
 
 export function swingingParts(spec: OpeningSpec, flip: boolean, site: OpeningSite, unit?: GlassUnit): OpeningPart[] {
   const { width: w, height: h, style } = spec
   const thin = style === 'modern'
-  const f = thin ? STEEL_FRAME_WIDTH : FRAME_WIDTH
+  const { jamb: f, count, leafWidth } = across(spec)
   const face = flip ? 1 : -1
   const z = flip ? site.leafZ.right : site.leafZ.left
   const kind = unit?.kind ?? 'thin'
@@ -60,8 +70,6 @@ export function swingingParts(spec: OpeningSpec, flip: boolean, site: OpeningSit
   frame([f, h, site.frameDepth], [w / 2 - f / 2, 0, site.frameZ])
   frame([w - 2 * f, f, site.frameDepth], [0, h / 2 - f / 2, site.frameZ])
 
-  const count = leavesOf(w)
-  const leafWidth = (w - 2 * f - (count + 1) * LEAF_GAP) / count
   const [bottom, top] = [-h / 2 + LEAF_GAP, h / 2 - f]
   const middle = (bottom + top) / 2
   const { stile, foot } = leafFrame(leafWidth, top - bottom, thin)
@@ -101,8 +109,11 @@ export function swingingParts(spec: OpeningSpec, flip: boolean, site: OpeningSit
       }
   })
 
-  // Where two meet, one dark line on both faces, and no light through it. A strip over it hid the line: two white leaves looked like one wide post.
-  if (count === 2) parts.push({ material: 'spacer', size: [LEAF_GAP, top - bottom, LEAF_THICKNESS - 2 * GAP_IN], position: [0, middle, z], castShadow: false })
+  // Beside each jamb, where a real frame has its stop, and where two meet: one dark line on both faces, and no light through it. A strip
+  // over the middle one hid it: two white leaves looked like one wide post.
+  const jamb = (w - LEAF_GAP) / 2 - f
+  for (const x of count === 2 ? [-jamb, 0, jamb] : [-jamb, jamb])
+    parts.push({ material: 'spacer', size: [LEAF_GAP, top - bottom, LEAF_THICKNESS - 2 * GAP_IN], position: [x, middle, z], castShadow: false })
   // What is cut lower than it is drawn leaves out the parts that have no size.
   return parts.filter(({ size }) => size.every((v) => v > 0))
 }
