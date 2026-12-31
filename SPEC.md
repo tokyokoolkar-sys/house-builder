@@ -2863,3 +2863,55 @@ Right when: the user says it looks right from up close and from afar, in white, 
 The hand that empties by itself, things placed on another storey, the storey above, roofs that move up, soft light (part 2); Both sides, Whole room, Whole outside, a front in one click, patterns with the brush (part 3): until then Paint paints what it paints today. New furniture and windows, a glass door that swings and the other new doors, doors that open; a round room; a phone layout; fusing.
 
 Right when: no card opens on the left by itself and rule 36's list is whole; the small house of the plan (a room, door, window, stair, second storey, room, roof, sofa) is built with the mouse in 17 presses and drags (counted on paper, two windows; today's best was 21); six windows made taller together take one drag; saved houses open unchanged; the 40-room house stays under 33.3 ms a frame at 2560 x 1440 in the New look with Bounced light on while a handle is dragged with several selected, a strip opens, a picture is pressed and the camera turns; typecheck, lint, tests and build pass and a reviewer has tried to break it; the user has tried it on their own PC and likes it.
+
+## v57 part 2: Building, first half (the user's answers, 2026-12-26 to 2027-01-01; DECISIONS "v57 the new screen" rounds 1 and 2, "v57 part 2: building, round 1")
+
+Tried by the user and put live by itself. The rules of v55 and of part 1 hold; where a rule here says otherwise, it goes before. The second half (the storey above see-through, roofs that move up, attic rooms) has rules of its own later.
+
+### The hand that empties by itself
+
+60. **One, then the hand is empty:** door, window, roof (whole house, one room or by corners), column, piece of furniture, garden plant, shape (with niche, shelf and knife), stair (SPEC v55 rule 23) and a saved part. After a knife cut the hand is empty too, and selected is what the cut selects today. The tool is Select, what was placed is selected with its bar and arrows, and the strip stays open: a picture in it puts the next one in the hand (SPEC v55 rule 39).
+61. **What stays in the hand** until Esc, the key 1 or its lit name: Room, Wall, Railing, Floor with its openings, Paint, fences, grounds and streets.
+62. **Shift places more.** With Shift held as it is placed, the tool, the picture and the turn stay, and all that were placed so are selected together when the hand empties, by whatever way. One placed without Shift ends the run and is selected with them.
+63. **What cannot stand is not placed and stays in the hand,** and says why, as before. Esc with something begun gives that up; with nothing begun it empties the hand.
+64. **A double click places one,** selects it and does nothing more: the second click is not one on the thing just placed.
+65. **A finger** has no Shift: one, then empty. The strip's picture is one tap away.
+66. **How it empties is one way for all,** not one in each tool. The stair waits one picture for it (`StairTool.tsx`), because a change of the tool draws the house anew; with rule 67 that reason goes. So rule 67 is built and timed first: the wait stays, for all, only if the hand emptying still holds a picture up for more than 33.3 ms without it. A tool taken meanwhile stays in either case.
+67. **A change of the tool draws nothing of the house anew.** No wall, floor, opening, roof, column, railing, piece, shape or stair listens to which tool is in the hand: each reads it as the pointer meets it. What each tool can point at, pick, paint and measure stays exactly as it is, for every kind, on the storey in view and on others, hidden and locked ones too.
+
+### Things go where you point
+
+68. **Furniture, plants and columns stand on the floor under the pointer,** on any storey in sight: the storey in view and those under it. From the camera, the first floor that the pointer's line meets counts: a room's floor, a floor drawn by hand or a platform, each where it is drawn; not where a stair or an opening has cut it. Where it meets none, the lot's grass. A roof that is drawn hides what is under it: over one nothing is shown and a click places nothing. Walls and things in the way do not hide a floor, as before.
+69. **The thing belongs to that storey:** its walls, corners and platforms are the ones it catches on, its height is that floor's, and the undo step, the lists and hiding know it as that storey's. The storey in view does not change.
+70. **Its bar and arrows show wherever it stands,** also those of a thing of another storey that is clicked later. A drag along the floor keeps it on its own storey.
+71. Rooms, walls, floors, stairs, railings, roofs and shapes stay on the storey in view, doors and windows on any wall in sight, as before.
+
+### An opening over a floor drawn by hand
+
+72. **An opening cuts a floor drawn by hand** that was there before it, in every way it cuts a room's floor: seen from above and below, for the light, for whoever walks, for the grid, and with its railing. So does an opening moved, bent or made larger over such a floor.
+73. **A floor drawn over an opening stays whole there:** a glass floor or a lawn may lie across. As it is made, by hand, by a copy, a repeat or a paste, it keeps which openings of its storey it meets there, and nothing changes that list afterwards but the copying of a storey, whose floor covers the copied openings:
+    - an opening it covers may be moved, bent or made larger: it stays covered;
+    - an opening made later cuts it, beside those it covers;
+    - pulled or moved over an opening that is not on its list, it is cut by that one;
+    - an opening deleted and brought back by undo is covered as before.
+74. **Every older house is drawn as it was** (save v38): in a file of an older version a floor drawn by hand covers every opening it meets as it is read. The reference house `optical-glass` lies on this, with a glass floor over its skylight: its fingerprint does not change.
+75. As an opening is drawn, the floors it will cut show the hole before the click, or, where this costs a picture more than it may, at the click.
+
+### Floors by corners
+
+76. **A floor by corners over walls of the storey below:** where the outer and the inner corner of a joint down there are as near to the pointer as makes no difference (2 pixels on the screen), the outer one is taken, so that corners clicked on the walls' middle lines all catch the same side. Walls of the floor's own storey, roofs, openings and whoever points clearly at the inner corner: as before.
+
+### Soft light
+
+77. **By day no room is darker than a soft least,** with a window or without, with Bounced light on. In a room that no other light reaches it looks as the picture the user chose (C of three sketches): the room of the sketch in Walk at 14:45, its picture with Bounced light on and 0.4 of its picture with it off added up as light. The walls, the floor and the wardrobe of the built one are within a tenth of that. One amount for Walk and for the other views, set by that picture. True colours; no shadows of its own.
+78. **Windows, lamps and the sun add to it,** softly: no edge or band shows where one takes over from the other, and no place in a room with a window is darker than it would be without one.
+79. **Out of doors nothing changes,** in the sun, in the open shade and on the lawn. Under eaves, in a carport and in a court it may only close a difference to the rooms beside it, never outshine the open.
+80. **It goes with the day:** from sunset it fades, and nights are as they are today, clear and clouded. Under a clouded day it is measured against that day's light.
+81. **From above too:** a room of a lower storey, open at the top while an empty storey is in view, is no darker than it is with that storey itself in view, but for the shadow the sun throws. Why it is darker today is found out first: the least must not only hide it.
+82. The least is not carried on by the probes (it does not add up from bounce to bounce), leaves reflections as they are, and is the same through traced glass as without it. Classic, WebGL and Bounced light off draw what they draw today, to the last bit.
+
+### Two small steps of a wall let go
+
+83. Which rooms there are asks only walls whose boxes meet; how walls join is kept with the list of walls. The same rooms, the same meshes, to the last number.
+
+Right when: each rule has a test that fails without it; saved houses open unchanged and are drawn unchanged except for rules 77 to 82; in the 40-room house at 2560 x 1440 in the New look with Bounced light on no picture is held up for longer than 33.3 ms by placing any of these things, by the hand emptying or by a change of the tool; all tests pass; the user has tried it and likes it.

@@ -2125,3 +2125,14 @@ What was agreed for part 2 on 2026-12-29 (rounds 1 and 2: Q3, Q6, Q9 to Q12) sta
 - **Q3 Two halves,** each tried by the user and put live by itself. First: the hand that empties, furniture and columns on any floor in sight, soft light in dark rooms by day, Q1, and floors by corners that no longer come out askew. Second: the storey above see-through, roofs that move up, attic rooms.
 - **Q4 Built by** the two CLI builders: stair-look starts with the first half; stair-core first ends the stop on a first visit and the roof's click, then joins.
 - Not in part 2: the paint choices (part 3), new furniture or doors, things that fuse. Right when: saved houses open unchanged; the 40-room house stays under 33.3 ms; all tests pass; the user has tried each half and likes it.
+
+## v57 part 2, first half: decided while writing the rules (2027-01-01; the user can turn any of it round when trying it)
+- **A roof hides the floor under it** (rule 68): pointed at a roof that is drawn, a sofa or a column is not shown and a click places nothing. Today it would stand in the air at the height of the storey in view.
+- **Beside the upper floor one places on what is seen there,** the floor below or the grass, no longer in the air at the upper storey's height.
+- **A thing dragged stays on its own storey** (rule 70); from one storey to another it goes by placing it anew.
+- **A double click places one** and does not open or move what was just placed (rule 64). **A finger** places one (rule 65): there is no Shift on a tablet.
+- **What a floor drawn by hand covers is settled as it is made** (rule 73) and kept with it, by name. An opening made later cuts a lawn that lies across an older opening, too. Pulled over another opening afterwards, a floor is cut by it.
+- **A new save format, v38, a day after v37,** for that list alone. A page still open in the version before says that the house was saved by a newer one.
+- **The outer corner goes first only over the walls of the storey below** (rule 76): inside a room of its own storey a floor's corners go on catching as they do.
+- **The soft light has one amount for all views** (rule 77), set in Walk, where the sketch was made. The plain light it is measured against is weaker from outside (0.7 against 1.35), so a dark room seen from above comes nearer to its look with Bounced light off than 0.4. To be looked at in pictures before it is settled.
+- **Who builds what:** stair-look the hand, the floors in sight, the openings and the corners (rules 60 to 76); stair-core the soft light and the two small steps (77 to 83), after the stop on a first visit, as both lie in files it is changing now.
