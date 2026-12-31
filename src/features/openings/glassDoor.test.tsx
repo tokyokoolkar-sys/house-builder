@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import { copyText, pasteText } from '../../core/clipboard'
 import { patched } from '../../core/editEach'
 import { DEFAULT_FINISH, resolveColor } from '../../core/finishes'
+import { addLevel, setLevelHeight } from '../../core/levels'
 import { swings } from '../../core/openingShape'
 import { useHouse } from '../../core/store'
 import type { GlassUnit, HouseDoc, Opening, OpeningSpec } from '../../core/types'
@@ -16,7 +17,10 @@ import { OpeningMore } from '../bar/OpeningMore'
 import { DOOR_SPECS, WINDOW_SPECS } from '../bar/partPictures'
 import { partLabel, type Target } from '../paint/brush'
 import { openingOutlines } from '../repeat/partPlan'
-import { docWith } from '../walls/testDocs'
+import { bendWall, insertWalls, raiseWall, type InsertResult } from '../walls/graph'
+import { moveJunction } from '../walls/junction'
+import { at, docWith } from '../walls/testDocs'
+import { setWallHeight } from '../walls/wallHeight'
 import { openingsAs, placedOf } from './changed'
 import { cornerSnapped } from './cornerSnap'
 import { changeOpenings, editOpeningGlass, editOpeningGlazing, patchOpenings, pictureOpenings } from './edit'
@@ -577,6 +581,49 @@ describe('what it is made of (rules 51 to 53)', () => {
 })
 
 describe('all else as a Door (rule 55)', () => {
+  it.each([[0.9, 'door'], [1.6, 'doubleDoor']] as const)('what is done to the wall under one %s m wide goes, or is refused, as under a %s of wood', (width, fill) => {
+    /** Each a house after it, or the reason it was refused, the door's name left out. */
+    const outcome = (doc: HouseDoc, result: InsertResult): unknown => {
+      if ('error' in result) return result.error.replace(/^A (glass|double )?\s?door/i, 'It')
+      const after = 'doc' in result ? result.doc : doc
+      const { offset, wallId, sill, height } = after.openings.o
+      const wall = after.walls[wallId]
+      const x = wall.a.x + ((wall.b.x - wall.a.x) * offset) / Math.hypot(wall.b.x - wall.a.x, wall.b.z - wall.a.z)
+      return { walls: Object.keys(after.walls).length, x: x.toFixed(4), sill, height, wrong: placeProblem(after, after.openings.o, 'o'), high: overLimitText(after, after.openings.o) }
+    }
+    const said = (act: () => void): InsertResult => {
+      act()
+      return messages().length > 0 ? { error: messages()[0] } : { doc: now() }
+    }
+    const acts: Record<string, (doc: HouseDoc) => InsertResult> = {}
+    for (let x = 3.8; x <= 6.2; x += 0.1) {
+      acts[`a wall from it at ${x.toFixed(1)}`] = (doc) => insertWalls(doc, [[at(x, 0), at(x, 4)]])
+      acts[`its end moved to ${x.toFixed(1)}`] = (doc) => moveJunction(doc, 'ground', at(10, 0), at(x, 0))
+    }
+    for (const bulge of [-6, -4, -2, -0.5, 0.5, 2, 4, 6]) acts[`bent by ${bulge}`] = (doc) => bendWall(doc, 'w', bulge)
+    for (const low of [0.5, 1, 1.5, 2, 2.05, 2.1, 2.15, 2.5]) {
+      acts[`low to ${low}`] = (doc) => raiseWall(doc, 'w', { low })
+      acts[`its height set to ${low}`] = () => said(() => setWallHeight('w', low))
+    }
+    for (const height of [2.4, 2.8, 3.5, 4]) acts[`the storey ${height} high`] = () => said(() => setLevelHeight('ground', height))
+    acts['a storey on top'] = () => said(() => addLevel())
+    acts['a wall on top'] = (doc) => insertWalls({ ...doc, levels: [...doc.levels, { id: 'l1', height: 3 }] }, [[at(0, 0), at(10, 0)]], 'l1')
+
+    const reached = new Set<string>()
+    for (const [name, act] of Object.entries(acts))
+      for (const height of [2.1, 2.5]) {
+        const [glass, wood] = [opening({ width, height }), opening({ width, height, fill, glazing: undefined })].map((o) => {
+          const doc = house()
+          doc.openings.o = o
+          load(doc)
+          return outcome(doc, act(now()))
+        })
+        expect([name, height, glass]).toEqual([name, height, wood])
+        reached.add(typeof glass === 'string' ? 'refused' : 'goes')
+      }
+    expect([...reached].sort()).toEqual(['goes', 'refused'])
+  })
+
   it('the preview has its leaves and its handles outside the wall, of two leaves on the face they hang on alone, as Double', () => {
     for (const spec of [SWING, { ...SWING, width: 1.8 }, { ...SWING, width: 1.8, style: 'modern' as const }]) {
       const list = ghostLook({ spec, flip: false, depth: undefined, wall: { thickness: 0.15, offset: 0 }, cut: false, slides: 'swings' }).parts
