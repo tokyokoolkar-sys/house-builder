@@ -2712,7 +2712,7 @@ Words: a **part** is a name in the row; what is **in the hand** is what the next
 | Part | Pictures |
 |---|---|
 | Wall | Wall; Low wall, 1 m high (the wall's own `low`); Curve, which carries on from a wall's free end |
-| Door | Door 0.9 x 2.1; Double 1.6 x 2.1; Glass 1.8 x 2.1, sliding; Arch 1.0 x 2.3; Open doorway 1.0 x 2.1 |
+| Door | Door 0.9 x 2.1; Double 1.6 x 2.1; Glass door 0.9 x 2.1, swinging (rules 48 to 55); Glass 1.8 x 2.1, sliding; Arch 1.0 x 2.3; Open doorway 1.0 x 2.1 |
 | Window | Small 0.8 x 0.8, 1.2 up; Tall 0.8 x 1.6, 0.6 up; Wide 1.8 x 1.3, 0.9 up, three panes by two; Round 0.8 across, 1.2 up; Arch 1.0 x 1.5, 0.7 up; Glass wall, as today up to the wall's top |
 | Floor | the six indoor finishes and glass; Opening, round; Opening, by corners |
 | Roof | Gable, Hip, Flat, Shed, Mansard, Butterfly, Cone |
@@ -2842,6 +2842,21 @@ Words: a **part** is a name in the row; what is **in the hand** is what the next
 45. **The names:** the picture is "Sliding", the thing a "Sliding door". Picked for glass blocks, by the picture in the strip or in the hand, it comes in clear glass. The pictures of all doors are made anew.
 46. **Before placing,** the preview has the panels and the handles too, on both faces, so that R is seen to put them on the other side. A door that looks the same turned round (two leaves, or panels that part in the middle) has them on the face it hangs on only.
 47. **Saved houses** get both: rule 37 does not hold for doors. No new field, the version stays 36; sizes, places, colours and what one can walk through stay.
+
+### The glass door that swings (the user's yes to all five questions, 2026-12-31)
+
+48. **A picture of its own,** "Glass door", in Door's strip between Double and Sliding: 0.9 x 2.1 m, one leaf with one pane, white the first time. The thing is called a "Glass door". It keeps apart from Sliding in every list and name; Sliding stays as it is.
+49. **How it is kept:** `Opening.glazing` can also be `'hinged'`. The save format goes to v37; a file of an older format that says so is refused, as it is today, and every older house opens as it was. Picked by the picture, the opening gets it; every other picture takes it away again; what is placed new with any other picture never has it. Glass blocks do not swing: picked for them, the door comes in clear glass, as Sliding does (rule 45).
+50. **What is drawn and named as one:** straight-topped glass so set that stands on the floor, is not of glass blocks, is at least 1.8 m high and 0.6 m wide and does not go past its wall's own top. Unlike a sliding one it may reach that top, as Door may. Everything else so set is a window by name and drawn as one, and is a glass door again when it comes back within those sizes. It never turns a corner, as Door does not: there the picture and the setting are grey and say why.
+51. **Its leaves:** one up to 1.2 m of width, two of the same width over that, meeting in the middle. It hangs as Door and Double do: on the face `flip` says, the same gaps, no sill, handles on both faces, R turns it round, and in a mirror it does what Door does (it keeps `flip`, where a sliding door of one or two panels changes it).
+52. **A leaf** is 4 cm thick, with a frame of its own round the glass, all in the frame's colour: the uprights and the top rail 10 cm wide and the bottom rail 20 cm; on a narrow or low leaf less, the uprights at most 18% of its width and the bottom rail at most 12% of its height. With the thin frame ("Frame" in More) all four are 4 cm. The grain runs along each piece. Panes across and down are bars in each leaf, so two leaves of one pane have one each. The glass has the thickness that fits the leaf. Where two leaves meet, a flat strip covers the gap on the face they hang on, narrow enough to keep clear of the handles; on the other face the gap is a dark line, never light seen through.
+53. **Its handles:** the brass lever of rule 43 on each leaf, its plate in the middle of the upright and inside it, pointing to the hinges, its axis 1 m up. On the thin frame, too narrow for the plate, the steel bar of rule 42.
+54. **More:** "Opens" has Sliding, Swinging, Fixed. Changing it there keeps the size and the panes down; the panes across become one in each leaf on the way to Swinging, as many panels as Sliding has at that width in the picture's way on the way from Swinging to Sliding (one up to 1.2 m, two over it), and stay what they are on the way to Fixed. One change, one step back.
+55. **All else as Door's:** one walks through it, furniture keeps its way clear, a stair's passage counts it, the outline in Plan and in the lists shows its swing, the lists of hidden and locked things call it a door, copies, repeats, Saved, several at once, curved walls (it bends as Door's leaf does), the preview, the shaders made ahead. Colours: Frame alone. Paint: its frame.
+
+Not in it: a solid panel at the bottom, hinges to be seen, a door that stands open, the hinge side as a setting (all for the doors and windows version).
+
+Right when: the user says it looks right from up close and from afar, in white, oak and black; every older house opens unchanged and is drawn unchanged, to the last box; all tests pass; a picture of the 40-room house takes no longer than before.
 
 ### Not in part 1
 
