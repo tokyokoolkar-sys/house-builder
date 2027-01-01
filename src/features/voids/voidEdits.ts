@@ -35,8 +35,7 @@ export function resizedCircle({ nodes, bulges }: { nodes: readonly Vec2[]; bulge
  * A new void on an upper level, railed; v39 with its edges' bulges when it has curved ones (a round void). v55 (SPEC v55
  * rule 49): in the style the Railing tool used last, Plain when that was none of the four.
  */
-export function addVoid(levelId: Id, nodes: readonly Vec2[], bulges?: readonly number[]): void {
-  const id = crypto.randomUUID()
+export function newVoid(id: Id, levelId: Id, nodes: readonly Vec2[], bulges?: readonly number[]): Void {
   const shape: Void = {
     id,
     levelId,
@@ -46,7 +45,12 @@ export function addVoid(levelId: Id, nodes: readonly Vec2[], bulges?: readonly n
     railingFinish: DEFAULT_FINISH.steel(),
   }
   const { look } = useRailingSettings.getState()
-  useHouse.getState().commit('Add void', (draft) => void (draft.voids[id] = styledVoid(shape, isStyle(look) ? look : undefined)))
+  return styledVoid(shape, isStyle(look) ? look : undefined)
+}
+
+export function addVoid(levelId: Id, nodes: readonly Vec2[], bulges?: readonly number[]): void {
+  const id = crypto.randomUUID()
+  useHouse.getState().commit('Add void', (draft) => void (draft.voids[id] = newVoid(id, levelId, nodes, bulges)))
 }
 
 /** v39: with the bulges the move left (absent = all straight), as a floor's point move. */

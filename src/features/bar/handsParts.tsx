@@ -19,19 +19,27 @@ export interface Step {
   first: boolean
 }
 
+/**
+ * How many sorts go in one compile of what is first: side by side they take less time, and one picked meanwhile waits for no more. No
+ * picture has more than these: what is over is begun only when the rest is done, and a click at once is there before it.
+ */
+export const TOGETHER = 12
+
 const pieceName = (Piece: FC) => String(PARTS.indexOf(Piece))
 
+const MARKS = pieceName(MarksAhead)
+
 /**
- * The next to make. For whatever part is in the hand first all at once that its framed picture shows and leaves, with the marks every
- * tool draws of its own; then what its other pictures have, one after the other; then the line as it stands.
+ * The next to make. For whatever part is in the hand first all at once that its framed picture shows and leaves; then the marks every tool
+ * draws, in a turn of their own, or a picture picked at once would wait for them with the one before it; then what its other pictures have,
+ * one after the other; then the line as it stands.
  */
 export function nextStep(done: ReadonlySet<string>, part: PartId | null, look: string | null): Step | null {
   const record = partRecord(part)
   const name = `${part}:${look}`
-  if (record && !done.has(name)) {
-    const { First } = record
-    return { name, held: true, first: true, drawn: <>{First ? <First look={look} /> : null}<MarksAhead /></> }
-  }
+  const First = record?.First
+  if (First && !done.has(name)) return { name, held: true, first: true, drawn: <First look={look} /> }
+  if (record && !done.has(MARKS)) return { name: MARKS, held: true, first: true, drawn: <MarksAhead /> }
   const waits = (Piece: FC) => !done.has(pieceName(Piece))
   const own = record?.ahead?.find(waits)
   const Next = own ?? PARTS.find(waits)

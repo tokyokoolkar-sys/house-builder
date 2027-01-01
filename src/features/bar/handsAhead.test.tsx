@@ -9,6 +9,7 @@ import { useHouse } from '../../core/store'
 import type { FloorFinishKind, FurnitureKind, HouseDoc, StairStyle, Vec2 } from '../../core/types'
 import { useUI } from '../../core/ui'
 import { meshSort, setAheadCompiler, standInsFor } from '../../scene/gi/shapesAhead'
+import { MarksAhead } from '../../scene/MarksAhead'
 import { ColumnMeshes } from '../columns/ColumnMeshes'
 import { StoredFloors } from '../floors/FloorMeshes'
 import { HeldFloor } from '../floors/HeldFloor'
@@ -33,7 +34,7 @@ import { mountScene, type Rig } from '../walls/testRig'
 import { WallMeshes } from '../walls/WallMeshes'
 import { useBar } from './barStore'
 import { HandsAhead } from './HandsAhead'
-import { nextStep, PARTS } from './handsParts'
+import { nextStep, PARTS, TOGETHER } from './handsParts'
 import { KINDS, partRecord } from './kinds'
 import type { PartId } from './kinds/row'
 import { pickNew } from './looks'
@@ -162,22 +163,27 @@ function line(part: PartId | null, framed: string | null): { name: string; held:
 }
 const nameOf = (Piece: FC) => String(PARTS.indexOf(Piece))
 const ALL = PARTS.map(nameOf)
+const MARKS = nameOf(MarksAhead)
 
 it('what the part in the hand has goes first, all of the framed picture of it before the others, and nothing is left out', () => {
   expect(line(null, null)).toMatchObject(ALL.map((name) => ({ name, held: false, first: false })))
   for (const [part, framed] of [['railing', 'glass'], ['stair', 'steelWood'], ['roof', 'gable'], ['roof', 'cone'], ['wall', 'wall'], ['room', null], ['measure', null]] as const) {
     const own = (partRecord(part)?.ahead ?? []).map(nameOf)
-    const [first, ...rest] = line(part, framed)
-    expect(first, part).toMatchObject({ name: `${part}:${framed}`, held: true, first: true })
-    expect(rest.slice(0, own.length), part).toMatchObject(own.map((name) => ({ name, held: true, first: false })))
-    expect(rest.slice(own.length), part).toMatchObject(ALL.filter((name) => !own.includes(name)).map((name) => ({ name, held: false, first: false })))
+    // A part that shows only marks has none of its own.
+    const picture = part === 'measure' ? [] : [`${part}:${framed}`]
+    expect(line(part, framed), part).toMatchObject([
+      ...[...picture, MARKS].map((name) => ({ name, held: true, first: true })),
+      ...own.map((name) => ({ name, held: true, first: false })),
+      ...ALL.filter((name) => name !== MARKS && !own.includes(name)).map((name) => ({ name, held: false, first: false })),
+    ])
   }
 })
 
-it('every picture has a first turn of its own, and none has it twice', () => {
+it('every picture has a first turn of its own, and none has it twice; the marks have theirs after the first of them', () => {
   const [glass, bars] = ['glass', 'plain-bars'].map((look) => nextStep(new Set(), 'railing', look)!.name)
   expect(nextStep(new Set([glass]), 'railing', 'plain-bars')).toMatchObject({ name: bars, first: true })
-  expect(nextStep(new Set([glass, bars]), 'railing', 'glass')).toMatchObject({ first: false })
+  expect(nextStep(new Set([glass, bars]), 'railing', 'glass')).toMatchObject({ name: MARKS, first: true })
+  expect(nextStep(new Set([glass, bars, MARKS]), 'railing', 'glass')).toMatchObject({ first: false })
   expect(nextStep(new Set([glass, ...ALL]), 'railing', 'glass')).toBeNull()
 })
 
@@ -199,6 +205,7 @@ function clock() {
   }
   return { pictures, from: (at: number) => void (now = at) }
 }
+const sortsShown = async (what: ReactNode) => standInsFor(await shown(what)).map((one) => one.userData.shapeKey as string)
 const sortsIn = (group: Object3D) => group.children.map((one) => one.userData.shapeKey as string)
 
 it('a part taken while others are made goes first and does not wait for a still hand, and nothing is made twice', async () => {
@@ -235,7 +242,7 @@ it('a part taken while others are made goes first and does not wait for a still 
 
 describe('the framed picture goes before Bounced light (SPEC v57 rule 56)', () => {
   /** The page once it draws, with a maker of shaders that waits for the test, and the railing or a stair in the hand. */
-  async function taken(look: 'glass' | 'plain-bars', part: 'railing' | 'stair' = 'railing') {
+  async function taken(look: 'glass' | 'plain-bars', part: 'railing' | 'stair' = 'railing', house: ReactNode = null) {
     const { pictures } = clock()
     const asked: { sorts: string[]; inHand: boolean; end: (made: boolean) => void; fail: () => void }[] = []
     let holds = 0
@@ -246,7 +253,12 @@ describe('the framed picture goes before Bounced light (SPEC v57 rule 56)', () =
     if (part === 'railing') useRailingSettings.setState({ look })
     else pickNew(part, look)
     useBar.setState({ part })
-    rig = await mountScene(<HandsAhead />)
+    rig = await mountScene(
+      <>
+        {house}
+        <HandsAhead />
+      </>,
+    )
     for (let i = 0; i < 70; i++) await rig.frame()
     await pictures(10)
     return { pictures, asked, holds: () => holds }
@@ -266,7 +278,7 @@ describe('the framed picture goes before Bounced light (SPEC v57 rule 56)', () =
     const sorts: string[] = []
     for (; asked[count]?.inHand; count++) {
       sorts.push(...asked[count].sorts)
-      expect(asked[count].sorts.length).toBeLessThanOrEqual(8)
+      expect(asked[count].sorts.length).toBeLessThanOrEqual(TOGETHER)
       expect(holds()).toBe(1)
       asked[count].end(true)
       await pictures(10)
@@ -275,24 +287,74 @@ describe('the framed picture goes before Bounced light (SPEC v57 rule 56)', () =
     // The next in line goes on, for the light to be on.
     expect(asked).toHaveLength(count + 1)
     await rig?.unmount()
-    expect(sorts.sort()).toEqual(sortsIn({ children: standInsFor(await shown(firstOf('railing', 'glass'))) } as unknown as Object3D).sort())
+    // Its own, and after them those of the marks that every tool draws.
+    const [own, marks] = [await sortsShown(firstOf('railing', 'glass')), await sortsShown(<MarksAhead />)]
+    expect(sorts.slice(0, own.length).sort()).toEqual(own.sort())
+    expect(sorts.slice(own.length).sort()).toEqual(marks.filter((sort) => !own.includes(sort)).sort())
+    // What is not in the first compile is begun only when that is done: a click at once would be there before it.
+    expect(asked[0].sorts).toHaveLength(own.length)
   })
 
-  it('no compile has more than eight of them, and once the part is put away no more are asked for', async () => {
+  /** A picture with more than go in one compile, for as long as `during` runs. */
+  async function crowded(during: () => Promise<void>) {
+    const record = partRecord('stair')!
+    const { First } = record
+    if (!First) throw new Error('a stair has none')
+    record.First = ({ look }) => (
+      <>
+        <First look={look} />
+        <MarksAhead />
+      </>
+    )
+    try {
+      await during()
+    } finally {
+      record.First = First
+    }
+  }
+
+  it('one that cannot be drawn is said and left out: the house stays, the light waits no more and the next in line goes on', async () => {
+    const [warned] = [vi.spyOn(console, 'warn').mockImplementation(() => {}), vi.spyOn(console, 'error').mockImplementation(() => {})]
+    const record = partRecord('railing')!
+    const { First } = record
+    record.First = () => {
+      throw new Error('no such thing')
+    }
+    try {
+      const { pictures, asked, holds } = await taken('glass', 'railing', <group name="house" />)
+      expect(warned).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({ message: 'no such thing' }))
+      expect(rig!.find((o): o is Object3D => o.name === 'house')).toHaveLength(1)
+      // It counts as made: what is asked for now are the marks.
+      const first = asked[0]
+      for (let i = 0; i < asked.length && asked[i].inHand; i++) {
+        asked[i].end(true)
+        await pictures(10)
+      }
+      expect(holds()).toBe(0)
+      expect(asked.at(-1)!.inHand).toBe(false)
+      const marks = await sortsShown(<MarksAhead />)
+      expect(first.sorts.every((sort) => marks.includes(sort))).toBe(true)
+    } finally {
+      record.First = First
+    }
+  })
+
+  it('no compile has more than go together, and once the part is put away no more are asked for', () => crowded(async () => {
     const all = standInsFor(await shown(firstOf('stair', 'glass'))).length
     await rig?.unmount()
-    expect(all).toBeGreaterThan(16)
+    expect(all).toBeGreaterThan(TOGETHER)
+    expect(all).toBeLessThanOrEqual(3 * TOGETHER)
     const { pictures, asked } = await taken('glass', 'stair')
     asked[0].end(true)
     await pictures(10)
-    expect(asked.map(({ sorts }) => sorts.length)).toEqual([8, 8])
+    expect(asked.map(({ sorts }) => sorts.length)).toEqual([TOGETHER, Math.min(TOGETHER, all - TOGETHER)])
     await act(async () => useBar.setState({ part: null }))
     asked[1].end(true)
     await pictures(10)
     expect(asked.filter(({ inHand }) => inHand)).toHaveLength(2)
-  })
+  }))
 
-  it('a few that fail do not keep the rest from being made; they are asked for once more after them, and then no more', async () => {
+  it('a few that fail do not keep the rest from being made; they are asked for once more after them, and then no more', () => crowded(async () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {})
     const { pictures, asked, holds } = await taken('glass', 'stair')
     let count = 0
@@ -302,11 +364,14 @@ describe('the framed picture goes before Bounced light (SPEC v57 rule 56)', () =
       await pictures(10)
     }
     const groups = asked.slice(0, count).map(({ sorts }) => sorts)
-    expect(count).toBeGreaterThan(3)
-    expect(groups.at(-1)).toEqual(groups[0])
-    expect(new Set(groups.slice(0, -1).flat()).size).toBe(groups.slice(0, -1).flat().length)
+    const again = groups.findIndex(([sort], i) => i > 0 && sort === groups[0][0])
+    expect(again).toBeGreaterThan(1)
+    expect(groups[again]).toEqual(groups[0])
+    // One of the marks that failed with it is asked for again in their own turn.
+    const once = groups.slice(0, again).flat()
+    expect(new Set(once).size).toBe(once.length)
     expect(holds()).toBe(0)
-  })
+  }))
 
   it('begins as soon as the house is drawn for a part that is in the hand by then, and for nothing else', async () => {
     const early = async (part: PartId | null) => {

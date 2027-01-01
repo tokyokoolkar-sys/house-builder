@@ -2,7 +2,9 @@
 import { useState } from 'react'
 import { emptyDoc } from '../../core/doc'
 import { DEFAULT_FINISH } from '../../core/finishes'
+import { currentLook } from '../../core/look'
 import type { Opening, Wall } from '../../core/types'
+import { Textured } from '../finishes/FinishesAhead'
 import { isThin } from '../glass/glassUnit'
 import { HeldOpening } from './OpeningGhost'
 import { slidesIn } from './openingLook'
@@ -31,6 +33,8 @@ export function OpeningAhead() {
     <>
       <Held opening={opening} />
       <Stands opening={opening} />
+      {/* A texture of theirs shows only once it stands: in the hand its colour alone does. */}
+      {currentLook() === 'new' ? [opening.frame, opening.leaf].map((finish, i) => (finish?.texture ? <Textured key={i} family="trim" finish={finish} stands /> : null)) : null}
     </>
   )
 }

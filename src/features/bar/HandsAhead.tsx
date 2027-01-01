@@ -3,11 +3,11 @@
 // them made anew at every room, as three lets go of a shader with the last mesh drawn with it. Each part is drawn by its own
 // components in a group that is in no scene; its shaders are made one after the other, each while the page has nothing to do.
 import { createPortal, useFrame } from '@react-three/fiber'
-import { Suspense, useCallback, useEffect, useRef, useState } from 'react'
+import { Component, Suspense, useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Group, type Mesh } from 'three'
 import { holdForHand, shadersOf, standInsFor, whenAhead } from '../../scene/gi/shapesAhead'
 import { useBar } from './barStore'
-import { nextStep, type Step } from './handsParts'
+import { nextStep, TOGETHER, type Step } from './handsParts'
 import { partRecord } from './kinds'
 import type { PartId } from './kinds/row'
 
@@ -21,8 +21,6 @@ const STILL = 400
 const PATIENCE = 6000
 /** a picture that takes longer than this has no time to give, ms */
 const BUSY = 24
-/** how many sorts of the framed picture go in one compile: side by side they take less time, and one picked meanwhile waits for no more */
-const TOGETHER = 8
 
 /** The hand: whether a button of the mouse, a finger or a pen is down, and when it moved or pressed last. */
 const hand = { down: false, at: 0 }
@@ -95,14 +93,31 @@ function Make({ name, group, had, held, first, onDone }: MakeProps) {
   return null
 }
 
+/** What cannot be drawn here is left out, and said: nobody sees it, and the house stays on the screen. */
+class Caught extends Component<{ onThrow: () => void; children: ReactNode }, { thrown: boolean }> {
+  override state = { thrown: false }
+  static getDerivedStateFromError() {
+    return { thrown: true }
+  }
+  override componentDidCatch(error: unknown) {
+    warn(error)
+    this.props.onThrow()
+  }
+  override render() {
+    return this.state.thrown ? null : this.props.children
+  }
+}
+
 /** One that wears what is not drawn yet waits for that, and its shaders with it. */
 function Drawn({ step: { drawn, name, held, first }, had, onDone }: { step: Step } & Pick<MakeProps, 'had' | 'onDone'>) {
   const [group] = useState(() => new Group())
   return (
-    <Suspense>
-      {createPortal(drawn, group)}
-      <Make name={name} held={held} first={first} had={had} onDone={onDone} group={group} />
-    </Suspense>
+    <Caught onThrow={() => onDone(name)}>
+      <Suspense>
+        {createPortal(drawn, group)}
+        <Make name={name} held={held} first={first} had={had} onDone={onDone} group={group} />
+      </Suspense>
+    </Caught>
   )
 }
 

@@ -1,16 +1,17 @@
 // v57: one mesh for each way a finish is drawn, on what stands in the house and on what waits to be placed, for their shaders to be made
 // before the first shows (bar/HandsAhead). A wall, a floor, a column and a piece of furniture have the same one where they have the same
 // sort of finish: with a pattern or without, and of metal or not.
-import { useState } from 'react'
+import { use, useState } from 'react'
 import { DataTexture, LinearFilter, LinearMipmapLinearFilter, NoColorSpace, RepeatWrapping, SRGBColorSpace, type Material } from 'three'
 import { DEFAULT_FINISH, type FinishFamily } from '../../core/finishes'
 import { currentLook } from '../../core/look'
 import type { Finish } from '../../core/types'
 import { heldFloor, heldWall, trimLook } from '../../scene/group/heldLook'
+import { loadCatalog } from '../catalog/catalogList'
 import { untextured } from '../catalog/catalogRules'
 import { copyNodeSlots } from '../catalog/nodeSlots'
 import { floorMaterial } from '../floors/materials'
-import { surfaceMaterial, type Look } from './materials'
+import { catalogShapeCopy, surfaceMaterial, type Look } from './materials'
 import { patternFor } from './patterns'
 
 const COLOUR = '#cccccc'
@@ -56,15 +57,47 @@ interface WornProps extends Look {
   finish: Finish<string>
   /** by what stands in the house; left out, by what waits in the hand */
   stands?: boolean
+  /** by many of one shape, drawn as one */
+  copies?: boolean
 }
 
-/** v57: one finish, for a part that needs it before all of these are made. In its kind alone: a texture has a warming of its own (catalogWarm). */
-export function Worn({ family, finish, stands = false, ...look }: WornProps) {
-  const [material] = useState(() => (look.plain || !patternFor(family, finish.kind) ? surfaceMaterial : patterned)(family, untextured(finish), look))
-  return (
+const Wearer = ({ material, stands, copies }: Pick<WornProps, 'stands' | 'copies'> & { material: Material }) =>
+  copies ? (
+    <instancedMesh args={[undefined, undefined, 1]} material={material} receiveShadow={stands}>
+      <boxGeometry />
+    </instancedMesh>
+  ) : (
     <mesh material={material} receiveShadow={stands}>
       <boxGeometry />
     </mesh>
+  )
+
+/** one for the page, which never fails: without the list a texture draws its kind */
+let listed: Promise<unknown> | null = null
+
+/**
+ * v57: the same finish with its texture from the catalog. The house draws a texture only once something in it has that (paintCatalog), so
+ * with Bounced light off its shader was made at the click, which held the picture for a quarter of a second. The list says how it is tiled.
+ */
+export function Textured({ family, finish, stands = false, copies = false, ...look }: WornProps) {
+  use((listed ??= loadCatalog().catch(() => undefined)))
+  // Its kind's pattern is not to be drawn for it: what is copied has the texture in that place.
+  const [material] = useState(() => {
+    const own = surfaceMaterial(family, finish, { ...look, plain: true })
+    return catalogShapeCopy(own) ?? own
+  })
+  return <Wearer material={material} stands={stands} copies={copies} />
+}
+
+/** v57: one finish, for a part that needs it before all of these are made, and with its texture where it has one and New draws it. */
+export function Worn({ family, finish, stands = false, copies = false, ...look }: WornProps) {
+  const [material] = useState(() => (look.plain || !patternFor(family, finish.kind) ? surfaceMaterial : patterned)(family, untextured(finish), look))
+  const shows = finish.texture !== undefined && look.tint === undefined && currentLook() === 'new'
+  return (
+    <>
+      <Wearer material={material} stands={stands} copies={copies} />
+      {shows ? <Textured family={family} finish={finish} stands={stands} copies={copies} {...look} /> : null}
+    </>
   )
 }
 
