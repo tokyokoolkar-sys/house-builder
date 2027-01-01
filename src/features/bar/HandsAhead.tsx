@@ -5,9 +5,10 @@
 import { createPortal, useFrame } from '@react-three/fiber'
 import { Component, Suspense, useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Group, type Mesh } from 'three'
+import { patternsIn, piecesOf, type PatternOf } from '../finishes/patternsAhead'
 import { holdForHand, shadersOf, standInsFor, whenAhead } from '../../scene/gi/shapesAhead'
 import { useBar } from './barStore'
-import { nextStep, TOGETHER, type Step } from './handsParts'
+import { nextStep, pictureName, TOGETHER, type Step } from './handsParts'
 import { partRecord } from './kinds'
 import type { PartId } from './kinds/row'
 
@@ -51,7 +52,7 @@ interface MakeProps extends Pick<Step, 'name' | 'held' | 'first'> {
   group: Group
   /** the sorts of mesh that are made already */
   had: Set<string>
-  onDone: (name: string) => void
+  onDone: (name: string, patterns: readonly PatternOf[]) => void
 }
 
 const sortOf = (standIn: Mesh) => standIn.userData.shapeKey as string
@@ -85,11 +86,35 @@ function Make({ name, group, had, held, first, onDone }: MakeProps) {
     }
     make()
       .catch(warn)
-      .finally(() => live && onDone(name))
+      .finally(() => live && onDone(name, first ? patternsIn(group) : []))
     return () => {
       live = false
     }
   }, [name, group, had, held, first, onDone])
+  return null
+}
+
+/**
+ * Draws the patterns of the framed picture, each piece right after a picture of its own. Of one that is framed no longer the rest is left:
+ * whoever goes along a strip leaves nothing waiting behind.
+ */
+function DrawPatterns({ name, patterns, onDrawn }: { name: string; patterns: readonly PatternOf[]; onDrawn: (name: string) => void }) {
+  useEffect(() => {
+    let live = true
+    const draw = async () => {
+      for (const piece of patterns.flatMap(piecesOf)) {
+        await quiet(true)
+        if (!live) return
+        piece()
+      }
+    }
+    draw()
+      .catch(warn)
+      .finally(() => live && onDrawn(name))
+    return () => {
+      live = false
+    }
+  }, [name, patterns, onDrawn])
   return null
 }
 
@@ -112,7 +137,7 @@ class Caught extends Component<{ onThrow: () => void; children: ReactNode }, { t
 function Drawn({ step: { drawn, name, held, first }, had, onDone }: { step: Step } & Pick<MakeProps, 'had' | 'onDone'>) {
   const [group] = useState(() => new Group())
   return (
-    <Caught onThrow={() => onDone(name)}>
+    <Caught onThrow={() => onDone(name, [])}>
       <Suspense>
         {createPortal(drawn, group)}
         <Make name={name} held={held} first={first} had={had} onDone={onDone} group={group} />
@@ -138,7 +163,7 @@ function Hand({ part, onHand }: { part: PartId | null; onHand: (hand: InHand) =>
 }
 
 /** One coming of something that makes shaders: what the one before had made went with it. */
-const newTurn = (n: number) => ({ n, had: new Set<string>(), done: new Set<string>() })
+const newTurn = (n: number) => ({ n, had: new Set<string>(), done: new Set<string>(), patterns: new Map<string, readonly PatternOf[]>() })
 
 export function HandsAhead() {
   const drawn = useRef(0)
@@ -158,18 +183,22 @@ export function HandsAhead() {
   const next = ready !== 'no' && turn.n > 0 ? nextStep(turn.done, inHand.part, inHand.framed) : null
   const step = next && (next.held || ready === 'all') ? next : null
   const { held = false, first = false } = step ?? {}
+  // After all that the light waits for, and before what nobody asked for yet.
+  const framed = pictureName(inHand.part, inHand.framed)
+  const patterns = first ? undefined : turn.patterns.get(framed)
   useEffect(() => (first ? holdForHand() : undefined), [first, turn.n])
   const onDone = useCallback(
-    (made: string) => {
+    (made: string, patterns: readonly PatternOf[]) => {
       // Told a moment later, when another turn may have begun: that has all of it to make again.
-      void quiet(held).then(() => setTurn((now) => (now.n === turn.n ? { ...now, done: new Set([...now.done, made]) } : now)))
+      void quiet(held).then(() => setTurn((now) => (now.n === turn.n ? { ...now, done: new Set([...now.done, made]), patterns: patterns.length > 0 ? new Map([...now.patterns, [made, patterns]]) : now.patterns } : now)))
     },
     [held, turn.n],
   )
+  const onDrawn = useCallback((drawn: string) => setTurn((now) => ({ ...now, patterns: new Map([...now.patterns].filter(([name]) => name !== drawn)) })), [])
   return (
     <>
       <Hand key={part ?? ''} part={part} onHand={setInHand} />
-      {step ? <Drawn key={`${turn.n}:${step.name}`} step={step} had={turn.had} onDone={onDone} /> : null}
+      {patterns ? <DrawPatterns name={framed} patterns={patterns} onDrawn={onDrawn} /> : step ? <Drawn key={`${turn.n}:${step.name}`} step={step} had={turn.had} onDone={onDone} /> : null}
     </>
   )
 }

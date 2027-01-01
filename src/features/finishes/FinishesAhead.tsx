@@ -13,6 +13,7 @@ import { copyNodeSlots } from '../catalog/nodeSlots'
 import { floorMaterial } from '../floors/materials'
 import { catalogShapeCopy, surfaceMaterial, type Look } from './materials'
 import { patternFor } from './patterns'
+import { standsForPattern } from './patternsAhead'
 
 const COLOUR = '#cccccc'
 
@@ -59,6 +60,8 @@ interface WornProps extends Look {
   stands?: boolean
   /** by many of one shape, drawn as one */
   copies?: boolean
+  /** its real pattern is drawn too, while the part is held (HandsAhead) */
+  withPattern?: boolean
 }
 
 const Wearer = ({ material, stands, copies }: Pick<WornProps, 'stands' | 'copies'> & { material: Material }) =>
@@ -90,8 +93,13 @@ export function Textured({ family, finish, stands = false, copies = false, ...lo
 }
 
 /** v57: one finish, for a part that needs it before all of these are made, and with its texture where it has one and New draws it. */
-export function Worn({ family, finish, stands = false, copies = false, ...look }: WornProps) {
-  const [material] = useState(() => (look.plain || !patternFor(family, finish.kind) ? surfaceMaterial : patterned)(family, untextured(finish), look))
+export function Worn({ family, finish, stands = false, copies = false, withPattern = false, ...look }: WornProps) {
+  const [material] = useState(() => {
+    if (look.plain || !patternFor(family, finish.kind)) return surfaceMaterial(family, untextured(finish), look)
+    const own = patterned(family, untextured(finish), look)
+    if (withPattern) standsForPattern(own, { family, kind: finish.kind, unit: look.unit ?? 1 })
+    return own
+  })
   const shows = finish.texture !== undefined && look.tint === undefined && currentLook() === 'new'
   return (
     <>

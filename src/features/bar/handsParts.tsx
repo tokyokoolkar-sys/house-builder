@@ -29,6 +29,9 @@ const pieceName = (Piece: FC) => String(PARTS.indexOf(Piece))
 
 const MARKS = pieceName(MarksAhead)
 
+/** the name of the step that makes all a part's framed picture needs */
+export const pictureName = (part: PartId | null, look: string | null): string => `${part}:${look}`
+
 /**
  * The next to make. For whatever part is in the hand first all at once that its framed picture shows and leaves; then the marks every tool
  * draws, in a turn of their own, or a picture picked at once would wait for them with the one before it; then what its other pictures have,
@@ -36,7 +39,7 @@ const MARKS = pieceName(MarksAhead)
  */
 export function nextStep(done: ReadonlySet<string>, part: PartId | null, look: string | null): Step | null {
   const record = partRecord(part)
-  const name = `${part}:${look}`
+  const name = pictureName(part, look)
   const First = record?.First
   if (First && !done.has(name)) return { name, held: true, first: true, drawn: <First look={look} /> }
   if (record && !done.has(MARKS)) return { name: MARKS, held: true, first: true, drawn: <MarksAhead /> }
