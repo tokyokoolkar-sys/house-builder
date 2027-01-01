@@ -2,12 +2,14 @@
 // alone would make every textured finish and the lawn white, and the plants (white material, vertex colours) too, so
 // it is multiplied by the mean colour of the material's picture and by the mean of its vertex colours. Each mean is
 // computed once, from a small sample, and cached.
-import { SRGBColorSpace, type BufferGeometry, type Color, type Material, type Texture } from 'three'
+import { SRGBColorSpace, type BufferGeometry, type Color, type Material, type Mesh, type Texture } from 'three'
 
 /** a mean is read from at most this many texels or vertices: plenty for a mean, cheap for a large picture */
 const SAMPLES = 4096
 /** a picture is drawn this small to be read */
 const READ_SIZE = 32
+/** v57 rule 56: how long means are read ahead for in one picture (ms), beside a slice of the rays' tree (SLICE_MS in ddgiSystem) */
+const AHEAD_MS = 3
 
 export type RGB = [number, number, number]
 
@@ -90,6 +92,7 @@ function readTextureMean(texture: Texture): RGB | null | 'later' {
 }
 
 const textureMeans = new Map<string, RGB | null>()
+const keyOf = (texture: Texture) => `${texture.uuid}:${texture.version}`
 const vertexMeans = new Map<string, RGB>()
 
 /**
@@ -109,7 +112,7 @@ function knownMean(texture: Texture): RGB | null {
 export function textureMean(texture: Texture): RGB | null {
   const known = knownMean(texture)
   if (known) return known
-  const key = `${texture.uuid}:${texture.version}`
+  const key = keyOf(texture)
   if (textureMeans.has(key)) return textureMeans.get(key) ?? null
   const mean = readTextureMean(texture)
   if (mean === 'later') return null
@@ -117,11 +120,13 @@ export function textureMean(texture: Texture): RGB | null {
   return mean
 }
 
+const coloursKey = (geometry: BufferGeometry) => `${geometry.uuid}:${(geometry.getAttribute('color') as { version?: number } | undefined)?.version ?? 0}`
+
 /** The mean of a geometry's vertex colours (linear, as three keeps them), or null when it has none. */
 export function vertexColourMean(geometry: BufferGeometry): RGB | null {
   const colours = geometry.getAttribute('color')
   if (!colours || colours.count === 0) return null
-  const key = `${geometry.uuid}:${(colours as { version?: number }).version ?? 0}`
+  const key = coloursKey(geometry)
   const cached = vertexMeans.get(key)
   if (cached) return cached
   const step = Math.max(1, Math.floor(colours.count / SAMPLES))
@@ -138,12 +143,39 @@ export function vertexColourMean(geometry: BufferGeometry): RGB | null {
   return mean
 }
 
+type Surface = Material & { color?: Color; map?: Texture | null; vertexColors?: boolean }
+
+/**
+ * v57 rule 56: reads the means that surfaceAlbedo will ask for with these meshes, a few in each picture. On a first visit they took 20 ms of the
+ * one step that hands the rays the new house. What is not read by then, or has no picture yet, is read there as before. `next` waits
+ * for a picture; `wanted` tells whether anybody still asks.
+ */
+export async function readMeansAhead(meshes: readonly Mesh[], next: () => Promise<unknown>, wanted: () => boolean): Promise<void> {
+  const reads = new Map<object, () => unknown>()
+  for (const mesh of meshes) {
+    for (const surface of [mesh.material].flat() as (Surface | null)[]) {
+      const { map, vertexColors } = surface ?? {}
+      if (map && !knownMean(map) && !textureMeans.has(keyOf(map))) reads.set(map, () => textureMean(map))
+      if (vertexColors && !vertexMeans.has(coloursKey(mesh.geometry))) reads.set(mesh.geometry, () => vertexColourMean(mesh.geometry))
+    }
+  }
+  let from = -Infinity
+  for (const read of reads.values()) {
+    if (performance.now() - from >= AHEAD_MS) {
+      await next()
+      if (!wanted()) return
+      from = performance.now()
+    }
+    read()
+  }
+}
+
 /**
  * The albedo a ray sees on a mesh drawn with this material: its colour (linear), times its picture's mean colour,
  * times the mean vertex colour when the material uses vertex colours. Written into `target`.
  */
 export function surfaceAlbedo(material: Material | null, geometry: BufferGeometry, target: Color): Color {
-  const surface = material as (Material & { color?: Color; map?: Texture | null; vertexColors?: boolean }) | null
+  const surface = material as Surface | null
   target.setRGB(1, 1, 1)
   if (!surface) return target
   if (surface.color) target.copy(surface.color)

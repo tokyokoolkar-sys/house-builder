@@ -60,7 +60,8 @@ import {
 } from 'three-mesh-bvh/webgpu'
 import { DEFAULT_LOT } from '../../core/lot'
 import type { Lot } from '../../core/types'
-import { surfaceAlbedo } from './albedo'
+import { readMeansAhead, surfaceAlbedo } from './albedo'
+import { cardDone, makeOnCard } from './cardOnly'
 import { ClusterTree } from './clusterTree'
 import { isWithin } from '../afterCompile'
 import { drawingAgain, renderDataLost } from '../highlight/outlineAhead'
@@ -2639,6 +2640,11 @@ export class DDGISystem implements GlassHost {
         // The panes are merged already, where they stood as it began; the plants are read as the meshes are.
         if (panes) this.seeMoved(plants, plantSignature)
       }
+      // v57 rule 56: between the slices of the update, once the card has drawn the house: read beside its first picture, one colour held the page up
+      // for 47 to 67 ms, and for 9 after it. What is not read by the end, writeSurfaces reads.
+      cardDone(this.renderer)
+        .then(() => readMeansAhead(bvh.objects as Mesh[], nextPicture, () => !this.disposed && this.bvh === bvh))
+        .catch((error: unknown) => console.warn('DDGI:', error))
       const done = await bvh.refresh()
       // Superseded: dispose (an unmount) bumped the update id, or the BVH was replaced. Nothing to write or report.
       if (!done || this.disposed || this.bvh !== bvh) return
@@ -2909,6 +2915,8 @@ export class DDGISystem implements GlassHost {
     const kernels: Kernels = { key: this.traceKey(), trace: node, sky, ...this.blends, ready: false }
     this.kernels = kernels
     this.traceBuilds++
+    // v57 rule 56: before three fills them with the zeros they begin with: the page itself never writes or reads these.
+    makeOnCard(this.renderer, [this.rays, this.maps.irradiance, this.maps.distance])
     // Compiled in the background (the trace's shader took about 200 ms to compile in one frame); the probes wait for
     // it, keeping what they have.
     const renderer = this.renderer as unknown as { compileComputeAsync?(nodes: ComputeNode[]): Promise<void> }
