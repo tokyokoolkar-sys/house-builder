@@ -44,6 +44,19 @@ it('makes each sort once, and never two at a time', async () => {
   expect(most()).toBe(1)
 })
 
+it('a second ask for a sort that is still being made hears how that ends, and the sort is made anew if it fails', async () => {
+  const { renderer, compiled, fail } = stub()
+  const shapes = make(renderer)
+  fail(true)
+  const asks = [shapes.compileShapes(root('a')), shapes.compileShapes(root('a'))]
+  expect((await Promise.allSettled(asks)).map(({ status }) => status)).toEqual(['rejected', 'rejected'])
+  fail(false)
+  const ends: string[] = []
+  await Promise.all([shapes.compileShapes(root('a')).then(() => ends.push('first')), shapes.compileShapes(root('a')).then((made) => ends.push(`second ${made}, with ${compiled.length} made`))])
+  expect(ends).toEqual(['first', 'second true, with 1 made'])
+  expect(compiled).toEqual([['a']])
+})
+
 it('makes one again that failed', async () => {
   const { renderer, compiled, fail } = stub()
   const shapes = make(renderer)

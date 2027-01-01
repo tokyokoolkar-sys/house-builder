@@ -7,6 +7,7 @@ import type { HouseDoc, Id, Side } from '../../../core/types'
 import type { Point3 } from '../../../scene/arrowMath'
 import { WallPattern } from '../../facade/card/WallPattern'
 import { hasFreeEnd } from '../../walls/drawing'
+import { WallAhead } from '../../walls/WallAhead'
 import { wallClosestAlong, wallLeftNormalAt, wallPointAt } from '../../walls/wallMath'
 import { lookOfWall, lookProblem, setWallLook, type StandingLook } from '../../walls/wallLook'
 import { useWallSettings } from '../../walls/wallSettings'
@@ -78,6 +79,7 @@ export const wall: KindFile = {
     {
       id: 'wall',
       places: ['wall'],
+      First: WallAhead,
       strip: {
         noun: 'wall',
         how: HOW,

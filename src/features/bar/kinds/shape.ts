@@ -5,7 +5,7 @@ import { DRAFT_BUTTONS } from '../../../hud/draftKeys'
 import { useKnife } from '../../shapes/knife/knifeStore'
 import { leans } from '../../shapes/rings'
 import { pickShape, shapeLookOf } from '../../shapes/shapeHand'
-import { ShapesAhead } from '../../shapes/ShapesAhead'
+import { CutAhead, ShapeAhead } from '../../shapes/ShapesAhead'
 import { useShapeTool } from '../../shapes/shapeToolStore'
 import { SHAPE_PICTURES, type ShapeLook } from '../partPictures'
 import { ShapeHead } from '../ShapeHead'
@@ -69,7 +69,8 @@ export const shape: KindFile = {
     {
       id: 'shape',
       places: ['shape'],
-      ahead: [ShapesAhead],
+      First: ShapeAhead,
+      ahead: [CutAhead],
       strip: {
         noun: 'shape',
         how: ADDS,

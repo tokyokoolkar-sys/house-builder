@@ -3,17 +3,18 @@
 // them made anew at every room, as three lets go of a shader with the last mesh drawn with it. Each part is drawn by its own
 // components in a group that is in no scene; its shaders are made one after the other, each while the page has nothing to do.
 import { createPortal, useFrame } from '@react-three/fiber'
-import { Suspense, useCallback, useEffect, useRef, useState, type FC } from 'react'
-import { Group } from 'three'
-import { shadersOf, standInsFor, whenAhead } from '../../scene/gi/shapesAhead'
+import { Component, Suspense, useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
+import { Group, type Mesh } from 'three'
+import { holdForHand, shadersOf, standInsFor, whenAhead } from '../../scene/gi/shapesAhead'
 import { useBar } from './barStore'
-import { nextPiece, PARTS } from './handsParts'
+import { nextStep, TOGETHER, type Step } from './handsParts'
 import { partRecord } from './kinds'
-import type { Piece } from './kinds/record'
 import type { PartId } from './kinds/row'
 
 /** the house is on the screen, and the browser is done with what loading left it */
 const PICTURES = 60
+/** as soon as the house is drawn in the light it will have, for what somebody has in the hand already (as PlainAhead waits) */
+const PICTURES_HELD = 20
 
 /** how long the hand has to be still, and how long is waited for that at most, ms: a button that is held is always waited for */
 const STILL = 400
@@ -45,48 +46,78 @@ const quiet = (atOnce = false) =>
     requestAnimationFrame(look)
   })
 
-interface MakeProps {
+interface MakeProps extends Pick<Step, 'name' | 'held' | 'first'> {
+  /** what is drawn of it */
   group: Group
   /** the sorts of mesh that are made already */
   had: Set<string>
-  /** of what is in the hand: whoever took it is about to need it, so it does not wait for the hand to be still */
-  held: boolean
-  onDone: () => void
+  onDone: (name: string) => void
 }
 
+const sortOf = (standIn: Mesh) => standIn.userData.shapeKey as string
+const warn = (error: unknown) => console.warn('Making the shaders of a part ahead failed', error)
+
 /** Makes what is in `group`. */
-function Make({ group, had, held, onDone }: MakeProps) {
+function Make({ name, group, had, held, first, onDone }: MakeProps) {
   useEffect(() => {
     let live = true
     const make = async () => {
-      for (const one of standInsFor(group)) {
-        const sort = one.userData.shapeKey as string
-        if (had.has(sort)) continue
-        await quiet(held)
-        if (!live) return
-        await shadersOf([one])
-        // Also when another piece went before this one meanwhile: it comes back for the rest.
-        had.add(sort)
+      const all = standInsFor(group)
+      const size = first ? TOGETHER : 1
+      let left = Array.from({ length: Math.ceil(all.length / size) }, (_, i) => all.slice(i * size, (i + 1) * size))
+      // What fails is asked for once more after the rest, and is then made as it is drawn.
+      for (let turn = 0; turn < 2; turn++) {
+        const failed: Mesh[][] = []
+        for (const some of left.map((group) => group.filter((one) => !had.has(sortOf(one))))) {
+          if (some.length === 0) continue
+          await quiet(held)
+          if (!live) return
+          try {
+            // Also when another piece went before this one meanwhile: it comes back for the rest. Not what could not be made.
+            if (await shadersOf(some, first)) for (const one of some) had.add(sortOf(one))
+          } catch (error) {
+            warn(error)
+            failed.push(some)
+          }
+        }
+        left = failed
       }
     }
     make()
-      .catch((error: unknown) => console.warn('Making the shaders of a part ahead failed', error))
-      .finally(() => live && onDone())
+      .catch(warn)
+      .finally(() => live && onDone(name))
     return () => {
       live = false
     }
-  }, [group, had, held, onDone])
+  }, [name, group, had, held, first, onDone])
   return null
 }
 
+/** What cannot be drawn here is left out, and said: nobody sees it, and the house stays on the screen. */
+class Caught extends Component<{ onThrow: () => void; children: ReactNode }, { thrown: boolean }> {
+  override state = { thrown: false }
+  static getDerivedStateFromError() {
+    return { thrown: true }
+  }
+  override componentDidCatch(error: unknown) {
+    warn(error)
+    this.props.onThrow()
+  }
+  override render() {
+    return this.state.thrown ? null : this.props.children
+  }
+}
+
 /** One that wears what is not drawn yet waits for that, and its shaders with it. */
-function Part({ Drawn, ...made }: { Drawn: FC } & Omit<MakeProps, 'group'>) {
+function Drawn({ step: { drawn, name, held, first }, had, onDone }: { step: Step } & Pick<MakeProps, 'had' | 'onDone'>) {
   const [group] = useState(() => new Group())
   return (
-    <Suspense>
-      {createPortal(<Drawn />, group)}
-      <Make group={group} {...made} />
-    </Suspense>
+    <Caught onThrow={() => onDone(name)}>
+      <Suspense>
+        {createPortal(drawn, group)}
+        <Make name={name} held={held} first={first} had={had} onDone={onDone} group={group} />
+      </Suspense>
+    </Caught>
   )
 }
 
@@ -107,29 +138,38 @@ function Hand({ part, onHand }: { part: PartId | null; onHand: (hand: InHand) =>
 }
 
 /** One coming of something that makes shaders: what the one before had made went with it. */
-const newTurn = (n: number) => ({ n, had: new Set<string>(), done: new Set<Piece>() })
+const newTurn = (n: number) => ({ n, had: new Set<string>(), done: new Set<string>() })
 
 export function HandsAhead() {
   const drawn = useRef(0)
-  const [ready, setReady] = useState(false)
+  /** for what is in the hand, and for everything */
+  const [ready, setReady] = useState<'no' | 'hand' | 'all'>('no')
   const [turn, setTurn] = useState(() => newTurn(0))
   // Whoever opens a house and goes straight for one thing waits for that thing alone.
   const part = useBar((s) => s.part)
   const [inHand, setInHand] = useState<InHand>({ part: null, framed: null })
   useFrame(() => {
-    if (!ready && ++drawn.current > PICTURES) setReady(true)
+    if (ready === 'all') return
+    drawn.current++
+    if (drawn.current > PICTURES) setReady('all')
+    else if (ready === 'no' && drawn.current > PICTURES_HELD) setReady('hand')
   })
   useEffect(() => whenAhead(() => setTurn(({ n }) => newTurn(n + 1))), [])
-  const piece = ready && turn.n > 0 ? nextPiece(turn.done, inHand.part, inHand.framed) : undefined
-  const held = piece !== undefined && partRecord(inHand.part)?.ahead?.includes(piece) === true
-  const onDone = useCallback(() => {
-    // Told a moment later, when another turn may have begun: that has all of it to make again.
-    if (piece) void quiet(held).then(() => setTurn((now) => (now.n === turn.n ? { ...now, done: new Set(now.done).add(piece) } : now)))
-  }, [piece, held, turn.n])
+  const next = ready !== 'no' && turn.n > 0 ? nextStep(turn.done, inHand.part, inHand.framed) : null
+  const step = next && (next.held || ready === 'all') ? next : null
+  const { held = false, first = false } = step ?? {}
+  useEffect(() => (first ? holdForHand() : undefined), [first, turn.n])
+  const onDone = useCallback(
+    (made: string) => {
+      // Told a moment later, when another turn may have begun: that has all of it to make again.
+      void quiet(held).then(() => setTurn((now) => (now.n === turn.n ? { ...now, done: new Set([...now.done, made]) } : now)))
+    },
+    [held, turn.n],
+  )
   return (
     <>
       <Hand key={part ?? ''} part={part} onHand={setInHand} />
-      {piece ? <Part key={`${turn.n}:${PARTS.indexOf(piece)}`} Drawn={piece} had={turn.had} held={held} onDone={onDone} /> : null}
+      {step ? <Drawn key={`${turn.n}:${step.name}`} step={step} had={turn.had} onDone={onDone} /> : null}
     </>
   )
 }

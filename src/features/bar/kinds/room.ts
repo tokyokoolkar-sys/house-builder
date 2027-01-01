@@ -10,6 +10,7 @@ import { useUI } from '../../../core/ui'
 import { canResetRoom, resetRooms, roomPart } from '../../rooms/roomEdit'
 import { roomAt } from '../../rooms/roomFinish'
 import { roomsFor } from '../../walls/useRooms'
+import { RoomAhead } from '../../walls/WallAhead'
 import { RoomName } from '../RoomName'
 import type { Colour, KindFile } from './record'
 
@@ -48,6 +49,7 @@ export const room: KindFile = {
     {
       id: 'room',
       places: ['wall', 'room'],
+      First: RoomAhead,
       useLine: () => (useHouse((s) => isLotEmpty(s.doc)) ? 'Drag on the grass to make your first room' : null),
       useKeys: () => (useLastPointer((s) => s.kind === 'touch') ? TURN : NO_BUTTONS),
     },

@@ -18,7 +18,7 @@ import { HEX_MARK } from './nodeSlots'
 
 /** Bounced light's compile ahead (DDGISystem.compileShapes), while it is on. */
 export interface ShapeCompiler {
-  compileShapes(root: Group): Promise<void>
+  compileShapes(root: Group): Promise<unknown>
 }
 
 interface Host {

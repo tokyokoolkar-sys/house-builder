@@ -18,6 +18,9 @@ const glassFloor = new MeshStandardMaterial({
   depthWrite: false,
 })
 
+/** One material for every pool (WaterSurface): a clear blue with a little shine. */
+export const waterMaterial = new MeshStandardMaterial({ color: '#3f86bd', transparent: true, opacity: 0.62, roughness: 0.15, metalness: 0.05, depthWrite: false })
+
 /** A glass floor is drawn after the opaque things, as the water is (SPEC v24 rule 2). */
 export const GLASS_RENDER_ORDER = 1
 

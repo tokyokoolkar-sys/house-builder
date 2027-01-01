@@ -8,7 +8,7 @@ import { COLOR_INVALID, COLOR_POP, INVALID_OPACITY, OPENING_PRESETS } from '../.
 import { DEFAULT_FINISH } from '../../core/finishes'
 import { bottomOf, levelBase } from '../../core/levels'
 import { useHouse } from '../../core/store'
-import type { GlassUnit, Opening } from '../../core/types'
+import type { GlassUnit, Opening, Wall } from '../../core/types'
 import { useUI } from '../../core/ui'
 import { shadersFor, whenAhead } from '../../scene/gi/shapesAhead'
 import { SceneLabel } from '../../scene/SceneLabel'
@@ -20,7 +20,7 @@ import { bentParts, type BentPart } from './bentOpening'
 import { bentGeometry, partGeometry, partPosition } from './bentGeometry'
 import type { CornerCut } from './corner'
 import { ghostCorners, ghostLook, type GhostOf } from './ghostParts'
-import type { OpeningPart, PartMaterial } from './openingModel'
+import type { OpeningPart, PartMaterial, Slides } from './openingModel'
 import { centreHeight, specProblem } from './placement'
 import { placedOf, resizedOpening } from './edit'
 import { useResizePreview } from './resizeStore'
@@ -127,6 +127,13 @@ function GhostPart({ part, material }: { part: OpeningPart | BentPart; material:
   const geometry = useMemo((): BufferGeometry => ('positions' in part ? bentGeometry(part) : partGeometry(part)), [part])
   useEffect(() => () => geometry.dispose(), [geometry])
   return <mesh position={'positions' in part ? HERE : partPosition(part)} geometry={geometry} material={material} raycast={noRaycast} />
+}
+
+/** v57: one as a picture of the bar holds it, for its shaders to be made before all the others' (OpeningsAhead). */
+export function HeldOpening({ opening, wall, slides }: { opening: Opening; wall: Wall; slides: Slides }) {
+  const { flip, depth } = opening
+  const of: GhostOf = { spec: placedOf(opening).spec, flip, depth, wall: { thickness: wall.thickness, offset: wall.offset }, cut: false, slides }
+  return <GhostMeshes as={JSON.stringify(of)} line={null} offset={0} valid />
 }
 
 export function OpeningGhost() {

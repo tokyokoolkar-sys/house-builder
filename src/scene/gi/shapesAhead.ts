@@ -5,7 +5,13 @@
 import { BufferAttribute, BufferGeometry, Group, InstancedBufferAttribute, InstancedBufferGeometry, InstancedMesh, LineSegments, Mesh, type Material, type Object3D, type Texture } from 'three'
 
 interface ShapeCompiler {
-  compileShapes(root: Group): Promise<void>
+  /**
+   * `inHand`: of what is in the hand, which does not wait for Bounced light to be on (SPEC v57 rule 56). Tells false where nothing could
+   * be made now, and it has to be asked for again.
+   */
+  compileShapes(root: Group, inHand?: boolean): Promise<boolean | void>
+  /** Has the light wait for more of what is in the hand until the way out handed back is called, where it is being turned on. */
+  holdForHand?(): () => void
 }
 
 let compiler: ShapeCompiler | null = null
@@ -95,13 +101,20 @@ export function standInsFor(...roots: readonly Object3D[]): Mesh[] {
   return [...found.values()]
 }
 
-/** Makes the shaders of these and all under them, or keeps those they have for when they are gone. */
-export const shadersFor = (...roots: readonly Object3D[]): Promise<void> => shadersOf(standInsFor(...roots))
+const NOTHING_HELD = () => undefined
+/** Whatever else is about to make shaders waits for what is in the hand, until the way out handed back is called. */
+export const holdForHand = (): (() => void) => compiler?.holdForHand?.() ?? NOTHING_HELD
 
-/** The same for stand-ins that are there already (standInsFor). */
-export async function shadersOf(standIns: readonly Mesh[]): Promise<void> {
-  if (!compiler) return
+/** Makes the shaders of these and all under them, or keeps those they have for when they are gone. */
+export const shadersFor = async (...roots: readonly Object3D[]): Promise<void> => void (await shadersOf(standInsFor(...roots)))
+
+/**
+ * The same for stand-ins that are there already (standInsFor); `inHand` as a compiler takes it. False if they have to be asked for again.
+ * With nothing that makes any there is nothing to ask: whoever waits hears when that comes back (whenAhead).
+ */
+export async function shadersOf(standIns: readonly Mesh[], inHand = false): Promise<boolean> {
+  if (!compiler) return true
   const group = new Group()
   group.children.push(...standIns)
-  await compiler.compileShapes(group)
+  return (await compiler.compileShapes(group, inHand)) !== false
 }

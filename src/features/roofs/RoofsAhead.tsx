@@ -1,6 +1,6 @@
-// v57: the roofs a hand can hold and put down, for their shaders to be made before the first one shows (bar/HandsAhead): by the parts
-// that draw them, with a wall's finish for its ends and without, and with a dormer. It stands in no scene. A piece at a time, as the
-// first of each takes a while to work out.
+// v57: the roofs a hand can hold and put down, for their shaders to be made before the first one shows (bar/HandsAhead): a few by
+// the parts that draw them, with a wall's finish for its ends and without, and with a dormer. They stand in no scene. A piece at a time, as
+// the first of each takes a while to work out. The one in the hand goes before them (RoofAhead).
 import { useState, type FC } from 'react'
 import { emptyDoc } from '../../core/doc'
 import type { HouseDoc, RoofShape } from '../../core/types'
@@ -29,4 +29,4 @@ const bare = (roof: RoofShape) => roof
 /** its pitch and ridge its own, not the tool's: on a flat pitch, or with the ridge the other way, the dormer would not fit */
 const dormered = (roof: RoofShape, doc: HouseDoc) => ({ ...roof, pitchDeg: 45, pitchDegB: 45, ridgeAlongFirstEdge: true, dormers: [newDormer(doc, roof, { x: AWAY + SIZE / 2, z: AWAY + 1 }, 'ahead')] })
 
-export const ROOFS_AHEAD: readonly FC[] = [ahead('flat', bare, true), ahead('flat', bare, false), ahead('gable', bare, true), ahead('gable', bare, false), ahead('gable', dormered, true), ahead('gable', dormered, false)]
+export const ROOFS_AHEAD: readonly FC[] = [...(['gable', 'flat'] as const).flatMap((style) => [ahead(style, bare, true), ahead(style, bare, false)]), ahead('gable', dormered, true), ahead('gable', dormered, false)]

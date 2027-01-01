@@ -9,6 +9,7 @@ import { useRoofDraft } from '../../roofs/roofDraft'
 import { pickRoof } from '../../roofs/roofHand'
 import { ROOF_REACHES, type RoofReach } from '../../roofs/roofReach'
 import { CANOPY_STYLE, roofFollower, roofStyle, setRoofStyle, styleNever } from '../../roofs/roofSettings'
+import { RoofAhead } from '../../roofs/RoofAhead'
 import { ROOFS_AHEAD } from '../../roofs/RoofsAhead'
 import { useBar } from '../barState'
 import { ROOF_PICTURES } from '../partPictures'
@@ -74,6 +75,7 @@ export const roof: KindFile = {
     {
       id: 'roof',
       places: ['roof'],
+      First: RoofAhead,
       ahead: ROOFS_AHEAD,
       strip: {
         noun: 'roof',

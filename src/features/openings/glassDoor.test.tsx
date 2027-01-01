@@ -667,8 +667,8 @@ describe('all else as a Door (rule 55)', () => {
   })
 
   it('its shaders are made ahead for one leaf and two, with both frames', () => {
-    // The six pictures, and three more of this one.
-    expect(DOORS_AHEAD).toHaveLength(9)
+    // The six pictures, each as it is held and as it stands, and three more of this one.
+    expect(DOORS_AHEAD).toHaveLength(2 * picturesOf('door').length + 3)
   })
 
   it('what says that it swings alone is the glass, not the filling left behind', () => {
