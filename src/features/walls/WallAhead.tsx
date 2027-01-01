@@ -13,7 +13,7 @@ export function RoomAhead() {
   return (
     <>
       <WallAhead />
-      <Worn family="floor" finish={DEFAULT_ROOM.floor} stands />
+      <Worn family="floor" finish={DEFAULT_ROOM.floor} stands withPattern />
     </>
   )
 }
